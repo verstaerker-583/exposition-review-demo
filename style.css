@@ -1,0 +1,32 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #f4f7f8; color: #172f43; font: 16px/1.5 system-ui,sans-serif }
+.wrap { width: min(1120px,92%); margin: auto }
+header { background: #102b40; color: white }
+header .wrap, strong, nav, .row { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem }
+header .wrap { justify-content: space-between; padding-top: 12px }
+strong { font-size: 20px; gap: 10px; padding-bottom: 12px }
+nav { gap: clamp(14px,3vw,36px) }
+nav a { padding: 10px 0 20px; color: #c3d2db; text-decoration: none; border-bottom: 3px solid transparent }
+nav a[aria-current], nav a:hover { color: white; border-color: #66e0c3 }
+main { padding: 42px 0 }
+small, label, th, footer { font-size: 14px; color: #526878 }
+small { color: #006858; font-weight: 650; letter-spacing: .06em }
+h1 { margin: 6px 0 24px; font-size: clamp(28px,4vw,40px); letter-spacing: -.04em }
+h2 { font-size: 21px }
+label { display: grid; gap: 6px; flex: 1; min-width: min(290px,100%) }
+select, article, .scroll { font: inherit; background: white; border: 1px solid #d5dfe5; border-radius: 9px; color: inherit; max-width: 100% }
+select { padding: 11px; color: #172f43; font-size: 16px; width: 100%; min-width: 0 }
+article, .scroll { margin-top: 20px; overflow: auto }
+article { padding: clamp(16px,3vw,32px) }
+article > :first-child { margin-top: 0 }
+.stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin: 24px 0 }
+.stats div { padding: 12px 4px; background: #eef4f6; border-radius: 6px; text-align: center; font-size: 14px }
+.stats div:nth-child(2) { background: #fff3da; color: #704b0b }
+b { display: block; font-size: 28px }
+summary { cursor: pointer; color: #006858; padding: 6px 0 }
+table { width: 100%; border-collapse: collapse; white-space: nowrap }
+th, td { padding: 13px; text-align: left; border-bottom: 1px solid #e1e9ed }
+thead, tr:hover { background: #f1f6f7 }
+td a { display: block; color: #006858; text-underline-offset: 4px }
+footer { margin-top: 32px; border-top: 1px solid #d5dfe5; padding-top: 18px }
+@media(max-width:480px) { .stats { grid-template-columns: 1fr } main { padding-top: 24px } }
