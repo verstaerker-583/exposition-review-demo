@@ -1,5 +1,5 @@
 import {prepareChecks,checkTree,ruleInfo,filterChecks,comparisonCount,responseFormat,modelResult,
-  flatten,ratings,reviewEntries,readProtocol,protocolResults,applicationVersion,workList} from "./review.js?v=cae2"
+  flatten,ratings,reviewEntries,readProtocol,protocolResults,applicationVersion,workList} from "./review.js?v=cae6"
 
 export const session=new Map()
 const endpoint="https://openrouter.ai/api/v1/"
@@ -11,8 +11,9 @@ const money=value=>value.toLocaleString("de",{maximumSignificantDigits:4})+" USD
 
 const state={edition:"",chapter:"",status:"finding",group:"",rule:"",includeModel:false,useSaved:true,filter:"",focus:""}
 export function sourceAnchor(edition,location){
-  const [,id,page,block]=/^([^·]+?)(?: · PDF (\d+)(?:–\d+)? · Block (\d+)| · |$)/.exec(location)??[]
-  return ["manual",edition,id,...(block?[page,block]:[])].join("/")
+  const [id,part]=location.split(" · ")
+  const block=/^Block ([0-9]+)$/.exec(part)?.[1]
+  return ["manual",edition,id,block].filter(Boolean).join("/")
 }
 
 const clientId=(()=>{

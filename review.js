@@ -14,6 +14,8 @@ export const dimensions = [
 export function expandDocument(document) {
   function block(b) {
     if (typeof b === "string") return {type:"paragraph", text:b}
+    if (b.type === "referenceIndex" && typeof b.entries[0] === "string")
+      return {...b, entries:b.entries.map(reference=>({reference}))}
     if (b.type === "tableOfContents" && Array.isArray(b.entries?.[0]))
       return {...b, entries:b.entries.map(([number,title,page])=>({number,title,page}))}
     if (b.type === "referenceIndex" && Array.isArray(b.entries?.[0]))
@@ -22,7 +24,10 @@ export function expandDocument(document) {
   }
   function section(s) {
     const out = {...s}
-    if (s.content) out.content = s.content.map(p=>({...p, blocks:p.blocks.map(block)}))
+    if (s.blocks) {
+      delete out.blocks
+      out.content = s.blocks.length ? [{blocks:s.blocks.map(block)}] : []
+    } else if (s.content) out.content = s.content.map(p=>({...p, blocks:p.blocks.map(block)}))
     if (s.children) out.children = s.children.map(section)
     return out
   }
@@ -47,6 +52,8 @@ export function previousCivilFormat(input) {
 }
 
 export function expandCivil(data) {
+  if (data?.schemaVersion === "6.0")
+    return {...data,documents:data.documents.map(expandDocument)}
   if (data) data = previousCivilFormat(data)
   if (data?.schemaVersion === "5.3")
     return {...data, schemaVersion:"5.2", documents:data.documents.map(expandDocument)}
@@ -114,16 +121,17 @@ export function diagramEvidence(document) {
           if (block.type !== "flowchart" || block.role ||
               block.reviewStatus !== "sourceVerified") continue
           const { note, ...chart } = block
-          charts.push({ section: section.id, pdfPage: page.pdfPage, ...chart })
+          const address = page.pdfPage == null ? {chartId:section.id+":"+(page.blocks.indexOf(block)+1)} : {pdfPage:page.pdfPage}
+          charts.push({ section: section.id, ...address, ...chart })
         }
       }
       collect(section.children ?? [])
     }
   }
-  collect(document.sections)
-  const has = (page,id) => charts.some(c=>c.pdfPage === page && c.nodes.some(n=>n.id === id))
+  collect(document.sections.some(s=>s.blocks)?expandDocument(document).sections:document.sections)
+  const has = (page,id) => charts.some(c=>chartKey(c) === page && c.nodes.some(n=>n.id === id))
   const connections = (document.flowchartConnections ?? []).filter(e=>
-    has(e.fromPage,e.fromNode) && has(e.toPage,e.toNode))
+    has((e.fromChart??e.fromPage),e.fromNode) && has((e.toChart??e.toPage),e.toNode))
   return { document: document.id, charts, connections }
 }
 
@@ -168,6 +176,11 @@ export function normalizeResponse(value) {
     throw new TypeError("Genau eine Antwort pro Auftrag erwartet")
   return item
 }
+const chartKey = c => c.chartId ?? c.pdfPage
+const chartLocation = id => typeof id==="number" ? " · PDF "+id : " · Block "+id.split(":").at(-1)
+const blockLocation = (section,page,n,end) => section +
+  (page==null ? "" : " · PDF "+page+(end?"–"+end:""))+" · Block "+n
+const passageId = (section,page,n,path) => [section,page,n,path].filter(v=>v!=null).join(":")
 
 function passages(sections) {
   const sources = []
@@ -180,9 +193,9 @@ function passages(sections) {
         const number = blockNumbers?.[index] ?? index + 1
         function emit(text, path, context) {
           if (!text || text.includes("[field]")) return
-          const id = [section.id, pdfPage, number, path].join(":")
-          const location = section.id + " · PDF " + pdfPage +
-            (block.pdfPageEnd ? "–" + block.pdfPageEnd : "") + " · Block " + number +
+          const id = passageId(section.id,pdfPage,number,path)
+          const location = blockLocation(section.id,pdfPage,number,block.pdfPageEnd) +
+
             (block.type === "list" ? " · Punkt " + path : block.type === "table" ? " · Zeile " + path : "")
           sources.push({ id, section: section.id, title: section.title, location, text,
             ...(context && !context.includes("[field]") && { context }) })
@@ -602,13 +615,16 @@ function checkRelation(task,target,response){
   if(!target || !first || !second || first===second || !relation || relation==="unknown") return
   const {charts,connections}=target.diagrams
   const key=(page,id)=>page+"/"+id
-  const nodes=charts.flatMap(c=>c.nodes.map(n=>({...n,page:c.pdfPage,key:key(c.pdfPage,n.id)})))
+  const nodes=charts.flatMap(c=>c.nodes.map(n=>({...n,page:chartKey(c),key:key(chartKey(c),n.id)})))
   const one=items=>items.length===1?items[0]:undefined
   const a=one(nodes.filter(n=>n.text===first))
   if(!a) return
-  const result=(ok,quote,pages)=>({ok,quote,location:target.section+" · PDF "+[...new Set(pages)].join(", ")})
+  const result=(ok,quote,pages)=>{
+    const [first,...rest]=new Set(pages)
+    return {ok,quote,location:target.section+chartLocation(first)+rest.map(x=>", "+String(x).split(":").at(-1)).join("")}
+  }
   if(relation==="member"){
-    const chart=charts.find(c=>c.pdfPage===a.page)
+    const chart=charts.find(c=>chartKey(c)===a.page)
     const group=one(chart.groups?.filter(g=>g.label===second)??[])
     if(!group || chart.kind!=="organization") return
     const names=group.members.map(id=>chart.nodes.find(n=>n.id===id)?.text)
@@ -617,10 +633,10 @@ function checkRelation(task,target,response){
   }
   const b=one(nodes.filter(n=>n.text===second))
   if(!b) return
-  const edges=charts.flatMap(c=>c.edges.map(e=>({from:key(c.pdfPage,e.from),to:key(c.pdfPage,e.to),label:e.label})))
+  const edges=charts.flatMap(c=>c.edges.map(e=>({from:key(chartKey(c),e.from),to:key(chartKey(c),e.to),label:e.label})))
   for(const e of connections){
     if(e.type!=="next") return
-    edges.push({from:key(e.fromPage,e.fromNode),to:key(e.toPage,e.toNode)})
+    edges.push({from:key((e.fromChart??e.fromPage),e.fromNode),to:key((e.toChart??e.toPage),e.toNode)})
   }
   const out=id=>edges.filter(e=>e.from===id)
   const name=id=>nodes.find(n=>n.key===id)?.text
@@ -658,14 +674,14 @@ function diagramSegments(task, section, parts, document, graphs) {
   function add(location,text){
     segments.push({number:segments.length+1,section:section.id,location,text})
   }
-  const pages=new Map(charts.map(c=>[c.pdfPage,c]))
+  const pages=new Map(charts.map(c=>[chartKey(c),c]))
   function label(page,id){
     const c=pages.get(page), n=c.nodes.find(n=>n.id===id)
     if(!n) throw Error("Unbekannter Diagrammknoten")
     return [n.lane,n.text||id].filter(Boolean).join(" · ")
   }
   for(const c of charts){
-    const page=c.pdfPage, at=section.id+" · PDF "+page
+    const page=chartKey(c), at=section.id+chartLocation(page)
     const name=id=>label(page,id)
     for(const g of c.groups??[]) add(at,g.label+" – "+g.members.map(name).join(", "))
     for(const e of c.edges){
@@ -676,13 +692,13 @@ function diagramSegments(task, section, parts, document, graphs) {
   }
   for(const e of connections){
     const arrow=e.type==="sameStep"?" = ":e.type==="return"?" ↩ ":" → "
-    add(section.id+" · PDF "+e.fromPage+" / "+e.toPage,label(e.fromPage,e.fromNode)+arrow+label(e.toPage,e.toNode))
+    add(section.id+chartLocation((e.fromChart??e.fromPage))+" / "+String((e.toChart??e.toPage)).split(":").at(-1),label((e.fromChart??e.fromPage),e.fromNode)+arrow+label((e.toChart??e.toPage),e.toNode))
   }
   for(const p of parts) add(p.location,[p.context,p.text].filter(Boolean).join(" · "))
-  const excluded=section.content?.some(p=>p.role||p.reviewStatus||imagePages(document).includes(p.pdfPage)||
+  const excluded=section.content?.some(p=>p.role||p.reviewStatus||imagePages(document).includes(p.pdfPage??section.id)||
     p.blocks.some(b=>b.role||(b.type==="flowchart"?b.reviewStatus!=="sourceVerified":
       !["paragraph","list","table"].includes(b.type)||/"reviewStatus":|"role":|\[field\]/.test(JSON.stringify(b)))))
-  const dangling=document.flowchartConnections?.some(e=>(pages.has(e.fromPage)||pages.has(e.toPage))&&!connections.includes(e))
+  const dangling=document.flowchartConnections?.some(e=>(pages.has((e.fromChart??e.fromPage))||pages.has((e.toChart??e.toPage)))&&!connections.includes(e))
   target.incomplete=!!(section.role||section.reviewStatus||section.children?.length||excluded||dangling||!segments.length)
   if(graphs && !target.incomplete) return prepareRelation(task,graphs)
   if(target.incomplete || new TextEncoder().encode(JSON.stringify(segments)).length>9000) {
@@ -706,7 +722,7 @@ function linkTasks(document, segmented, useDiagrams, graphs) {
     if (targets.has(id)) return targets.get(id)
     const section = index.get(id)
     const parts = lines.filter(p => p.section === id || p.section.startsWith(id + "."))
-    const pages = section.content?.map(p => p.pdfPage) ?? []
+    const pages = section.content?.map(p => p.pdfPage).filter(n=>n!=null) ?? []
     const location = id + (pages.length ? " · PDF " + [...new Set(pages)].join(", ") : "")
     const text = parts.map(p => p.text).join("\n")
     const result = { section:id, title:section.title, location, text:text.slice(0,6000),
@@ -714,9 +730,9 @@ function linkTasks(document, segmented, useDiagrams, graphs) {
     // Keep graph topology separate from quotations and archived segment protocols.
     const charts = evidence.charts.filter(c=>c.section===id)
     if (!segmented && charts.length) {
-      const pages = new Set(charts.map(c=>c.pdfPage))
+      const pages = new Set(charts.map(c=>chartKey(c)))
       result.diagrams = {charts, connections:evidence.connections.filter(e=>
-        pages.has(e.fromPage) && pages.has(e.toPage))}
+        pages.has((e.fromChart??e.fromPage)) && pages.has((e.toChart??e.toPage)))}
     }
     targets.set(id, result)
     return result
@@ -753,7 +769,7 @@ function linkTasks(document, segmented, useDiagrams, graphs) {
 
 // Classification alone cannot establish that a pictured item is missing.
 function imagePages({source}) {
-  return source?.imageReview?.flatMap(group=>group.pages) ?? source?.unprocessedImagePages ?? []
+  return source?.imageReview?.flatMap(group=>group.pages??[group.section]) ?? source?.unprocessedImagePages ?? []
 }
 
 // H01 checks a bounded, explicitly announced unit. It never infers a norm.
@@ -765,12 +781,14 @@ function announcedUnits(document, lines) {
   function visit(s) {
     if (s.role || s.reviewStatus) return
     const cells = (s.content??[]).flatMap(page=>page.blocks.map((block,i)=>({
-      block,page:page.pdfPage,location:s.id+" · PDF "+page.pdfPage+" · Block "+(page.blockNumbers?.[i]??i+1),
-      source:index.get([s.id,page.pdfPage,page.blockNumbers?.[i]??i+1,1].join(":")),
+      block,page:page.pdfPage??i+1,location:blockLocation(s.id,page.pdfPage,page.blockNumbers?.[i]??i+1),
+      source:index.get(passageId(s.id,page.pdfPage,page.blockNumbers?.[i]??i+1,1)),
       unsafe:page.role || page.reviewStatus || block.role ||
         (block.reviewStatus && !(block.type==="flowchart" && block.reviewStatus==="sourceVerified"))
     })))
-    const images = [...new Set([...(document.source?.imageReview??[]).filter(g=>g.section===s.id).flatMap(g=>g.pages),...cells.map(c=>c.page).filter(p=>imagePages(document).includes(p))])]
+    const marked = (document.source?.imageReview??[]).filter(g=>g.section===s.id)
+    const images = [...new Set([...marked.flatMap(g=>g.pages??[g.section]),
+      ...(s.content??[]).map(p=>p.pdfPage).filter(p=>imagePages(document).includes(p))])]
     for (const [i,cell] of cells.entries()) {
       if (!cell.source || cell.block.type!=="paragraph" || cell.unsafe) continue
       const {source}=cell, text=source.text.trim()
@@ -783,7 +801,7 @@ function announcedUnits(document, lines) {
       }
       const rest=cells.slice(i+1), next=rest[0]?.block
       if (images.length && /nachfolgend\w* .*?(?:Beispiel|Formblätter)/i.test(text)) {
-        finish("technical","Die angekündigten Beispiele sind nur als Bild erfasst. Inhalt auf PDF-Seite "+images.join(", ")+" nicht maschinell prüfbar.")
+        finish("technical",images.includes(s.id)?"Die angekündigten Beispiele sind nur als Bild erfasst und nicht maschinell prüfbar.":"Die angekündigten Beispiele sind nur als Bild erfasst. Inhalt auf PDF-Seite "+images.join(", ")+" nicht maschinell prüfbar.")
         continue
       }
       const counts=[...text.matchAll(/(?<![\p{L}.\d-])(\d{1,2}|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)\s+(?:\p{Ll}+\s+)?(\p{Lu}\p{L}+)/gu)]
@@ -944,9 +962,9 @@ function processPaths(document, tasks) {
     const id=document.id+"/H03/"+section
     let broken=unavailable.has(section)
     for(const c of pages) for(const n of c.nodes){
-      const k=key(c.pdfPage,n.id)
+      const k=key(chartKey(c),n.id)
       if(nodes.has(k)) broken=true
-      nodes.set(k,{...n,key:k,section,location:section+" · PDF "+c.pdfPage+" · "+n.id,
+      nodes.set(k,{...n,key:k,section,location:section+chartLocation(chartKey(c))+" · "+n.id,
         text:n.text||n.labels?.join(" / ")||c.title,prev:[],next:[]})
     }
     function edge(a,b,label){
@@ -956,9 +974,9 @@ function processPaths(document, tasks) {
       v.prev.push(u)
     }
     for(const c of pages) for(const e of c.edges)
-      edge(key(c.pdfPage,e.from),key(c.pdfPage,e.to),e.label)
+      edge(key(chartKey(c),e.from),key(chartKey(c),e.to),e.label)
     for(const e of document.flowchartConnections??[]){
-      const a=key(e.fromPage,e.fromNode), b=key(e.toPage,e.toNode)
+      const a=key((e.fromChart??e.fromPage),e.fromNode), b=key((e.toChart??e.toPage),e.toNode)
       if(!nodes.has(a)&&!nodes.has(b)) continue
       if(!connections.includes(e)||!["sameStep","next","return"].includes(e.type)) broken=true
       else edge(a,b)
@@ -1632,7 +1650,7 @@ export function linkIndex(document) {
       for(const chart of charts.filter(c=>c.section===s.id)){
         const labels=chart.nodes.map(n=>n.text).filter(Boolean)
         for(const g of chart.groups??[]) labels.push(g.label+" – "+g.members.map(id=>chart.nodes.find(n=>n.id===id).text).join(", "))
-        for(const text of labels) parts.push({section:s.id,location:s.id+" · PDF "+chart.pdfPage+" · "+chart.title,text,diagram:true})
+        for(const text of labels) parts.push({section:s.id,location:s.id+chartLocation(chartKey(chart))+" · "+chart.title,text,diagram:true})
       }
       const target={title:s.title,parts}
       targets.set(s.id,target)
@@ -1829,7 +1847,7 @@ export function browserPlans(document) {
     if(parts.map(p=>p.text).join("\n")!==value.text)continue
     layout[value.section]=parts.map(p=>[p.section,p.text.length,
       p.location.includes(" · Punkt ")?"li":p.location.includes(" · Zeile ")?"tr":"p",
-      p.id.split(":").slice(1,3).join(":")])
+      p.id.split(":").slice(1,-1).join(":")])
   }
   return {values,plans,layout}
 }
@@ -2036,7 +2054,7 @@ export function reviewEntries(data,doc,plans,rows,records){
   return {current,byId,latest,sources,order}
 }
 
-export const applicationVersion="2.1.0"
+export const applicationVersion="3.0.0"
 
 export function protocolResults(rows,latest){
   return rows.map(r=>({

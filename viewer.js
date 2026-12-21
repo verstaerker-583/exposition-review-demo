@@ -1,5 +1,5 @@
-import {expandDocument,flatten} from "./review.js?v=cae2"
-import {check,sourceAnchor} from "./check.js?v=cae2"
+import {expandDocument,flatten} from "./review.js?v=cae6"
+import {check,sourceAnchor} from "./check.js?v=cae6"
 const view = document.querySelector("#view")
 const title = document.querySelector("h1")
 
@@ -78,7 +78,7 @@ async function loadManual(doc){
     JSON.stringify(shape(manual.sections))!==JSON.stringify(doc.outline))throw Error()
   return manual
 }
-const anchor=(edition,id,page,block)=>["manual",edition,id,page,block].filter(Boolean).join("/")
+const anchor=(edition,id,block)=>["manual",edition,id,block].filter(Boolean).join("/")
 function manualLink(label,id){
   const link=node("a",label)
   link.href="#"+id
@@ -86,15 +86,7 @@ function manualLink(label,id){
 }
 function jump(){
   const key=location.hash.slice(1)
-  let target=document.getElementById(key)
-  // Older links may refer to a block now merged with its predecessor.
-  const path=key.split("/")
-  if(!target&&path.length===5){
-    const number=Number(path.pop()),prefix=path.join("/")+"/"
-    target=Array.from(document.querySelectorAll("article [id]")).findLast(el=>
-      el.id.startsWith(prefix)&&Number(el.id.slice(prefix.length))<number)
-  }
-  target??=document.getElementById(path.slice(0,3).join("/"))
+  const target=document.getElementById(key)??document.getElementById(key.split("/").slice(0,3).join("/"))
   if(target)target.scrollIntoView()
 }
 
@@ -121,7 +113,7 @@ async function manual({root,doc,picker,findings,openFinding}){
   if(!status.isConnected)return
   status.remove()
   const ids=new Set(flatten(doc.outline).map(([id])=>id))
-  const address=(id,page,block)=>anchor(doc.id,id,page,block)
+  const address=(id,block)=>anchor(doc.id,id,block)
   const toc=items=>node("ul",...items.map(s=>{
     const li=node("li",manualLink(s.id+" "+s.title,address(s.id)))
     if(s.children?.length)li.append(toc(s.children))
@@ -138,10 +130,10 @@ async function manual({root,doc,picker,findings,openFinding}){
     const content=htmlBlock(b,linked)
     if(content)return content
     if(b.type==="tableOfContents")return node("ul",...b.entries.map(x=>{
-      const text=[x.number,x.title,x.page].filter(Boolean).join(" · ")
+      const text=[x.number,x.title].filter(Boolean).join(" · ")
       return node("li",ids.has(x.number)?manualLink(text,address(x.number)):text)
     }))
-    if(b.type==="referenceIndex")return node("ul",...b.entries.map(x=>node("li",x.reference+" · "+x.pages.join(", "))))
+    if(b.type==="referenceIndex")return node("ul",...b.entries.map(x=>node("li",x.reference)))
     if(b.type==="flowchart"){
       const chart=node("figure",node("figcaption",b.title||"Diagramm"," · Textansicht"))
       const names=new Map((b.nodes??[]).map(n=>[n.id,n.text||n.id]))
@@ -167,13 +159,9 @@ async function manual({root,doc,picker,findings,openFinding}){
       for(const p of s.content??[]){
         for(const [i,b] of p.blocks.entries()){
           const part=node("div",block(b))
-          const number=p.blockNumbers?.[i]??i+1
-          part.id=address(s.id,p.pdfPage,number)
+          part.id=address(s.id,i+1)
           nodes.set(part.id,part)
-          if(b.parentItem){
-            const [page,source,item]=b.parentItem
-            nodes.get(address(s.id,page,source)).firstElementChild.children[item-1].append(part)
-          }else article.append(part)
+          article.append(part)
         }
       }
       sections(s.children??[],depth+1)
@@ -201,7 +189,7 @@ async function manual({root,doc,picker,findings,openFinding}){
 let reviewData
 async function load(name) {
   if(name==='review' && reviewData)return reviewData
-  const response = await fetch(name + ".v1.json?v=cae2",{cache:"no-cache"})
+  const response = await fetch(name + ".v1.json?v=cae6",{cache:"no-cache"})
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)
