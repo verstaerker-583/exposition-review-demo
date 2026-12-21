@@ -149,5 +149,97 @@
       "precision": "100,0 %",
       "sensitivity": "100,0 %"
     }
+  ],
+  "crosscheck": [
+    {
+      "document": "BWLV-R1",
+      "rule": "C01",
+      "pairs": 1,
+      "missedBefore": 1,
+      "missed": 0,
+      "misjudged": 0,
+      "open": 1
+    },
+    {
+      "document": "BWLV-R1",
+      "rule": "C02",
+      "pairs": 2,
+      "missedBefore": 2,
+      "missed": 0,
+      "misjudged": 0,
+      "open": 2
+    },
+    {
+      "document": "BWLV-R2",
+      "rule": "C01",
+      "pairs": 1,
+      "missedBefore": 1,
+      "missed": 0,
+      "misjudged": 0,
+      "open": 1
+    },
+    {
+      "document": "BWLV-R2",
+      "rule": "C02",
+      "pairs": 2,
+      "missedBefore": 2,
+      "missed": 0,
+      "misjudged": 0,
+      "open": 2
+    },
+    {
+      "document": "BWLV-R3",
+      "rule": "C01",
+      "pairs": 1,
+      "missedBefore": 1,
+      "missed": 0,
+      "misjudged": 0,
+      "open": 1
+    },
+    {
+      "document": "BWLV-R3",
+      "rule": "C02",
+      "pairs": 2,
+      "missedBefore": 2,
+      "missed": 0,
+      "misjudged": 0,
+      "open": 2
+    },
+    {
+      "document": "LVB-V2.1",
+      "rule": "C01",
+      "pairs": 1,
+      "missedBefore": 1,
+      "missed": 0,
+      "misjudged": 0,
+      "open": 1
+    },
+    {
+      "document": "LVB-V2.1",
+      "rule": "C02",
+      "pairs": 2,
+      "missedBefore": 2,
+      "missed": 0,
+      "misjudged": 0,
+      "open": 2
+    },
+    {
+      "document": "LVB-V2.2",
+      "rule": "C01",
+      "pairs": 1,
+      "missedBefore": 1,
+      "missed": 0,
+      "misjudged": 0,
+      "open": 1
+    },
+    {
+      "document": "LVB-V2.2",
+      "rule": "C02",
+      "pairs": 2,
+      "missedBefore": 2,
+      "missed": 0,
+      "misjudged": 0,
+      "open": 2
+    }
   ]
 }

@@ -97,9 +97,17 @@ function comparison({ documents, dimensions }, metric = "findings") {
     table(["Dimension", "Unterdimension / Regel", ...documents.map(d => d.id)], rows))
 }
 
-function validation({ runs }) {
+function validation({ runs, crosscheck = [] }) {
+  view.append(node("h2", "Gegenprüfung der Originalfassungen"))
+  if (crosscheck.length) {
+    const total = key => crosscheck.reduce((n, row) => n + row[key], 0)
+    const pairs = total("pairs")
+    view.append(node("p", `Die Vorauswahl erfasst ${pairs - total("missed")} von ${pairs} bekannten Vergleichspaaren (zuvor ${pairs - total("missedBefore")}). Davon sind ${total("open")} fachlich offen. Die Zahlen beziehen sich nur auf diese Paare. Sie messen keine Sensitivität.`),
+      table(["Fassung", "Regel", "Paare", "Übersehen vorher", "Übersehen jetzt", "Bestätigte Fehlurteile", "Offen"],
+        crosscheck.map(r => [r.document, r.rule, r.pairs, r.missedBefore, r.missed, r.misjudged, r.open])))
+  } else view.append(node("p", "Gegenprüfung ausstehend."))
+  view.append(node("h2", "Blindabnahme mit Qwen3.5 27B"))
   view.append(node("p", "Je Regel sind mindestens 90 % Präzision und 90 % Sensitivität erforderlich. Der Blindtest umfasst mindestens 20 neue Fehlerfälle und 20 neue zulässige Gegenbeispiele."))
-  view.append(node("p", "Gegenprüfung der fünf Originalfassungen · Die erweiterte Auswahl erfasst 15 von 15 bekannten Vergleichspaaren (zuvor 0). Diese offenen Entwicklungsfälle messen die Auswahl, nicht die Sensitivität im Blindtest."))
   if (!runs.length) return view.append(node("article", "Noch keine Regeln im Blindtest. Es liegen keine Erfolgswerte vor."))
   const ids = [...new Set(runs.map(r => r.commit))]
   const label = r => String(ids.indexOf(r.commit) + 1).padStart(2, "0")
@@ -125,7 +133,7 @@ async function render() {
   const hash = location.hash
   const [route, first, second, third] = hash.slice(1).split("/")
   const page = ["comparison", "validation"].includes(route) ? route : "review"
-  title.textContent = { review: "Einzelprüfung", comparison: "Fassungsvergleich", validation: "Blindabnahme" }[page]
+  title.textContent = { review: "Einzelprüfung", comparison: "Fassungsvergleich", validation: "Validierung" }[page]
   for (const link of document.querySelectorAll("nav a"))
     link.ariaCurrent = link.hash === "#" + page ? "page" : null
   view.replaceChildren("Ergebnisse werden geladen …")
