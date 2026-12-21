@@ -1,5 +1,5 @@
-import {expandDocument,flatten} from "./review.js?v=auto1"
-import {check,sourceAnchor} from "./check.js?v=auto1"
+import {expandDocument,flatten} from "./review.js?v=cae2"
+import {check,sourceAnchor} from "./check.js?v=cae2"
 const view = document.querySelector("#view")
 const title = document.querySelector("h1")
 
@@ -40,7 +40,7 @@ const capabilities={
 
 function htmlBlock(b,linked=text=>[text??""]){
   const block=part=>htmlBlock(part,linked)
-  if(b.type==="paragraph")return node("p",...linked(b.text))
+  if(b.type==="paragraph")return b.emphasis==="strong"?node("p",node("b",...linked(b.text))):node("p",...linked(b.text))
   if(b.type==="list"){
     const list=node(b.style==="ordered"?"ol":"ul")
     if(b.start)list.start=b.start
@@ -59,6 +59,11 @@ function htmlBlock(b,linked=text=>[text??""]){
     const row=(cells,tag)=>node("tr",...cells.map(c=>node(tag,...(c?.blocks?c.blocks.map(block):linked(c?.text??c)))))
     if(b.columns)grid.append(node("thead",row(b.columns,"th")))
     grid.append(node("tbody",...b.rows.map(r=>row(r,"td"))))
+    for(const [r,c,n] of b.rowSpans??[]){
+      const rows=grid.tBodies[0].rows
+      rows[r-1].cells[c-1].rowSpan=n
+      for(let j=r;j<r+n-1;j++)rows[j].deleteCell(c-1)
+    }
     return grid
   }
 }
@@ -81,7 +86,15 @@ function manualLink(label,id){
 }
 function jump(){
   const key=location.hash.slice(1)
-  const target=document.getElementById(key)??document.getElementById(key.split("/").slice(0,3).join("/"))
+  let target=document.getElementById(key)
+  // Older links may refer to a block now merged with its predecessor.
+  const path=key.split("/")
+  if(!target&&path.length===5){
+    const number=Number(path.pop()),prefix=path.join("/")+"/"
+    target=Array.from(document.querySelectorAll("article [id]")).findLast(el=>
+      el.id.startsWith(prefix)&&Number(el.id.slice(prefix.length))<number)
+  }
+  target??=document.getElementById(path.slice(0,3).join("/"))
   if(target)target.scrollIntoView()
 }
 
@@ -151,76 +164,16 @@ async function manual({root,doc,picker,findings,openFinding}){
       title.id=address(s.id)
       nodes.set(title.id,title)
       article.append(title)
-      let parent,roman,letters,carry
       for(const p of s.content??[]){
-        const tag=(element,i)=>{
-          element.id=address(s.id,p.pdfPage,i+1)
-          nodes.set(element.id,element)
-          return element
-        }
-        for(let i=0;i<p.blocks.length;i++){
-          const b=p.blocks[i]
-          const hint=selected.layout?.[[s.id,p.pdfPage,i+1].join("/")]
-          if(hint?.table){
-            const grid=node("table")
-            let span
-            for(const [j,row] of hint.table.entries()){
-              const tr=grid.insertRow()
-              for(const cell of row){
-                const td=node(j?"td":"th")
-                for(const n of [cell].flat()){
-                  if(td.childNodes.length)td.append(" ")
-                  td.append(tag(node("span",...linked(p.blocks[n-1].text)),n-1))
-                  i=n-1
-                }
-                tr.append(td)
-                if(tr.cells.length===2)span=td
-              }
-              if(row.length===1)span.rowSpan++
-            }
-            article.append(node("div",grid))
-            continue
-          }
-          if(hint==="roman"||hint==="letter"){
-            const [mark,...words]=b.text.split(" ")
-            if(!roman){roman=node("ol");article.append(roman)}
-            if(hint==="letter"&&!letters){letters=node("ol");roman.lastElementChild.append(letters)}
-            if(hint==="roman")letters=null
-            const li=tag(node("li",...linked(words.join(" "))),i)
-            li.dataset.marker=mark
-            const list=letters??roman
-            list.append(li)
-            carry=words.length?null:li
-            continue
-          }
-          if(carry||hint==="join"||hint==="joinChild"){
-            const target=carry??(hint==="joinChild"?Array.from(parent.querySelectorAll("li")).at(-1):parent)
-            target.append(" ",tag(node("span",...linked(b.text)),i))
-            carry=null
-            continue
-          }
-          roman=letters=null
-          const part=tag(node("div"),i)
-          if(hint==="strong")part.append(node("p",node("b",...linked(b.text))))
-          else if(hint?.tail){
-            // The last child also contains the remainder of the parent sentence.
-            const [at,cut]=hint.tail
-            const copy=structuredClone(b)
-            const children=copy.items[at].children.at(-1).items
-            const last=children.pop()
-            children.push(last.slice(0,cut))
-            const list=block(copy)
-            list.children[at].append(...linked(last.slice(cut)))
-            part.append(list)
-          }else part.append(block(b))
-          const previous=parent?.querySelector(":scope > ul:last-child, :scope > ol:last-child")
-          const continued=b.type==="list"&&b.continuesPrevious&&previous&&previous.firstElementChild.dataset.marker===part.firstChild.firstElementChild?.dataset.marker
-          if(parent&&(hint==="inside"||b.parentOnPreviousPage||continued)){
-            parent.append(part)
-          }else{
-            article.append(part)
-            parent=b.type==="list"?part.firstChild.lastElementChild:null
-          }
+        for(const [i,b] of p.blocks.entries()){
+          const part=node("div",block(b))
+          const number=p.blockNumbers?.[i]??i+1
+          part.id=address(s.id,p.pdfPage,number)
+          nodes.set(part.id,part)
+          if(b.parentItem){
+            const [page,source,item]=b.parentItem
+            nodes.get(address(s.id,page,source)).firstElementChild.children[item-1].append(part)
+          }else article.append(part)
         }
       }
       sections(s.children??[],depth+1)
@@ -248,7 +201,7 @@ async function manual({root,doc,picker,findings,openFinding}){
 let reviewData
 async function load(name) {
   if(name==='review' && reviewData)return reviewData
-  const response = await fetch(name + ".v1.json?v=auto1",{cache:"no-cache"})
+  const response = await fetch(name + ".v1.json?v=cae2",{cache:"no-cache"})
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)

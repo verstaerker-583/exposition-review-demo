@@ -1,5 +1,5 @@
 import {prepareChecks,checkTree,ruleInfo,filterChecks,comparisonCount,responseFormat,modelResult,
-  flatten,ratings,reviewEntries,readProtocol,protocolResults,applicationVersion,workList} from "./review.js?v=auto1"
+  flatten,ratings,reviewEntries,readProtocol,protocolResults,applicationVersion,workList} from "./review.js?v=cae2"
 
 export const session=new Map()
 const endpoint="https://openrouter.ai/api/v1/"
@@ -33,14 +33,14 @@ function bookFor(doc){
     if(raw){
       const value=JSON.parse(raw)
       records=Array.isArray(value)?value:value.records
-      if(value.imported)imported=new Map(value.imported)
+      if(value.basis===doc.basis&&value.imported)imported=new Map(value.imported)
     }
     if(!Array.isArray(records)||records.some(r=>!r?.finding?.id||!Object.hasOwn(ratings,r.rating)))throw Error()
   }catch{blocked=true;records=[];imported=null}
   const book={records,imported,blocked,save(next,replacement=book.imported){
     try{
       if(blocked||localStorage.getItem(key)!==raw)throw Error()
-      const value=JSON.stringify({records:next,imported:replacement?[...replacement]:null})
+      const value=JSON.stringify({basis:doc.basis,records:next,imported:replacement?[...replacement]:null})
       localStorage.setItem(key,value)
       raw=value
     }catch{book.blocked=true}
@@ -165,7 +165,7 @@ export function check({manual,htmlBlock,data,view,node,select,table,labels,capab
       function report(){
         const all=prepareChecks(doc,true,session,true,book.imported)
         const {current,latest}=reviewEntries(data,doc,all.plans,all.rows,book.records)
-        return {version:2,applicationVersion,clientId,exportedAt:new Date().toISOString(),edition,date:doc.date,
+        return {version:2,basis:doc.basis,applicationVersion,clientId,exportedAt:new Date().toISOString(),edition,date:doc.date,
           results:protocolResults(all.rows,latest),records:current,previous:book.records.filter(x=>!current.includes(x))}
       }
       function download(){
@@ -185,6 +185,8 @@ export function check({manual,htmlBlock,data,view,node,select,table,labels,capab
           const selected=file.files[0]
           file.value=""
           const input=JSON.parse(await selected.text())
+          if(input?.version===2&&input.edition===edition&&input.basis!==doc.basis)
+            return draw("Import abgelehnt. Das Protokoll gehört zu einem anderen Prüfstand.")
           const {records,imported}=readProtocol(data,doc,input)
           if(!file.isConnected||state.edition!==edition)return
           const live=[...session.keys()].filter(id=>id.startsWith(edition+"/"))

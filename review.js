@@ -173,14 +173,16 @@ function passages(sections) {
   const sources = []
   for (const section of sections) {
     if (section.reviewStatus || section.role) continue
-    for (const { pdfPage, blocks } of section.content ?? []) {
+    const parents = new Map()
+    for (const { pdfPage, blocks, blockNumbers } of section.content ?? []) {
       blocks.forEach((block, index) => {
         if (block.role || block.reviewStatus) return
+        const number = blockNumbers?.[index] ?? index + 1
         function emit(text, path, context) {
           if (!text || text.includes("[field]")) return
-          const id = [section.id, pdfPage, index + 1, path].join(":")
+          const id = [section.id, pdfPage, number, path].join(":")
           const location = section.id + " · PDF " + pdfPage +
-            (block.pdfPageEnd ? "–" + block.pdfPageEnd : "") + " · Block " + (index + 1) +
+            (block.pdfPageEnd ? "–" + block.pdfPageEnd : "") + " · Block " + number +
             (block.type === "list" ? " · Punkt " + path : block.type === "table" ? " · Zeile " + path : "")
           sources.push({ id, section: section.id, title: section.title, location, text,
             ...(context && !context.includes("[field]") && { context }) })
@@ -192,18 +194,23 @@ function passages(sections) {
             const rowText = row => row.map(cell => typeof cell === "string" ? cell : cell?.text ?? "").join(" | ")
             part.rows.forEach((row, i) => {
               const header = part.columns ?? (i ? part.rows[0] : [])
-              const line = rowText(row)
+              const line = rowText(row.map((cell,j)=>{
+                const span = part.rowSpans?.find(([r,c,n])=>j+1===c && i>=r && i<r+n-1)
+                return span ? part.rows[span[0]-1][j] : cell
+              }))
               if (/[\p{L}\d]/u.test(line)) emit(line, prefix + (i + 1), rowText(header))
             })
           }
           if (part.type === "list") part.items.forEach((item, i) => {
             const path = prefix + (i + 1)
             const text = typeof item === "string" ? item : item.text
+            if (!prefix) parents.set([pdfPage,number,i+1].join(),text)
             emit(text, path, context)
             item.children?.forEach((child, j) => visit(child, path + "." + (j + 1) + ".", text))
           })
         }
-        visit(block, "", block.type === "list" ? blocks[index - 1]?.text : undefined)
+        visit(block, "", block.parentItem ? parents.get(block.parentItem.join()) :
+          block.type === "list" ? blocks[index - 1]?.text : undefined)
 
       })
     }
@@ -758,8 +765,8 @@ function announcedUnits(document, lines) {
   function visit(s) {
     if (s.role || s.reviewStatus) return
     const cells = (s.content??[]).flatMap(page=>page.blocks.map((block,i)=>({
-      block,page:page.pdfPage,location:s.id+" · PDF "+page.pdfPage+" · Block "+(i+1),
-      source:index.get([s.id,page.pdfPage,i+1,1].join(":")),
+      block,page:page.pdfPage,location:s.id+" · PDF "+page.pdfPage+" · Block "+(page.blockNumbers?.[i]??i+1),
+      source:index.get([s.id,page.pdfPage,page.blockNumbers?.[i]??i+1,1].join(":")),
       unsafe:page.role || page.reviewStatus || block.role ||
         (block.reviewStatus && !(block.type==="flowchart" && block.reviewStatus==="sourceVerified"))
     })))
@@ -2029,7 +2036,7 @@ export function reviewEntries(data,doc,plans,rows,records){
   return {current,byId,latest,sources,order}
 }
 
-export const applicationVersion="2.0.0"
+export const applicationVersion="2.1.0"
 
 export function protocolResults(rows,latest){
   return rows.map(r=>({
@@ -2045,7 +2052,7 @@ const identifier=x=>typeof x==="string"&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-
 // Validate the entire replacement before changing the edition's stored state.
 export function readProtocol(data,doc,input){
   const edition=doc.id
-  if(input.version!==2||input.edition!==edition||input.date!==doc.date||!Array.isArray(input.records)||
+  if(input.version!==2||input.basis!==doc.basis||input.edition!==edition||input.date!==doc.date||!Array.isArray(input.records)||
     !Array.isArray(input.previous)||!Array.isArray(input.results)||!identifier(input.clientId)||
     !input.exportedAt||!timestamp(input.exportedAt)||typeof input.applicationVersion!=="string")throw Error()
   const {plans,rows}=prepareChecks(doc,true)
