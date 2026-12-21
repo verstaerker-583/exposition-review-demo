@@ -1681,7 +1681,7 @@ export function automaticResults(plan,responses,pass,live=false) {
     const {id,rule}=task, answer=answers.get(id)
     let proof=task.assessment
     let status=task.assessment?.status??task.verdict
-    let sources=task.assessment?.sources??task.sources??[task.source]
+    let sources=task.assessment?.sources??plan.quantities?.[id]?.sources??task.sources??[task.source]
     if(!status && answer){
       const one=evaluateResponses({plan:{...plan,tasks:[task],sections:[...new Set(sources.map(s=>s.section))]},responses:[answer]})
       const detail=one.details?.[0]
@@ -1697,6 +1697,48 @@ export function automaticResults(plan,responses,pass,live=false) {
   })
 }
 
+// Share repeated CAE excerpts and instructions across results and reruns.
+function browserPlans(document) {
+  const values=[], index=new Map()
+  function ref(value){
+    const key=JSON.stringify(value)
+    if(!index.has(key))index.set(key,values.push(value)-1)
+    return index.get(key)
+  }
+  const plans=[]
+  for(const scope of dimensions){
+    if(scope.dimension==="compliance")continue
+    const plan=generateTasks({document,subdimension:scope.id,structured:true})
+    if(!plan.tasks.length)continue
+    for(const task of plan.tasks){
+      if(task.fork===undefined)delete task.fork
+      if(task.sources)task.sources=task.sources.map(ref)
+      if(task.source)task.source=ref(task.source)
+      if(task.prompt)task.prompt=ref(task.prompt)
+    }
+    plans.push(plan)
+  }
+  return {values,plans}
+}
+
+export function unpackPlans({values,plans}) {
+  return plans.map(plan=>({...plan,tasks:plan.tasks.map(task=>({...task,
+    ...(task.sources&&{sources:task.sources.map(id=>values[id])}),
+    ...(task.source!==undefined&&{source:values[task.source]}),
+    ...(task.prompt!==undefined&&{prompt:values[task.prompt]})
+  }))}))
+}
+
+export function excerptsFor(plan,id,stored) {
+  const task=plan.tasks.find(t=>t.id===id)
+  if(!task)return stored??[]
+  if(task.rule==="C03"){
+    const related=plan.tasks.find(t=>t.id===id.replace("/C03/","/C04/"))
+    if(related)return related.sources
+  }
+  return plan.quantities?.[id]?.sources??task.sources??stored??task.assessment?.sources??[task.source]
+}
+
 export function buildResults({ manuals, regulations, firstPass, linkReviews, reviews = [], responses = {}, linkResponses = {}, gapResponses = {}, transitionResponses = {}, structured = false, segmented = false, split = false, fullContext = false }) {
   manuals = expandCivil(manuals)
   regulations = expandCivil(regulations)
@@ -1708,6 +1750,7 @@ export function buildResults({ manuals, regulations, firstPass, linkReviews, rev
   const documents = manuals.documents.map(document => ({
     id: document.id, date: document.versionDate, pages: document.source.pageCount,
     outline: outline(document.sections),
+    ...(firstPass && {checks:browserPlans(document)}),
     imagePages: imagePages(document),
     reviews: dimensions.map(({ id }) => {
       const plan = generateTasks({ document, regulations, subdimension: id, structured, segmented, split, fullContext })

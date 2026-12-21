@@ -1,10 +1,9 @@
-import {expandCivil,generateTasks,automaticResults,responseFormat,normalizeResponse} from "./review.js?v=live1"
+import {excerptsFor,unpackPlans,automaticResults,responseFormat,normalizeResponse} from "./review.js?v=sources3"
 
 const session=new Map()
 const endpoint="https://openrouter.ai/api/v1/"
 const options={credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"}
-const approved="45fba6b594117d9b3b184e905cc93db0854774766414ccb8ba5eb0f325f26d2e"
-let manuals,edition,chapter="",status="",model="qwen/qwen3.5-27b"
+let edition,chapter="",status="",model="qwen/qwen3.5-27b"
 const section=text=>text?.split(" · ")[0]
 const flatten=items=>items.flatMap(item=>[item,...flatten(item[2])])
 const money=value=>value.toLocaleString("de",{maximumSignificantDigits:4})+" USD"
@@ -44,24 +43,8 @@ export function check({data,view,node,select,finalLabels,rows}){
       b.disabled=!list.length
       return b
     }
-    const file=node("input")
-    file.type="file"
-    file.accept=".json"
-    file.hidden=true
-    let pending
-    file.onchange=async()=>{
-      try{
-        const bytes=await file.files[0].arrayBuffer()
-        const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("")
-        if(hash!==approved) throw Error()
-        manuals=expandCivil(JSON.parse(new TextDecoder().decode(bytes)))
-        draw("Handbuch lokal geladen.")
-        if(pending)prepare(doc,pending)
-      }catch{draw("Datei abgelehnt. Bitte die unveränderte Handbuchdatei dieser Version laden.")}
-    }
-    const load=()=>{pending=null;file.click()}
     controls.append(action(rules,"Alle prüfen"))
-    root.replaceChildren(controls,file)
+    root.replaceChildren(controls)
     if(message)root.append(node("p",message))
     function group(parent,name,list){
       const part=visible.filter(r=>list.includes(r.rule))
@@ -95,27 +78,21 @@ export function check({data,view,node,select,finalLabels,rows}){
           (r.batch?" · Lauf "+r.batch:"")+(r.commit?" · "+r.commit.slice(0,7):"")))
         box.append(node("p",r.reason||(r.valid===false?"Die Antwort konnte nicht ausgewertet werden. Bitte die Textstellen prüfen.":"Keine Begründung gespeichert.")),
           node("p",r.location))
-        let sources=r.sources
-        if(!sources&&manuals){
-          const task=plan(review).tasks.find(t=>t.id===r.id)
-          sources=task?.sources??(task?.source?[task.source]:[])
-        }
-        const quotes=sources??detail?.sources??[]
+        const quotes=excerptsFor(plan(review),r.id,r.sources??detail?.sources)
         if(quotes.length){
           const excerpts=node("details",node("summary",quotes.length===2?"Beide Textstellen anzeigen":"Textstellen anzeigen"))
-          for(const s of quotes) excerpts.append(node("blockquote",s.location??s.section," · ",s.quote??s.text??""))
+          for(const s of quotes) excerpts.append(node("blockquote",s.location??s.section," · ",(s.quote||s.text||"Kein lesbarer Zieltext verfügbar.")))
           box.append(excerpts)
-        }else if(!manuals)box.append(button("Handbuch für Textstellen laden",load))
+        }
         box.append(technical)
         if(detail?.reviewed) box.append(node("details",node("summary","Fachliche Nachprüfung"),node("p",detail.reason)))
       }
       return box
     }
-    const plans=new Map()
+    let plans
     function plan(scope){
-      if(!plans.has(scope)) plans.set(scope,generateTasks({document:manuals.documents.find(d=>d.id===doc.id),
-        subdimension:scope.subdimension,structured:true}))
-      return plans.get(scope)
+      plans??=unpackPlans(doc.checks)
+      return plans.find(p=>p.subdimension===scope.subdimension)
     }
     function chapters(items,bySection,scope){
       return items.flatMap(([id,title,children])=>{
@@ -159,7 +136,6 @@ export function check({data,view,node,select,finalLabels,rows}){
       })
     })
     async function prepare(doc,list){
-      if(!manuals){pending=list;file.click();return}
       const jobs=scopes.flatMap(s=>s.rules.some(r=>list.includes(r))?
         plan(s).tasks.filter(t=>list.includes(t.rule)).map(task=>({task,plan:plan(s)})):[])
       const remote=jobs.filter(j=>!j.task.verdict)

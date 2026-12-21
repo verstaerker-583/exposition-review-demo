@@ -535,11 +535,14 @@ function results(data, selected, edition) {
   if(rule) group.scrollIntoView({block:"start"})
 }
 
+let reviewData
 async function load(name) {
-  const response = await fetch(name + ".v1.json?v=results",{cache:"no-cache"})
+  if(name==='review' && reviewData)return reviewData
+  const response = await fetch(name + ".v1.json?v=sources3",{cache:"no-cache"})
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)
+  if(name==="review")reviewData=data
   return data
 }
 
@@ -557,7 +560,7 @@ async function render() {
     if (hash !== location.hash) return
     view.replaceChildren()
     if(page==="check") {
-      const {check}=await import("./check.js?v=tree2")
+      const {check}=await import("./check.js?v=sources3")
       if(hash===location.hash) check({data,view,node,select,finalLabels,rows:latestOriginals(data)})
       return
     }
