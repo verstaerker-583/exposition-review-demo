@@ -1,5 +1,5 @@
-import {expandDocument,flatten} from "./review.js?v=cae6"
-import {check,sourceAnchor} from "./check.js?v=cae6"
+import {expandDocument,flatten} from "./review.js?v=notes1"
+import {check,sourceAnchor} from "./check.js?v=notes1"
 const view = document.querySelector("#view")
 const title = document.querySelector("h1")
 
@@ -56,7 +56,7 @@ function htmlBlock(b,linked=text=>[text??""]){
   if(b.type==="table"){
     const grid=node("table")
     if(b.caption)grid.append(node("caption",b.caption))
-    const row=(cells,tag)=>node("tr",...cells.map(c=>node(tag,...(c?.blocks?c.blocks.map(block):linked(c?.text??c)))))
+    const row=(cells,tag)=>node("tr",...cells.map(c=>node(tag,...(c?.blocks?c.blocks.map(block):linked(c?.text??c,c)))))
     if(b.columns)grid.append(node("thead",row(b.columns,"th")))
     grid.append(node("tbody",...b.rows.map(r=>row(r,"td"))))
     for(const [r,c,n] of b.rowSpans??[]){
@@ -126,9 +126,39 @@ async function manual({root,doc,picker,findings,openFinding}){
     return String(text??"").split(/(?<![\p{L}\d.])((?:[A-E]|0)(?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)/gu)
       .map((part,i)=>i%2&&ids.has(part)?manualLink(part,address(part)):part)
   }
-  function block(b){
-    const content=htmlBlock(b,linked)
-    if(content)return content
+  function block(b,part){
+    let count=0
+    function notes(items=[]){
+      return items.map(({marker,text})=>{
+        const body=node("p",node("sup",marker),node("span",...linked(text)))
+        body.id=part.id+"/note"+(++count)
+        body.className="footnote"
+        body.tabIndex=-1
+        return {marker,text,body}
+      })
+    }
+    const group=notes(b.footnotes)
+    const markers=[...group].sort((a,b)=>b.marker.length-a.marker.length)
+    function annotated(text,cell){
+      if(!text)return [""]
+      const own=notes(cell?.footnotes)
+      const candidates=own.length?own:markers
+      const note=candidates.find(({marker})=>text.endsWith(marker)&&
+        (!/^\d/.test(marker)||text.endsWith(" "+marker)))??own.find(n=>text.includes(n.marker))
+      if(!note)return linked(text)
+      const {marker,body}=note
+      const at=text.lastIndexOf(marker)
+      const link=manualLink(marker,body.id)
+      link.title=note.text
+      link.setAttribute("aria-label","Fußnote "+marker)
+      return [...linked(text.slice(0,at).trimEnd()),node("sup",link),
+        ...linked(text.slice(at+marker.length)),...own.map(n=>n.body)]
+    }
+    const content=htmlBlock(b,annotated)
+    if(content){
+      part.append(...group.map(n=>n.body))
+      return content
+    }
     if(b.type==="tableOfContents")return node("ul",...b.entries.map(x=>{
       const text=[x.number,x.title].filter(Boolean).join(" · ")
       return node("li",ids.has(x.number)?manualLink(text,address(x.number)):text)
@@ -158,8 +188,9 @@ async function manual({root,doc,picker,findings,openFinding}){
       article.append(title)
       for(const p of s.content??[]){
         for(const [i,b] of p.blocks.entries()){
-          const part=node("div",block(b))
+          const part=node("div")
           part.id=address(s.id,i+1)
+          part.prepend(block(b,part))
           nodes.set(part.id,part)
           article.append(part)
         }
@@ -189,7 +220,7 @@ async function manual({root,doc,picker,findings,openFinding}){
 let reviewData
 async function load(name) {
   if(name==='review' && reviewData)return reviewData
-  const response = await fetch(name + ".v1.json?v=cae6",{cache:"no-cache"})
+  const response = await fetch(name + ".v1.json?v=notes1",{cache:"no-cache"})
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)

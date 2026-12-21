@@ -182,6 +182,11 @@ const blockLocation = (section,page,n,end) => section +
   (page==null ? "" : " · PDF "+page+(end?"–"+end:""))+" · Block "+n
 const passageId = (section,page,n,path) => [section,page,n,path].filter(v=>v!=null).join(":")
 
+function cellText(cell){
+  if(typeof cell==="string")return cell
+  return [cell?.text,...(cell?.footnotes??[]).map(n=>n.marker+" "+n.text)].filter(Boolean).join(" ")
+}
+
 function passages(sections) {
   const sources = []
   for (const section of sections) {
@@ -191,12 +196,12 @@ function passages(sections) {
       blocks.forEach((block, index) => {
         if (block.role || block.reviewStatus) return
         const number = blockNumbers?.[index] ?? index + 1
-        function emit(text, path, context) {
+        function emit(text, path, context, marker) {
           if (!text || text.includes("[field]")) return
           const id = passageId(section.id,pdfPage,number,path)
           const location = blockLocation(section.id,pdfPage,number,block.pdfPageEnd) +
 
-            (block.type === "list" ? " · Punkt " + path : block.type === "table" ? " · Zeile " + path : "")
+            (marker ? " · Fußnote "+marker : block.type === "list" ? " · Punkt " + path : block.type === "table" ? " · Zeile " + path : "")
           sources.push({ id, section: section.id, title: section.title, location, text,
             ...(context && !context.includes("[field]") && { context }) })
         }
@@ -204,7 +209,7 @@ function passages(sections) {
           if (part.role || part.reviewStatus) return
           if (part.type === "paragraph") emit(part.text, prefix || 1, context)
           if (part.type === "table") {
-            const rowText = row => row.map(cell => typeof cell === "string" ? cell : cell?.text ?? "").join(" | ")
+            const rowText = row => row.map(cellText).join(" | ")
             part.rows.forEach((row, i) => {
               const header = part.columns ?? (i ? part.rows[0] : [])
               const line = rowText(row.map((cell,j)=>{
@@ -224,6 +229,7 @@ function passages(sections) {
         }
         visit(block, "", block.parentItem ? parents.get(block.parentItem.join()) :
           block.type === "list" ? blocks[index - 1]?.text : undefined)
+        block.footnotes?.forEach(({marker,text},i)=>emit(text,"note"+(i+1),undefined,marker))
 
       })
     }
@@ -861,7 +867,7 @@ function announcedUnits(document, lines) {
           }
         }
         const affected=[...new Set([...blanks,...uncertain])]
-        for(const k of affected) refs.push(cite(s.id,tableCell.location+" · Zeile "+(k+1),rows[k].map(x=>x?.text??x??"").join(" | ")))
+        for(const k of affected) refs.push(cite(s.id,tableCell.location+" · Zeile "+(k+1),rows[k].map(cellText).join(" | ")))
         refs.push(cite(s.id,tableCell.location,columns.join(" | ")))
         if (uncertain.length || (blanks.length && (!/\b(?:je|jede\w*|alle\w*)\b/i.test(text) || rest.length!==tableIndex+1 || s.children?.length)))
           finish("notice","Zuordnung oder Ausnahme für "+names+" in den markierten Zeilen klären.")
@@ -1094,7 +1100,7 @@ function transitionTasks(document){
   // Include structured lists inside table cells without changing other rules.
   function nested(block){
     if(typeof block==="string")return block
-    return [block?.text,...(block?.blocks??block?.items??block?.children??[]).map(nested)].filter(Boolean).join(" ")
+    return [cellText(block),...(block?.blocks??block?.items??block?.children??[]).map(nested)].filter(Boolean).join(" ")
   }
   function enrich(sections){
     return sections.map(s=>({...s,content:(s.content??[]).filter(p=>!p.role&&!p.reviewStatus).map(p=>({...p,
