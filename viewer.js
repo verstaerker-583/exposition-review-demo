@@ -112,7 +112,7 @@ function validation({ runs, crosscheck = [] }) {
   const ids = [...new Set(runs.map(r => r.commit))]
   const label = r => String(ids.indexOf(r.commit) + 1).padStart(2, "0")
   const rows = [...runs].sort((a,b) => label(b).localeCompare(label(a)))
-  view.append(node("p", "Lauf 04 · Beide Regeln haben die Blindabnahme bestanden. Alle 80 ausgewählten Textpaare wurden richtig beurteilt. Die inzwischen erweiterte Auswahl hat noch keine eigene Blindabnahme. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
+  view.append(node("p", "Lauf 05 · Beide Regeln verfehlen die Abnahme. Von 80 Fällen führten 59 zu Prüfaufträgen (C01 25, C02 34). Die Auswahl übersah vier Fehler bei C01 und drei bei C02. Qwen übersah einen weiteren bei C01. Alle 59 Antworten waren gültig. Lauf 04 bewertete bereits ausgewählte Paare. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
     table(["Lauf", "Regel", "Modell", "Commit", "Fehlerfälle", "Gegenbeispiele", "Treffer", "Fehlalarme", "Offen", "Ungültig", "Präzision", "Sensitivität"],
       rows.map(r => [label(r), r.rule, r.model, r.commit, r.positives, r.negatives, r.tp, r.fp, r.open, r.invalid, r.precision, r.sensitivity])),
     node("h2", "Modellurteile vor der Formatprüfung"),
