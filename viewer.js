@@ -442,22 +442,51 @@ function results(data, selected, edition) {
   const filters = node("div")
   filters.className="q-filters"
   const choose=(title,choices,value)=>select(title,choices,value,()=>refresh())
+  const titles={Titel:"Titelblatt",Verzeichnis:"Inhaltsverzeichnis","0":"Übersicht",
+    A:"Allgemeine Beschreibung",B:"Allgemeine Verfahren",C:"Instandhaltung",
+    D:"Aufrechterhaltung der Lufttüchtigkeit",E:"Begleitdokumente"}
+  const chapter=choose("Kapitel",[["","Alle Kapitel"]],"")
+  const picker=chapter.querySelector("select")
+  function updateChapters(version){
+    const available=new Set(documents.filter(d=>!version||d.id===version)
+      .flatMap(d=>Object.values(d.reviews[0].coverage).flat()).map(id=>id.split(".")[0]))
+    const selected=picker.value
+    picker.length=1
+    const order=["Titel","0","Verzeichnis","A","B","C","D","E"]
+    for(const id of new Set([...order,...available])){
+      if(!available.has(id)) continue
+      const label=titles[id] && id.length===1 ? id+" · "+titles[id] : titles[id]??id
+      picker.add(new Option(label,id))
+    }
+    picker.value=available.has(selected) ? selected : ""
+  }
+  function inChapter(text,id){
+    // Repeated PDF locations may include diagram node letters. Only match section IDs.
+    const parts=(text??"").split(" · ")
+    return parts.some((part,i)=>(i===0 || parts[i+1]?.startsWith("PDF ")) &&
+      (part===id || part.startsWith(id+".")))
+  }
   const search=node("input")
   search.type="search"
   search.placeholder="Abschnitt, Seite oder Ziel"
   search.oninput=()=>refresh()
   filters.append(choose("Regel",[["","Alle Regeln"],...ids.map(id=>[id,id+" · "+name(id)])],rule),
-    choose("Fassung",[["","Alle Fassungen"],...documents.map(d=>[d.id,d.id])],doc),
+    choose("Fassung",[["","Alle Fassungen"],...documents.map(d=>[d.id,d.id])],doc),chapter,
     choose("Endergebnis",[["","Alle Ergebnisse"],...Object.entries(finalLabels)],""),
     choose("Prüfweg",[["","Alle Prüfwege"],...[...new Set(all.map(x=>x.model))].sort().map(m=>[m,method(m)])],""),
     node("label","Fundstelle suchen",search))
   const output=node("div")
-  group.append(filters,output)
+  group.append(filters,node("small","Der Kapitelfilter berücksichtigt auch Unterkapitel und Verweisziele."),output)
   const order=Object.keys(finalLabels)
   function refresh(){
-    const [code,version,status,model]=Array.from(filters.querySelectorAll("select"),s=>s.value)
+    const [code,version,,status,model]=Array.from(filters.querySelectorAll("select"),s=>s.value)
+    if(picker.dataset.version!==version){
+      updateChapters(version)
+      picker.dataset.version=version
+    }
     const query=search.value.toLowerCase().trim().split(/\s+/)
     const rows=all.filter(x=>(!code || x.rule===code) && (!version || x.doc===version)
+      && (!picker.value || inChapter(x.location,picker.value) || inChapter(x.target,picker.value))
       && (!status || x.status===status) && (!model || x.model===model)
       && query.every(word=>[x.location,x.target,x.doc,x.rule].join(" ").toLowerCase().includes(word)))
     rows.sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status))

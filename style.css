@@ -106,7 +106,7 @@ footer { margin-top: 32px; border-top: 1px solid #d5dfe5; padding-top: 18px }
 .consolidated td:first-child { white-space:normal; min-width:190px }
 .consolidated + details { margin:16px 0 32px }
 .locations { scroll-margin-top:16px }
-.q-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:12px }
+.q-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr)); gap:12px }
 .q-filters label { min-width:0 }
 .q-filters input { font:inherit; padding:12px; border:1px solid #d5dfe5; border-radius:9px; width:100%; min-width:0 }
 .locations table { font-size:14px; white-space:normal; overflow-wrap:anywhere; table-layout:fixed }
@@ -129,6 +129,6 @@ footer { margin-top: 32px; border-top: 1px solid #d5dfe5; padding-top: 18px }
 @media(max-width:480px){
  nav { gap:10px; font-size:14px }
  .q-filters { grid-template-columns:repeat(2,minmax(0,1fr)) }
- .q-filters label:last-child { grid-column:1/-1 }
+ .q-filters input { padding:10px 6px }
  .q-filters select { font-size:14px }
 }
