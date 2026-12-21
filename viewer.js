@@ -110,6 +110,7 @@ function review(data, documentId, subdimension, rule) {
     card.append(node("p", f.reason))
     if (f.provision) card.append(node("p", f.provision))
   }
+  if (review.subdimension === "missingLinks") card.append(node("p", "Gezählt wird der verweisende Abschnitt. C04 wurde stichprobenartig geprüft. Unbeantwortete Aufträge bleiben offen."))
   const active = review.rules.includes(rule) ? rule : null
   view.append(controls, methods(data, doc.id, scope.id, active), blindLink(data, scope.id, active), card)
 }
@@ -180,7 +181,7 @@ function validation({ runs, crosscheck = [] }) {
   if (!runs.length) return view.append(node("article", "Noch keine Regeln im Blindtest. Es liegen keine Erfolgswerte vor."))
   const label = r => r.batch
   const rows = [...runs].sort((a,b) => label(b).localeCompare(label(a)))
-  view.append(node("p", "C01 hat Lauf 06 bestanden. C02 hat Lauf 07 mit 20 Treffern und einem Fehlalarm bestanden. Alle 40 Fälle der neuen C02-Serie führten zu gültigen Antworten. Seit Lauf 05 zählen auch Fehler ohne Prüfauftrag als verpasst. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
+  view.append(node("p", "Die Blindabnahme für C03 und C04 steht aus. C01 hat Lauf 06 bestanden. C02 hat Lauf 07 mit 20 Treffern und einem Fehlalarm bestanden. Alle 40 Fälle der neuen C02-Serie führten zu gültigen Antworten. Seit Lauf 05 zählen auch Fehler ohne Prüfauftrag als verpasst. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
     table(["Lauf", "Regel", "Modell", "Commit", "Fehlerfälle", "Gegenbeispiele", "Treffer", "Fehlalarme", "Offen", "Ungültig", "Präzision", "Sensitivität"],
       rows.map(r => [label(r), r.rule, r.model, r.commit, r.positives, r.negatives, r.tp, r.fp, r.open, r.invalid, r.precision, r.sensitivity])),
     node("h2", "Modellurteile vor der Formatprüfung"),
