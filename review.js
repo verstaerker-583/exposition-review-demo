@@ -1903,8 +1903,8 @@ export function publicReview({version,dimensions,rules,documents}){
   }))}
 }
 
-export function prepareChecks(doc,includeModel=false,session=new Map(),useSaved=true){
-  const saved=new Map(doc.reviews.flatMap(s=>s.records).map(r=>[r.id,r]))
+export function prepareChecks(doc,includeModel=false,session=new Map(),useSaved=true,imported=null){
+  const saved=imported??new Map(doc.reviews.flatMap(s=>s.records).map(r=>[r.id,r]))
   const rows=[],requests=[],plans=unpackPlans(doc.checks)
   for(const plan of plans){
     const tasks=plan.tasks.filter(t=>includeModel||ruleModes[t.rule]==="local")
@@ -1997,7 +1997,15 @@ export function comparisonCount(rows,metric){
 
 export function reviewEntries(data,doc,plans,rows,records){
   const edition=doc.id
-  const sources=r=>excerptsFor(plans.find(p=>p.subdimension===r.scope),r.id,r.sources).filter(s=>s&&(s.text||s.quote))
+  const sources=r=>{
+    const plan=plans.find(p=>p.subdimension===r.scope)
+    const list=excerptsFor(plan,r.id,r.sources).filter(s=>s&&(s.text||s.quote))
+    if(r.rule==="H02"&&r.target&&!list.some(s=>s.location===r.target)){
+      const proof=plan.tasks.find(t=>t.id===r.id)?.parts?.find(p=>p.location===r.target)
+      if(proof)return [...list,proof]
+    }
+    return list
+  }
   const runs=new Map()
   for(const r of data.runs){
     if(r.basis!=="blind"||r.mode!=="rules")continue
@@ -2021,33 +2029,73 @@ export function reviewEntries(data,doc,plans,rows,records){
   return {current,byId,latest,sources,order}
 }
 
-export function mergeProtocol(data,doc,byId,records,input){
+export const applicationVersion="2.0.0"
+
+export function protocolResults(rows,latest){
+  return rows.map(r=>({
+    id:r.id,rule:r.rule,revision:latest(r.rule)?.commit??"",location:r.location,target:r.target,
+    model:r.direct?"local":r.pending?null:r.model,checkedAt:r.checkedAt??null,
+    resultClass:r.resultClass,reason:r.reason??"",pending:r.pending
+  }))
+}
+
+const timestamp=x=>x===null||typeof x==="string"&&Number.isFinite(Date.parse(x))
+const identifier=x=>typeof x==="string"&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x)
+
+// Validate the entire replacement before changing the edition's stored state.
+export function readProtocol(data,doc,input){
   const edition=doc.id
-  if(input.version!==1||input.edition!==edition||input.date!==doc.date||!Array.isArray(input.records)||!Array.isArray(input.previous))throw Error()
-  const next=[...records],seen=new Set()
-  let conflicts=0,archived=0
-  for(const row of [...input.records,...input.previous]){
+  if(input.version!==2||input.edition!==edition||input.date!==doc.date||!Array.isArray(input.records)||
+    !Array.isArray(input.previous)||!Array.isArray(input.results)||!identifier(input.clientId)||
+    !input.exportedAt||!timestamp(input.exportedAt)||typeof input.applicationVersion!=="string")throw Error()
+  const {plans,rows}=prepareChecks(doc,true)
+  const {latest}=reviewEntries(data,doc,plans,rows,[])
+  const expected=new Map(protocolResults(rows,latest).map(r=>[r.id,r]))
+  const imported=new Map()
+  for(const r of input.results){
+    const base=expected.get(r.id)
+    const proof=base?.rule==="H02"&&base.model!=="local"&&!r.pending&&
+      plans.flatMap(p=>p.tasks).find(t=>t.id===r.id)?.parts?.some(p=>p.location===r.target)
+    if(!base||["rule","revision","location"].some(k=>r[k]!==base[k])||(r.target!==base.target&&!proof)||
+      typeof r.reason!=="string"||!timestamp(r.checkedAt)||typeof r.pending!=="boolean")throw Error()
+    expected.delete(r.id)
+    if(base.model==="local"){
+      if(r.model!=="local"||r.pending||r.resultClass!==base.resultClass||r.reason!==base.reason)throw Error()
+    }else if(r.pending){
+      if(r.resultClass!==null||r.model!==null||r.reason)throw Error()
+    }else{
+      if(typeof r.model!=="string"||!r.model||r.model==="local"||!["finding","clear","technical","failed"].includes(r.resultClass))throw Error()
+      const {id,rule,location,target,model,checkedAt,resultClass,reason}=r
+      imported.set(id,{id,rule,location,target,model,checkedAt,resultClass,reason})
+    }
+  }
+  if(expected.size)throw Error()
+  const active=prepareChecks(doc,true,new Map(),true,imported)
+  const {byId}=reviewEntries(data,doc,active.plans,active.rows,[])
+  const records=[],seen=new Set()
+  for(const [active,list] of [[true,input.records],[false,input.previous]])for(const row of list){
     const f=row.finding
     if(!f||f.edition!==edition||f.date!==doc.date||typeof f.id!=="string"||!f.id.startsWith(edition+"/")||
       typeof f.rule!=="string"||!Object.hasOwn(data.rules,f.rule)||!f.id.startsWith(edition+"/"+f.rule+"/")||f.resultClass!=="finding"||typeof f.location!=="string"||
       !["target","reason","revision","description","model"].every(k=>typeof f[k]==="string")||
       !Array.isArray(f.sources)||!f.sources.every(s=>typeof s.text==="string"&&typeof s.location==="string")||
       typeof row.comment!=="string"||!Object.hasOwn(ratings,row.rating)||typeof row.rating!=="string"||
-      (row.updated!==null&&(typeof row.updated!=="string"||!Number.isFinite(Date.parse(row.updated)))))throw Error()
+      !timestamp(row.updated)||(row.clientId!=null&&!identifier(row.clientId)))throw Error()
     const normalized={id:f.id,edition,date:f.date,rule:f.rule,revision:f.revision,description:f.description,
       location:f.location,target:f.target,resultClass:f.resultClass,reason:f.reason,model:f.model,
       sources:f.sources.map(({location,text})=>({location,text}))}
     const key=JSON.stringify(normalized)
     if(seen.has(key))throw Error()
     seen.add(key)
-    if(!row.updated&&row.rating==="open"&&!row.comment)continue
-    if(JSON.stringify(byId.get(f.id)?.finding)!==key)archived++
-    const i=next.findIndex(x=>JSON.stringify(x.finding)===key)
-    const item={finding:normalized,rating:row.rating,comment:row.comment,updated:row.updated}
-    if(i<0)next.push(item)
-    else if(next[i].rating!==item.rating||next[i].comment!==item.comment){conflicts++;next[i]=item}
+    if(active){
+      if(JSON.stringify(byId.get(f.id)?.finding)!==key)throw Error()
+      byId.delete(f.id)
+    }
+    if(row.updated||row.rating!=="open"||row.comment)
+      records.push({finding:normalized,rating:row.rating,comment:row.comment,updated:row.updated,clientId:row.clientId??null})
   }
-  return {next,conflicts,archived}
+  if(byId.size)throw Error()
+  return {records,imported}
 }
 
 // Human decisions change the queue, never the machine totals.
@@ -2065,7 +2113,3 @@ export function workList(doc,rows,{chapter,rule,status,group},{byId,order}){
   return {counts:resultMetrics(scope),visible,total:work.length,ids,next}
 }
 
-export function validationStatus(r){
-  if(r.positives<20||r.negatives<20)return null
-  return r.tp>=.9*r.positives&&r.tp>=.9*(r.tp+r.fp)
-}

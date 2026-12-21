@@ -1,5 +1,5 @@
 import {prepareChecks,checkTree,ruleInfo,filterChecks,comparisonCount,responseFormat,modelResult,
-  flatten,ratings,reviewEntries,mergeProtocol,workList,validationStatus} from "./review.js?v=queue1"
+  flatten,ratings,reviewEntries,readProtocol,protocolResults,applicationVersion,workList} from "./review.js?v=book2"
 
 export const session=new Map()
 const endpoint="https://openrouter.ai/api/v1/"
@@ -10,36 +10,55 @@ const money=value=>value.toLocaleString("de",{maximumSignificantDigits:4})+" USD
 
 
 const state={edition:"",chapter:"",status:"finding",group:"",rule:"",includeModel:false,useSaved:true,filter:"",focus:""}
+export function sourceAnchor(edition,location){
+  const [,id,page,block]=/^([^·]+?)(?: · PDF (\d+)(?:–\d+)? · Block (\d+)| · |$)/.exec(location)??[]
+  return ["manual",edition,id,...(block?[page,block]:[])].join("/")
+}
+
+const clientId=(()=>{
+  const key="exposition-review.clientId"
+  try{
+    const id=localStorage.getItem(key)??crypto.randomUUID()
+    localStorage.setItem(key,id)
+    return id
+  }catch{return crypto.randomUUID()}
+})()
 const books=new Map()
 function bookFor(doc){
   if(books.has(doc.id))return books.get(doc.id)
   const key="exposition-review.v1."+doc.id
-  let raw=null,records=[],blocked=false
+  let raw=null,records=[],blocked=false,imported=null
   try{
     raw=localStorage.getItem(key)
-    if(raw)records=JSON.parse(raw)
+    if(raw){
+      const value=JSON.parse(raw)
+      records=Array.isArray(value)?value:value.records
+      if(value.imported)imported=new Map(value.imported)
+    }
     if(!Array.isArray(records)||records.some(r=>!r?.finding?.id||!Object.hasOwn(ratings,r.rating)))throw Error()
-  }catch{blocked=true;records=[]}
-  const book={records,blocked,save(next){
+  }catch{blocked=true;records=[];imported=null}
+  const book={records,imported,blocked,save(next,replacement=book.imported){
     try{
       if(blocked||localStorage.getItem(key)!==raw)throw Error()
-      const value=JSON.stringify(next)
+      const value=JSON.stringify({records:next,imported:replacement?[...replacement]:null})
       localStorage.setItem(key,value)
       raw=value
     }catch{book.blocked=true}
+    book.imported=replacement
     book.records=next
   }}
   books.set(doc.id,book)
   return book
 }
 
-export function check({data,view,node,select,table,labels,capabilities,page,selection}){
+export function check({manual,htmlBlock,data,view,node,select,table,labels,capabilities,page,selection}){
   const metrics={...labels,pending:"Noch nicht geprüft",checked:"Durchgeführt"}
   const [edition,rule,status,mode,saved,chapter]=selection
   if(page==="check"&&data.documents.some(d=>d.id===edition)&&Object.hasOwn(metrics,status)){
     Object.assign(state,{edition,rule,status,includeModel:mode!=="local",useSaved:saved!=="off",chapter:chapter||"",focus:""})
   }
   if(page==="comparison"&&Object.hasOwn(metrics,edition))state.status=edition
+  if(page==="manual"&&data.documents.some(d=>d.id===edition))state.edition=edition
   state.edition ||= data.documents[0].id
   const root=node("div")
   root.className="checks "+page
@@ -63,13 +82,13 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
     const index=new Map(outline.map(([id],i)=>[id,i]))
     if(!index.has(state.chapter))state.chapter=""
     const {chapter,status}=state
-    const prepared=d=>prepareChecks(d,includeModel,session,useSaved)
+    const prepared=d=>prepareChecks(d,includeModel,session,useSaved,bookFor(d).imported)
     const book=bookFor(doc)
-    const save=records=>{
-      book.save(records)
+    const save=(records,imported)=>{
+      book.save(records,imported)
       if(book.blocked)root.prepend(warning)
     }
-    const picker=select("Fassung",data.documents.map(d=>[d.id,d.id]),edition,v=>change({edition:v,chapter:"",focus:""}))
+    const picker=select("Fassung",data.documents.map(d=>[d.id,d.id]),edition,v=>{if(page==="manual")history.replaceState(null,"","#manual");change({edition:v,chapter:"",focus:"",filter:""})})
     const mode=node("div")
     mode.className="mode"
     for(const enabled of [false,true])mode.append(button(enabled?"Lokal + Modell":"Lokal",()=>
@@ -81,7 +100,7 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
       toggle.type="checkbox"
       toggle.checked=useSaved
       toggle.onchange=()=>change({useSaved:toggle.checked})
-      const label=node("label",toggle," Vorliegende Modellergebnisse verwenden")
+      const label=node("label",toggle," Gespeicherte Ergebnisse einbeziehen")
       label.className="toggle"
       bar.append(label)
     }
@@ -89,7 +108,7 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
     const controls=node("div")
     controls.className="checkFilters"
     root.replaceChildren()
-    if(page!=="protocol")root.append(bar)
+    if(page!=="manual")root.append(bar)
     root.append(controls)
     if(message)root.append(node("p",message))
     if(page==="comparison"){
@@ -116,12 +135,19 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
       root.append(matrix.length?table(["Unterdimension","Regel",...data.documents.map(d=>d.id)],matrix):node("p","Keine Prüfungen für diese Auswahl."))
       return
     }
-    const {plans,rows,requests}=page==="protocol"?prepareChecks(doc,true,session):prepared(doc)
+    const {plans,rows,requests}=prepared(doc)
     const local=rows.filter(r=>r.direct)
     const entriesForDoc=reviewEntries(data,doc,plans,rows,book.records)
     const {sources,latest,current,byId}=entriesForDoc
+    function openFinding(entry){
+      Object.assign(state,{focus:entry.finding.id,group:state.group||(entry.rating==="open"?"":"chapter"),chapter:"",rule:"",status:"finding"})
+    }
+    if(page==="manual"){
+      manual({root,doc,picker,data,findings:current,openFinding})
+      return
+    }
     function edit(entry,values){
-      Object.assign(entry,values,{updated:new Date().toISOString()})
+      Object.assign(entry,values,{clientId,updated:new Date().toISOString()})
       save(book.records.includes(entry)?book.records:[...book.records,entry])
     }
     function comment(entry){
@@ -136,8 +162,12 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
     if(book.blocked)root.prepend(warning)
 
     if(page==="protocol"){
-      const previous=book.records.filter(x=>!current.includes(x))
-      const report=()=>({version:1,edition,date:doc.date,records:current,previous:book.records.filter(x=>!current.includes(x))})
+      function report(){
+        const all=prepareChecks(doc,true,session,true,book.imported)
+        const {current,latest}=reviewEntries(data,doc,all.plans,all.rows,book.records)
+        return {version:2,applicationVersion,clientId,exportedAt:new Date().toISOString(),edition,date:doc.date,
+          results:protocolResults(all.rows,latest),records:current,previous:book.records.filter(x=>!current.includes(x))}
+      }
       function download(){
         const a=node("a")
         a.href=URL.createObjectURL(new Blob([JSON.stringify(report(),null,2)],{type:"application/json"}))
@@ -152,15 +182,21 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
       file.onchange=async()=>{
         if(!file.files.length)return
         try{
-          const input=JSON.parse(await file.files[0].text())
-          const {next,conflicts,archived}=mergeProtocol(data,doc,byId,book.records,input)
+          const selected=file.files[0]
+          file.value=""
+          const input=JSON.parse(await selected.text())
+          const {records,imported}=readProtocol(data,doc,input)
           if(!file.isConnected||state.edition!==edition)return
-          if(conflicts&&!confirm(conflicts+" abweichende lokale Einstufungen oder Kommentare durch die importierten Angaben ersetzen?"))return
-          save(next)
-          draw("Prüfprotokoll übernommen."+(archived?" "+archived+" abweichende Befunde separat aufbewahrt.":""))
-        }catch{draw("Import abgelehnt. Bitte Dateiformat und Fassung prüfen.")}
+          const live=[...session.keys()].filter(id=>id.startsWith(edition+"/"))
+          if((book.records.length||book.imported||live.length)&&
+            !confirm("Arbeitsstand für "+edition+" einschließlich Ergebnissen, Einstufungen und Kommentaren vollständig ersetzen?"))return
+          save(records,imported)
+          for(const id of live)session.delete(id)
+          Object.assign(state,{filter:"",focus:"",useSaved:true})
+          draw("Prüfprotokoll übernommen.")
+        }catch{draw("Import abgelehnt. Bitte vollständiges Prüfprotokoll (Version 2), Regelstand und Fassung prüfen.")}
       }
-      controls.append(picker,button("JSON exportieren",download),button("JSON importieren",()=>file.click()),file)
+      controls.append(picker,button("Fassung exportieren (JSON)",download),button("JSON importieren",()=>file.click()),file)
       const filters=node("div",button("Alle · "+current.length,()=>change({filter:""}),!state.filter))
       filters.className="actions"
       for(const [key,label] of Object.entries(ratings)){
@@ -168,19 +204,18 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
         if(n||state.filter===key)filters.append(button(label+" · "+n,()=>change({filter:key}),state.filter===key))
       }
       const done=current.filter(e=>e.rating!=="open").length
-      root.append(node("p",done+" von "+current.length+" bearbeitet · Lokal + Modell · Speicherung in diesem Browser"),filters)
+      root.append(node("p",done+" von "+current.length+" bearbeitet · Export enthält die vollständige Fassung."),filters)
       const entries=current.filter(x=>!state.filter||state.filter===x.rating)
       if(entries.length)root.append(table(["Fundstelle","Regel","Einstufung","Kommentar"],entries.map(entry=>{
         const f=entry.finding
         const a=node("a",f.location+(f.target?" → "+f.target:""))
         a.href="#check"
-        a.onclick=()=>Object.assign(state,{includeModel:true,useSaved:true,focus:f.id,group:state.group||(entry.rating==="open"?"":"chapter"),chapter:"",rule:"",status:"finding"})
+        a.onclick=()=>openFinding(entry)
         const choice=select("Einstufung",Object.entries(ratings),entry.rating,rating=>{edit(entry,{rating});draw()})
         choice.className="rating"
         return [a,f.rule,choice,comment(entry)]
       })))
       else root.append(node("p","Keine Mangelverdachtsfälle für diese Auswahl."))
-      if(previous.length)root.append(node("p",previous.length+" frühere oder abweichende Bewertungen sind im Export separat enthalten."))
       return
     }
 
@@ -200,13 +235,14 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
     summary.className="actions metrics"
     for(const [key,n] of Object.entries(counts)){
       if(key!==status&&(!n||(key==="checked"&&!counts.pending)))continue
-      const choice=button((metrics[key]??"Alle")+" · "+n,()=>change({status:key,focus:""}),status===key)
+      const label=key==="finding"&&!group&&status==="finding"?"Mangelverdacht · "+ids.length+" offen":(metrics[key]??"Alle")+" · "+n
+      const choice=button(label,()=>change({status:key,focus:""}),status===key)
       choice.value=key
       summary.append(choice)
     }
     root.append(summary)
     if(total){
-      const progress=node("p",(total-ids.length)+" von "+total+" bearbeitet · "+ids.length+" offen")
+      const progress=node("p",(total-ids.length)+" von "+total+" bearbeitet")
       progress.className="progress"
       root.append(progress)
     }
@@ -228,21 +264,18 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
     }
     function evaluate(r,box){
       const item=byId.get(r.id)
-      const actions=node("div"),navigation=node("div")
-      actions.className=navigation.className="actions"
-      const i=ids.indexOf(r.id)
+      const actions=node("div")
+      actions.className="actions"
       box.firstChild.append(" · "+ratings[item.rating])
       for(const [key,label] of Object.entries(ratings)){
-        if(key==="open"&&item.rating==="open")continue
-        actions.append(button(key==="open"?"Wieder öffnen":label,()=>{
-          edit(item,{rating:key})
-          change({focus:key==="open"?r.id:next(r.id)??(group?r.id:"")})
-        },key===item.rating))
+        if(key==="open")continue
+        const active=key===item.rating
+        actions.append(button(label,()=>{
+          edit(item,{rating:active?"open":key})
+          change({focus:active?r.id:next(r.id)??(group?r.id:"")})
+        },active))
       }
-      if(i>0)navigation.append(button("← Zurück",()=>reveal(ids[i-1])))
-      if(i>=0&&ids.length>1)navigation.append(button("Überspringen →",()=>reveal(next(r.id))))
       box.append(comment(item),actions)
-      if(navigation.childElementCount)box.append(navigation)
     }
     function quote(source){
       const text=source.quote||source.text
@@ -250,8 +283,10 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
       if(!parts)return node("blockquote",text)
       const container=node("div")
       container.className="original"
-      let offset=0,last="",block,sectionId=""
+      let offset=0,last="",sectionId="",part
+      const flush=()=>{if(part)container.append(htmlBlock(part));part=null}
       for(const [id,length,tag,key] of parts){
+        if(last!==key+tag||sectionId!==id)flush()
         if(sectionId!==id){
           sectionId=id
           const title=outline[index.get(id)]?.[1]
@@ -260,13 +295,17 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
         }
         const line=text.slice(offset,offset+length)
         offset+=length+1
-        if(tag==="p")container.append(node("p",line))
-        else{
-          if(last!==key+tag){block=node(tag==="li"?"ul":"table");container.append(block)}
-          block.append(tag==="li"?node("li",line):node("tr",...line.split(" | ").map(cell=>node("td",cell))))
+        if(tag==="p")part={type:"paragraph",text:line}
+        else if(tag==="li"){
+          part??={type:"list",items:[]}
+          part.items.push(line)
+        }else{
+          part??={type:"table",rows:[]}
+          part.rows.push(line.split(" | "))
         }
         last=key+tag
       }
+      flush()
       return container
     }
 
@@ -281,11 +320,6 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
       if(r){
         const [,batch,note]=capabilities[code]
         if(r.batch===batch&&note)box.append(node("p",note))
-        const values=[["Präzision",r.precision],["Sensitivität",r.sensitivity]].filter(([,v])=>v!=null&&v!=="–")
-        const passed=validationStatus(r)
-        box.append(node("details",node("summary","Zuverlässigkeit"+(passed!==null?(passed?" · Ziel erreicht":" · Ziel verfehlt"):"")),
-          node("p",values.map(([k,v])=>k+" "+v).join(" · ")),
-          node("p",(r.model==="JavaScript"?"Lokal":r.model)+" · "+r.tp+" von "+r.positives+" Fehlern erkannt · "+r.fp+" Fehlalarme bei "+r.negatives+" Gegenbeispielen")))
       }
       if(total>done)box.append(button(pending?"Prüfen":"Erneut prüfen",()=>prepare(doc,[code])))
       return box
@@ -309,7 +343,14 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
         if(quotes.length){
           const excerpts=node("details",node("summary","Textstellen"))
           excerpts.open=r.resultClass==="finding"
-          for(const s of quotes)excerpts.append(node("small",s.location??s.section),quote(s))
+          for(const s of quotes){
+            const where=s.location??s.section
+            const link=node("a",where)
+            link.href="#"+sourceAnchor(edition,where)
+            link.title="Im Handbuch öffnen"
+            link.onclick=()=>{state.focus=r.id}
+            excerpts.append(node("small",link),quote(s))
+          }
           box.append(excerpts)
         }else box.append(node("small",r.location))
         if(group!=="rule")box.append(details(ruleInfo(rows,r.rule)))
@@ -414,7 +455,7 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
                 messages:[{role:"user",content:JSON.stringify(task)}]})})
             if(!response.ok)throw Error()
             const payload=await response.json().catch(()=>null)
-            results.push({...modelResult(plan,task,payload?.choices?.[0]),scope:plan.subdimension,model})
+            results.push({...modelResult(plan,task,payload?.choices?.[0]),scope:plan.subdimension,model,checkedAt:new Date().toISOString()})
           }
           if(!dialog.isConnected||!dialog.open)return
           for(const result of results)session.set(result.id,result)
@@ -425,7 +466,7 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
           if(!dialog.isConnected||!dialog.open||abort.signal.aborted)return
           const job=remote[results.length]
           if(!job)throw Error("Fehler bei der Ergebnisanzeige")
-          results.push({...modelResult(job.plan,job.task,null,"request"),scope:job.plan.subdimension,model})
+          results.push({...modelResult(job.plan,job.task,null,"request"),scope:job.plan.subdimension,model,checkedAt:new Date().toISOString()})
           for(const result of results)session.set(result.id,result)
           dialog.close()
           draw("Prüfung fehlgeschlagen. Weitere Anfragen wurden gestoppt. Bereits versandte Anfragen können Kosten verursachen.")
