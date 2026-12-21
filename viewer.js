@@ -44,7 +44,13 @@ function htmlBlock(b,linked=text=>[text??""]){
   if(b.type==="list"){
     const list=node(b.style==="ordered"?"ol":"ul")
     if(b.start)list.start=b.start
-    for(const item of b.items)list.append(node("li",...linked(item.text??item),...(item.children??[]).map(block)))
+    for(const [i,item] of b.items.entries()){
+      const li=node("li",...linked(item.text??item),...(item.children??[]).map(block))
+      const marker=item.marker??b.marker?.replace(/^1/,String((b.start??1)+i))
+      if(marker)li.dataset.marker=marker==="o"?"○":marker==="·"?"•":marker
+      if(item.marker&&/^\d/.test(item.marker))li.value=parseInt(item.marker,10)
+      list.append(li)
+    }
     return list
   }
   if(b.type==="table"){
@@ -145,14 +151,77 @@ async function manual({root,doc,picker,findings,openFinding}){
       title.id=address(s.id)
       nodes.set(title.id,title)
       article.append(title)
+      let parent,roman,letters,carry
       for(const p of s.content??[]){
-        article.append(node("small","PDF "+p.pdfPage))
-        p.blocks.forEach((b,i)=>{
-          const part=node("div",block(b))
-          part.id=address(s.id,p.pdfPage,i+1)
-          nodes.set(part.id,part)
-          article.append(part)
-        })
+        const tag=(element,i)=>{
+          element.id=address(s.id,p.pdfPage,i+1)
+          nodes.set(element.id,element)
+          return element
+        }
+        for(let i=0;i<p.blocks.length;i++){
+          const b=p.blocks[i]
+          const hint=selected.layout?.[[s.id,p.pdfPage,i+1].join("/")]
+          if(hint?.table){
+            const grid=node("table")
+            let span
+            for(const [j,row] of hint.table.entries()){
+              const tr=grid.insertRow()
+              for(const cell of row){
+                const td=node(j?"td":"th")
+                for(const n of [cell].flat()){
+                  if(td.childNodes.length)td.append(" ")
+                  td.append(tag(node("span",...linked(p.blocks[n-1].text)),n-1))
+                  i=n-1
+                }
+                tr.append(td)
+                if(tr.cells.length===2)span=td
+              }
+              if(row.length===1)span.rowSpan++
+            }
+            article.append(node("div",grid))
+            continue
+          }
+          if(hint==="roman"||hint==="letter"){
+            const [mark,...words]=b.text.split(" ")
+            if(!roman){roman=node("ol");article.append(roman)}
+            if(hint==="letter"&&!letters){letters=node("ol");roman.lastElementChild.append(letters)}
+            if(hint==="roman")letters=null
+            const li=tag(node("li",...linked(words.join(" "))),i)
+            li.dataset.marker=mark
+            const list=letters??roman
+            list.append(li)
+            carry=words.length?null:li
+            continue
+          }
+          if(carry||hint==="join"||hint==="joinChild"){
+            const target=carry??(hint==="joinChild"?Array.from(parent.querySelectorAll("li")).at(-1):parent)
+            target.append(" ",tag(node("span",...linked(b.text)),i))
+            carry=null
+            continue
+          }
+          roman=letters=null
+          const part=tag(node("div"),i)
+          if(hint==="strong")part.append(node("p",node("b",...linked(b.text))))
+          else if(hint?.tail){
+            // The last child also contains the remainder of the parent sentence.
+            const [at,cut]=hint.tail
+            const copy=structuredClone(b)
+            const children=copy.items[at].children.at(-1).items
+            const last=children.pop()
+            children.push(last.slice(0,cut))
+            const list=block(copy)
+            list.children[at].append(...linked(last.slice(cut)))
+            part.append(list)
+          }else part.append(block(b))
+          const previous=parent?.querySelector(":scope > ul:last-child, :scope > ol:last-child")
+          const continued=b.type==="list"&&b.continuesPrevious&&previous&&previous.firstElementChild.dataset.marker===part.firstChild.firstElementChild?.dataset.marker
+          if(parent&&(hint==="inside"||b.parentOnPreviousPage||continued)){
+            parent.append(part)
+          }else{
+            article.append(part)
+            parent=b.type==="list"?part.firstChild.lastElementChild:null
+          }
+        }
       }
       sections(s.children??[],depth+1)
     }

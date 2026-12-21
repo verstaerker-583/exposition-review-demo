@@ -98,7 +98,17 @@ td textarea { min-width:220px }
 .manual article :has(>.marker) { border-left:3px solid #cd812b; padding-left:12px }
 .manual .marker { display:inline-block; margin:4px 8px; font-size:14px; color:#914812; font-weight:500 }
 .manual article :target { background:#fff4d9 }
-.manual ul { padding-left:1.3em }
+.manual :is(ul,ol) { padding-inline-start:2.4em; margin:.6em 0 }
+.manual li { padding-inline-start:.35em; margin:.25em 0 }
+.manual li[data-marker]::marker { content:attr(data-marker) " "; font-variant-numeric:tabular-nums }
+.manual li :is(ul,ol) { margin:.25em 0; padding-inline-start:2.1em }
+.manual article ol:has(>li[data-marker^="("]) { padding-inline-start:4.2em }
+.manual article div:has(> :is(ul,ol)) + div > :is(ul,ol) { margin-top:.25em }
+.manual article p { margin:.65em 0 }
+.manual article p:has(>b:only-child) { margin:1.25em 0 .25em }
+.manual article :is(ul,ol,p) { max-width:82ch }
+.manual article :is(td,th) { border:1px solid #d5dfe5 }
+.manual article th { background:#edf3f5 }
 .manual figure { margin:16px 0 }
 .manual figcaption { font-weight:600 }
 .comparison table { white-space:normal }
