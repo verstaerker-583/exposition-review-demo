@@ -1,16 +1,15 @@
-import {excerptsFor,prepareChecks,checkTree,filterChecks,matchesResult,responseFormat,modelResult} from "./review.js?v=work1"
+import {prepareChecks,checkTree,ruleInfo,filterChecks,comparisonCount,responseFormat,modelResult,
+  flatten,ratings,reviewEntries,mergeProtocol,workList,validationStatus} from "./review.js?v=queue1"
 
 export const session=new Map()
 const endpoint="https://openrouter.ai/api/v1/"
 const options={credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"}
 let model="qwen/qwen3.5-27b"
 const section=text=>text?.split(" · ")[0]
-const flatten=items=>items.flatMap(item=>[item,...flatten(item[2])])
 const money=value=>value.toLocaleString("de",{maximumSignificantDigits:4})+" USD"
 
 
 const state={edition:"",chapter:"",status:"finding",group:"",rule:"",includeModel:false,useSaved:true,filter:"",focus:""}
-const ratings={open:"Offen",confirmed:"Mangel bestätigt",dismissed:"Kein Mangel",ignored:"Nicht bewertet"}
 const books=new Map()
 function bookFor(doc){
   if(books.has(doc.id))return books.get(doc.id)
@@ -71,8 +70,6 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
       if(book.blocked)root.prepend(warning)
     }
     const picker=select("Fassung",data.documents.map(d=>[d.id,d.id]),edition,v=>change({edition:v,chapter:"",focus:""}))
-    const result=select("Ergebnis",[...(page==="check"?[["","Alle"]]:[]),...Object.entries(metrics).filter(([id])=>includeModel||id!=="pending")],
-      status|| (page==="comparison"?"checked":""),status=>change({status,focus:""}))
     const mode=node("div")
     mode.className="mode"
     for(const enabled of [false,true])mode.append(button(enabled?"Lokal + Modell":"Lokal",()=>
@@ -96,16 +93,17 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
     root.append(controls)
     if(message)root.append(node("p",message))
     if(page==="comparison"){
-      controls.append(chapters,result)
       const metric=status||"checked"
-      const sets=data.documents.map(d=>chapter&&!flatten(d.outline).some(([id])=>id===chapter)?[]:filterChecks(d,prepared(d).rows,{chapter}))
+      controls.append(chapters,select("Ergebnis",Object.entries(metrics).filter(([id])=>includeModel||id!=="pending"),
+        metric,status=>change({status,focus:""})))
+      const sets=data.documents.map(d=>filterChecks(d,prepared(d).rows,{chapter}))
       const matrix=[]
       for(const area of data.dimensions){
         for(const code of new Set(sets.flat().filter(r=>r.scope===area.id).map(r=>r.rule))){
           const cells=sets.map((rows,i)=>{
             const tasks=rows.filter(r=>r.rule===code)
-            if(!tasks.length||(!["pending","checked"].includes(metric)&&tasks.every(r=>r.pending)))return "–"
-            const count=tasks.filter(r=>matchesResult(r,metric)).length
+            const count=comparisonCount(tasks,metric)
+            if(count===null)return "–"
             const d=data.documents[i].id
             const link=node("a",metric==="checked"?count+" / "+tasks.length:count)
             link.href=["#check",d,code,metric,includeModel?"both":"local",useSaved?"on":"off",chapter].join("/")
@@ -120,19 +118,8 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
     }
     const {plans,rows,requests}=page==="protocol"?prepareChecks(doc,true,session):prepared(doc)
     const local=rows.filter(r=>r.direct)
-    const sources=r=>excerptsFor(plans.find(p=>p.subdimension===r.scope),r.id,r.sources).filter(s=>s&&(s.text||s.quote))
-    const latest=code=>data.runs.filter(r=>r.basis==="blind"&&r.mode==="rules"&&r.rule===code).sort((a,b)=>Number(b.batch)-Number(a.batch))[0]
-    const order=(a,b)=>index.get(section(a.location))-index.get(section(b.location))||a.location.localeCompare(b.location,"de",{numeric:true})
-    const findings=rows.filter(r=>r.resultClass==="finding").sort(order)
-    const stored=new Map(book.records.map(e=>[JSON.stringify(e.finding),e]))
-    const current=findings.map(r=>{
-      const finding={id:r.id,edition,date:doc.date,rule:r.rule,revision:latest(r.rule)?.commit??"",description:data.rules[r.rule],
-        location:r.location,target:r.target??"",resultClass:r.resultClass,reason:r.reason??"",model:r.direct?"local":r.model,
-        sources:sources(r).map(s=>({location:s.location??s.section,text:s.quote||s.text}))}
-      const signature=JSON.stringify(finding)
-      return stored.get(signature)??{finding,rating:"open",comment:"",updated:null}
-    })
-    const byId=new Map(current.map(x=>[x.finding.id,x]))
+    const entriesForDoc=reviewEntries(data,doc,plans,rows,book.records)
+    const {sources,latest,current,byId}=entriesForDoc
     function edit(entry,values){
       Object.assign(entry,values,{updated:new Date().toISOString()})
       save(book.records.includes(entry)?book.records:[...book.records,entry])
@@ -166,30 +153,7 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
         if(!file.files.length)return
         try{
           const input=JSON.parse(await file.files[0].text())
-          if(input.version!==1||input.edition!==edition||input.date!==doc.date||!Array.isArray(input.records)||!Array.isArray(input.previous))throw Error()
-          const next=[...book.records],seen=new Set()
-          let conflicts=0,archived=0
-          for(const row of [...input.records,...input.previous]){
-            const f=row.finding
-            if(!f||f.edition!==edition||f.date!==doc.date||typeof f.id!=="string"||!f.id.startsWith(edition+"/")||
-              typeof f.rule!=="string"||!Object.hasOwn(data.rules,f.rule)||!f.id.startsWith(edition+"/"+f.rule+"/")||f.resultClass!=="finding"||typeof f.location!=="string"||
-              !["target","reason","revision","description","model"].every(k=>typeof f[k]==="string")||
-              !Array.isArray(f.sources)||!f.sources.every(s=>typeof s.text==="string"&&typeof s.location==="string")||
-              typeof row.comment!=="string"||!Object.hasOwn(ratings,row.rating)||typeof row.rating!=="string"||
-              (row.updated!==null&&(typeof row.updated!=="string"||!Number.isFinite(Date.parse(row.updated)))))throw Error()
-            const normalized={id:f.id,edition,date:f.date,rule:f.rule,revision:f.revision,description:f.description,
-              location:f.location,target:f.target,resultClass:f.resultClass,reason:f.reason,model:f.model,
-              sources:f.sources.map(({location,text})=>({location,text}))}
-            const key=JSON.stringify(normalized)
-            if(seen.has(key))throw Error()
-            seen.add(key)
-            if(!row.updated&&row.rating==="open"&&!row.comment)continue
-            if(JSON.stringify(byId.get(f.id)?.finding)!==key)archived++
-            const i=next.findIndex(x=>JSON.stringify(x.finding)===key)
-            const item={finding:normalized,rating:row.rating,comment:row.comment,updated:row.updated}
-            if(i<0)next.push(item)
-            else if(next[i].rating!==item.rating||next[i].comment!==item.comment){conflicts++;next[i]=item}
-          }
+          const {next,conflicts,archived}=mergeProtocol(data,doc,byId,book.records,input)
           if(!file.isConnected||state.edition!==edition)return
           if(conflicts&&!confirm(conflicts+" abweichende lokale Einstufungen oder Kommentare durch die importierten Angaben ersetzen?"))return
           save(next)
@@ -210,7 +174,7 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
         const f=entry.finding
         const a=node("a",f.location+(f.target?" → "+f.target:""))
         a.href="#check"
-        a.onclick=()=>Object.assign(state,{includeModel:true,useSaved:true,focus:f.id,chapter:"",rule:"",status:"finding"})
+        a.onclick=()=>Object.assign(state,{includeModel:true,useSaved:true,focus:f.id,group:state.group||(entry.rating==="open"?"":"chapter"),chapter:"",rule:"",status:"finding"})
         const choice=select("Einstufung",Object.entries(ratings),entry.rating,rating=>{edit(entry,{rating});draw()})
         choice.className="rating"
         return [a,f.rule,choice,comment(entry)]
@@ -222,39 +186,37 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
 
     if(state.rule&&!rows.some(r=>r.rule===state.rule))state.rule=""
     const {rule}=state
-    controls.append(picker,chapters,result,select("Gruppierung",[["","Keine"],["chapter","Kapitel"],["rule","Prüfregel"]],group,group=>change({group})))
+    controls.append(picker,chapters,select("Gruppierung",[["","Keine"],["chapter","Kapitel"],["rule","Prüfregel"]],group,group=>change({group})))
     if(rule){
       const reset=button("Regel "+rule+" ×",()=>{history.replaceState(null,"","#check");change({rule:""})})
       reset.className="ruleFilter"
       reset.title="Regelfilter entfernen"
       controls.append(reset)
     }
-    const selected=rule?[rule]:[...new Set(rows.map(r=>r.rule))]
-    if(!rule&&includeModel&&requests.some(j=>selected.includes(j.task.rule)))
-      controls.append(button("Alles prüfen",()=>prepare(doc,selected)))
-    const scope=filterChecks(doc,rows,{chapter,rule})
-    const visible=scope.filter(r=>matchesResult(r,status)).sort(order)
-    const groups=checkTree(doc,data.dimensions,rows,{chapter,rule,status})
+    if(!rule&&requests.length)
+      controls.append(button("Alles prüfen",()=>prepare(doc)))
+    const {counts,visible,total,ids,next}=workList(doc,rows,state,entriesForDoc)
     const summary=node("div")
-    summary.className="actions"
-    for(const key of ["finding","checked","clear","pending","technical","failed"]){
-      const n=scope.filter(r=>matchesResult(r,key)).length
-      if(n)summary.append(button(metrics[key]+" · "+n,()=>change({status:key,focus:""}),status===key))
+    summary.className="actions metrics"
+    for(const [key,n] of Object.entries(counts)){
+      if(key!==status&&(!n||(key==="checked"&&!counts.pending)))continue
+      const choice=button((metrics[key]??"Alle")+" · "+n,()=>change({status:key,focus:""}),status===key)
+      choice.value=key
+      summary.append(choice)
     }
     root.append(summary)
+    if(total){
+      const progress=node("p",(total-ids.length)+" von "+total+" bearbeitet · "+ids.length+" offen")
+      progress.className="progress"
+      root.append(progress)
+    }
     if(!visible.length){
-      if(rule&&requests.some(j=>j.task.rule===rule))root.append(button("Regel prüfen",()=>prepare(doc,[rule])))
-      root.append(node("p",status==="finding"?"Kein Mangelverdacht in der gewählten Ansicht.":"Keine Treffer für diese Auswahl."))
+      if(!total){
+        if(rule&&requests.some(j=>j.task.rule===rule))root.append(button("Regel prüfen",()=>prepare(doc,[rule])))
+        root.append(node("p",status==="finding"?"Kein Mangelverdacht in der gewählten Ansicht.":"Keine Treffer für diese Auswahl."))
+      }
       return
     }
-    const work=visible.filter(r=>byId.has(r.id))
-    const progress=node("p")
-    progress.className="progress"
-    function update(){
-      const open=work.filter(r=>byId.get(r.id).rating==="open").length
-      progress.textContent=(work.length-open)+" von "+work.length+" bearbeitet · "+open+" offen"
-    }
-    if(work.length){update();root.append(progress)}
     const boxes=new Map()
     function reveal(id){
       const box=boxes.get(id)
@@ -268,31 +230,19 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
       const item=byId.get(r.id)
       const actions=node("div"),navigation=node("div")
       actions.className=navigation.className="actions"
-      const index=work.indexOf(r)
-      function next(){
-        const other=[...work.slice(index+1),...work.slice(0,index)].find(x=>byId.get(x.id).rating==="open")
-        if(other)reveal(other.id)
-        else progress.scrollIntoView({block:"center"})
+      const i=ids.indexOf(r.id)
+      box.firstChild.append(" · "+ratings[item.rating])
+      for(const [key,label] of Object.entries(ratings)){
+        if(key==="open"&&item.rating==="open")continue
+        actions.append(button(key==="open"?"Wieder öffnen":label,()=>{
+          edit(item,{rating:key})
+          change({focus:key==="open"?r.id:next(r.id)??(group?r.id:"")})
+        },key===item.rating))
       }
-      const badge=node("span")
-      box.firstChild.append(badge)
-      function refresh(){
-        badge.textContent=" · "+ratings[item.rating]
-        actions.replaceChildren()
-        for(const [key,label] of Object.entries(ratings)){
-          if(key==="open"&&item.rating==="open")continue
-          actions.append(button(key==="open"?"Wieder öffnen":label,()=>{
-            edit(item,{rating:key})
-            refresh()
-            update()
-            if(key!=="open")next()
-          },key===item.rating))
-        }
-      }
-      refresh()
-      if(index)navigation.append(button("← Zurück",()=>reveal(work[index-1].id)))
-      if(work.length>1)navigation.append(button("Überspringen →",next))
-      box.append(comment(item),actions,navigation)
+      if(i>0)navigation.append(button("← Zurück",()=>reveal(ids[i-1])))
+      if(i>=0&&ids.length>1)navigation.append(button("Überspringen →",()=>reveal(next(r.id))))
+      box.append(comment(item),actions)
+      if(navigation.childElementCount)box.append(navigation)
     }
     function quote(source){
       const text=source.quote||source.text
@@ -320,7 +270,6 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
       return container
     }
 
-    const items=groups.flatMap(d=>d.areas.flatMap(a=>a.rules))
     function details(item){
       const {code,pending,total,local:done}=item
       const box=node("details",node("summary","Prüfdetails · "+code),node("p",data.rules[code]))
@@ -333,9 +282,8 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
         const [,batch,note]=capabilities[code]
         if(r.batch===batch&&note)box.append(node("p",note))
         const values=[["Präzision",r.precision],["Sensitivität",r.sensitivity]].filter(([,v])=>v!=null&&v!=="–")
-        const passed=r.tp>=.9*r.positives&&r.tp>=.9*(r.tp+r.fp)
-        const valid=r.positives>=20&&r.negatives>=20
-        box.append(node("details",node("summary","Zuverlässigkeit"+(valid?(passed?" · Ziel erreicht":" · Ziel verfehlt"):"")),
+        const passed=validationStatus(r)
+        box.append(node("details",node("summary","Zuverlässigkeit"+(passed!==null?(passed?" · Ziel erreicht":" · Ziel verfehlt"):"")),
           node("p",values.map(([k,v])=>k+" "+v).join(" · ")),
           node("p",(r.model==="JavaScript"?"Lokal":r.model)+" · "+r.tp+" von "+r.positives+" Fehlern erkannt · "+r.fp+" Fehlalarme bei "+r.negatives+" Gegenbeispielen")))
       }
@@ -350,6 +298,7 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
       const box=node("details",node("summary",title+" · ",badge))
       box.dataset.path=r.id
       box.className="case"
+      if(!group)box.name="worklist"
       boxes.set(r.id,box)
       box.ontoggle=()=>{
         if(!box.open||box.children.length>1)return
@@ -363,7 +312,7 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
           for(const s of quotes)excerpts.append(node("small",s.location??s.section),quote(s))
           box.append(excerpts)
         }else box.append(node("small",r.location))
-        if(group!=="rule")box.append(details(items.find(i=>i.code===r.rule)))
+        if(group!=="rule")box.append(details(ruleInfo(rows,r.rule)))
         if(byId.has(r.id))evaluate(r,box)
       }
       box.firstChild.onclick=()=>{state.focus=r.id}
@@ -384,7 +333,7 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
           nest(b,c.nested)
         }
       }
-      for(const d of groups){
+      for(const d of checkTree(doc,data.dimensions,rows,{chapter,rule,status})){
         const parent=branch(root,d.name)
         for(const area of d.areas){
           const sub=branch(parent,area.name)
@@ -403,16 +352,13 @@ export function check({data,view,node,select,table,labels,capabilities,page,sele
       }
     }else root.append(...visible.map(entry))
     if(boxes.has(state.focus))reveal(state.focus)
-    else if(status==="finding"&&work.length){
-      const first=work.find(r=>byId.get(r.id).rating==="open")??work[0]
-      boxes.get(first.id).open=true
-    }
+    else if(status==="finding"&&ids.length)boxes.get(ids[0]).open=true
     async function prepare(doc,list){
       if(!includeModel)return
-      const eligible=requests.filter(j=>list.includes(j.task.rule))
+      const eligible=list?requests.filter(j=>list.includes(j.task.rule)):requests
       const missing=eligible.filter(j=>j.pending)
       const remote=missing.length?missing:eligible
-      const done=local.filter(r=>list.includes(r.rule)).length
+      const done=list?local.filter(r=>list.includes(r.rule)).length:local.length
       const dialog=node("dialog",node("h2",doc.id+" prüfen"),
         node("p",done+" bereits lokal ausgewertet · "+remote.length+" Modellanfragen"))
       root.append(dialog)

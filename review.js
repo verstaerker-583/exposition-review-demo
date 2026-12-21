@@ -1927,13 +1927,18 @@ export function matchesResult(row,status){
 }
 
 export function filterChecks(doc,rows,{chapter="",status="",rule=""}={}){
-  const walk=items=>items.flatMap(item=>[item,...walk(item[2])])
-  const outline=walk(doc.outline)
-  const branch=outline.find(([id])=>id===chapter)
-  const sections=new Set(walk(branch?[branch]:doc.outline).map(([id])=>id))
+  const branch=chapter&&flatten(doc.outline).find(([id])=>id===chapter)
+  if(chapter&&!branch)return []
+  const sections=branch&&new Set(flatten([branch]).map(([id])=>id))
   return rows.filter(r=>(!rule||r.rule===rule)&&
     matchesResult(r,status)&&
     (!chapter||sections.has(r.location.split(" · ")[0])||r.target?.split(" · ").some(id=>sections.has(id))))
+}
+
+export function ruleInfo(rows,code){
+  const all=rows.filter(r=>r.rule===code)
+  return {code,mode:ruleModes[code],pending:all.filter(r=>r.pending).length,
+    local:all.filter(r=>r.direct).length,total:all.length}
 }
 
 export function checkTree(doc,dimensions,rows,filters={}){
@@ -1959,13 +1964,108 @@ export function checkTree(doc,dimensions,rows,filters={}){
           if(!bySection.has(id))bySection.set(id,[])
           bySection.get(id).push(row)
         }
-        const all=rows.filter(r=>r.rule===code)
-        rules.push({code,mode:ruleModes[code],rows:matches,chapters:chapters(doc.outline,bySection),
-          pending:all.filter(r=>r.pending).length,local:all.filter(r=>r.direct).length,total:all.length})
+        rules.push({...ruleInfo(rows,code),rows:matches,chapters:chapters(doc.outline,bySection)})
       }
       if(rules.length)areas.push({name:(i+1)+"."+(j+1)+" "+d.label,id:d.id,rules,rows:rules.flatMap(r=>r.rows)})
     }
     if(areas.length)groups.push({name:(i+1)+" "+name,areas,rows:areas.flatMap(a=>a.rows)})
   }
   return groups
+}
+
+
+export const ratings={open:"Offen",confirmed:"Mangel bestätigt",dismissed:"Kein Mangel",ignored:"Nicht bewertet"}
+export const flatten=items=>items.flatMap(item=>[item,...flatten(item[2])])
+
+export function resultMetrics(rows){
+  const counts={"":rows.length,finding:0,checked:0,clear:0,pending:0,technical:0,failed:0}
+  for(const row of rows){
+    if(row.pending)counts.pending++
+    else{
+      counts.checked++
+      counts[row.resultClass]++
+    }
+  }
+  return counts
+}
+
+export function comparisonCount(rows,metric){
+  const counts=resultMetrics(rows)
+  if(!rows.length||(!counts.checked&&metric!=="pending"&&metric!=="checked"))return null
+  return counts[metric]
+}
+
+export function reviewEntries(data,doc,plans,rows,records){
+  const edition=doc.id
+  const sources=r=>excerptsFor(plans.find(p=>p.subdimension===r.scope),r.id,r.sources).filter(s=>s&&(s.text||s.quote))
+  const runs=new Map()
+  for(const r of data.runs){
+    if(r.basis!=="blind"||r.mode!=="rules")continue
+    const prior=runs.get(r.rule)
+    if(!prior||Number(r.batch)>Number(prior.batch))runs.set(r.rule,r)
+  }
+  const latest=code=>runs.get(code)
+  const index=new Map(flatten(doc.outline).map(([id],i)=>[id,i]))
+  const section=text=>text.split(" · ")[0]
+  const order=(a,b)=>index.get(section(a.location))-index.get(section(b.location))||a.location.localeCompare(b.location,"de",{numeric:true})
+  const findings=rows.filter(r=>r.resultClass==="finding").sort(order)
+  const stored=new Map(records.map(e=>[JSON.stringify(e.finding),e]))
+  const current=findings.map(r=>{
+    const finding={id:r.id,edition,date:doc.date,rule:r.rule,revision:latest(r.rule)?.commit??"",description:data.rules[r.rule],
+      location:r.location,target:r.target??"",resultClass:r.resultClass,reason:r.reason??"",model:r.direct?"local":r.model,
+      sources:sources(r).map(s=>({location:s.location??s.section,text:s.quote||s.text}))}
+    const signature=JSON.stringify(finding)
+    return stored.get(signature)??{finding,rating:"open",comment:"",updated:null}
+  })
+  const byId=new Map(current.map(x=>[x.finding.id,x]))
+  return {current,byId,latest,sources,order}
+}
+
+export function mergeProtocol(data,doc,byId,records,input){
+  const edition=doc.id
+  if(input.version!==1||input.edition!==edition||input.date!==doc.date||!Array.isArray(input.records)||!Array.isArray(input.previous))throw Error()
+  const next=[...records],seen=new Set()
+  let conflicts=0,archived=0
+  for(const row of [...input.records,...input.previous]){
+    const f=row.finding
+    if(!f||f.edition!==edition||f.date!==doc.date||typeof f.id!=="string"||!f.id.startsWith(edition+"/")||
+      typeof f.rule!=="string"||!Object.hasOwn(data.rules,f.rule)||!f.id.startsWith(edition+"/"+f.rule+"/")||f.resultClass!=="finding"||typeof f.location!=="string"||
+      !["target","reason","revision","description","model"].every(k=>typeof f[k]==="string")||
+      !Array.isArray(f.sources)||!f.sources.every(s=>typeof s.text==="string"&&typeof s.location==="string")||
+      typeof row.comment!=="string"||!Object.hasOwn(ratings,row.rating)||typeof row.rating!=="string"||
+      (row.updated!==null&&(typeof row.updated!=="string"||!Number.isFinite(Date.parse(row.updated)))))throw Error()
+    const normalized={id:f.id,edition,date:f.date,rule:f.rule,revision:f.revision,description:f.description,
+      location:f.location,target:f.target,resultClass:f.resultClass,reason:f.reason,model:f.model,
+      sources:f.sources.map(({location,text})=>({location,text}))}
+    const key=JSON.stringify(normalized)
+    if(seen.has(key))throw Error()
+    seen.add(key)
+    if(!row.updated&&row.rating==="open"&&!row.comment)continue
+    if(JSON.stringify(byId.get(f.id)?.finding)!==key)archived++
+    const i=next.findIndex(x=>JSON.stringify(x.finding)===key)
+    const item={finding:normalized,rating:row.rating,comment:row.comment,updated:row.updated}
+    if(i<0)next.push(item)
+    else if(next[i].rating!==item.rating||next[i].comment!==item.comment){conflicts++;next[i]=item}
+  }
+  return {next,conflicts,archived}
+}
+
+// Human decisions change the queue, never the machine totals.
+export function workList(doc,rows,{chapter,rule,status,group},{byId,order}){
+  const scope=filterChecks(doc,rows,{chapter,rule})
+  const matches=scope.filter(r=>matchesResult(r,status)).sort(order)
+  const work=matches.filter(r=>byId.has(r.id))
+  const open=work.filter(r=>byId.get(r.id).rating==="open")
+  const visible=group?matches:matches.filter(r=>!byId.has(r.id)||byId.get(r.id).rating==="open")
+  const ids=open.map(r=>r.id)
+  function next(id){
+    const i=ids.indexOf(id)
+    return ids.length===1&&i===0?undefined:ids[i+1]??ids[0]
+  }
+  return {counts:resultMetrics(scope),visible,total:work.length,ids,next}
+}
+
+export function validationStatus(r){
+  if(r.positives<20||r.negatives<20)return null
+  return r.tp>=.9*r.positives&&r.tp>=.9*(r.tp+r.fp)
 }

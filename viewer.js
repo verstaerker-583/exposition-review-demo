@@ -1,4 +1,4 @@
-import {check} from "./check.js?v=work1"
+import {check} from "./check.js?v=queue1"
 const view = document.querySelector("#view")
 const title = document.querySelector("h1")
 
@@ -39,7 +39,7 @@ const capabilities={
 let reviewData
 async function load(name) {
   if(name==='review' && reviewData)return reviewData
-  const response = await fetch(name + ".v1.json?v=work1",{cache:"no-cache"})
+  const response = await fetch(name + ".v1.json?v=queue1",{cache:"no-cache"})
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)

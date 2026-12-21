@@ -14,11 +14,9 @@ small { color: #006858; font-weight: 650; letter-spacing: .06em }
 h1 { margin: 6px 0 24px; font-size: clamp(28px,4vw,40px); letter-spacing: -.04em }
 h2 { font-size: 21px }
 label { display: grid; gap: 6px; flex: 1; min-width: min(290px,100%) }
-select, article, .scroll { font: inherit; background: white; border: 1px solid #d5dfe5; border-radius: 9px; color: inherit; max-width: 100% }
+select, .scroll { font: inherit; background: white; border: 1px solid #d5dfe5; border-radius: 9px; color: inherit; max-width: 100% }
 select { padding: 11px; color: #172f43; font-size: 16px; width: 100%; min-width: 0 }
-article, .scroll { margin-top: 20px; overflow: auto }
-article { padding: clamp(16px,3vw,32px) }
-article > :first-child { margin-top: 0 }
+.scroll { margin-top: 20px; overflow: auto }
 summary { cursor: pointer; color: #006858; padding: 6px 0 }
 table { width: 100%; border-collapse: collapse; white-space: nowrap }
 th, td { padding: 13px; text-align: left; border-bottom: 1px solid #e1e9ed }
@@ -26,26 +24,18 @@ thead, tr:hover { background: #f1f6f7 }
 td a { display: block; color: #006858; text-underline-offset: 4px }
 footer { margin-top: 32px; border-top: 1px solid #d5dfe5; padding-top: 18px }
 .status { font-weight:650; color:#36546c }
-.status.finding { color:#a8322c }
 .status.clear { color:#006858 }
-.status.open,.status.notice { color:#885300 }
-
-@media(max-width:480px){
- nav { gap:10px; font-size:14px }
-}
-
 .checks,dialog { overflow-wrap:anywhere; color:#103749 }
 .checkFilters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:12px; margin-bottom:18px }
 .checkFilters label,dialog label { display:grid; min-width:0; gap:6px; margin-bottom:12px }
 .checkFilters select,dialog select,dialog input { width:100%; min-width:0; padding:10px }
-.checks button { border:0; padding:8px 12px; border-radius:6px; background:#006858; color:white; cursor:pointer; font:inherit; font-size:14px }
+.checks button { min-height:40px; border:0; padding:8px 12px; border-radius:6px; background:#006858; color:white; cursor:pointer; font:inherit; font-size:14px }
 .checks button:disabled { background:#e4ebee; color:#536573; cursor:default }
 
 .checks { min-width:0 }
 .checks .row { margin-bottom:18px }
 .mode,.actions { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 }
-.checks button { min-height:40px }
-.checks button[aria-pressed=false],.case .actions:last-child button { background:#e2ebef; color:#16384a }
+.checks button[aria-pressed=false],.case .actions button:not([aria-pressed]) { background:#e2ebef; color:#16384a }
 .checks button:hover { box-shadow:inset 0 0 0 2px #22876f }
 .checks .toggle { display:flex; align-items:center; min-width:210px; font-size:15px }
 .toggle input { accent-color:#006858; width:18px; height:18px }
@@ -55,7 +45,6 @@ footer { margin-top: 32px; border-top: 1px solid #d5dfe5; padding-top: 18px }
 .case,.branch { background:white; border:1px solid #d5dfe5; border-radius:10px; padding:10px clamp(10px,2vw,22px); margin:10px 0; scroll-margin-top:12px }
 .branch .branch { padding:0 0 0 8px; border-width:0 0 0 1px; border-radius:0 }
 .branch>summary,.case>summary,.progress { font-weight:650; color:#17394a }
-.case>summary span:last-child:not(.status) { font-weight:400 }
 .case[open] { border-color:#75b9ac }
 .case h3 { margin:12px 0 6px; font-size:18px }
 .status.finding { color:#a8322c }
