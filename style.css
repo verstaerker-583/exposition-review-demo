@@ -91,6 +91,7 @@ td textarea { min-width:220px }
 .manual :is(h2,h3,h4,h5,h6) { margin:1.5em 0 .5em; line-height:1.3 }
 .manual :is(h4,h5,h6) { font-size:1rem }
 .manual article p { white-space:pre-line }
+.manual article a:not(.marker) { display:inline; white-space:nowrap; overflow-wrap:normal }
 .manual article div:has(>table) { overflow:auto }
 .manual table { white-space:normal; font-size:14px }
 .manual :is(td,th) { padding:8px; vertical-align:top; min-width:6em }
