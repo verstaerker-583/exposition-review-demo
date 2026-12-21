@@ -64,22 +64,22 @@ const firstPass=doc=>doc.reviews.find(r=>r.subdimension==="missingLinks")?.byRul
 function modelSummary(first,rows=[]){
   const box=node("section")
   box.className="primary"
-  const counts=first ? Object.keys(verdicts).map(v=>first.items.filter(x=>x.verdict===v).length) : null
+  const counts=first ? ["finding","clear","open"].map(v=>first.items.filter(x=>x.status===v).length) : null
   const heading=first ? modelName(first.model)+" · C04 · "+first.items.length+" Aufträge" :
     rows.length ? "Erstprüfung · "+[...new Set(rows.flatMap(r=>modelName(r.model).split("/")))].join(" / ") : "Erstprüfung ausstehend"
   box.append(node("h3",heading))
   const grid=node("div")
   grid.className="first-grid"
-  const fields=first ? Object.values(verdicts) : ["Aufträge","Befunde",rows.length && rows.every(r=>r.rule==="H01")?"Technisch offen":"Offen"]
+  const fields=first ? ["Befunde","Unauffällig","Offen"] : ["Aufträge","Befunde",rows.length && rows.every(r=>r.rule==="H01")?"Technisch offen":"Offen"]
   fields.forEach((label,i)=>grid.append(node("div",node("b",counts?counts[i]:rows.length?sum(rows,["tasks","findings","open"][i]):"–"),label)))
-  box.append(grid, node("span",first?"Vor der Formatprüfung · nur Qwen-Aufträge":rows.length?"Vor der fachlichen Nachprüfung":"Keine Aufträge ausgewiesen"))
+  box.append(grid, node("span",first?"Nach JavaScript-Auswertung · nur Qwen-Aufträge":rows.length?"Vor der fachlichen Nachprüfung":"Keine Aufträge ausgewiesen"))
   return box
 }
 
 function modelDetails(first){
   const {items}=first
   const block=node("section",node("h3",modelName(first.model)+" · C04 vor fachlicher Kontrolle"),
-    node("p","Pro Auftrag steht das ursprüngliche Modellurteil vor der formalen Prüfung. Auch abgelehnte Antworten mit lesbarem Urteil zählen oben mit."))
+    node("p","Pro Auftrag steht das ursprüngliche Modellurteil vor der formalen Prüfung. Abgelehnte Antworten zählen oben als offen."))
   const valid=items.filter(x=>x.valid)
   block.append(node("p",valid.length+" formal gültig · "+(items.length-valid.length)+" ungültig · "+
     valid.filter(x=>x.verdict==="finding").length+" gültige Befundmeldungen"))
@@ -107,11 +107,14 @@ function modelOverview(documents){
   box.append(modelSummary({...first,items}))
   const valid=items.filter(x=>x.valid)
   const flagged=valid.filter(x=>x.verdict==="finding")
-  box.append(node("p","Die Zahlen zeigen die ursprünglichen Modellurteile. Von "+items.length+" Antworten waren "+(items.length-valid.length)+" formal ungültig, einschließlich nicht lesbarer Antworten."),
+  box.append(node("p","Die Zahlen zeigen das automatische Endergebnis. Von "+items.length+" Antworten waren "+(items.length-valid.length)+" formal ungültig, einschließlich nicht lesbarer Antworten."),
     node("p","Von "+flagged.length+" formal gültigen Befundmeldungen bestätigte die erste fachliche Kontrolle "+flagged.filter(x=>x.checked==="finding").length+". "+
       flagged.filter(x=>x.checked==="clear").length+" wurden verworfen, "+flagged.filter(x=>x.checked==="open").length+" blieben zunächst offen."))
   const links=node("div")
   links.className="editions"
+  const all=node("a","Alle Regeln mit Fundstellen")
+  all.href="#results"
+  links.append(all)
   for(const doc of documents){
     const link=node("a",doc.id)
     link.href="#review/"+doc.id+"/missingLinks/C04"
@@ -210,6 +213,11 @@ function methods(data, doc, scope, rule) {
 }
 
 function blindLink(data, scope, rule) {
+  if(scope==="discontinuities"){
+    const link=node("a",rule==="H04"?"H04 · Serie 22 · Zielwerte verfehlt":"H03 · Serie 23 · 22 von 24 Fehlern erkannt")
+    link.href="#validation"
+    return node("p",link,rule?"":" · H04 verfehlt die Zielwerte.")
+  }
   if(scope==="gaps" && rule==="H02"){
     const link=node("a","H02 · Lauf 20 · bestanden")
     link.href="#validation"
@@ -263,6 +271,11 @@ function review(data, documentId, subdimension, rule) {
   coverage.append(sections)
   const notes=node("details",node("summary","Prüfregeln und Zählweise"))
   for(const id of result.rules??[active]) notes.append(node("p",id+" · "+rules[id]))
+  if(scope.id==="discontinuities"){
+    notes.append(node("p","Gezählt werden Abschnitte mit ausgewählten Übergängen. Weitere Abläufe bleiben ungeprüft."))
+    if(active!=="H04") notes.append(node("p","H03 prüft je Prozessabschnitt den gerichteten Graphen mit Seitenanschlüssen. Organigramme und Informationsflüsse bleiben außen vor. BWLV enthält keine Prozessdiagramme. Offene Wege ohne eindeutige Fortsetzungspflicht ergeben Prüfhinweise."))
+    if(active!=="H03") notes.append(node("p","H04 prüft ausgewählte zeitliche Voraussetzungen und direkte Wege zu einer Entscheidung, die Schritte eines Parallelwegs umgehen. JavaScript erkennt ausdrücklich genannte Zeitfolgen. ChatGPT ordnete bei den fünf Originalen zehnmal Belege zu oder ließ die Frage offen. H04 verfehlt die Zielwerte. Die Belegzuordnungen sind fachlich zu kontrollieren."))
+  }
   if(scope.id==="gaps"){
     notes.append(node("p","Gezählt werden Abschnitte mit ausgewählten Ausgangsstellen."))
     if(rule!=="H02") notes.append(node("p","H01 prüft lokal die Anzahl der Einträge oder Diagramme und die Belegung ausdrücklich angekündigter Tabellenspalten. Die inhaltliche Richtigkeit und die Vollständigkeit des gesamten Abschnitts bleiben ungeprüft."))
@@ -301,7 +314,7 @@ function comparison(data, metric = "findings") {
     table(["Unterdimension", "Regel", "Modell · Stand", "Modus", ...documents.map(d => d.id)], lines),
     node("p", "Bei H01 sind die offenen Aufträge technisch nicht durchführbar."), node("p", boundary), blindLink(data),
     node("h2", "Regelprüfung nach Abschnitten und Befunden"))
-  const options = [["findings", "Befunde"], ["checked", "Prüfumfang"], ["open", "Offene Abschnitte"], ["notice","Prüfhinweise · C01–C04"], ["clear","Unauffällig · C01–C04"], ["technical","Technisch nicht durchführbar · C01–C04"]]
+  const options = [["findings", "Befunde"], ["checked", "Prüfumfang"], ["open", "Offene Abschnitte"], ["notice","Prüfhinweise"], ["clear","Unauffällig"], ["technical","Technisch nicht durchführbar"]]
   const rows = []
   for (const scope of dimensions) {
     const results = documents.map(d => d.reviews.find(r => r.subdimension === scope.id))
@@ -343,6 +356,8 @@ function validation({ runs, crosscheck = [], documents }) {
   } else view.append(node("p", "Gegenprüfung ausstehend."))
   view.append(node("h2", "Regelbasierte Blindabnahme"),node("p","H01 besteht Serie 18 mit 24 Treffern bei 24 Fehlern und keinem Fehlalarm bei 24 Gegenbeispielen. JavaScript prüft ausschließlich angekündigte Anzahlen in Listen und Diagrammserien sowie die Belegung zugesagter Tabellenfelder. Die je acht Fallpaare pro Bereich prüfen kurze, abgeschlossene Einheiten. Die Serien 15 bis 17 hatten einen weiteren Prüfumfang."))
   view.append(node("p", "Je Regel sind mindestens 90 % Präzision und 90 % Sensitivität erforderlich. Der Blindtest umfasst mindestens 20 neue Fehlerfälle und 20 neue zulässige Gegenbeispiele."))
+  view.append(node("p","H03 erkennt in Serie 21 zwölf von 20 Fehlern. Serie 23 erreicht bei kurzen Prozessdiagrammen 22 von 24 Treffern ohne Fehlalarm. Zwei verlangte Rückwege blieben Prüfhinweise. Die Serien decken Schleifen, fehlende Nein-Zweige und Rückwege ab. Die Prüfung langer Verfahren und H04 sind nicht abgenommen."))
+  view.append(node("p","H04 verfehlt in Serie 22 beide Zielwerte. Sechs von 20 Fehlern wurden erkannt. Fünf von 20 zulässigen Abläufen führten zu Fehlalarmen. 19 Prüfhinweise und zwei nicht ausgewählte Fälle zählen als offen. Eine Eingangsbestätigung kann fälschlich als Genehmigung gewertet werden."))
   if (!runs.length) return view.append(node("article", "Noch keine Regeln im Blindtest. Es liegen keine Erfolgswerte vor."))
   const label = r => r.batch
   const rows = [...runs].sort((a,b) => label(b).localeCompare(label(a)))
@@ -360,8 +375,135 @@ function validation({ runs, crosscheck = [], documents }) {
       rows.filter(r => r.rawTp != null).map(r => [label(r), r.rule, r.model, r.rawTp, r.rawFp, r.rawOpen ?? r.open, r.rawPrecision, r.rawSensitivity])))
 }
 
+const finalLabels={finding:"Befund",notice:"Prüfhinweis",open:"Offen",technical:"Technisch nicht durchführbar",clear:"Unauffällig"}
+
+// Original snapshots are keyed by edition, rule and stable task ID. A later
+// partial run replaces only its own tasks, even if the answer was rejected.
+function latestOriginals({documents,originals}) {
+  const latest=new Map()
+  for(const doc of documents) for(const scope of doc.reviews){
+    function add(item,rule,meta){
+      const key=JSON.stringify([doc.id,rule,item.id])
+      const row={...item,doc:doc.id,rule,scope:scope.subdimension,model:meta.model,
+        commit:meta.commit,batch:meta.batch}
+      if(!latest.has(key) || Number(row.batch??0)>Number(latest.get(key).batch??0)) latest.set(key,row)
+    }
+    for(const item of scope.automatic??[]){
+      const candidates=originals.filter(r=>r.document===doc.id && r.rule===item.rule)
+      const models=candidates.filter(r=>r.model!=="JavaScript" && r.model!==scope.byRule[item.rule]?.firstPass?.model)
+      const meta=item.direct ? candidates.find(r=>r.model==="JavaScript")??candidates[0] : models.length===1 ? models[0] : null
+      add(item,item.rule,{...meta,model:item.direct?"JavaScript":meta?.model?.replace(/^JavaScript\//,"")??"–"})
+    }
+    for(const [rule,result] of Object.entries(scope.byRule)){
+      for(const pass of [result.firstPass,...(result.passes??[])]){
+        if(pass) for(const item of pass.items) add(item,rule,pass)
+      }
+    }
+  }
+  return [...latest.values()]
+}
+
+function results(data, selected, edition) {
+  const {documents,rules,runs}=data
+  const all=latestOriginals(data)
+  const ids=[...new Set([...Object.keys(rules),...all.map(x=>x.rule),...runs.map(x=>x.rule)])].sort()
+  const name=rule=>(rules[rule]??rule).split(/[:.]/)[0]
+  const blind=new Map()
+  for(const run of runs){
+    if(run.basis!=="blind") continue
+    const prior=blind.get(run.rule)
+    if(!prior || Number(run.batch)>Number(prior.batch)) blind.set(run.rule,run)
+  }
+  const summary=ids.map(rule=>{
+    const cases=all.filter(x=>x.rule===rule)
+    const link=node("a",rule+" · "+name(rule))
+    link.href="#results/"+rule
+    return [link,cases.length||"–",...Object.keys(finalLabels).map(k=>
+      cases.length?cases.filter(x=>x.status===k).length:"–")]
+  })
+  const head=node("section",node("h2","Automatische Prüfung der Originale"),
+    node("p","Je Auftrag zählt das Ergebnis nach der JavaScript-Auswertung. Ungültige Modellantworten bleiben offen. Die spätere fachliche Nachprüfung ist getrennt im Review zu sehen."),
+    table(["Regel","Aufträge",...Object.values(finalLabels)],summary))
+  const series=node("details",node("summary","Letzte Blindserie je Regel"),
+    node("p","Getrennte Testfälle ohne öffentliche Fundstellen. Die jüngste Serie kann nur einen Teil der Regel prüfen. Die Werte gelten für das gesamte Verfahren des jeweiligen Laufs."),
+    table(["Regel","Serie","Verfahren","Treffer / Fehlerfälle","Fehlalarme","Präzision","Sensitivität","Regelstand"],
+      ids.map(id=>{
+        const run=blind.get(id)
+        return run ? [id,run.batch,method(run.model),run.tp+" / "+run.positives,run.fp,run.precision,run.sensitivity,run.commit.slice(0,7)]
+          : [id, ...Array(7).fill("–")]
+      })))
+  function method(model){
+    return model==="JavaScript" || model==="–" ? model : modelName(model)+" → JS"
+  }
+  const rule = ids.includes(selected) ? selected : ""
+  const doc = documents.some(d=>d.id===edition) ? edition : ""
+  const group = node("section",node("h2","Ergebnisse nach Fundstelle"))
+  const filters = node("div")
+  filters.className="q-filters"
+  const choose=(title,choices,value)=>select(title,choices,value,()=>refresh())
+  const search=node("input")
+  search.type="search"
+  search.placeholder="Abschnitt, Seite oder Ziel"
+  search.oninput=()=>refresh()
+  filters.append(choose("Regel",[["","Alle Regeln"],...ids.map(id=>[id,id+" · "+name(id)])],rule),
+    choose("Fassung",[["","Alle Fassungen"],...documents.map(d=>[d.id,d.id])],doc),
+    choose("Endergebnis",[["","Alle Ergebnisse"],...Object.entries(finalLabels)],""),
+    choose("Prüfweg",[["","Alle Prüfwege"],...[...new Set(all.map(x=>x.model))].sort().map(m=>[m,method(m)])],""),
+    node("label","Fundstelle suchen",search))
+  const output=node("div")
+  group.append(filters,output)
+  const order=Object.keys(finalLabels)
+  function refresh(){
+    const [code,version,status,model]=Array.from(filters.querySelectorAll("select"),s=>s.value)
+    const query=search.value.toLowerCase().trim().split(/\s+/)
+    const rows=all.filter(x=>(!code || x.rule===code) && (!version || x.doc===version)
+      && (!status || x.status===status) && (!model || x.model===model)
+      && query.every(word=>[x.location,x.target,x.doc,x.rule].join(" ").toLowerCase().includes(word)))
+    rows.sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status))
+    const counts=node("p",rows.length+" von "+all.length+" Aufträgen · je Fassung, Regel und Auftrag zählt der letzte verfügbare Lauf.")
+    counts.setAttribute("role","status")
+    output.replaceChildren(counts)
+    if(!rows.length){
+      output.append(node("p",code && !all.some(x=>x.rule===code) ?
+        "Für "+code+" liegen keine Einzelergebnisse am Original vor." : "Keine Treffer für diese Auswahl."))
+      return
+    }
+    const header=["Endergebnis","Fassung","Regel","Fundstelle","Ziel / weitere Stelle","Prüfweg","Lauf · Stand","Rohurteil"]
+    const grid=table(header,[])
+    const body=grid.querySelector("tbody")
+    const more=node("button")
+    let shown=0
+    function append(){
+      for(const row of rows.slice(shown,shown+50)){
+        const link=node("a",row.doc)
+        link.href="#review/"+row.doc+"/"+row.scope+"/"+row.rule
+        const label=node("span",finalLabels[row.status]??"–")
+        label.className="status "+row.status
+        const raw=row.verdict ? (verdicts[row.verdict]??"–")+(row.valid===false?" · ungültig":"") : "–"
+        body.append(node("tr",...[label,link,row.rule,row.location,row.target||"–",
+          method(row.model),(row.batch??"–")+" · "+(row.commit?.slice(0,7)??"–"),raw].map((x,i)=>{
+            const cell=node("td",x)
+            cell.dataset.label=header[i]
+            return cell
+          })))
+        shown++
+      }
+      more.hidden=shown===rows.length
+      more.textContent="Weitere "+Math.min(50,rows.length-shown)+" anzeigen"
+    }
+    more.onclick=append
+    append()
+    output.append(grid,more)
+  }
+  head.className="consolidated"
+  group.className="locations"
+  view.append(head,series,group)
+  refresh()
+  if(rule) group.scrollIntoView({block:"start"})
+}
+
 async function load(name) {
-  const response = await fetch(name + ".v1.json?v=first-pass")
+  const response = await fetch(name + ".v1.json?v=results",{cache:"no-cache"})
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)
@@ -371,8 +513,8 @@ async function load(name) {
 async function render() {
   const hash = location.hash
   const [route, first, second, third] = hash.slice(1).split("/")
-  const page = ["comparison", "validation"].includes(route) ? route : "review"
-  title.textContent = { review: "Einzelprüfung", comparison: "Fassungsvergleich", validation: "Validierung" }[page]
+  const page = ["comparison", "validation", "results"].includes(route) ? route : "review"
+  title.textContent = { results: "Prüfergebnisse", review: "Einzelprüfung", comparison: "Fassungsvergleich", validation: "Validierung" }[page]
   for (const link of document.querySelectorAll("nav a"))
     link.ariaCurrent = link.hash === "#" + page ? "page" : null
   view.replaceChildren("Ergebnisse werden geladen …")
@@ -380,7 +522,7 @@ async function render() {
     const data = Object.assign({}, ...await Promise.all([load("review"), load("validation")]))
     if (hash !== location.hash) return
     view.replaceChildren()
-    const draw = { review, comparison, validation }[page]
+    const draw = { review, comparison, validation, results }[page]
     draw(data, first, second, third)
   } catch {
     if (hash === location.hash) view.replaceChildren("Ergebnisse konnten nicht geladen werden. Bitte erneut versuchen.")

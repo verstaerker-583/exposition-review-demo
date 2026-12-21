@@ -101,3 +101,34 @@ footer { margin-top: 32px; border-top: 1px solid #d5dfe5; padding-top: 18px }
 
 .primary span { display:block; font-size:13px; color:#c8dee4; margin-top:12px }
 @media(max-width:480px){ .primary span { min-height:40px } }
+
+.consolidated table { font-size:14px }
+.consolidated td:first-child { white-space:normal; min-width:190px }
+.consolidated + details { margin:16px 0 32px }
+.locations { scroll-margin-top:16px }
+.q-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:12px }
+.q-filters label { min-width:0 }
+.q-filters input { font:inherit; padding:12px; border:1px solid #d5dfe5; border-radius:9px; width:100%; min-width:0 }
+.locations table { font-size:14px; white-space:normal; overflow-wrap:anywhere; table-layout:fixed }
+.locations td,.locations th { padding:10px 6px; vertical-align:top }
+.locations th:nth-child(2) { width:9% }
+.locations th:nth-child(3) { width:6% }
+.locations th:nth-child(4),.locations th:nth-child(5) { width:17% }
+.locations button { margin:16px 0; padding:10px 16px; background:#103749; color:white; border:0; border-radius:7px; cursor:pointer; font:inherit }
+.status { font-weight:650; color:#36546c }
+.status.finding { color:#a8322c }
+.status.clear { color:#006858 }
+.status.open,.status.notice { color:#885300 }
+@media(max-width:900px){
+ .locations table,.locations tbody,.locations tr { display:block }
+ .locations thead { display:none }
+ .locations tr { padding:12px; border-bottom:2px solid #d5dfe5 }
+ .locations td { display:grid; grid-template-columns:38% 1fr; gap:8px; border:0; padding:4px }
+ .locations td::before { content:attr(data-label); color:#526878 }
+}
+@media(max-width:480px){
+ nav { gap:10px; font-size:14px }
+ .q-filters { grid-template-columns:repeat(2,minmax(0,1fr)) }
+ .q-filters label:last-child { grid-column:1/-1 }
+ .q-filters select { font-size:14px }
+}
