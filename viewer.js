@@ -99,11 +99,12 @@ function comparison({ documents, dimensions }, metric = "findings") {
 
 function validation({ runs }) {
   view.append(node("p", "Je Regel sind mindestens 90 % Präzision und 90 % Sensitivität erforderlich. Der Blindtest umfasst mindestens 20 neue Fehlerfälle und 20 neue zulässige Gegenbeispiele."))
+  view.append(node("p", "Gegenprüfung der fünf Originalfassungen · Die erweiterte Auswahl erfasst 15 von 15 bekannten Vergleichspaaren (zuvor 0). Diese offenen Entwicklungsfälle messen die Auswahl, nicht die Sensitivität im Blindtest."))
   if (!runs.length) return view.append(node("article", "Noch keine Regeln im Blindtest. Es liegen keine Erfolgswerte vor."))
   const ids = [...new Set(runs.map(r => r.commit))]
   const label = r => String(ids.indexOf(r.commit) + 1).padStart(2, "0")
   const rows = [...runs].sort((a,b) => label(b).localeCompare(label(a)))
-  view.append(node("p", "Lauf 04 · Beide Regeln haben die Blindabnahme bestanden. Alle 80 ausgewählten Textpaare wurden richtig beurteilt. Die Werte gelten für den getesteten Prüfbereich. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
+  view.append(node("p", "Lauf 04 · Beide Regeln haben die Blindabnahme bestanden. Alle 80 ausgewählten Textpaare wurden richtig beurteilt. Die inzwischen erweiterte Auswahl hat noch keine eigene Blindabnahme. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
     table(["Lauf", "Regel", "Modell", "Commit", "Fehlerfälle", "Gegenbeispiele", "Treffer", "Fehlalarme", "Offen", "Ungültig", "Präzision", "Sensitivität"],
       rows.map(r => [label(r), r.rule, r.model, r.commit, r.positives, r.negatives, r.tp, r.fp, r.open, r.invalid, r.precision, r.sensitivity])),
     node("h2", "Modellurteile vor der Formatprüfung"),
