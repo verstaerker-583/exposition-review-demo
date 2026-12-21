@@ -501,6 +501,23 @@
       "invalid": 1,
       "precision": "100,0 %",
       "sensitivity": "85,0 %"
+    },
+    {
+      "batch": "43",
+      "rule": "C04",
+      "model": "qwen/qwen3.5-27b",
+      "commit": "e673a84279e756092a5fca28ef532d401ee9d51c",
+      "mode": "rules",
+      "basis": "blind",
+      "subdimension": "missingLinks",
+      "positives": 20,
+      "negatives": 20,
+      "tp": 6,
+      "fp": 0,
+      "open": 0,
+      "invalid": 1,
+      "precision": "100,0 %",
+      "sensitivity": "30,0 %"
     }
   ],
   "crosscheck": [
