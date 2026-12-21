@@ -93,7 +93,7 @@ function review(data, documentId, subdimension, rule) {
     node("h2", scope.label), stats)
   if (!review.rules.length) card.append(node("p", "Keine Regeln hinterlegt. Die fachliche Prüfung steht aus."))
   else {
-    card.append(node("p", scope.id === "gaps" ? "Gezählt werden Abschnitte mit ausgewählten Ausgangsstellen. Bei gekürztem Kontext bleiben unbestätigte Lücken offen. Die Blindserie 15 prüft kurze Fälle. Die Ergebnisse sind unter Validierung ausgewiesen." : "Gezählt werden Abschnitte mit ausgewählten Textpaaren. Die übrigen Inhalte der Abschnitte bleiben ungeprüft."))
+    card.append(node("p", scope.id === "gaps" ? "Gezählt werden Abschnitte mit ausgewählten Ausgangsstellen. Bei gekürztem Kontext bleiben unbestätigte Lücken offen. Die Prüfanweisungen für H01 und H02 wurden nach Lauf 15 überarbeitet. Serie 16 ist vorbereitet. Die angezeigten Modellwerte beziehen sich auf den früheren Stand." : "Gezählt werden Abschnitte mit ausgewählten Textpaaren. Die übrigen Inhalte der Abschnitte bleiben ungeprüft."))
     for (const id of result.rules ?? [rule]) card.append(node("p", id + " · " + rules[id]))
     card.append(node("p", "Befunde · " + result.findings.length))
   }
