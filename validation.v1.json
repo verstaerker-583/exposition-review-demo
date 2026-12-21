@@ -277,7 +277,7 @@
   "crosscheck": [
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "free",
       "basis": "original",
       "subdimension": "contradictions",
@@ -295,7 +295,7 @@
     },
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "free",
       "basis": "original",
       "subdimension": "contradictions",
@@ -313,7 +313,7 @@
     },
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "free",
       "basis": "original",
       "subdimension": "contradictions",
@@ -331,7 +331,7 @@
     },
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "free",
       "basis": "original",
       "subdimension": "contradictions",
@@ -349,7 +349,7 @@
     },
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "free",
       "basis": "original",
       "subdimension": "contradictions",
@@ -367,7 +367,7 @@
     },
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "free",
       "basis": "original",
       "subdimension": "contradictions",
@@ -385,7 +385,7 @@
     },
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "free",
       "basis": "original",
       "subdimension": "contradictions",
@@ -403,7 +403,7 @@
     },
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "free",
       "basis": "original",
       "subdimension": "contradictions",
@@ -421,7 +421,7 @@
     },
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "free",
       "basis": "original",
       "subdimension": "contradictions",
@@ -439,7 +439,7 @@
     },
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "free",
       "basis": "original",
       "subdimension": "contradictions",
@@ -459,7 +459,7 @@
   "originals": [
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "rules",
       "basis": "original",
       "subdimension": "contradictions",
@@ -471,59 +471,11 @@
     },
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "rules",
       "basis": "original",
       "subdimension": "contradictions",
       "document": "BWLV-R1",
-      "rule": "C02",
-      "tasks": 16,
-      "findings": 0,
-      "open": 6
-    },
-    {
-      "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
-      "mode": "rules",
-      "basis": "original",
-      "subdimension": "contradictions",
-      "document": "BWLV-R2",
-      "rule": "C01",
-      "tasks": 14,
-      "findings": 0,
-      "open": 1
-    },
-    {
-      "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
-      "mode": "rules",
-      "basis": "original",
-      "subdimension": "contradictions",
-      "document": "BWLV-R2",
-      "rule": "C02",
-      "tasks": 16,
-      "findings": 0,
-      "open": 6
-    },
-    {
-      "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
-      "mode": "rules",
-      "basis": "original",
-      "subdimension": "contradictions",
-      "document": "BWLV-R3",
-      "rule": "C01",
-      "tasks": 16,
-      "findings": 0,
-      "open": 1
-    },
-    {
-      "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
-      "mode": "rules",
-      "basis": "original",
-      "subdimension": "contradictions",
-      "document": "BWLV-R3",
       "rule": "C02",
       "tasks": 17,
       "findings": 0,
@@ -531,7 +483,55 @@
     },
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
+      "mode": "rules",
+      "basis": "original",
+      "subdimension": "contradictions",
+      "document": "BWLV-R2",
+      "rule": "C01",
+      "tasks": 14,
+      "findings": 0,
+      "open": 1
+    },
+    {
+      "model": "ChatGPT",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
+      "mode": "rules",
+      "basis": "original",
+      "subdimension": "contradictions",
+      "document": "BWLV-R2",
+      "rule": "C02",
+      "tasks": 17,
+      "findings": 0,
+      "open": 6
+    },
+    {
+      "model": "ChatGPT",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
+      "mode": "rules",
+      "basis": "original",
+      "subdimension": "contradictions",
+      "document": "BWLV-R3",
+      "rule": "C01",
+      "tasks": 16,
+      "findings": 0,
+      "open": 1
+    },
+    {
+      "model": "ChatGPT",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
+      "mode": "rules",
+      "basis": "original",
+      "subdimension": "contradictions",
+      "document": "BWLV-R3",
+      "rule": "C02",
+      "tasks": 18,
+      "findings": 0,
+      "open": 6
+    },
+    {
+      "model": "ChatGPT",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "rules",
       "basis": "original",
       "subdimension": "contradictions",
@@ -543,19 +543,19 @@
     },
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "rules",
       "basis": "original",
       "subdimension": "contradictions",
       "document": "LVB-V2.1",
       "rule": "C02",
-      "tasks": 32,
+      "tasks": 33,
       "findings": 0,
       "open": 2
     },
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "rules",
       "basis": "original",
       "subdimension": "contradictions",
@@ -567,13 +567,13 @@
     },
     {
       "model": "ChatGPT",
-      "commit": "7a496409f69b2977502bc30906d5b080638b6024",
+      "commit": "e055b3e89ec04bda44fbaa156c95ead8dbb77404",
       "mode": "rules",
       "basis": "original",
       "subdimension": "contradictions",
       "document": "LVB-V2.2",
       "rule": "C02",
-      "tasks": 33,
+      "tasks": 34,
       "findings": 0,
       "open": 2
     }
