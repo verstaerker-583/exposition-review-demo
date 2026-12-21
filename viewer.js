@@ -93,7 +93,7 @@ function review(data, documentId, subdimension, rule) {
     node("h2", scope.label), stats)
   if (!review.rules.length) card.append(node("p", "Keine Regeln hinterlegt. Die fachliche Prüfung steht aus."))
   else {
-    card.append(node("p", scope.id === "gaps" ? "Gezählt werden Abschnitte mit ausgewählten Ausgangsstellen. Bei gekürztem Kontext bleiben unbestätigte Lücken offen. Die Blindabnahme steht aus." : "Gezählt werden Abschnitte mit ausgewählten Textpaaren. Die übrigen Inhalte der Abschnitte bleiben ungeprüft."))
+    card.append(node("p", scope.id === "gaps" ? "Gezählt werden Abschnitte mit ausgewählten Ausgangsstellen. Bei gekürztem Kontext bleiben unbestätigte Lücken offen. Die Blindserie 15 prüft kurze Fälle. Die Ergebnisse sind unter Validierung ausgewiesen." : "Gezählt werden Abschnitte mit ausgewählten Textpaaren. Die übrigen Inhalte der Abschnitte bleiben ungeprüft."))
     for (const id of result.rules ?? [rule]) card.append(node("p", id + " · " + rules[id]))
     card.append(node("p", "Befunde · " + result.findings.length))
   }
@@ -181,7 +181,8 @@ function validation({ runs, crosscheck = [] }) {
   if (!runs.length) return view.append(node("article", "Noch keine Regeln im Blindtest. Es liegen keine Erfolgswerte vor."))
   const label = r => r.batch
   const rows = [...runs].sort((a,b) => label(b).localeCompare(label(a)))
-  view.append(node("p", "C03 hat Lauf 08 mit JavaScript bestanden. C04 hat Lauf 09 mit 95,2 % Präzision und 100 % Sensitivität bestanden. Qwen3.5 27B erkannte alle 20 Fehler. Bei 20 zulässigen Verweisen gab es einen Fehlalarm und zwei formal ungültige Antworten. C01 hat Lauf 06 bestanden. C02 hat Lauf 07 mit 20 Treffern und einem Fehlalarm bestanden. Alle 40 Fälle der neuen C02-Serie führten zu gültigen Antworten. Seit Lauf 05 zählen auch Fehler ohne Prüfauftrag als verpasst. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
+  view.append(node("p", "In Lauf 15 verfehlten beide Lückenregeln mit Qwen3.5 27B die Abnahme. H01 erreichte 81,3 % Präzision und 65,0 % Sensitivität. H02 erkannte alle 20 Fehler, meldete aber 16 Fehlalarme und erreichte damit 55,6 % Präzision. Die Ergebnisse gelten für kurze Testfälle."),
+    node("p", "C03 hat Lauf 08 mit JavaScript bestanden. C04 hat Lauf 09 mit 95,2 % Präzision und 100 % Sensitivität bestanden. Qwen3.5 27B erkannte alle 20 Fehler. Bei 20 zulässigen Verweisen gab es einen Fehlalarm und zwei formal ungültige Antworten. C01 hat Lauf 06 bestanden. C02 hat Lauf 07 mit 20 Treffern und einem Fehlalarm bestanden. Alle 40 Fälle der neuen C02-Serie führten zu gültigen Antworten. Seit Lauf 05 zählen auch Fehler ohne Prüfauftrag als verpasst. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
     table(["Lauf", "Regel", "Modell", "Commit", "Fehlerfälle", "Gegenbeispiele", "Treffer", "Fehlalarme", "Offen", "Ungültig", "Präzision", "Sensitivität"],
       rows.map(r => [label(r), r.rule, r.model, r.commit, r.positives, r.negatives, r.tp, r.fp, r.open, r.invalid, r.precision, r.sensitivity])),
     node("h2", "Modellurteile vor der Formatprüfung"),
