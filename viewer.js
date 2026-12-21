@@ -181,13 +181,13 @@ function validation({ runs, crosscheck = [] }) {
   if (!runs.length) return view.append(node("article", "Noch keine Regeln im Blindtest. Es liegen keine Erfolgswerte vor."))
   const label = r => r.batch
   const rows = [...runs].sort((a,b) => label(b).localeCompare(label(a)))
-  view.append(node("p", "Die Blindabnahme für C03 und C04 steht aus. C01 hat Lauf 06 bestanden. C02 hat Lauf 07 mit 20 Treffern und einem Fehlalarm bestanden. Alle 40 Fälle der neuen C02-Serie führten zu gültigen Antworten. Seit Lauf 05 zählen auch Fehler ohne Prüfauftrag als verpasst. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
+  view.append(node("p", "C03 hat Lauf 08 mit JavaScript bestanden. C04 erreichte mit Qwen3.5 27B 100 % Sensitivität und 80 % Präzision. Fünf Fehlalarme verhindern die Abnahme. C01 hat Lauf 06 bestanden. C02 hat Lauf 07 mit 20 Treffern und einem Fehlalarm bestanden. Alle 40 Fälle der neuen C02-Serie führten zu gültigen Antworten. Seit Lauf 05 zählen auch Fehler ohne Prüfauftrag als verpasst. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
     table(["Lauf", "Regel", "Modell", "Commit", "Fehlerfälle", "Gegenbeispiele", "Treffer", "Fehlalarme", "Offen", "Ungültig", "Präzision", "Sensitivität"],
       rows.map(r => [label(r), r.rule, r.model, r.commit, r.positives, r.negatives, r.tp, r.fp, r.open, r.invalid, r.precision, r.sensitivity])),
     node("h2", "Modellurteile vor der Formatprüfung"),
     node("p", "Nur zur Diagnose. Seit Lauf 03 sind Einzelobjekte und Listen mit genau einer Antwort zulässig. Lauf 02 enthält 22 Antworten in einer zusätzlichen Liste. In Lauf 01 hatten alle 36 Befundmeldungen ein ungültiges Belegformat."),
     table(["Lauf", "Regel", "Modell", "Treffer", "Fehlalarme", "Offen", "Präzision", "Sensitivität"],
-      rows.map(r => [label(r), r.rule, r.model, r.rawTp, r.rawFp, r.rawOpen ?? r.open, r.rawPrecision, r.rawSensitivity])))
+      rows.filter(r => r.rawTp != null).map(r => [label(r), r.rule, r.model, r.rawTp, r.rawFp, r.rawOpen ?? r.open, r.rawPrecision, r.rawSensitivity])))
 }
 
 async function load(name) {
