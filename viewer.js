@@ -51,22 +51,32 @@ function summary(counts) {
   const box=node("div")
   box.className="outcomes"
   for(const [key,label] of Object.entries(categories)){
-    const item=node("div",node("b",counts[key]),label)
+    const item=node("div",node("b",counts[key] ?? "–"),label)
     item.className=key
     box.append(item)
   }
   return box
 }
 
-function assessments(review,rule) {
-  const rows=review.details.filter(r=>!rule||r.rule===rule)
+function assessments(review,result,rule) {
+  const rows=(review.details??[]).filter(r=>!rule||r.rule===rule)
   const checked=rows.filter(r=>r.reviewed)
-  const block=node("section",node("h2","Fachliche Nachprüfung"),
-    node("p",checked.length+" zuvor offene Aufträge. Gleiche Themen sind zusammengefasst. Die Zahlen oben zählen einzelne Prüfaufträge."))
-  if(review.subdimension==="missingLinks") block.append(node("p","Fundstellen zeigen Auszüge. Bei C03 ist auch das übergeordnete Verzeichnis angegeben. Frühere Befunde folgen unterhalb des Prüfumfangs."))
+  const block=node("section",node("h2","Ergebnisse im Detail"))
+  block.className="results"
+  for(const f of result.findings){
+    if(rows.some(r=>r.status==="finding" && r.rule===f.rule && r.reason===f.reason &&
+      r.sources[0].location===f.sources?.[0]?.location)) continue
+    const sources=f.sources??[f]
+    rows.push({rule:f.rule,status:"finding",sources,reason:f.reason,provision:f.provision,
+      title:sources.map(s=>s.section??s.location).join(" → ")})
+  }
+  if(!review.rules.length) block.append(node("p","Keine Regeln hinterlegt. Die fachliche Prüfung steht aus."))
+  else if(!result.counts) block.append(node("p","Die frühere Auswertung weist nur Befunde und offene Aufträge aus. Ein Strich kennzeichnet nicht ausgewiesene Kategorien."))
+  else if(checked.length) block.append(node("p","Fachliche Nachprüfung von "+checked.length+" zuvor offenen Aufträgen. Gleiche Themen sind zusammengefasst. Die Übersicht zählt einzelne Aufträge."))
+  else if(!rows.length) block.append(node("p","Keine Fundstellen mit Klärungsbedarf."))
   const topics=new Map()
   for(const row of rows){
-    const key=row.title??row.id
+    const key=JSON.stringify([row.rule,row.status,row.title??row.id,row.reason])
     if(!topics.has(key)) topics.set(key,[])
     topics.get(key).push(row)
   }
@@ -85,6 +95,7 @@ function assessments(review,rule) {
     const entry=node("section",node("small",categories[key]+" · "+first.rule+" · "+group.length+(group.length===1?" Auftrag":" Aufträge")),
       node("h3",first.title??refs.join(" / ")),node("p",first.reason),evidence)
     entry.className="issue "+key
+    if(first.provision) entry.append(node("p",first.provision))
     block.append(entry)
   }
   return block
@@ -143,42 +154,40 @@ function review(data, documentId, subdimension, rule) {
       id => location.hash = "review/" + id + "/" + scope.id),
     select("Unterdimension", dimensions.map(d => [d.id, d.group + " · " + d.label]), scope.id,
       id => location.hash = "review/" + doc.id + "/" + id))
-  if (review.rules.length) controls.append(select("Regel",
-    [["", "Alle"], ...review.rules.map(id => [id, id])], rule ?? "",
-    id => location.hash = "review/" + doc.id + "/" + scope.id + "/" + id))
-  controls.className = "row"
-  const stats = node("div")
-  stats.className = "stats"
-  const card = node("article", node("small", doc.id + " · " + doc.date + " · " + sectionCount(review.coverage) + " Abschnitte"),
-    node("h2", scope.label), stats)
-  if (!review.rules.length) card.append(node("p", "Keine Regeln hinterlegt. Die fachliche Prüfung steht aus."))
-  else {
-    card.append(node("p", scope.id === "gaps" ? "Gezählt werden Abschnitte mit ausgewählten Ausgangsstellen. Bei gekürztem Kontext bleiben unbestätigte Lücken offen. Die Prüfanweisungen für H01 und H02 wurden nach Lauf 15 überarbeitet. Die Blindserie 16 prüft kurze Fälle. Die Originalurteile stammen aus der früheren Prüfung mit ChatGPT." : "Gezählt werden Abschnitte mit ausgewählten Textpaaren. Die übrigen Inhalte der Abschnitte bleiben ungeprüft."))
-    for (const id of result.rules ?? [rule]) card.append(node("p", id + " · " + rules[id]))
-    if(result.counts) {
-      card.insertBefore(summary(result.counts),stats)
-      card.insertBefore(assessments(review,review.rules.includes(rule)?rule:null),stats)
-      card.insertBefore(node("h2","Prüfumfang nach Abschnitten"),stats)
-    } else card.append(node("p","Befunde · "+result.findings.length))
+  const active=review.rules.includes(rule) ? rule : null
+  const picker=select("Regel",
+    [["",review.rules.length ? "Alle" : "Keine Regeln"],...review.rules.map(id=>[id,id])],active??"",
+    id=>location.hash="review/"+doc.id+"/"+scope.id+"/"+id)
+  picker.querySelector("select").disabled=!review.rules.length
+  controls.append(picker)
+  controls.className="row filters"
+
+  const heading=node("h2",scope.label)
+  const metrics=result.counts??(review.rules.length ? {finding:result.findings.length} : {})
+  const card=node("article",node("small",doc.id+" · "+doc.date+" · "+sectionCount(review.coverage)+" Abschnitte"),
+    heading,summary(metrics))
+  card.className="review"
+  const stats=node("div")
+  stats.className="stats"
+  const coverage=node("section",node("h2","Prüfumfang nach Abschnitten"),stats)
+  coverage.className="coverage"
+  const sections=node("details",node("summary","Abschnitte und Bildseiten"))
+  for(const [key,label] of Object.entries(labels)){
+    const ids=result.coverage[key]
+    stats.append(node("div",node("b",ids.length),label))
+    if(ids.length) sections.append(node("p",label+" · "+ids.join(", ")))
   }
-  for (const [key, label] of Object.entries(labels)) {
-    const ids = result.coverage[key]
-    stats.append(node("div", node("b", ids.length), label))
-    if (ids.length) card.append(node("details", node("summary", label + " · Abschnitte"), ids.join(", ")))
-  }
-  if (doc.imagePages.length) card.append(node("details", node("summary", "Unverarbeitete Bildseiten"), doc.imagePages.join(", ")))
-  for (const f of result.findings) {
-    if(result.counts && review.rules.includes(f.rule) && review.details.some(r=>r.rule===f.rule && r.status==="finding" && r.reason===f.reason)) continue
-    card.append(node("h2", result.counts ? "Befund · "+f.rule : f.rule))
-    for (const source of f.sources ?? [f])
-      card.append(node("p", source.location), node("blockquote", source.quote))
-    card.append(node("p", f.reason))
-    if (f.provision) card.append(node("p", f.provision))
-  }
-  if (review.subdimension === "missingLinks") card.append(node("p", "Gezählt wird der verweisende Abschnitt. C03 prüft die Existenz, C04 den fachlichen Bezug. Die fachlich geprüften Befunde aus der ersten Auswertung bleiben enthalten. Technische Ausfälle werden ohne fachliches Urteil ausgewiesen."))
-  const active = review.rules.includes(rule) ? rule : null
-  if(result.counts) view.append(controls,card,methods(data,doc.id,scope.id,active),blindLink(data,scope.id,active))
-  else view.append(controls, methods(data, doc.id, scope.id, active), blindLink(data, scope.id, active), card)
+  if(doc.imagePages.length) sections.append(node("p","Unverarbeitete Bildseiten · "+doc.imagePages.join(", ")))
+  coverage.append(sections)
+  const notes=node("details",node("summary","Prüfregeln und Zählweise"))
+  for(const id of result.rules??[active]) notes.append(node("p",id+" · "+rules[id]))
+  if(scope.id==="gaps") notes.append(node("p","Gezählt werden Abschnitte mit ausgewählten Ausgangsstellen. Bei gekürztem Kontext bleiben unbestätigte Lücken offen. Die Originalurteile stammen aus der Prüfung mit ChatGPT vor der Überarbeitung von H01 und H02 nach Lauf 15."))
+  if(scope.id==="contradictions") notes.append(node("p","Gezählt werden Abschnitte mit ausgewählten Textpaaren. Die übrigen Inhalte der Abschnitte bleiben ungeprüft."))
+  if(scope.id==="missingLinks") notes.append(node("p","Gezählt wird der verweisende Abschnitt. C03 prüft die Existenz, C04 den fachlichen Bezug. Die fachlich geprüften Befunde der ersten Auswertung sind enthalten. Die Fundstellen zeigen Auszüge."))
+  if(!review.rules.length) notes.append(node("p","Für diese Unterdimension sind noch keine Prüfregeln hinterlegt. Alle Abschnitte sind ungeprüft."))
+  coverage.append(notes)
+  card.append(coverage,assessments(review,result,active))
+  view.append(controls,card,methods(data,doc.id,scope.id,active),blindLink(data,scope.id,active))
 }
 
 function comparison(data, metric = "findings") {
