@@ -99,11 +99,11 @@ function validation({ runs }) {
   const ids = [...new Set(runs.map(r => r.commit))]
   const label = r => String(ids.indexOf(r.commit) + 1).padStart(2, "0")
   const rows = [...runs].sort((a,b) => label(b).localeCompare(label(a)))
-  view.append(node("p", "Beide Läufe verfehlen die Abnahme. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
+  view.append(node("p", "Lauf 03 erreicht beide Zielwerte je Regel. Drei Fehlalarme erfordern eine Nachschärfung und einen neuen Blindtest. Die Abnahme bleibt offen. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
     table(["Lauf", "Regel", "Modell", "Commit", "Fehlerfälle", "Gegenbeispiele", "Treffer", "Fehlalarme", "Offen", "Ungültig", "Präzision", "Sensitivität"],
       rows.map(r => [label(r), r.rule, r.model, r.commit, r.positives, r.negatives, r.tp, r.fp, r.open, r.invalid, r.precision, r.sensitivity])),
     node("h2", "Modellurteile vor der Formatprüfung"),
-    node("p", "Nur zur Diagnose. Lauf 02 enthält 22 Antworten in einer zusätzlichen Liste. In Lauf 01 hatten alle 36 Befundmeldungen ein ungültiges Belegformat."),
+    node("p", "Nur zur Diagnose. Seit Lauf 03 sind Einzelobjekte und Listen mit genau einer Antwort zulässig. Lauf 02 enthält 22 Antworten in einer zusätzlichen Liste. In Lauf 01 hatten alle 36 Befundmeldungen ein ungültiges Belegformat."),
     table(["Lauf", "Regel", "Treffer", "Fehlalarme", "Offen", "Präzision", "Sensitivität"],
       rows.map(r => [label(r), r.rule, r.rawTp, r.rawFp, r.rawOpen ?? r.open, r.rawPrecision, r.rawSensitivity])))
 }

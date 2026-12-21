@@ -72,6 +72,44 @@
       "rawSensitivity": "100,0 %",
       "precision": "75,0 %",
       "sensitivity": "75,0 %"
+    },
+    {
+      "rule": "C01",
+      "model": "qwen/qwen3.5-27b",
+      "commit": "30e2c57d6d78b8b3883f69655d5b0abf0a5d62a2",
+      "positives": 20,
+      "negatives": 20,
+      "tp": 20,
+      "fp": 2,
+      "open": 0,
+      "invalid": 0,
+      "wrapped": 18,
+      "rawOpen": 0,
+      "rawTp": 20,
+      "rawFp": 2,
+      "rawPrecision": "90,9 %",
+      "rawSensitivity": "100,0 %",
+      "precision": "90,9 %",
+      "sensitivity": "100,0 %"
+    },
+    {
+      "rule": "C02",
+      "model": "qwen/qwen3.5-27b",
+      "commit": "30e2c57d6d78b8b3883f69655d5b0abf0a5d62a2",
+      "positives": 20,
+      "negatives": 20,
+      "tp": 20,
+      "fp": 1,
+      "open": 0,
+      "invalid": 0,
+      "wrapped": 7,
+      "rawOpen": 0,
+      "rawTp": 20,
+      "rawFp": 1,
+      "rawPrecision": "95,2 %",
+      "rawSensitivity": "100,0 %",
+      "precision": "95,2 %",
+      "sensitivity": "100,0 %"
     }
   ]
 }
