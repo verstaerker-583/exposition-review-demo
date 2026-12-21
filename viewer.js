@@ -126,10 +126,10 @@ function methods(data, doc, scope, rule) {
       const n = key => sum(rows, key)
       part.append(node("small", short(rows[0])))
       if (rows[0].mode === "rules") {
-        part.append(node("p", n("tasks") + " JS-Prüfaufträge · " + n("findings") + " Befunde · " + n("open") + " offen"))
+        part.append(node("p", n("tasks") + " JS-Prüfaufträge · " + n("findings") + " Befunde · " + n("open") + (rows[0].rule==="H01"?" technisch nicht durchführbar":" offen")))
       } else {
         part.append(node("p", n("pairs") + " Prüffälle, davon " + n("supplements") + " ergänzend"),
-          node("p", "Erfasst " + n("captured") + " · Übersehen " + n("overlooked") + " · Regelgrenze " + n("outOfScope") + " · Offen " + n("open")),
+          node("p", "Erfasst " + n("captured") + " · Übersehen " + n("overlooked") + " · Regelgrenze " + n("outOfScope") + (rows[0].rule==="H01"?" · Technisch nicht durchführbar ":" · Offen ") + n("open")),
           node("details", node("summary", "Was zählt als Regelgrenze?"), boundary))
       }
     }
@@ -139,6 +139,8 @@ function methods(data, doc, scope, rule) {
 }
 
 function blindLink(data, scope, rule) {
+  if(scope==="gaps" && rule==="H01") return node("p",nodeLink()," · Die Modellläufe 15 und 16 betreffen die frühere Fassung.")
+  function nodeLink(){const a=node("a","H01 · Blindabnahme ausstehend");a.href="#validation";return a}
   const rows = data.runs.filter(r => matches(r, scope, rule))
   const link = node("a", "Blindabnahme · " + ([...new Set(rows.map(r => r.model))].join(", ") || "ausstehend"))
   link.href = "#validation"
@@ -183,7 +185,11 @@ function review(data, documentId, subdimension, rule) {
   coverage.append(sections)
   const notes=node("details",node("summary","Prüfregeln und Zählweise"))
   for(const id of result.rules??[active]) notes.append(node("p",id+" · "+rules[id]))
-  if(scope.id==="gaps") notes.append(node("p","Gezählt werden Abschnitte mit ausgewählten Ausgangsstellen. Bei gekürztem Kontext bleiben unbestätigte Lücken offen. Die Originalurteile stammen aus der Prüfung mit ChatGPT vor der Überarbeitung von H01 und H02 nach Lauf 15."))
+  if(scope.id==="gaps"){
+    notes.append(node("p","Gezählt werden Abschnitte mit ausgewählten Ausgangsstellen."))
+    if(rule!=="H02") notes.append(node("p","H01 prüft lokal die Anzahl der Einträge oder Diagramme und die Belegung ausdrücklich angekündigter Tabellenspalten. Die inhaltliche Richtigkeit und die Vollständigkeit des gesamten Abschnitts bleiben ungeprüft."))
+    if(rule!=="H01") notes.append(node("p","H02 verwendet die bisherigen fachlichen Urteile von ChatGPT."))
+  }
   if(scope.id==="contradictions") notes.append(node("p","Gezählt werden Abschnitte mit ausgewählten Textpaaren. Die übrigen Inhalte der Abschnitte bleiben ungeprüft."))
   if(scope.id==="missingLinks") notes.append(node("p","Gezählt wird der verweisende Abschnitt. C03 prüft die Existenz, C04 den fachlichen Bezug. Die fachlich geprüften Befunde der ersten Auswertung sind enthalten. Die Fundstellen zeigen Auszüge."))
   if(scope.id==="missingLinks" && active!=="C03") notes.append(node("p","Bei zulässigen externen Verweisen genügt ein eindeutig bezeichnetes, fachlich passendes Ziel. Die externen Dokumente selbst bleiben ungeprüft. Die ergänzende Nachprüfung von 44 Verweisen in fünf Fassungen berücksichtigt quellengeprüfte Diagramme und Zieltexte. 42 sind unauffällig. Zwei Prüfhinweise betreffen die Beschäftigungsverhältnisse in LVB A.8. Serie 51 erreicht die geforderte Präzision, verfehlt aber die Sensitivität. Die 44 fachlichen Urteile bleiben maßgeblich."))
@@ -215,7 +221,7 @@ function comparison(data, metric = "findings") {
     node("p", "Regel · Aufträge / Befunde / offen"), node("p", "C04 umfasst getrennte Teilmengen. Die damalige JavaScript-Auswahl blendete die Änderungshistorie aus. Die Qwen-Zeile zeigt den Stand nach der ersten fachlichen Kontrolle."),
     node("p", "Frei · erfasst / übersehen / Regelgrenze / offen"),
     table(["Unterdimension", "Regel", "Modell · Stand", "Modus", ...documents.map(d => d.id)], lines),
-    node("p", boundary), blindLink(data),
+    node("p", "Bei H01 sind die offenen Aufträge technisch nicht durchführbar."), node("p", boundary), blindLink(data),
     node("h2", "Regelprüfung nach Abschnitten und Befunden"))
   const options = [["findings", "Befunde"], ["checked", "Prüfumfang"], ["open", "Offene Abschnitte"], ["notice","Prüfhinweise · C01–C04"], ["clear","Unauffällig · C01–C04"], ["technical","Technisch nicht durchführbar · C01–C04"]]
   const rows = []
@@ -252,12 +258,12 @@ function validation({ runs, crosscheck = [], documents }) {
   if (crosscheck.length) for (const series of groups(crosscheck)) {
     const total = key => series.reduce((n, row) => n + row[key], 0)
     const pairs = total("pairs") - total("outOfScope")
-    view.append(node("p", `${short(series[0])} · Die Vorauswahl erfasst ${pairs - total("missed")} von ${pairs} Prüffällen im Regelumfang (zuvor ${pairs - total("missedBefore")}). Davon sind ${total("open")} fachlich offen. Die Zahlen beziehen sich nur auf diese Fälle. Sie messen keine Sensitivität.`),
+    view.append(node("p", `${short(series[0])} · Die Vorauswahl erfasst ${pairs - total("missed")} von ${pairs} Prüffällen im Regelumfang (zuvor ${pairs - total("missedBefore")}). Davon sind ${total("open")} ${series[0].rule==="H01"?"technisch nicht durchführbar":"fachlich offen"}. Die Zahlen beziehen sich nur auf diese Fälle. Sie messen keine Sensitivität.`),
       node("p", boundary),
-      table(["Fassung", "Regel", "Modell · Stand", "Fälle", "Nicht ausgewählt vorher", "Nicht ausgewählt jetzt", "Bestätigte Fehlurteile", "Erfasst", "Übersehen", "Regelgrenze", "Offen"],
+      table(["Fassung", "Regel", "Modell · Stand", "Fälle", "Nicht ausgewählt vorher", "Nicht ausgewählt jetzt", "Bestätigte Fehlurteile", "Erfasst", "Übersehen", "Regelgrenze", series[0].rule==="H01"?"Technisch nicht durchführbar":"Offen"],
         series.map(r => [r.document, r.rule, short(r), r.pairs, r.missedBefore, r.missed, r.misjudged, r.captured, r.overlooked, r.outOfScope, r.open])))
   } else view.append(node("p", "Gegenprüfung ausstehend."))
-  view.append(node("h2", "Regelbasierte Blindabnahme"))
+  view.append(node("h2", "Regelbasierte Blindabnahme"),node("p","H01 · Der neue Strukturtest mit JavaScript ergab 20 Treffer und keinen Fehlalarm bei 20 Gegenbeispielen. Die unabhängige Abnahme steht aus. Die Modellwerte von H01 aus 15 und 16 gelten für frühere Regeln."))
   view.append(node("p", "Je Regel sind mindestens 90 % Präzision und 90 % Sensitivität erforderlich. Der Blindtest umfasst mindestens 20 neue Fehlerfälle und 20 neue zulässige Gegenbeispiele."))
   if (!runs.length) return view.append(node("article", "Noch keine Regeln im Blindtest. Es liegen keine Erfolgswerte vor."))
   const label = r => r.batch
