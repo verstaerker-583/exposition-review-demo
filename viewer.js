@@ -58,11 +58,79 @@ function summary(counts) {
   return box
 }
 
-function assessments(review,result,rule) {
+const verdicts={finding:"Befundmeldung",clear:"Unauffällig",open:"Offen",unknown:"Nicht lesbar"}
+const modelName=name=>name==="qwen/qwen3.5-27b"?"Qwen3.5 27B":name
+const firstPass=doc=>doc.reviews.find(r=>r.subdimension==="missingLinks")?.byRule.C04?.firstPass
+function modelSummary(first,rows=[]){
+  const box=node("section")
+  box.className="primary"
+  const counts=first ? Object.keys(verdicts).map(v=>first.items.filter(x=>x.verdict===v).length) : null
+  const heading=first ? modelName(first.model)+" · C04 · "+first.items.length+" Aufträge" :
+    rows.length ? "Erstprüfung · "+[...new Set(rows.flatMap(r=>modelName(r.model).split("/")))].join(" / ") : "Erstprüfung ausstehend"
+  box.append(node("h3",heading))
+  const grid=node("div")
+  grid.className="first-grid"
+  const fields=first ? Object.values(verdicts) : ["Aufträge","Befunde",rows.length && rows.every(r=>r.rule==="H01")?"Technisch offen":"Offen"]
+  fields.forEach((label,i)=>grid.append(node("div",node("b",counts?counts[i]:rows.length?sum(rows,["tasks","findings","open"][i]):"–"),label)))
+  box.append(grid, node("span",first?"Vor der Formatprüfung · nur Qwen-Aufträge":rows.length?"Vor der fachlichen Nachprüfung":"Keine Aufträge ausgewiesen"))
+  return box
+}
+
+function modelDetails(first){
+  const {items}=first
+  const block=node("section",node("h3",modelName(first.model)+" · C04 vor fachlicher Kontrolle"),
+    node("p","Pro Auftrag steht das ursprüngliche Modellurteil vor der formalen Prüfung. Auch abgelehnte Antworten mit lesbarem Urteil zählen oben mit."))
+  const valid=items.filter(x=>x.valid)
+  block.append(node("p",valid.length+" formal gültig · "+(items.length-valid.length)+" ungültig · "+
+    valid.filter(x=>x.verdict==="finding").length+" gültige Befundmeldungen"))
+  for(const [key,label] of Object.entries(verdicts)){
+    const group=items.filter(x=>x.verdict===key)
+    if(!group.length) continue
+    const list=node("details",node("summary",label+" · "+group.length))
+    list.addEventListener("toggle",()=>{
+      if(!list.open || list.childElementCount>1) return
+      for(const row of group) list.append(node("p",row.location+" → "+row.target+" · "+
+        (row.valid?"formal gültig":"formal ungültig")+(row.checked?" · Erste Kontrolle · "+verdicts[row.checked]:"")))
+    })
+    block.append(list)
+  }
+  return block
+}
+
+function modelOverview(documents){
+  const sources=documents.map(firstPass).filter(Boolean)
+  if(!sources.length) return node("div")
+  const first=sources[0]
+  const box=node("section",node("small","Originalfassungen · C04 · "+first.commit.slice(0,7)))
+  const items=sources.flatMap(r=>r.items)
+  box.className="model-overview"
+  box.append(modelSummary({...first,items}))
+  const valid=items.filter(x=>x.valid)
+  const flagged=valid.filter(x=>x.verdict==="finding")
+  box.append(node("p","Die Zahlen zeigen die ursprünglichen Modellurteile. Von "+items.length+" Antworten waren "+(items.length-valid.length)+" formal ungültig, einschließlich nicht lesbarer Antworten."),
+    node("p","Von "+flagged.length+" formal gültigen Befundmeldungen bestätigte die erste fachliche Kontrolle "+flagged.filter(x=>x.checked==="finding").length+". "+
+      flagged.filter(x=>x.checked==="clear").length+" wurden verworfen, "+flagged.filter(x=>x.checked==="open").length+" blieben zunächst offen."))
+  const links=node("div")
+  links.className="editions"
+  for(const doc of documents){
+    const link=node("a",doc.id)
+    link.href="#review/"+doc.id+"/missingLinks/C04"
+    links.append(link)
+  }
+  box.append(links)
+  return box
+}
+
+function followup(documents){
+  return node("details",node("summary","Fachliche Nachprüfung · C01 bis C04"),overview(documents),overview(documents,"missingLinks"))
+}
+
+function assessments(review,result,rule,pass) {
   const rows=(review.details??[]).filter(r=>!rule||r.rule===rule)
   const checked=rows.filter(r=>r.reviewed)
   const block=node("section",node("h2","Ergebnisse im Detail"))
   block.className="results"
+  if(pass) block.append(modelDetails(pass),node("h3","Fachliche Bewertung"))
   if(review.subdimension==="missingLinks" && rule!=="C03")
     block.append(node("p","C04 dient bei Diagrammen und mehrteiligen Verweisen der fachlichen Unterstützung. Prüfen Sie diese Verweise auch bei einer automatischen Entwarnung am Original."))
   for(const f of result.findings){
@@ -91,6 +159,8 @@ function assessments(review,result,rule) {
     if(review.subdimension==="missingLinks"){
       for(const row of group){
         evidence.append(node("h4",row.sources.map(s=>s.section).join(" → ")+(row.method==="reuse"?" · Abgleich mit "+row.from.split("/")[0]:row.method==="form"?" · Formularabgleich":"")))
+        const item=pass && pass.items.find(x=>x.id===row.id)
+        if(item) evidence.append(node("p",modelName(pass.model)+" · "+verdicts[item.verdict]+" · "+(item.valid?"formal gültig":"formal ungültig")))
         for(const s of row.sources) evidence.append(node("strong",s.location),node("blockquote",s.quote))
       }
     } else for(const s of sources.values()) evidence.append(node("strong",s.location),node("blockquote",s.quote))
@@ -125,6 +195,7 @@ function methods(data, doc, scope, rule) {
     for (const rows of sets) {
       const n = key => sum(rows, key)
       part.append(node("small", short(rows[0])))
+      if(rows[0].rule==="C04" && rows[0].model==="qwen/qwen3.5-27b") part.append(node("p","Stand nach der ersten fachlichen Kontrolle"))
       if (rows[0].mode === "rules") {
         part.append(node("p", n("tasks") + " JS-Prüfaufträge · " + n("findings") + " Befunde · " + n("open") + (rows[0].rule==="H01"?" technisch nicht durchführbar":" offen")))
       } else {
@@ -172,9 +243,11 @@ function review(data, documentId, subdimension, rule) {
   controls.className="row filters"
 
   const heading=node("h2",scope.label)
+  const first=scope.id==="missingLinks" && active!=="C03" && firstPass(doc)
+  const initial=data.originals.filter(r=>r.document===doc.id && matches(r,scope.id,active))
   const metrics=result.counts??(review.rules.length ? {finding:result.findings.length} : {})
   const card=node("article",node("small",doc.id+" · "+doc.date+" · "+sectionCount(review.coverage)+" Abschnitte"),
-    heading,summary(metrics))
+    heading,modelSummary(first,initial),node("h3",active?"Fachliches Ergebnis · "+active:"Fachliches Ergebnis · alle Regeln"),summary(metrics))
   card.className="review"
   const stats=node("div")
   stats.className="stats"
@@ -201,7 +274,7 @@ function review(data, documentId, subdimension, rule) {
   if(scope.id==="contradictions") notes.append(node("p","Der ergänzende Vergleich von Rollen, Fristen und Verfahren mit den Diagrammen ergab keine weiteren eindeutigen Widersprüche. Er zählt separat von den Textpaaren."))
   if(!review.rules.length) notes.append(node("p","Für diese Unterdimension sind noch keine Prüfregeln hinterlegt. Alle Abschnitte sind ungeprüft."))
   coverage.append(notes)
-  card.append(coverage,assessments(review,result,active))
+  card.append(coverage,assessments(review,result,active,first))
   view.append(controls,card,methods(data,doc.id,scope.id,active),blindLink(data,scope.id,active))
 }
 
@@ -222,8 +295,8 @@ function comparison(data, metric = "findings") {
       }
     }
   }
-  view.append(overview(documents),overview(documents,"missingLinks"),node("h2","Prüfwege am Original"),node("p","C01 bis C04 zeigen hier den Stand vor der Nachprüfung. Die verlinkten Ergebnisse unten enthalten die Nachprüfung."),
-    node("p", "Regel · Aufträge / Befunde / offen"), node("p", "C04 umfasst getrennte Teilmengen. Die damalige JavaScript-Auswahl blendete die Änderungshistorie aus. Die Qwen-Zeile zeigt den Stand nach der ersten fachlichen Kontrolle."),
+  view.append(modelOverview(documents),followup(documents),node("h2","Prüfwege am Original"),node("p","C01 bis C04 zeigen hier den Stand vor der Nachprüfung. Die verlinkten Ergebnisse unten enthalten die Nachprüfung."),
+    node("p", "Regel · Aufträge / Befunde / offen"), node("p", "C04 umfasst getrennte Teilmengen. Die damalige JavaScript-Auswahl blendete die Änderungshistorie aus. Die Qwen-Zeile in dieser Tabelle zeigt den Stand nach der ersten fachlichen Kontrolle."),
     node("p", "Frei · erfasst / übersehen / Regelgrenze / offen"),
     table(["Unterdimension", "Regel", "Modell · Stand", "Modus", ...documents.map(d => d.id)], lines),
     node("p", "Bei H01 sind die offenen Aufträge technisch nicht durchführbar."), node("p", boundary), blindLink(data),
@@ -258,7 +331,7 @@ function comparison(data, metric = "findings") {
 }
 
 function validation({ runs, crosscheck = [], documents }) {
-  view.append(overview(documents),overview(documents,"missingLinks"))
+  view.append(modelOverview(documents),followup(documents))
   view.append(node("h2", "Freie Gegenprüfung der Originalfassungen"))
   if (crosscheck.length) for (const series of groups(crosscheck)) {
     const total = key => series.reduce((n, row) => n + row[key], 0)
@@ -288,7 +361,7 @@ function validation({ runs, crosscheck = [], documents }) {
 }
 
 async function load(name) {
-  const response = await fetch(name + ".v1.json?v=links2")
+  const response = await fetch(name + ".v1.json?v=first-pass")
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)

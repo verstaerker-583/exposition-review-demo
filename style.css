@@ -81,3 +81,23 @@ footer { margin-top: 32px; border-top: 1px solid #d5dfe5; padding-top: 18px }
   .review .outcomes div { font-size:13px }
   .coverage .stats { gap:5px }
 }
+
+.model-overview { background:white; padding:20px; border:1px solid #d5dfe5; border-radius:9px; margin-bottom:14px }
+.primary { background:#103749; border-radius:9px; padding:16px; margin:14px 0 20px; color:white }
+.primary h3 { margin:0 0 12px; font-size:17px; color:#89ead5 }
+.first-grid { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:8px; font-size:14px }
+.first-grid b { font-size:28px; line-height:1.2 }
+.editions { display:flex; flex-wrap:wrap; gap:16px }
+.editions a { color:#006858 }
+.review > h3 { color:#526878; font-size:16px; margin:0 }
+.review .outcomes b { font-size:20px }
+.results details p { font-size:14px }
+@media(max-width:820px) {
+  .primary h3 { min-height:48px; font-size:16px }
+  .first-grid { grid-auto-flow:row; grid-template-columns:repeat(2,1fr); font-size:13px }
+  .first-grid b { font-size:23px }
+  .primary { padding:12px }
+}
+
+.primary span { display:block; font-size:13px; color:#c8dee4; margin-top:12px }
+@media(max-width:480px){ .primary span { min-height:40px } }
