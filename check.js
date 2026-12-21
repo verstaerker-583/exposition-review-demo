@@ -1,4 +1,4 @@
-import {excerptsFor,unpackPlans,automaticResults,responseFormat,normalizeResponse} from "./review.js?v=sources3"
+import {excerptsFor,unpackPlans,automaticResults,responseFormat,modelResult} from "./review.js?v=engine1"
 
 const session=new Map()
 const endpoint="https://openrouter.ai/api/v1/"
@@ -8,10 +8,10 @@ const section=text=>text?.split(" · ")[0]
 const flatten=items=>items.flatMap(item=>[item,...flatten(item[2])])
 const money=value=>value.toLocaleString("de",{maximumSignificantDigits:4})+" USD"
 
-export function check({data,view,node,select,finalLabels:labels,outcome,rows}){
+export function check({data,view,node,select,finalLabels:labels,rows}){
   edition??=data.documents[0].id
 
-  const rank=r=>Object.keys(labels).indexOf(r.status)
+  const rank=r=>Object.keys(labels).indexOf(r.resultClass)
   const root=node("div")
   root.className="checks"
   view.append(root)
@@ -41,10 +41,10 @@ export function check({data,view,node,select,finalLabels:labels,outcome,rows}){
     const rules=scopes.flatMap(s=>s.rules)
     const outline=flatten(doc.outline)
     if(active!==doc)selectEdition(doc)
-    const current=(includeModel?rows.filter(r=>r.doc===edition).map(r=>local.get(r.id)??session.get(r.id)??r):[...local.values()]).map(outcome)
+    const current=(includeModel?rows.filter(r=>r.doc===edition).map(r=>local.get(r.id)??session.get(r.id)??r):[...local.values()])
     const branch=outline.find(([id])=>id===chapter)
     const ids=branch && new Set(flatten([branch]).map(([id])=>id))
-    const visible=current.filter(r=>(!status||r.status===status)&&(!ids||
+    const visible=current.filter(r=>(!status||r.resultClass===status)&&(!ids||
       ids.has(section(r.location))||r.target?.split(" · ").some(t=>ids.has(t))))
     const mode=node("div")
     mode.className="mode"
@@ -83,7 +83,7 @@ export function check({data,view,node,select,finalLabels:labels,outcome,rows}){
     function group(parent,name,list){
       const part=visible.filter(r=>list.includes(r.rule))
       const counts=Object.keys(labels).map(key=>{
-        const n=part.filter(r=>r.status===key).length
+        const n=part.filter(r=>r.resultClass===key).length
         return n&&labels[key]+" "+n
       }).filter(Boolean).join(" · ")
       const empty=current.some(r=>list.includes(r.rule))?"Keine Treffer":list.length?"Keine Prüfung in diesem Modus":"Noch nicht geprüft"
@@ -96,8 +96,8 @@ export function check({data,view,node,select,finalLabels:labels,outcome,rows}){
       return box
     }
     function entry(r){
-      const badge=node("span",labels[r.status])
-      badge.className="status "+r.status
+      const badge=node("span",labels[r.resultClass])
+      badge.className="status "+r.resultClass
       const target=r.target?.split(" · ").filter(t=>outline.some(([id])=>id===t)).join(", ")
       const title=section(r.location)+(target?(r.scope==="contradictions"?" ↔ ":" → ")+target:"")
       const box=node("details",node("summary",title+" · ",badge))
@@ -108,7 +108,7 @@ export function check({data,view,node,select,finalLabels:labels,outcome,rows}){
         const review=doc.reviews.find(s=>s.rules.includes(r.rule))
         const detail=!session.has(r.id)&&review.details?.find(x=>x.id===r.id)
         const technical=node("details",node("summary","Prüfdetails"),node("small",r.rule+" · "+r.model+(r.model==="JavaScript"?"":" → JavaScript")))
-        box.append(node("p",r.reason||(r.valid===false?"Die Antwort konnte nicht ausgewertet werden. Bitte die Textstellen prüfen.":"Keine Begründung gespeichert.")),
+        box.append(node("p",r.reason||"Keine Begründung gespeichert."),
           node("p",r.location))
         const quotes=excerptsFor(plan(review),r.id,r.sources??detail?.sources)
         if(quotes.length){
@@ -130,15 +130,15 @@ export function check({data,view,node,select,finalLabels:labels,outcome,rows}){
         const own=bySection.get(id)??[]
         if(!nested.length&&!own.length)return []
         const all=[...own,...nested.flatMap(el=>el.results)]
-        const count=all.filter(r=>r.status==="finding").length
+        const count=all.filter(r=>r.resultClass==="finding").length
         
         const box=node("details",node("summary",id+" "+title,
           count?" · Mangelverdacht "+count:""))
         box.results=all
         box.dataset.path=scope+"/"+id
         box.open=!!branch||status==="finding"||expanded.has(box.dataset.path)
-        const clear=own.filter(r=>r.status==="clear")
-        box.append(...own.filter(r=>r.status!=="clear").sort((a,b)=>rank(a)-rank(b)).map(entry),...nested)
+        const clear=own.filter(r=>r.resultClass==="clear")
+        box.append(...own.filter(r=>r.resultClass!=="clear").sort((a,b)=>rank(a)-rank(b)).map(entry),...nested)
         if(clear.length)box.append(node("details",node("summary",clear.length+(clear.length===1?" unauffällige Prüfung":" unauffällige Prüfungen")),...clear.map(entry)))
         return [box]
       })
@@ -217,7 +217,6 @@ export function check({data,view,node,select,finalLabels:labels,outcome,rows}){
           for(const {task,plan} of remote){
             if(!dialog.isConnected||!dialog.open)return
             progress.textContent=(results.length+1)+" / "+remote.length
-            let answer,invalid=false
             const response=await fetch(endpoint+"chat/completions",{...options,method:"POST",
               signal:AbortSignal.any([abort.signal,AbortSignal.timeout(90000)]),
               headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
@@ -225,15 +224,8 @@ export function check({data,view,node,select,finalLabels:labels,outcome,rows}){
                 response_format:responseFormat(task),provider:{data_collection:"deny",require_parameters:true},
                 messages:[{role:"user",content:JSON.stringify(task)}]})})
             if(!response.ok)throw Error()
-            try{
-              const choice=(await response.json()).choices?.[0]
-              answer=normalizeResponse(JSON.parse(choice.message.content))
-              if(choice.finish_reason!=="stop"||answer.taskId!==task.id)throw Error()
-            }catch{invalid=true;answer=null}
-            const evaluate=a=>automaticResults({...plan,tasks:[task]},a?[a]:[],null,true)[0]
-            let result
-            try{result=evaluate(answer)}catch{invalid=true;result=evaluate(null)}
-            results.push({...result,scope:plan.subdimension,model,valid:!invalid})
+            const payload=await response.json().catch(()=>null)
+            results.push({...modelResult(plan,task,payload?.choices?.[0]),scope:plan.subdimension,model})
           }
           if(!dialog.isConnected||!dialog.open)return
           for(const result of results)session.set(result.id,result)
@@ -243,9 +235,7 @@ export function check({data,view,node,select,finalLabels:labels,outcome,rows}){
           if(!dialog.isConnected||!dialog.open||abort.signal.aborted)return
           const job=remote[results.length]
           if(!job)throw Error("Fehler bei der Ergebnisanzeige")
-          const row=automaticResults({...job.plan,tasks:[job.task]},[],null,true)[0]
-          results.push({...row,scope:job.plan.subdimension,model,valid:false,
-            failure:"Die Modellanfrage ist fehlgeschlagen. Verbindung und Zugang prüfen."})
+          results.push({...modelResult(job.plan,job.task,null,"request"),scope:job.plan.subdimension,model})
           for(const result of results)session.set(result.id,result)
           dialog.close()
           draw("Prüfung fehlgeschlagen. Weitere Anfragen wurden gestoppt. Bereits versandte Anfragen können Kosten verursachen.")

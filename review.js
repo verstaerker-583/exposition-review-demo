@@ -1243,7 +1243,7 @@ function approvalChain(task){
 
 function approvalRow(task,{status,reason,refs}){
   const sources=refs.map(({section,location,text})=>({section,location,quote:text}))
-  return {rule:"H04",status,title:task.section+" · "+task.focus,reason,sources}
+  return {rule:"H04",status,resultClass:classify(status,task),title:task.section+" · "+task.focus,reason,sources}
 }
 
 function transitionResult(task,response){
@@ -1285,7 +1285,7 @@ function transitionResult(task,response){
       refs.splice(1,0,...task.parts.filter(p=>p.section===task.section&&p.index>start.index&&p.index<evidence.index))
   }
   const sources=[...new Map(refs.map(x=>[x.location,x])).values()].map(({section,location,text})=>({section,location,quote:text}))
-  return {rule:"H04",status,title:task.section+" · "+task.focus,reason,sources}
+  return {rule:"H04",status,resultClass:classify(status,task),title:task.section+" · "+task.focus,reason,sources}
 }
 
 function gapTasks(document) {
@@ -1357,6 +1357,35 @@ export function generateTasks({ document, regulations, subdimension, structured 
     ...(active && structured && {quantities}) }
 }
 
+// Status and verdict are protocol data used for replay and blind scoring.
+// Only completed checks have a result class. Never infer one from display text.
+function classify(status,task,{failure,reviewed=false}={}){
+  if(failure)return "failed"
+  if(!status)return null
+  if(status==="notice"){
+    if(!reviewed && (task.incomplete||task.inaccessible))return "technical"
+    return "finding"
+  }
+  if(status==="open"){
+    if(task.rule==="C03")return "finding"
+    return task.verdict?"technical":"failed"
+  }
+  if(["finding","clear","technical"].includes(status))return status
+  throw Error("Unbekannter Prüfstatus")
+}
+
+const emptyResults=()=>({finding:0,clear:0,technical:0,failed:0})
+function summarizeResults(report){
+  for(const part of [report,...Object.values(report.byRule)])
+    part.findings=part.findings.map(f=>({...f,resultClass:"finding"}))
+  report.resultCounts=emptyResults()
+  for(const rule of report.rules){
+    const counts=report.byRule[rule].resultCounts
+    for(const key of Object.keys(counts))report.resultCounts[key]+=counts[key]
+  }
+  return report
+}
+
 export function evaluateResponses({ plan, responses }) {
   if (!Array.isArray(responses)) throw new TypeError("Antwortliste erwartet")
   const { documentId, dimension, subdimension, sections, rules, tasks } = plan
@@ -1370,7 +1399,7 @@ export function evaluateResponses({ plan, responses }) {
     pending.delete(task.id)
     if (task.verdict !== "open") checked.add(task.id)
     if(task.assessment){
-      gapDetails.push(task.assessment)
+      gapDetails.push({...task.assessment,resultClass:classify(task.assessment.status,task)})
       if(task.verdict==="finding") findings.push(task.assessment)
       continue
     }
@@ -1385,7 +1414,7 @@ export function evaluateResponses({ plan, responses }) {
     if(task?.rule==="H04"){
       const row=transitionResult(task,response)
       pending.delete(taskId)
-      gapDetails.push(row)
+      gapDetails.push({...row,resultClass:classify(row.status,task)})
       if(row.status!=="technical") checked.add(taskId)
       if(row.status==="finding") findings.push(row)
       continue
@@ -1405,7 +1434,7 @@ export function evaluateResponses({ plan, responses }) {
         finding:"Die Anweisung setzt „"+task.focus+"“ voraus. In der vollständig ausgewerteten Fassung fehlt die quantitative Festlegung."
       }[status]
       const row=quantitativeRow(task,status,reason,proof)
-      gapDetails.push(row)
+      gapDetails.push({...row,resultClass:classify(row.status,task)})
       if(status==="clear"||status==="finding") checked.add(taskId)
       if(status==="finding") findings.push(row)
       continue
@@ -1511,7 +1540,12 @@ export function evaluateResponses({ plan, responses }) {
     const counts=list=>Object.fromEntries(["finding","notice","clear","technical"].map(k=>[k,list.filter(r=>r.status===k).length]))
     report.counts=counts(rows)
     report.details=rows
-    for(const rule of rules) byRule[rule].counts=counts(rows.filter(r=>r.rule===rule))
+    for(const rule of rules){
+      byRule[rule].counts=counts(rows.filter(r=>r.rule===rule))
+      byRule[rule].resultCounts=emptyResults()
+    }
+    for(const row of rows)byRule[row.rule].resultCounts[row.resultClass]++
+    return summarizeResults(report)
   }
   return report
 }
@@ -1533,7 +1567,7 @@ export function assessContradictions({plan,responses,reviews=[]}) {
       !review.title?.trim()||!review.reason?.trim()) throw Error("Ungültige Nachprüfung")
     decisions.set(id,review)
   }
-  const byRule=Object.fromEntries(rules.map(rule=>[rule,{counts:{finding:0,notice:0,clear:0,technical:0}}]))
+  const byRule=Object.fromEntries(rules.map(rule=>[rule,{resultCounts:emptyResults(),counts:{finding:0,notice:0,clear:0,technical:0}}]))
   for(const task of tasks){
     const {id,rule}=task, answer=answers.get(id), review=decisions.get(id)
     const sources=(plan.quantities?.[id]?.sources??task.sources).map(({section,location,text})=>({section,location,quote:text}))
@@ -1554,11 +1588,13 @@ export function assessContradictions({plan,responses,reviews=[]}) {
       if(status!=="notice") throw Error("Nachprüfung ohne offenen Ausgangsfall")
       ;({status,title,reason}=review)
     }
+    const resultClass=classify(status,task,{failure:!status && answers.has(id),reviewed:!!review})
+    if(resultClass)byRule[rule].resultCounts[resultClass]++
     if(!status){status="technical"; failed.add(id)}
     if(status==="notice"&&!reason?.trim()) reason="Es ist unklar, ob beide Stellen unter denselben Bedingungen gelten."
     byRule[rule].counts[status]++
     if(status==="finding") findings.push({rule,reason,sources})
-    if(review||status!=="clear") details.push({id,rule,status,...(review&&{title,reviewed:true}),reason,sources})
+    if(review||status!=="clear") details.push({id,rule,status,resultClass,...(review&&{title,reviewed:true}),reason,sources})
   }
   function coverage(selected){
     const result={checked:[],unchecked:[],open:[]}
@@ -1575,7 +1611,7 @@ export function assessContradictions({plan,responses,reviews=[]}) {
     row.findings=findings.filter(f=>f.rule===rule)
     for(const key of Object.keys(counts)) counts[key]+=row.counts[key]
   }
-  return {documentId,dimension,subdimension,rules,coverage:coverage(tasks),findings,byRule,counts,details}
+  return summarizeResults({documentId,dimension,subdimension,rules,coverage:coverage(tasks),findings,byRule,counts,details})
 }
 
 // The frozen model runs retain their own selection and validation. Resolve references
@@ -1617,7 +1653,7 @@ export function assessLinks({document,plan,responses,reviews,organisation,prior}
   const decisions=new Map(), details=[]
   const findings=[...original.findings]
   const counts=()=>({finding:0,notice:0,clear:0,technical:0})
-  const byRule=Object.fromEntries(rules.map(rule=>[rule,{counts:counts()}]))
+  const byRule=Object.fromEntries(rules.map(rule=>[rule,{counts:counts(),resultCounts:emptyResults()}]))
   for(const item of reviews) for(const id of item.ids){
     if(!id.startsWith(documentId+"/")) continue
     if(decisions.has(id)||!(Object.hasOwn(counts(),item.status)||["reuse","form"].includes(item.method))||!item.title.trim()||!item.reason.trim())
@@ -1631,6 +1667,7 @@ export function assessLinks({document,plan,responses,reviews,organisation,prior}
     if(!item){
       if(verdict==="open") throw Error("Nachprüfung fehlt "+id)
       byRule[rule].counts[verdict]++
+      byRule[rule].resultCounts[classify(verdict,task)]++
       continue
     }
     if(verdict!=="open") throw Error("Auftrag bereits entschieden "+id)
@@ -1658,7 +1695,9 @@ export function assessLinks({document,plan,responses,reviews,organisation,prior}
     if(donor && !donor.startsWith(documentId+"/")){ method="reuse"; status="clear" }
     if(!status || (item.method && method!==item.method)) throw Error("Nachweis nicht reproduzierbar "+id)
     byRule[rule].counts[status]++
-    details.push({id,rule,status,title,reason,sources,reviewed:true,method,...(method==="reuse"&&{from:donor})})
+    const resultClass=classify(status,task,{reviewed:true})
+    byRule[rule].resultCounts[resultClass]++
+    details.push({id,rule,status,resultClass,title,reason,sources,reviewed:true,method,...(method==="reuse"&&{from:donor})})
     if(status==="finding") findings.push({rule,reason,sources})
   }
   if(decisions.size) throw Error("Veraltete Verweisprüfung")
@@ -1678,7 +1717,7 @@ export function assessLinks({document,plan,responses,reviews,organisation,prior}
     row.findings=findings.filter(f=>f.rule===rule)
     for(const k in total) total[k]+=row.counts[k]
   }
-  return {documentId,dimension,subdimension,rules,coverage:coverage(tasks),findings,byRule,counts:total,details}
+  return summarizeResults({documentId,dimension,subdimension,rules,coverage:coverage(tasks),findings,byRule,counts:total,details})
 }
 
 // Only compare within the same organisation and frozen set of original responses.
@@ -1708,7 +1747,30 @@ export function linkReports(manuals,regulations,linkResponses,reviews){
 
 // Evaluate original tasks before any editorial decisions. Qwen jobs are already
 // recorded in firstPass by the replay, before overrides are applied.
-export function automaticResults(plan,responses,pass,live=false) {
+function completed(row,task,failure){
+  const resultClass=classify(row.status,task,{failure})
+  let reason=row.reason
+  if(failure==="request")reason="Die Modellanfrage ist fehlgeschlagen. Verbindung und Zugang prüfen."
+  else if(failure==="invalid")reason="Die Modellantwort war ungültig oder unvollständig. Bitte die Prüfung wiederholen."
+  else if(resultClass==="failed")reason??="Die Prüfung lieferte keine verwertbare Entscheidung."
+  else if(row.status==="open" && task.rule==="C03")reason="Das Verweisziel "+task.target+" fehlt im Abschnittsverzeichnis. Bitte die Formularnummer prüfen."
+  else if(resultClass==="technical")reason??="Die Prüfgrundlage ist nicht vollständig auswertbar."
+  return {...row,resultClass,...(reason&&{reason})}
+}
+
+export function modelResult(plan,task,choice,failure){
+  const one={...plan,tasks:[task]}
+  if(!failure){
+    try{
+      const answer=normalizeResponse(JSON.parse(choice?.message?.content))
+      if(choice?.finish_reason!=="stop"||answer.taskId!==task.id)throw Error()
+      return {...automaticResults(one,[answer],null,true)[0],valid:true}
+    }catch{failure="invalid"}
+  }
+  return {...automaticResults(one,[],null,true,failure)[0],valid:false}
+}
+
+export function automaticResults(plan,responses,pass,live=false,failure=null) {
   const recorded=new Set(pass?.items.map(r=>r.id))
   const answers=new Map(responses.map(r=>[r.taskId,r]))
   return plan.tasks.filter(t=>!recorded.has(t.id)).map(task=>{
@@ -1725,9 +1787,9 @@ export function automaticResults(plan,responses,pass,live=false) {
     }
     const location=sources[0].location
     const target=task.target??sources.slice(1).map(s=>s.location).join(" · ")
-    return {id,rule,location,target,status:status??"open",direct:!!task.verdict,
+    return completed({id,rule,location,target,status:status??null,direct:!!task.verdict,
       ...(proof?.reason && {reason:proof.reason}),
-      ...(live && {sources:proof?.sources??sources,target:task.rule==="C04"?sources[1]?.section:target})}
+      ...(live && {sources:proof?.sources??sources,target:task.rule==="C04"?sources[1]?.section:target})},task,failure)
   })
 }
 
@@ -1792,7 +1854,15 @@ export function buildResults({ manuals, regulations, firstPass, linkReviews, rev
       const report=id==="missingLinks" && assessed ? assessed.find(r=>r.documentId===document.id)
         : id==="contradictions" ? assessContradictions({plan,responses:answers,reviews})
         : evaluateResponses({plan,responses:answers})
-      if(firstPass && plan.tasks.length) report.automatic=automaticResults(plan,answers,report.byRule.C04?.firstPass)
+      if(firstPass && plan.tasks.length){
+        const pass=report.byRule.C04?.firstPass
+        if(pass){
+          const tasks=new Map(plan.tasks.map(t=>[t.id,t]))
+          report.byRule.C04.firstPass={...pass,items:pass.items.map(row=>
+            completed(row,tasks.get(row.id),row.valid?null:"invalid"))}
+        }
+        report.automatic=automaticResults(plan,answers,pass)
+      }
       return report
     })
   }))

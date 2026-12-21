@@ -44,24 +44,6 @@ function groups(rows) {
 
 const categories={finding:"Mangelverdacht",clear:"Unauffällig",technical:"Nicht prüfbar",failed:"Prüfung fehlgeschlagen"}
 
-// Preserve raw verdicts and coverage. Only translate completed task outcomes.
-function outcome(row){
-  if(row.valid===false)return {...row,status:"failed",reason:row.failure??"Die Modellantwort war ungültig oder unvollständig. Bitte die Prüfung wiederholen."}
-  if(row.status==="notice")return {...row,status:row.reason?.includes("Belegauswahl gekürzt")?"technical":"finding"}
-  if(row.status!=="open")return row
-  if(row.rule==="C03")return {...row,status:"finding",reason:"Das Verweisziel "+row.target+" fehlt im Abschnittsverzeichnis. Bitte die Formularnummer prüfen."}
-  if(row.direct)return {...row,status:"technical",reason:row.reason||"Die Prüfgrundlage ist nicht vollständig auswertbar."}
-  return {...row,status:"failed",reason:row.reason||"Die Prüfung lieferte keine verwertbare Entscheidung."}
-}
-
-function reviewCounts(review,rule){
-  const result=rule?review.byRule[rule]:review
-  if(!result?.counts)return review.rules.length?{finding:result?.findings.length}:{}
-  const {finding,notice,clear,technical}=result.counts
-  const limited=(review.details??[]).filter(r=>(!rule||r.rule===rule)&&r.status==="notice"&&outcome(r).status==="technical").length
-  return {finding:finding+notice-limited,clear,technical:technical+limited,failed:result.counts.failed??0}
-}
-
 function summary(counts) {
   const box=node("div")
   box.className="outcomes"
@@ -79,7 +61,7 @@ const firstPass=doc=>doc.reviews.find(r=>r.subdimension==="missingLinks")?.byRul
 function modelSummary(first,rows=[]){
   const box=node("section")
   box.className="primary"
-  const counts=first ? ["finding","clear","open"].map(v=>first.items.filter(x=>x.status===v).length) : null
+  const counts=first ? ["finding","clear","failed"].map(v=>first.items.filter(x=>x.resultClass===v).length) : null
   const heading=first ? modelName(first.model)+" · C04 · "+first.items.length+" Aufträge" :
     rows.length ? "Erstprüfung · "+[...new Set(rows.flatMap(r=>modelName(r.model).split("/")))].join(" / ") : "Erstprüfung ausstehend"
   box.append(node("h3",heading))
@@ -113,7 +95,7 @@ function modelDetails(first){
 }
 
 function assessments(review,result,rule,pass) {
-  const rows=(review.details??[]).filter(r=>!rule||r.rule===rule).map(outcome)
+  const rows=(review.details??[]).filter(r=>!rule||r.rule===rule)
   const checked=rows.filter(r=>r.reviewed)
   const block=node("section",node("h2","Ergebnisse im Detail"))
   block.className="results"
@@ -121,10 +103,10 @@ function assessments(review,result,rule,pass) {
   if(review.subdimension==="missingLinks" && rule!=="C03")
     block.append(node("p","C04 dient bei Diagrammen und mehrteiligen Verweisen der fachlichen Unterstützung. Prüfen Sie diese Verweise auch bei einer automatischen Entwarnung am Original."))
   for(const f of result.findings){
-    if(rows.some(r=>r.status==="finding" && r.rule===f.rule && r.reason===f.reason &&
+    if(rows.some(r=>r.resultClass==="finding" && r.rule===f.rule && r.reason===f.reason &&
       r.sources[0].location===f.sources?.[0]?.location)) continue
     const sources=f.sources??[f]
-    rows.push({rule:f.rule,status:"finding",sources,reason:f.reason,provision:f.provision,
+    rows.push({rule:f.rule,resultClass:f.resultClass,sources,reason:f.reason,provision:f.provision,
       title:sources.map(s=>s.section??s.location).join(" → ")})
   }
   if(!review.rules.length) block.append(node("p","Keine Regeln hinterlegt. Die fachliche Prüfung steht aus."))
@@ -133,13 +115,13 @@ function assessments(review,result,rule,pass) {
   else if(!rows.length) block.append(node("p","Keine auffälligen Fundstellen."))
   const topics=new Map()
   for(const row of rows){
-    const key=JSON.stringify([row.rule,row.status,row.title??row.id,row.reason])
+    const key=JSON.stringify([row.rule,row.resultClass,row.title??row.id,row.reason])
     if(!topics.has(key)) topics.set(key,[])
     topics.get(key).push(row)
   }
   for(const key of Object.keys(categories)) for(const group of topics.values()){
     const first=group[0]
-    if(first.status!==key) continue
+    if(first.resultClass!==key) continue
     const sources=new Map(group.flatMap(r=>r.sources).map(s=>[s.location+"|"+s.quote,s]))
     const refs=[...new Set([...sources.values()].map(s=>s.section))]
     const evidence=node("details",node("summary","Fundstellen · "+refs.join(" · ")))
@@ -211,7 +193,7 @@ function review(data, documentId, subdimension, rule) {
   const heading=node("h2",scope.label)
   const first=scope.id==="missingLinks" && active!=="C03" && firstPass(doc)
   const initial=data.originals.filter(r=>r.document===doc.id && matches(r,scope.id,active))
-  const metrics=reviewCounts(review,active)
+  const metrics=result.resultCounts??{}
   const card=node("article",node("small",doc.id+" · "+doc.date+" · "+sectionCount(review.coverage)+" Abschnitte"),
     heading,modelSummary(first,initial),node("h3",active?"Fachliches Ergebnis · "+active:"Fachliches Ergebnis · alle Regeln"),summary(metrics))
   card.className="review"
@@ -261,12 +243,12 @@ function comparison(data, metric = "findings") {
       const cells = results.map(r => {
         const data = rule ? r.byRule?.[rule] : r
         let value = "–"
-        if (["clear","technical","failed"].includes(metric)) value=reviewCounts(r,rule)[metric]??"–"
+        if (["clear","technical","failed"].includes(metric)) value=data?.resultCounts?.[metric]??"–"
         else if (data && metric === "checked") {
           const c = data.coverage
           value = c.checked.length + " / " + sectionCount(c)
         } else if (data && r.rules.length) {
-          value = metric === "open" ? data.coverage.open.length : reviewCounts(r,rule).finding
+          value = metric === "open" ? data.coverage.open.length : data.resultCounts?.finding??"–"
         }
         const link = node("a", value)
         link.href = "#review/" + r.documentId + "/" + scope.id + (rule ? "/" + rule : "")
@@ -365,7 +347,7 @@ function latestOriginals({documents,originals}) {
 
 function results(data, selected, edition) {
   const {documents,rules,runs}=data
-  const all=latestOriginals(data).map(outcome)
+  const all=latestOriginals(data)
   const ids=[...new Set([...Object.keys(rules),...all.map(x=>x.rule),...runs.map(x=>x.rule)])].sort()
   const name=rule=>(rules[rule]??rule).split(/[:.]/)[0]
   const summary=ids.map(rule=>{
@@ -373,7 +355,7 @@ function results(data, selected, edition) {
     const link=node("a",rule+" · "+name(rule))
     link.href="#results/"+rule
     return [link,cases.length||"–",...Object.keys(finalLabels).map(k=>
-      cases.length?cases.filter(x=>x.status===k).length:"–")]
+      cases.length?cases.filter(x=>x.resultClass===k).length:"–")]
   })
   const head=node("section",node("h2","Automatische Prüfung der Originale"),
     node("p","Je Auftrag zählt das Ergebnis nach der JavaScript-Auswertung. Ungültige Modellantworten gelten als fehlgeschlagene Prüfungen. Die spätere fachliche Nachprüfung ist getrennt im Review zu sehen."),
@@ -432,9 +414,9 @@ function results(data, selected, edition) {
     const query=search.value.toLowerCase().trim().split(/\s+/)
     const rows=all.filter(x=>(!code || x.rule===code) && (!version || x.doc===version)
       && (!picker.value || inChapter(x.location,picker.value) || inChapter(x.target,picker.value))
-      && (!status || x.status===status) && (!model || x.model===model)
+      && (!status || x.resultClass===status) && (!model || x.model===model)
       && query.every(word=>[x.location,x.target,x.doc,x.rule].join(" ").toLowerCase().includes(word)))
-    rows.sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status))
+    rows.sort((a,b)=>order.indexOf(a.resultClass)-order.indexOf(b.resultClass))
     const counts=node("p",rows.length+" von "+all.length+" Aufträgen")
     counts.setAttribute("role","status")
     output.replaceChildren(counts)
@@ -452,8 +434,8 @@ function results(data, selected, edition) {
       for(const row of rows.slice(shown,shown+50)){
         const link=node("a",row.doc)
         link.href="#review/"+row.doc+"/"+row.scope+"/"+row.rule
-        const label=node("span",finalLabels[row.status]??"–")
-        label.className="status "+row.status
+        const label=node("span",finalLabels[row.resultClass]??"–")
+        label.className="status "+row.resultClass
         const raw=row.verdict ? (verdicts[row.verdict]??"–")+(row.valid===false?" · ungültig":"") : "–"
         body.append(node("tr",...[label,link,row.rule,row.location,row.target||"–",
           method(row.model),raw].map((x,i)=>{
@@ -480,7 +462,7 @@ function results(data, selected, edition) {
 let reviewData
 async function load(name) {
   if(name==='review' && reviewData)return reviewData
-  const response = await fetch(name + ".v1.json?v=sources3",{cache:"no-cache"})
+  const response = await fetch(name + ".v1.json?v=engine1",{cache:"no-cache"})
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)
@@ -502,8 +484,8 @@ async function render() {
     if (hash !== location.hash) return
     view.replaceChildren()
     if(page==="check") {
-      const {check}=await import("./check.js?v=classes1")
-      if(hash===location.hash) check({data,view,node,select,finalLabels,outcome,rows:latestOriginals(data)})
+      const {check}=await import("./check.js?v=engine1")
+      if(hash===location.hash) check({data,view,node,select,finalLabels,rows:latestOriginals(data)})
       return
     }
     const draw = { review, comparison, validation, results }[page]
