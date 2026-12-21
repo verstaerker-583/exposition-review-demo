@@ -200,3 +200,10 @@ footer { margin-top: 32px; border-top: 1px solid #d5dfe5; padding-top: 18px }
   .primary .first-grid>div:last-child { grid-column:1/-1 }
   .primary .first-grid>div:nth-child(-n+2) { min-height:68px }
 }
+
+.checks .checkGroup>details>summary { padding-right:0 }
+.checks .checkGroup>details>summary::before { display:none }
+.checks .ruleText p { font-size:14px; font-weight:400; line-height:1.4; margin:4px 0 }
+.checks .pending { color:#526878 }
+.checks details[data-path] { min-width:0 }
+.checks .ruleText { margin-bottom:10px }

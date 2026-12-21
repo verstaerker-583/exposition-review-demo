@@ -1868,3 +1868,83 @@ export function buildResults({ manuals, regulations, firstPass, linkReviews, rev
   }))
   return { version: 1, dimensions, rules, documents }
 }
+
+// Execution is a property of the rule, never of the selected edition.
+export const ruleModes=Object.freeze({
+  C01:"mixed",C02:"model",C03:"local",C04:"mixed",
+  H01:"local",H02:"mixed",H03:"local",H04:"mixed"
+})
+
+// Export only reproducible local inputs and approved model decisions.
+// Historical overrides, crosschecks and other responses stay in the private replay.
+export function publicReview({version,dimensions,rules,documents}){
+  return {version,dimensions,rules,documents:documents.map(({id,date,pages,outline,checks,reviews})=>({
+    id,date,pages,outline,checks,
+    reviews:reviews.map(({subdimension,rules,byRule})=>{
+      const records=[]
+      for(const rule of rules){
+        const pass=byRule[rule]?.firstPass
+        if(pass?.model!=="qwen/qwen3.5-27b")continue
+        for(const {id,location,target,resultClass,reason,valid,verdict} of pass.items)
+          records.push({id,rule,location,target,resultClass,...(reason&&{reason}),valid,verdict,model:pass.model})
+      }
+      return {subdimension,rules,records}
+    })
+  }))}
+}
+
+export function prepareChecks(doc,includeModel=false,session=new Map()){
+  const saved=new Map(doc.reviews.flatMap(s=>s.records).map(r=>[r.id,r]))
+  const rows=[],requests=[],plans=unpackPlans(doc.checks)
+  for(const plan of plans){
+    const tasks=plan.tasks.filter(t=>includeModel||ruleModes[t.rule]==="local")
+    const byId=new Map(tasks.map(t=>[t.id,t]))
+    for(const row of automaticResults({...plan,tasks},[],null,true)){
+      const task=byId.get(row.id)
+      const result=row.direct?{...row,model:"JavaScript"}:session.get(row.id)??saved.get(row.id)
+      if(!row.direct)requests.push({plan,task,pending:!result})
+      rows.push({...result??row,doc:doc.id,scope:plan.subdimension,pending:!result})
+    }
+  }
+  return {plans,rows,requests}
+}
+
+export function checkTree(doc,dimensions,rows,{chapter="",status="",scope="",rule=""}={}){
+  const walk=items=>items.flatMap(item=>[item,...walk(item[2])])
+  const outline=walk(doc.outline)
+  const branch=outline.find(([id])=>id===chapter)
+  const sections=new Set(walk(branch?[branch]:doc.outline).map(([id])=>id))
+  const visible=rows.filter(r=>(!scope||r.scope===scope)&&(!rule||r.rule===rule)&&
+    (!status||(status==="pending"?r.pending:r.resultClass===status))&&
+    (!chapter||sections.has(r.location.split(" · ")[0])||r.target?.split(" · ").some(id=>sections.has(id))))
+  function chapters(items,bySection){
+    return items.flatMap(([id,title,children])=>{
+      const nested=chapters(children,bySection),own=bySection.get(id)??[]
+      return own.length||nested.length?[{id,title,own,nested}]:[]
+    })
+  }
+  const groups=[]
+  const names=[...new Set(dimensions.map(d=>d.group))]
+  for(const [i,name] of names.entries()){
+    const areas=[]
+    for(const [j,d] of dimensions.filter(x=>x.group===name).entries()){
+      const rules=[]
+      for(const code of doc.reviews.find(r=>r.subdimension===d.id).rules){
+        const matches=visible.filter(r=>r.rule===code)
+        if(!matches.length)continue
+        const bySection=new Map()
+        for(const row of matches){
+          const id=row.location.split(" · ")[0]
+          if(!bySection.has(id))bySection.set(id,[])
+          bySection.get(id).push(row)
+        }
+        const all=rows.filter(r=>r.rule===code)
+        rules.push({code,mode:ruleModes[code],rows:matches,chapters:chapters(doc.outline,bySection),
+          pending:all.filter(r=>r.pending).length,local:all.filter(r=>r.direct).length,total:all.length})
+      }
+      if(rules.length)areas.push({name:(i+1)+"."+(j+1)+" "+d.label,id:d.id,rules,rows:rules.flatMap(r=>r.rows)})
+    }
+    if(areas.length)groups.push({name:(i+1)+" "+name,areas,rows:areas.flatMap(a=>a.rows)})
+  }
+  return groups
+}

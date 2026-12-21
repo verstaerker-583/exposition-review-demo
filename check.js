@@ -1,15 +1,16 @@
-import {excerptsFor,unpackPlans,automaticResults,responseFormat,modelResult} from "./review.js?v=engine1"
+import {excerptsFor,prepareChecks,checkTree,responseFormat,modelResult} from "./review.js?v=tree4"
 
-const session=new Map()
+export const session=new Map()
 const endpoint="https://openrouter.ai/api/v1/"
 const options={credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"}
-let edition,chapter="",status="finding",includeModel=false,model="qwen/qwen3.5-27b"
+let model="qwen/qwen3.5-27b"
 const section=text=>text?.split(" · ")[0]
 const flatten=items=>items.flatMap(item=>[item,...flatten(item[2])])
 const money=value=>value.toLocaleString("de",{maximumSignificantDigits:4})+" USD"
 
-export function check({data,view,node,select,finalLabels:labels,rows}){
-  edition??=data.documents[0].id
+export function check({data,view,node,select,finalLabels:labels,capabilities,expert=false,first,second,third}){
+  let edition=data.documents.find(d=>d.id===first)?.id??data.documents[0].id
+  let chapter="",status=expert?"":"finding",includeModel=expert,scope=second??"",rule=third??""
 
   const rank=r=>Object.keys(labels).indexOf(r.resultClass)
   const root=node("div")
@@ -20,32 +21,13 @@ export function check({data,view,node,select,finalLabels:labels,rows}){
     b.onclick=action
     return b
   }
-  let active,plans,local,requests
-  function selectEdition(doc){
-    active=doc
-    plans=unpackPlans(doc.checks)
-    local=new Map()
-    requests=[]
-    for(const plan of plans){
-      const tasks=plan.tasks.filter(t=>t.verdict)
-      for(const row of automaticResults({...plan,tasks},[],null,true)){
-        local.set(row.id,{...row,scope:plan.subdimension,model:"JavaScript"})
-      }
-      for(const task of plan.tasks)if(!task.verdict)requests.push({plan,task})
-    }
-  }
   function draw(message=""){
     const expanded=new Set([...root.querySelectorAll("details[open]")].map(el=>el.dataset.path))
     const doc=data.documents.find(d=>d.id===edition)
-    const scopes=doc.reviews.filter(s=>s.rules.length)
-    const rules=scopes.flatMap(s=>s.rules)
     const outline=flatten(doc.outline)
-    if(active!==doc)selectEdition(doc)
-    const current=(includeModel?rows.filter(r=>r.doc===edition).map(r=>local.get(r.id)??session.get(r.id)??r):[...local.values()])
-    const branch=outline.find(([id])=>id===chapter)
-    const ids=branch && new Set(flatten([branch]).map(([id])=>id))
-    const visible=current.filter(r=>(!status||r.resultClass===status)&&(!ids||
-      ids.has(section(r.location))||r.target?.split(" · ").some(t=>ids.has(t))))
+    const {plans,rows,requests}=prepareChecks(doc,includeModel,session)
+    const groups=checkTree(doc,data.dimensions,rows,{chapter,status,scope,rule})
+    const local=rows.filter(r=>r.direct)
     const mode=node("div")
     mode.className="mode"
     mode.setAttribute("role","group")
@@ -53,6 +35,7 @@ export function check({data,view,node,select,finalLabels:labels,rows}){
     for(const enabled of [false,true]){
       const option=button(enabled?"Lokal + Modell":"Lokal",()=>{
         includeModel=enabled
+        if(!enabled&&status==="pending")status=""
         draw()
         root.querySelector(".mode [aria-pressed=true]").focus()
       })
@@ -62,42 +45,43 @@ export function check({data,view,node,select,finalLabels:labels,rows}){
     const controls=node("div",
       select("Handbuch",data.documents.map(d=>[d.id,d.id]),edition,v=>{edition=v;chapter="";draw()}),
       select("Kapitel",[["","Alle"],...outline.map(([id,title])=>[id,id+" "+title])],chapter,v=>{chapter=v;draw()}),
-      select("Ergebnis",[["","Alle"],...Object.entries(labels)],status,v=>{status=v;draw()}))
+      select("Ergebnis",[["","Alle"],...Object.entries(labels),...(includeModel?[["pending","Ausstehend"]]:[])],status,v=>{status=v;draw()}))
     controls.className="checkFilters"
-    function action(list,label){
-      const pending=requests.filter(j=>list.includes(j.task.rule))
-      if(!includeModel||!pending.length){
-        const done=[...local.values()].some(r=>list.includes(r.rule))
-        return node("small",done?(pending.length?"Lokaler Anteil geprüft":"Automatisch geprüft"):pending.length?"Modell erforderlich":"")
-      }
-      const known=pending.filter(j=>current.some(r=>r.id===j.task.id)).length
-      return button(label??(!known?"Ausführen":known===pending.length?"Wiederholen":"Prüfen"),()=>prepare(doc,list))
+    if(expert){
+      const areas=data.dimensions.filter(d=>rows.some(r=>r.scope===d.id))
+      controls.append(select("Unterdimension",[["","Alle"],...areas.map(d=>[d.id,d.label])],scope,v=>{scope=v;rule="";draw()}))
+      const codes=[...new Set(rows.filter(r=>!scope||r.scope===scope).map(r=>r.rule))]
+      controls.append(select("Regel",[["","Alle"],...codes.map(id=>[id,id])],rule,v=>{rule=v;draw()}))
     }
-    if(includeModel)controls.append(action(rules,"Alle prüfen"))
-    root.replaceChildren(mode,controls)
-    const info=node("p",local.size+" Prüfaufträge automatisch lokal ausgewertet."+(includeModel?" Modellanfragen starten erst nach Freigabe.":""))
+    const selected=[...new Set(rows.filter(r=>(!scope||scope===r.scope)&&(!rule||rule===r.rule)).map(r=>r.rule))]
+    if(includeModel&&groups.length&&requests.some(j=>selected.includes(j.task.rule)))
+      controls.append(button("Alle prüfen",()=>prepare(doc,selected)))
+    root.replaceChildren(...(expert?[]:[mode]),controls)
+    if(message)root.append(node("p",message))
+    if(!groups.length){
+      root.append(node("p",status==="finding"?"Kein Mangelverdacht in der gewählten Ansicht.":"Keine Treffer für diese Auswahl."))
+      return
+    }
+    const info=node("p",local.filter(r=>selected.includes(r.rule)).length+" Prüfaufträge automatisch lokal ausgewertet."+
+      (includeModel?" Modellanfragen starten erst nach Freigabe.":""))
     info.className="localStatus"
     root.append(info)
-    if(!visible.length)root.append(node("p",status==="finding"?"Kein Mangelverdacht in der gewählten Ansicht.":"Keine Treffer für diese Auswahl."))
-    if(message)root.append(node("p",message))
-    function group(parent,name,list){
-      const part=visible.filter(r=>list.includes(r.rule))
-      const counts=Object.keys(labels).map(key=>{
-        const n=part.filter(r=>r.resultClass===key).length
-        return n&&labels[key]+" "+n
+    function group(parent,name,items,path=name){
+      const counts=Object.entries({...labels,pending:"Ausstehend"}).map(([key,label])=>{
+        const n=items.filter(r=>(r.pending?"pending":r.resultClass)===key).length
+        return n&&label+" "+n
       }).filter(Boolean).join(" · ")
-      const empty=current.some(r=>list.includes(r.rule))?"Keine Treffer":list.length?"Keine Prüfung in diesem Modus":"Noch nicht geprüft"
-      const box=node("details",node("summary",name,node("small",counts||empty)))
-      box.dataset.path=name
-      box.open=expanded.has(name)||!!(part.length&&(chapter||status))
-      const wrap=node("div",box,action(list))
+      const box=node("details",node("summary",name,node("small",counts)))
+      box.dataset.path=path
+      box.open=expanded.has(path)||!!(expert||chapter||status)
+      const wrap=node("div",box)
       wrap.className="checkGroup"
       parent.append(wrap)
       return box
     }
-    function entry(r){
-      const badge=node("span",labels[r.resultClass])
-      badge.className="status "+r.resultClass
+    function entry(r,plan){
+      const badge=node("span",r.pending?"Ausstehend":labels[r.resultClass])
+      badge.className=r.pending?"pending":"status "+r.resultClass
       const target=r.target?.split(" · ").filter(t=>outline.some(([id])=>id===t)).join(", ")
       const title=section(r.location)+(target?(r.scope==="contradictions"?" ↔ ":" → ")+target:"")
       const box=node("details",node("summary",title+" · ",badge))
@@ -105,71 +89,54 @@ export function check({data,view,node,select,finalLabels:labels,rows}){
       box.open=expanded.has(r.id)
       box.ontoggle=()=>{
         if(!box.open||box.children.length>1)return
-        const review=doc.reviews.find(s=>s.rules.includes(r.rule))
-        const detail=!session.has(r.id)&&review.details?.find(x=>x.id===r.id)
-        const technical=node("details",node("summary","Prüfdetails"),node("small",r.rule+" · "+r.model+(r.model==="JavaScript"?"":" → JavaScript")))
-        box.append(node("p",r.reason||"Keine Begründung gespeichert."),
-          node("p",r.location))
-        const quotes=excerptsFor(plan(review),r.id,r.sources??detail?.sources)
+        if(!r.pending)box.append(node("p",r.reason||"Keine Begründung gespeichert."))
+        box.append(node("p",r.location))
+        const quotes=excerptsFor(plan,r.id,r.sources)
         if(quotes.length){
           const excerpts=node("details",node("summary",quotes.length===2?"Beide Textstellen anzeigen":"Textstellen anzeigen"))
-          for(const s of quotes) excerpts.append(node("blockquote",s.location??s.section," · ",(s.quote||s.text||"Kein lesbarer Zieltext verfügbar.")))
+          for(const s of quotes)excerpts.append(node("blockquote",s.location??s.section," · ",s.quote||s.text||"Kein lesbarer Zieltext verfügbar."))
           box.append(excerpts)
         }
-        box.append(technical)
-        if(detail?.reviewed) box.append(node("details",node("summary","Fachliche Nachprüfung"),node("p",detail.reason)))
       }
       return box
     }
-    function plan(scope){
-      return plans.find(p=>p.subdimension===scope.subdimension)
-    }
-    function chapters(items,bySection,scope){
-      return items.flatMap(([id,title,children])=>{
-        const nested=chapters(children,bySection,scope)
-        const own=bySection.get(id)??[]
-        if(!nested.length&&!own.length)return []
-        const all=[...own,...nested.flatMap(el=>el.results)]
-        const count=all.filter(r=>r.resultClass==="finding").length
-        
-        const box=node("details",node("summary",id+" "+title,
-          count?" · Mangelverdacht "+count:""))
-        box.results=all
-        box.dataset.path=scope+"/"+id
-        box.open=!!branch||status==="finding"||expanded.has(box.dataset.path)
+    function chapters(items,code,plan){
+      return items.map(({id,title,own,nested})=>{
+        const box=node("details",node("summary",id+" "+title))
+        box.dataset.path=code+"/"+id
+        box.open=!!chapter||status==="finding"||expanded.has(box.dataset.path)
         const clear=own.filter(r=>r.resultClass==="clear")
-        box.append(...own.filter(r=>r.resultClass!=="clear").sort((a,b)=>rank(a)-rank(b)).map(entry),...nested)
-        if(clear.length)box.append(node("details",node("summary",clear.length+(clear.length===1?" unauffällige Prüfung":" unauffällige Prüfungen")),...clear.map(entry)))
-        return [box]
+        box.append(...own.filter(r=>r.resultClass!=="clear").sort((a,b)=>rank(a)-rank(b)).map(r=>entry(r,plan)),
+          ...chapters(nested,code,plan))
+        if(clear.length)box.append(node("details",node("summary",clear.length+(clear.length===1?" unauffällige Prüfung":" unauffällige Prüfungen")),...clear.map(r=>entry(r,plan))))
+        return box
       })
     }
-    const groups=[...new Set(data.dimensions.map(d=>d.group))]
-    groups.forEach((name,i)=>{
-      const dims=data.dimensions.filter(d=>d.group===name)
-      const list=d=>doc.reviews.find(s=>s.subdimension===d.id).rules
-      const parent=group(root,(i+1)+" "+name,dims.flatMap(list))
-      dims.forEach((d,j)=>{
-        const sub=group(parent,(i+1)+"."+(j+1)+" "+d.label,list(d))
-        const bySection=new Map()
-        for(const r of visible.filter(r=>r.scope===d.id)){
-          const id=section(r.location)
-          if(!bySection.has(id)) bySection.set(id,[])
-          bySection.get(id).push(r)
+    for(const dimension of groups){
+      const parent=group(root,dimension.name,dimension.rows)
+      for(const area of dimension.areas){
+        const sub=group(parent,area.name,area.rows)
+        const plan=plans.find(p=>p.subdimension===area.id)
+        for(const item of area.rules){
+          const {code,pending,total,local:done}=item
+          const box=group(sub,code+" · "+capabilities[code][0],item.rows,code)
+          const method={local:"Lokal",mixed:"Lokal + Modell",model:"Modell"}[item.mode]
+          const models=[...new Set(rows.filter(r=>r.rule===code&&!r.direct&&r.model).map(r=>r.model))]
+          const details=node("details",node("summary","Prüfdetails"),node("p",data.rules[code]),
+            node("small",item.mode==="local"?"Lokal · "+done+" automatisch geprüft":method+" · "+done+" lokal · "+(total-done-pending)+" mit Modell · "+pending+" ausstehend"))
+          if(models.length)details.append(node("small",models.join(", ")))
+          details.className="ruleText"
+          if(total>done)details.append(button(pending===total-done?"Ausführen":pending?"Prüfen":"Wiederholen",()=>prepare(doc,[code])))
+          box.append(details,...chapters(item.chapters,code,plan))
         }
-        sub.append(...chapters(doc.outline,bySection,d.id))
-        if(list(d).length){
-          const options=node("details",node("summary","Einzelne Regeln prüfen"))
-          options.className="ruleText"
-          for(const rule of list(d))options.append(node("div",node("b",rule+" · "+data.rules[rule]+" "),action([rule])))
-          sub.append(options)
-        }
-        if(!bySection.size&&current.some(r=>r.scope===d.id)) sub.append(node("p","Keine Treffer für diese Filter."))
-      })
-    })
+      }
+    }
     async function prepare(doc,list){
       if(!includeModel)return
-      const remote=requests.filter(j=>list.includes(j.task.rule))
-      const done=[...local.values()].filter(r=>list.includes(r.rule)).length
+      const eligible=requests.filter(j=>list.includes(j.task.rule))
+      const missing=eligible.filter(j=>j.pending)
+      const remote=missing.length?missing:eligible
+      const done=local.filter(r=>list.includes(r.rule)).length
       const dialog=node("dialog",node("h2",doc.id+" prüfen"),
         node("p",done+" bereits lokal ausgewertet · "+remote.length+" Modellanfragen"))
       root.append(dialog)
@@ -183,7 +150,7 @@ export function check({data,view,node,select,finalLabels:labels,rows}){
       key.autocomplete="off"
       const start=button("Prüfung starten",run)
       start.disabled=true
-      dialog.append(node("p","Die Prüfung umfasst alle Kapitel der ausgewählten Regeln."),price,start,stop)
+      dialog.append(node("p",(missing.length?"Nur ausstehende Modellaufträge":"Alle Modellaufträge wiederholen")+" · alle Kapitel der ausgewählten Regeln."),price,start,stop)
       try{
         const response=await fetch(endpoint+"models",{...options,signal:abort.signal})
         if(!response.ok)throw Error()
@@ -230,6 +197,7 @@ export function check({data,view,node,select,finalLabels:labels,rows}){
           if(!dialog.isConnected||!dialog.open)return
           for(const result of results)session.set(result.id,result)
           dialog.close()
+          if(status==="pending")status=""
           draw(remote.length+" Modellanfragen abgeschlossen. Neue Ergebnisse bleiben bis zum Neuladen sichtbar.")
         }catch{
           if(!dialog.isConnected||!dialog.open||abort.signal.aborted)return
