@@ -110,7 +110,7 @@ function review(data, documentId, subdimension, rule) {
     card.append(node("p", f.reason))
     if (f.provision) card.append(node("p", f.provision))
   }
-  if (review.subdimension === "missingLinks") card.append(node("p", "Gezählt wird der verweisende Abschnitt. C04 wurde stichprobenartig geprüft. Unbeantwortete Aufträge bleiben offen."))
+  if (review.subdimension === "missingLinks") card.append(node("p", "Gezählt wird der verweisende Abschnitt. Bei C04 ergänzen sich die Stichprobe von ChatGPT und die Prüfung durch Qwen. Angezeigt werden die fachlich geprüften Befunde. Unklare Verweise, ungültige Antworten und fehlende Zieltexte bleiben offen, sofern sie nicht separat geklärt wurden."))
   const active = review.rules.includes(rule) ? rule : null
   view.append(controls, methods(data, doc.id, scope.id, active), blindLink(data, scope.id, active), card)
 }
@@ -133,7 +133,7 @@ function comparison(data, metric = "findings") {
     }
   }
   view.append(node("h2", "Prüfwege am Original"),
-    node("p", "Regel · Aufträge / Befunde / offen"),
+    node("p", "Regel · Aufträge / Befunde / offen"), node("p", "C04 umfasst getrennte Teilmengen. Die JavaScript-Zeile zeigt Ziele ohne auswertbaren Text. Die Qwen-Zeile enthält die Ergebnisse nach fachlicher Nachprüfung."),
     node("p", "Frei · erfasst / übersehen / Regelgrenze / offen"),
     table(["Unterdimension", "Regel", "Modell · Stand", "Modus", ...documents.map(d => d.id)], lines),
     node("p", boundary), blindLink(data),
