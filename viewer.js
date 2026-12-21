@@ -55,7 +55,7 @@ function methods(data, doc, scope, rule) {
       if (rows[0].mode === "rules") {
         part.append(node("p", n("tasks") + " JS-Prüfaufträge · " + n("findings") + " Befunde · " + n("open") + " offen"))
       } else {
-        part.append(node("p", n("pairs") + " Vergleichspaare, davon " + n("supplements") + " ergänzend"),
+        part.append(node("p", n("pairs") + " Prüffälle, davon " + n("supplements") + " ergänzend"),
           node("p", "Erfasst " + n("captured") + " · Übersehen " + n("overlooked") + " · Regelgrenze " + n("outOfScope") + " · Offen " + n("open")),
           node("details", node("summary", "Was zählt als Regelgrenze?"), boundary))
       }
@@ -93,7 +93,7 @@ function review(data, documentId, subdimension, rule) {
     node("h2", scope.label), stats)
   if (!review.rules.length) card.append(node("p", "Keine Regeln hinterlegt. Die fachliche Prüfung steht aus."))
   else {
-    card.append(node("p", "Gezählt werden Abschnitte mit ausgewählten Textpaaren. Die übrigen Inhalte der Abschnitte bleiben ungeprüft."))
+    card.append(node("p", scope.id === "gaps" ? "Gezählt werden Abschnitte mit ausgewählten Ausgangsstellen. Bei gekürztem Kontext bleiben unbestätigte Lücken offen. Die Blindabnahme steht aus." : "Gezählt werden Abschnitte mit ausgewählten Textpaaren. Die übrigen Inhalte der Abschnitte bleiben ungeprüft."))
     for (const id of result.rules ?? [rule]) card.append(node("p", id + " · " + rules[id]))
     card.append(node("p", "Befunde · " + result.findings.length))
   }
@@ -171,9 +171,9 @@ function validation({ runs, crosscheck = [] }) {
   if (crosscheck.length) for (const series of groups(crosscheck)) {
     const total = key => series.reduce((n, row) => n + row[key], 0)
     const pairs = total("pairs") - total("outOfScope")
-    view.append(node("p", `${short(series[0])} · Die Vorauswahl erfasst ${pairs - total("missed")} von ${pairs} Vergleichspaaren im Regelumfang (zuvor ${pairs - total("missedBefore")}). Davon sind ${total("open")} fachlich offen. Die Zahlen beziehen sich nur auf diese Paare. Sie messen keine Sensitivität.`),
+    view.append(node("p", `${short(series[0])} · Die Vorauswahl erfasst ${pairs - total("missed")} von ${pairs} Prüffällen im Regelumfang (zuvor ${pairs - total("missedBefore")}). Davon sind ${total("open")} fachlich offen. Die Zahlen beziehen sich nur auf diese Fälle. Sie messen keine Sensitivität.`),
       node("p", boundary),
-      table(["Fassung", "Regel", "Modell · Stand", "Paare", "Nicht ausgewählt vorher", "Nicht ausgewählt jetzt", "Bestätigte Fehlurteile", "Erfasst", "Übersehen", "Regelgrenze", "Offen"],
+      table(["Fassung", "Regel", "Modell · Stand", "Fälle", "Nicht ausgewählt vorher", "Nicht ausgewählt jetzt", "Bestätigte Fehlurteile", "Erfasst", "Übersehen", "Regelgrenze", "Offen"],
         series.map(r => [r.document, r.rule, short(r), r.pairs, r.missedBefore, r.missed, r.misjudged, r.captured, r.overlooked, r.outOfScope, r.open])))
   } else view.append(node("p", "Gegenprüfung ausstehend."))
   view.append(node("h2", "Regelbasierte Blindabnahme"))
