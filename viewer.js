@@ -483,7 +483,7 @@ async function render() {
     if (hash !== location.hash) return
     view.replaceChildren()
     if(page==="check") {
-      const {check}=await import("./check.js?v=ability1")
+      const {check}=await import("./check.js?v=auto1")
       if(hash===location.hash) check({data,view,node,select,finalLabels,rows:latestOriginals(data)})
       return
     }

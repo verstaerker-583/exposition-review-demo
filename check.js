@@ -20,14 +20,28 @@ export function check({data,view,node,select,finalLabels,rows}){
     b.onclick=action
     return b
   }
+  let active,plans,local,requests
+  function selectEdition(doc){
+    active=doc
+    plans=unpackPlans(doc.checks)
+    local=new Map()
+    requests=[]
+    for(const plan of plans){
+      const tasks=plan.tasks.filter(t=>t.verdict)
+      for(const row of automaticResults({...plan,tasks},[],null,true)){
+        local.set(row.id,{...row,scope:plan.subdimension,model:"JavaScript"})
+      }
+      for(const task of plan.tasks)if(!task.verdict)requests.push({plan,task})
+    }
+  }
   function draw(message=""){
     const expanded=new Set([...root.querySelectorAll("details[open]")].map(el=>el.dataset.path))
     const doc=data.documents.find(d=>d.id===edition)
     const scopes=doc.reviews.filter(s=>s.rules.length)
     const rules=scopes.flatMap(s=>s.rules)
     const outline=flatten(doc.outline)
-    const current=rules.flatMap(rule=>session.get(edition+"/"+rule)??
-      rows.filter(r=>r.doc===edition&&r.rule===rule))
+    if(active!==doc)selectEdition(doc)
+    const current=rows.filter(r=>r.doc===edition).map(r=>local.get(r.id)??session.get(r.id)??r)
     const branch=outline.find(([id])=>id===chapter)
     const ids=branch && new Set(flatten([branch]).map(([id])=>id))
     const visible=current.filter(r=>(!status||r.status===status)&&(!ids||
@@ -38,13 +52,19 @@ export function check({data,view,node,select,finalLabels,rows}){
       select("Ergebnis",[["","Alle"],...Object.entries(labels)],status,v=>{status=v;draw()}))
     controls.className="checkFilters"
     function action(list,label){
-      const count=list.filter(rule=>current.some(r=>r.rule===rule)).length
-      const b=button(label??(!count?"Ausführen":count===list.length?"Wiederholen":"Prüfen"),()=>prepare(doc,list))
-      b.disabled=!list.length
-      return b
+      const pending=requests.filter(j=>list.includes(j.task.rule))
+      if(!pending.length){
+        const done=[...local.values()].some(r=>list.includes(r.rule))
+        return node("small",done?"Automatisch geprüft":"")
+      }
+      const known=pending.filter(j=>current.some(r=>r.id===j.task.id)).length
+      return button(label??(!known?"Ausführen":known===pending.length?"Wiederholen":"Prüfen"),()=>prepare(doc,list))
     }
     controls.append(action(rules,"Alle prüfen"))
     root.replaceChildren(controls)
+    const info=node("p",local.size+" Prüfaufträge automatisch lokal ausgewertet. Modellanfragen starten erst nach Freigabe.")
+    info.className="localStatus"
+    root.append(info)
     if(message)root.append(node("p",message))
     function group(parent,name,list){
       const part=visible.filter(r=>list.includes(r.rule))
@@ -73,7 +93,7 @@ export function check({data,view,node,select,finalLabels,rows}){
       box.ontoggle=()=>{
         if(!box.open||box.children.length>1)return
         const review=doc.reviews.find(s=>s.rules.includes(r.rule))
-        const detail=!session.has(edition+"/"+r.rule)&&review.details?.find(x=>x.id===r.id)
+        const detail=!session.has(r.id)&&review.details?.find(x=>x.id===r.id)
         const technical=node("details",node("summary","Prüfdetails"),node("small",r.rule+" · "+r.model+(r.model==="JavaScript"?"":" → JavaScript")))
         box.append(node("p",r.reason||(r.valid===false?"Die Antwort konnte nicht ausgewertet werden. Bitte die Textstellen prüfen.":"Keine Begründung gespeichert.")),
           node("p",r.location))
@@ -88,9 +108,7 @@ export function check({data,view,node,select,finalLabels,rows}){
       }
       return box
     }
-    let plans
     function plan(scope){
-      plans??=unpackPlans(doc.checks)
       return plans.find(p=>p.subdimension===scope.subdimension)
     }
     function chapters(items,bySection,scope){
@@ -135,25 +153,22 @@ export function check({data,view,node,select,finalLabels,rows}){
       })
     })
     async function prepare(doc,list){
-      const jobs=scopes.flatMap(s=>s.rules.some(r=>list.includes(r))?
-        plan(s).tasks.filter(t=>list.includes(t.rule)).map(task=>({task,plan:plan(s)})):[])
-      const remote=jobs.filter(j=>!j.task.verdict)
+      const remote=requests.filter(j=>list.includes(j.task.rule))
+      const done=[...local.values()].filter(r=>list.includes(r.rule)).length
       const dialog=node("dialog",node("h2",doc.id+" prüfen"),
-        node("p",jobs.length+" Aufträge · "+(jobs.length-remote.length)+" lokal · "+remote.length+" Modellanfragen"))
+        node("p",done+" bereits lokal ausgewertet · "+remote.length+" Modellanfragen"))
       root.append(dialog)
       dialog.showModal()
       const abort=new AbortController()
       const stop=button("Schließen",()=>dialog.close())
       dialog.onclose=()=>{abort.abort();dialog.remove()}
-      const price=node("p",remote.length?"Preise werden geladen …":"Diese Prüfung läuft lokal.")
+      const price=node("p","Preise werden geladen …")
       const key=node("input")
       key.type="password"
       key.autocomplete="off"
       const start=button("Prüfung starten",run)
-      start.disabled=!jobs.length||!!remote.length
+      start.disabled=true
       dialog.append(node("p","Die Prüfung umfasst alle Kapitel der ausgewählten Regeln."),price,start,stop)
-      if(!jobs.length)price.textContent="Keine Aufträge für diese Auswahl."
-      if(!remote.length)return
       try{
         const response=await fetch(endpoint+"models",{...options,signal:abort.signal})
         if(!response.ok)throw Error()
@@ -174,7 +189,7 @@ export function check({data,view,node,select,finalLabels,rows}){
       }catch{price.textContent="Modellpreise nicht verfügbar. Kein Start möglich."}
       async function run(){
         const token=key.value.trim()
-        if(remote.length&&!token){key.required=true;key.value="";key.reportValidity();return}
+        if(!token){key.required=true;key.value="";key.reportValidity();return}
         key.value=""
         key.disabled=start.disabled=true
         const picker=dialog.querySelector("select")
@@ -184,33 +199,31 @@ export function check({data,view,node,select,finalLabels,rows}){
         dialog.append(progress)
         const results=[]
         try{
-          for(const {task,plan} of jobs){
+          for(const {task,plan} of remote){
             if(!dialog.isConnected||!dialog.open)return
-            progress.textContent=(results.length+1)+" / "+jobs.length
+            progress.textContent=(results.length+1)+" / "+remote.length
             let answer,invalid=false
-            if(!task.verdict){
-              const response=await fetch(endpoint+"chat/completions",{...options,method:"POST",
-                signal:AbortSignal.any([abort.signal,AbortSignal.timeout(90000)]),
-                headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
-                body:JSON.stringify({model,temperature:0,max_tokens:512,reasoning:{enabled:false},
-                  response_format:responseFormat(task),provider:{data_collection:"deny",require_parameters:true},
-                  messages:[{role:"user",content:JSON.stringify(task)}]})})
-              if(!response.ok)throw Error()
-              const choice=(await response.json()).choices?.[0]
-              try{
-                answer=normalizeResponse(JSON.parse(choice.message.content))
-                if(choice.finish_reason!=="stop"||answer.taskId!==task.id)throw Error()
-              }catch{invalid=true;answer=null}
-            }
+            const response=await fetch(endpoint+"chat/completions",{...options,method:"POST",
+              signal:AbortSignal.any([abort.signal,AbortSignal.timeout(90000)]),
+              headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+              body:JSON.stringify({model,temperature:0,max_tokens:512,reasoning:{enabled:false},
+                response_format:responseFormat(task),provider:{data_collection:"deny",require_parameters:true},
+                messages:[{role:"user",content:JSON.stringify(task)}]})})
+            if(!response.ok)throw Error()
+            const choice=(await response.json()).choices?.[0]
+            try{
+              answer=normalizeResponse(JSON.parse(choice.message.content))
+              if(choice.finish_reason!=="stop"||answer.taskId!==task.id)throw Error()
+            }catch{invalid=true;answer=null}
             const evaluate=a=>automaticResults({...plan,tasks:[task]},a?[a]:[],null,true)[0]
             let result
             try{result=evaluate(answer)}catch{invalid=true;result=evaluate(null)}
-            results.push({...result,scope:plan.subdimension,model:task.verdict?"JavaScript":model,valid:!invalid})
+            results.push({...result,scope:plan.subdimension,model,valid:!invalid})
           }
           if(!dialog.isConnected||!dialog.open)return
-          for(const rule of list) session.set(doc.id+"/"+rule,results.filter(r=>r.rule===rule))
+          for(const result of results)session.set(result.id,result)
           dialog.close()
-          draw(jobs.length+" Aufträge abgeschlossen. Neue Ergebnisse bleiben bis zum Neuladen sichtbar.")
+          draw(remote.length+" Modellanfragen abgeschlossen. Neue Ergebnisse bleiben bis zum Neuladen sichtbar.")
         }catch{
           progress.textContent="Prüfung unterbrochen. Bisherige Ergebnisse bleiben erhalten. Bereits gesendete Anfragen können Kosten verursachen."
           stop.textContent="Schließen"
