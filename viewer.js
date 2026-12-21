@@ -274,7 +274,7 @@ function review(data, documentId, subdimension, rule) {
   if(scope.id==="discontinuities"){
     notes.append(node("p","Gezählt werden Abschnitte mit ausgewählten Übergängen. Weitere Abläufe bleiben ungeprüft."))
     if(active!=="H04") notes.append(node("p","H03 prüft je Prozessabschnitt den gerichteten Graphen mit Seitenanschlüssen. Organigramme und Informationsflüsse bleiben außen vor. BWLV enthält keine Prozessdiagramme. Offene Wege ohne eindeutige Fortsetzungspflicht ergeben Prüfhinweise."))
-    if(active!=="H03") notes.append(node("p","H04 prüft ausgewählte zeitliche Voraussetzungen und direkte Wege zu einer Entscheidung, die Schritte eines Parallelwegs umgehen. JavaScript erkennt ausdrücklich genannte Zeitfolgen. ChatGPT ordnete bei den fünf Originalen zehnmal Belege zu oder ließ die Frage offen. H04 verfehlt die Zielwerte. Die Belegzuordnungen sind fachlich zu kontrollieren."))
+    if(active!=="H03") notes.append(node("p","H04 prüft ausgewählte zeitliche Voraussetzungen und direkte Wege zu einer Entscheidung, die Schritte eines Parallelwegs umgehen. JavaScript prüft die zeitliche Folge und den Bezug zwischen Antrag, Zustimmung und Ausführung. ChatGPT ordnete bei den fünf Originalen zehnmal Belege zu oder ließ die Frage offen. H04 verfehlt die Zielwerte. Die Belegzuordnungen sind fachlich zu kontrollieren."))
   }
   if(scope.id==="gaps"){
     notes.append(node("p","Gezählt werden Abschnitte mit ausgewählten Ausgangsstellen."))
@@ -360,6 +360,7 @@ function validation({ runs, crosscheck = [], documents }) {
   view.append(node("p","H04 verfehlt in Serie 22 beide Zielwerte. Sechs von 20 Fehlern wurden erkannt. Fünf von 20 zulässigen Abläufen führten zu Fehlalarmen. 19 Prüfhinweise und zwei nicht ausgewählte Fälle zählen als offen. Das Modell verwechselte Eingangsbestätigungen mit Genehmigungen."))
   view.append(node("p","H04 · Entwicklungsvergleich mit denselben 38 Antworten aus Serie 22. Nach zusätzlicher Prüfung der Belege durch JavaScript wurden 19 von 20 Fehlern erkannt. Es gab keinen Fehlalarm. Zwei Fälle blieben außerhalb der Auswahl. Die Regeln wurden anhand dieser Fälle überarbeitet. Die unabhängige Prüfung folgt in Serie 24."))
   view.append(node("p","H04 · Serie 24 mit stärker variierten Formulierungen. Neun von 20 Fehlern erkannt, kein Fehlalarm bei 20 Gegenbeispielen. Die Auswahl verpasste vier Fehler und vier zulässige Abläufe. Je sieben weitere Fälle beider Gruppen blieben Prüfhinweise. Die Präzision erreicht 100 %, die Sensitivität 45 %. Diese Kurzfälle prüfen keine Diagramme."))
+  view.append(node("p","H04 · Überarbeitung nach Serie 24. Bei der Wiederholung der 70 gespeicherten Aufträge aus Serie 22 und 24 stimmten alle Entscheidungen mit den Sollurteilen überein. Die neue Auswahl erfasste zusätzlich zehn Fälle ohne gespeicherte Antwort. JavaScript konnte alle 80 bekannten Kurzfälle direkt entscheiden. Eine unabhängige Blindprüfung dieser Überarbeitung steht aus."))
   if (!runs.length) return view.append(node("article", "Noch keine Regeln im Blindtest. Es liegen keine Erfolgswerte vor."))
   const label = r => r.batch
   const rows = [...runs].sort((a,b) => label(b).localeCompare(label(a)))
@@ -544,8 +545,8 @@ async function load(name) {
 async function render() {
   const hash = location.hash
   const [route, first, second, third] = hash.slice(1).split("/")
-  const page = ["comparison", "validation", "results"].includes(route) ? route : "review"
-  title.textContent = { results: "Prüfergebnisse", review: "Einzelprüfung", comparison: "Fassungsvergleich", validation: "Validierung" }[page]
+  const page = !route || route==="check" ? "check" : ["comparison", "validation", "results"].includes(route) ? route : "review"
+  title.textContent = { check:"Prüfen", results: "Prüfergebnisse", review: "Einzelprüfung", comparison: "Fassungsvergleich", validation: "Validierung" }[page]
   for (const link of document.querySelectorAll("nav a"))
     link.ariaCurrent = link.hash === "#" + page ? "page" : null
   view.replaceChildren("Ergebnisse werden geladen …")
@@ -553,6 +554,11 @@ async function render() {
     const data = Object.assign({}, ...await Promise.all([load("review"), load("validation")]))
     if (hash !== location.hash) return
     view.replaceChildren()
+    if(page==="check") {
+      const {check}=await import("./check.js?v=live1")
+      if(hash===location.hash) check({data,view,node,select,finalLabels,rows:latestOriginals(data)})
+      return
+    }
     const draw = { review, comparison, validation, results }[page]
     draw(data, first, second, third)
   } catch {

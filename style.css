@@ -132,3 +132,20 @@ footer { margin-top: 32px; border-top: 1px solid #d5dfe5; padding-top: 18px }
  .q-filters input { padding:10px 6px }
  .q-filters select { font-size:14px }
 }
+
+.checks,dialog { overflow-wrap:anywhere; color:#103749 }
+.checkFilters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:12px; margin-bottom:18px }
+.checkFilters label,dialog label { display:grid; min-width:0; gap:6px; margin-bottom:12px }
+.checkFilters select,dialog select,dialog input { width:100%; min-width:0; padding:10px }
+.checks button { border:0; padding:8px 12px; border-radius:6px; background:#006858; color:white; cursor:pointer; font:inherit; font-size:14px }
+.checks button:disabled { background:#e4ebee; color:#536573; cursor:default }
+.checkGroup { position:relative; border-top:1px solid #d5e0e5; padding:12px 0 }
+.checkGroup>button { position:absolute; top:12px; right:0 }
+.checkGroup>details>summary { padding-right:115px; font-weight:650; min-height:40px }
+.checks small { display:block; font-size:14px; font-weight:400; margin:5px 0 12px; letter-spacing:normal; text-transform:none }
+.checks details details { margin-left:clamp(7px,1.5vw,22px) }
+.checks blockquote { white-space:pre-wrap; margin:12px; padding-left:12px; border-left:3px solid #65cdb2 }
+.checks dialog { width:min(94vw,560px); border:0; border-radius:12px; padding:24px }
+.checks dialog::backdrop { background:#10374988 }
+.checks dialog button { margin:5px }
+@media(max-width:550px){ nav {font-size:13px;gap:8px} nav a {padding:6px 0} }
