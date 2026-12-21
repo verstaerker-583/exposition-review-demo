@@ -214,9 +214,9 @@ function methods(data, doc, scope, rule) {
 
 function blindLink(data, scope, rule) {
   if(scope==="discontinuities"){
-    const link=node("a",rule==="H04"?"H04 · Serie 22 · Zielwerte verfehlt":"H03 · Serie 23 · 22 von 24 Fehlern erkannt")
+    const link=node("a",rule==="H04"?"H04 · Serie 24 · Sensitivität verfehlt":"H03 · Serie 23 · 22 von 24 Fehlern erkannt")
     link.href="#validation"
-    return node("p",link,rule?"":" · H04 verfehlt die Zielwerte.")
+    return node("p",link,rule?"":" · H04 verfehlt die geforderte Sensitivität.")
   }
   if(scope==="gaps" && rule==="H02"){
     const link=node("a","H02 · Lauf 20 · bestanden")
@@ -358,7 +358,8 @@ function validation({ runs, crosscheck = [], documents }) {
   view.append(node("p", "Je Regel sind mindestens 90 % Präzision und 90 % Sensitivität erforderlich. Der Blindtest umfasst mindestens 20 neue Fehlerfälle und 20 neue zulässige Gegenbeispiele."))
   view.append(node("p","H03 erkennt in Serie 21 zwölf von 20 Fehlern. Serie 23 erreicht bei kurzen Prozessdiagrammen 22 von 24 Treffern ohne Fehlalarm. Zwei verlangte Rückwege blieben Prüfhinweise. Die Serien decken Schleifen, fehlende Nein-Zweige und Rückwege ab. Die Prüfung langer Verfahren und H04 sind nicht abgenommen."))
   view.append(node("p","H04 verfehlt in Serie 22 beide Zielwerte. Sechs von 20 Fehlern wurden erkannt. Fünf von 20 zulässigen Abläufen führten zu Fehlalarmen. 19 Prüfhinweise und zwei nicht ausgewählte Fälle zählen als offen. Das Modell verwechselte Eingangsbestätigungen mit Genehmigungen."))
-  view.append(node("p","H04 · Entwicklungsvergleich mit denselben 38 Antworten aus Serie 22. Nach zusätzlicher Prüfung der Belege durch JavaScript wurden 19 von 20 Fehlern erkannt. Es gab keinen Fehlalarm. Zwei Fälle blieben außerhalb der Auswahl. Die Regeln wurden anhand dieser Fälle überarbeitet. Eine neue Blindabnahme steht aus."))
+  view.append(node("p","H04 · Entwicklungsvergleich mit denselben 38 Antworten aus Serie 22. Nach zusätzlicher Prüfung der Belege durch JavaScript wurden 19 von 20 Fehlern erkannt. Es gab keinen Fehlalarm. Zwei Fälle blieben außerhalb der Auswahl. Die Regeln wurden anhand dieser Fälle überarbeitet. Die unabhängige Prüfung folgt in Serie 24."))
+  view.append(node("p","H04 · Serie 24 mit stärker variierten Formulierungen. Neun von 20 Fehlern erkannt, kein Fehlalarm bei 20 Gegenbeispielen. Die Auswahl verpasste vier Fehler und vier zulässige Abläufe. Je sieben weitere Fälle beider Gruppen blieben Prüfhinweise. Die Präzision erreicht 100 %, die Sensitivität 45 %. Diese Kurzfälle prüfen keine Diagramme."))
   if (!runs.length) return view.append(node("article", "Noch keine Regeln im Blindtest. Es liegen keine Erfolgswerte vor."))
   const label = r => r.batch
   const rows = [...runs].sort((a,b) => label(b).localeCompare(label(a)))
