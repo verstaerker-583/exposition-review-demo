@@ -24,6 +24,10 @@ function table(headers, rows) {
   return container
 }
 
+function sectionCount({ checked, unchecked, open }) {
+  return checked.length + unchecked.length + open.length
+}
+
 function review({ documents, dimensions, rules }, documentId, subdimension, rule) {
   const doc = documents.find(d => d.id === documentId) ?? documents[0]
   const scope = dimensions.find(d => d.id === subdimension) ?? dimensions[0]
@@ -40,7 +44,7 @@ function review({ documents, dimensions, rules }, documentId, subdimension, rule
   controls.className = "row"
   const stats = node("div")
   stats.className = "stats"
-  const card = node("article", node("small", doc.id + " · " + doc.date + " · " + doc.pages + " PDF-Seiten"),
+  const card = node("article", node("small", doc.id + " · " + doc.date + " · " + sectionCount(review.coverage) + " Abschnitte"),
     node("h2", scope.label), stats)
   if (!review.rules.length) card.append(node("p", "Keine Regeln hinterlegt. Die fachliche Prüfung steht aus."))
   else {
@@ -76,7 +80,7 @@ function comparison({ documents, dimensions }, metric = "findings") {
         let value = "–"
         if (data && metric === "checked") {
           const c = data.coverage
-          value = c.checked.length + " / " + (c.checked.length + c.open.length + c.unchecked.length)
+          value = c.checked.length + " / " + sectionCount(c)
         } else if (data && r.rules.length) {
           value = metric === "open" ? data.coverage.open.length : data.findings.length
         }
