@@ -1,5 +1,5 @@
-import {expandCivil,flatten} from "./review.js?v=book2"
-import {check,sourceAnchor} from "./check.js?v=book2"
+import {expandDocument,flatten} from "./review.js?v=auto1"
+import {check,sourceAnchor} from "./check.js?v=auto1"
 const view = document.querySelector("#view")
 const title = document.querySelector("h1")
 
@@ -57,7 +57,16 @@ function htmlBlock(b,linked=text=>[text??""]){
   }
 }
 
-let manuals=[]
+const manuals=new Map()
+async function loadManual(doc){
+  const response=await fetch("manual-"+doc.id+".json",{cache:"no-cache"})
+  if(!response.ok)throw Error()
+  const manual=expandDocument(await response.json())
+  const shape=items=>items.map(s=>[s.id,s.title,shape(s.children??[])])
+  if(manual.id!==doc.id||manual.versionDate!==doc.date||
+    JSON.stringify(shape(manual.sections))!==JSON.stringify(doc.outline))throw Error()
+  return manual
+}
 const anchor=(edition,id,page,block)=>["manual",edition,id,page,block].filter(Boolean).join("/")
 function manualLink(label,id){
   const link=node("a",label)
@@ -70,40 +79,28 @@ function jump(){
   if(target)target.scrollIntoView()
 }
 
-function manual({root,doc,picker,data,findings,openFinding}){
+async function manual({root,doc,picker,findings,openFinding}){
   const controls=node("div",picker)
   controls.className="checkFilters"
-  const file=node("input")
-  file.type="file"
-  file.accept=".json,application/json"
-  controls.append(node("label","CAE.json lokal öffnen",file))
+  const status=node("p","Handbuch wird geladen …")
+  status.setAttribute("role","status")
   delete root.dataset.manual
-  const error=node("p")
-  error.setAttribute("role","alert")
-  root.replaceChildren(controls,error)
-  file.onchange=async()=>{
-    if(!file.files.length)return
-    try{
-      const input=JSON.parse(await file.files[0].text())
-      if(input.schemaVersion!=="5.4"||input.documentType!=="Combined Airworthiness Exposition")throw Error()
-      const list=expandCivil(input).documents
-      const shape=items=>items.map(s=>[s.id,s.title,shape(s.children??[])])
-      if(!list.length||new Set(list.map(d=>d.id)).size!==list.length||list.some(d=>{
-        const ref=data.documents.find(r=>r.id===d.id)
-        return !ref||d.versionDate!==ref.date||d.source.pageCount!==ref.pages||
-          JSON.stringify(shape(d.sections))!==JSON.stringify(ref.outline)
-      }))throw Error()
-      if(!file.isConnected)return
-      manuals=list
-      if(!list.some(d=>d.id===doc.id))location.hash="manual/"+list[0].id
-      else manual({root,doc,picker,data,findings,openFinding})
-    }catch{error.textContent="Bitte die zugehörige CAE.json (5.4) auswählen."}
-  }
-  const selected=manuals.find(d=>d.id===doc.id)
-  if(!selected){
-    root.append(node("p","Für das vollständige Handbuch die private CAE.json auswählen. Sie bleibt bis zum Neuladen in diesem Browser."))
+  root.replaceChildren(controls,status)
+  if(!manuals.has(doc.id))manuals.set(doc.id,loadManual(doc))
+  const request=manuals.get(doc.id)
+  let selected
+  try{
+    selected=await request
+  }catch{
+    if(manuals.get(doc.id)===request)manuals.delete(doc.id)
+    if(!status.isConnected)return
+    const retry=node("button","Erneut versuchen")
+    retry.onclick=()=>manual({root,doc,picker,findings,openFinding})
+    status.replaceChildren("Handbuch konnte nicht geladen werden. ",retry)
     return
   }
+  if(!status.isConnected)return
+  status.remove()
   const ids=new Set(flatten(doc.outline).map(([id])=>id))
   const address=(id,page,block)=>anchor(doc.id,id,page,block)
   const toc=items=>node("ul",...items.map(s=>{
@@ -113,7 +110,7 @@ function manual({root,doc,picker,data,findings,openFinding}){
   }))
   const contents=node("details",node("summary","Inhaltsverzeichnis"),toc(selected.sections))
   contents.id=address("contents")
-  root.append(node("h2",selected.organization.name+" · "+doc.date),contents)
+  root.append(node("h2",selected.name+" · "+doc.date),contents)
   function linked(text){
     return String(text??"").split(/(?<![\p{L}\d.])((?:[A-E]|0)(?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)/gu)
       .map((part,i)=>i%2&&ids.has(part)?manualLink(part,address(part)):part)
@@ -182,7 +179,7 @@ function manual({root,doc,picker,data,findings,openFinding}){
 let reviewData
 async function load(name) {
   if(name==='review' && reviewData)return reviewData
-  const response = await fetch(name + ".v1.json?v=book2",{cache:"no-cache"})
+  const response = await fetch(name + ".v1.json?v=auto1",{cache:"no-cache"})
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)

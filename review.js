@@ -11,7 +11,7 @@ export const dimensions = [
   ({ dimension, group, id, label, ...(mode && { mode }) }))
 
 // Restore civil source records before passing them to rules or archived adapters.
-function expandDocument(document) {
+export function expandDocument(document) {
   function block(b) {
     if (typeof b === "string") return {type:"paragraph", text:b}
     if (b.type === "tableOfContents" && Array.isArray(b.entries?.[0]))

@@ -1,5 +1,5 @@
 import {prepareChecks,checkTree,ruleInfo,filterChecks,comparisonCount,responseFormat,modelResult,
-  flatten,ratings,reviewEntries,readProtocol,protocolResults,applicationVersion,workList} from "./review.js?v=book2"
+  flatten,ratings,reviewEntries,readProtocol,protocolResults,applicationVersion,workList} from "./review.js?v=auto1"
 
 export const session=new Map()
 const endpoint="https://openrouter.ai/api/v1/"
@@ -88,7 +88,7 @@ export function check({manual,htmlBlock,data,view,node,select,table,labels,capab
       book.save(records,imported)
       if(book.blocked)root.prepend(warning)
     }
-    const picker=select("Fassung",data.documents.map(d=>[d.id,d.id]),edition,v=>{if(page==="manual")history.replaceState(null,"","#manual");change({edition:v,chapter:"",focus:"",filter:""})})
+    const picker=select("Fassung",data.documents.map(d=>[d.id,d.id]),edition,v=>{if(page==="manual")history.replaceState(null,"","#manual/"+v);change({edition:v,chapter:"",focus:"",filter:""})})
     const mode=node("div")
     mode.className="mode"
     for(const enabled of [false,true])mode.append(button(enabled?"Lokal + Modell":"Lokal",()=>
@@ -143,7 +143,7 @@ export function check({manual,htmlBlock,data,view,node,select,table,labels,capab
       Object.assign(state,{focus:entry.finding.id,group:state.group||(entry.rating==="open"?"":"chapter"),chapter:"",rule:"",status:"finding"})
     }
     if(page==="manual"){
-      manual({root,doc,picker,data,findings:current,openFinding})
+      manual({root,doc,picker,findings:current,openFinding})
       return
     }
     function edit(entry,values){
