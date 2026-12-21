@@ -63,6 +63,7 @@ function assessments(review,rule) {
   const checked=rows.filter(r=>r.reviewed)
   const block=node("section",node("h2","Fachliche Nachprüfung"),
     node("p",checked.length+" zuvor offene Aufträge. Gleiche Themen sind zusammengefasst. Die Zahlen oben zählen einzelne Prüfaufträge."))
+  if(review.subdimension==="missingLinks") block.append(node("p","Fundstellen zeigen Auszüge. Bei C03 ist auch das übergeordnete Verzeichnis angegeben. Frühere Befunde folgen unterhalb des Prüfumfangs."))
   const topics=new Map()
   for(const row of rows){
     const key=row.title??row.id
@@ -75,7 +76,12 @@ function assessments(review,rule) {
     const sources=new Map(group.flatMap(r=>r.sources).map(s=>[s.location+"|"+s.quote,s]))
     const refs=[...new Set([...sources.values()].map(s=>s.section))]
     const evidence=node("details",node("summary","Fundstellen · "+refs.join(" · ")))
-    for(const s of sources.values()) evidence.append(node("strong",s.location),node("blockquote",s.quote))
+    if(review.subdimension==="missingLinks"){
+      for(const row of group){
+        evidence.append(node("h4",row.sources.map(s=>s.section).join(" → ")+(row.method==="reuse"?" · Abgleich mit "+row.from.split("/")[0]:row.method==="form"?" · Formularabgleich":"")))
+        for(const s of row.sources) evidence.append(node("strong",s.location),node("blockquote",s.quote))
+      }
+    } else for(const s of sources.values()) evidence.append(node("strong",s.location),node("blockquote",s.quote))
     const entry=node("section",node("small",categories[key]+" · "+first.rule+" · "+group.length+(group.length===1?" Auftrag":" Aufträge")),
       node("h3",first.title??refs.join(" / ")),node("p",first.reason),evidence)
     entry.className="issue "+key
@@ -84,13 +90,14 @@ function assessments(review,rule) {
   return block
 }
 
-function overview(documents) {
-  const reviews=documents.map(d=>d.reviews.find(r=>r.subdimension==="contradictions"))
+function overview(documents,scope="contradictions") {
+  const links=scope==="missingLinks"
+  const reviews=documents.map(d=>d.reviews.find(r=>r.subdimension===scope))
   const rows=reviews.flatMap(r=>r.details.filter(x=>x.reviewed))
   const n=totals(rows)
   const counts=Object.fromEntries(Object.keys(categories).map(k=>[k,sum(reviews.map(r=>r.counts),k)]))
-  return node("section",node("h2","C01 und C02 · Nachprüfung der Originale"),
-    node("p",rows.length+" zuvor offene Aufträge zu "+new Set(rows.map(r=>r.title)).size+" Themen · "+n.finding+" mit Befund · "+n.notice+" mit Prüfhinweis · "+n.clear+" unauffällig"),
+  return node("section",node("h2",(links?"C03 und C04":"C01 und C02")+" · Nachprüfung der Originale"),
+    node("p",rows.length+" zuvor offene Aufträge · "+n.finding+" mit Befund · "+n.notice+" mit Prüfhinweis · "+n.clear+" unauffällig · "+n.technical+" technisch nicht durchführbar"),
     node("h3","Alle "+Object.values(counts).reduce((a,b)=>a+b,0)+" Aufträge aus fünf Fassungen"),summary(counts),
     node("p","Die Nachprüfung bewertet die Konsistenz der Handbücher. Die ursprüngliche Gegenprüfung und die Blindserien bleiben separat ausgewiesen."))
 }
@@ -99,7 +106,7 @@ function methods(data, doc, scope, rule) {
   const panel = node("div")
   panel.className = "methods"
   for (const [source, heading] of [[data.originals, "Regelprüfung"], [data.crosscheck, "Freie Gegenprüfung"]]) {
-    const part = node("section", node("h3", scope==="contradictions" ? heading+" · vor Nachprüfung" : heading))
+    const part = node("section", node("h3", ["contradictions","missingLinks"].includes(scope) ? heading+" · vor Nachprüfung" : heading))
     const sets = groups(source.filter(r => r.document === doc && matches(r, scope, rule)))
     if (!sets.length) part.append(node("p", "Ausstehend"))
     for (const rows of sets) {
@@ -161,14 +168,14 @@ function review(data, documentId, subdimension, rule) {
   }
   if (doc.imagePages.length) card.append(node("details", node("summary", "Unverarbeitete Bildseiten"), doc.imagePages.join(", ")))
   for (const f of result.findings) {
-    if(result.counts && review.rules.includes(f.rule)) continue
-    card.append(node("h2", f.rule))
+    if(result.counts && review.rules.includes(f.rule) && review.details.some(r=>r.rule===f.rule && r.status==="finding" && r.reason===f.reason)) continue
+    card.append(node("h2", result.counts ? "Befund · "+f.rule : f.rule))
     for (const source of f.sources ?? [f])
       card.append(node("p", source.location), node("blockquote", source.quote))
     card.append(node("p", f.reason))
     if (f.provision) card.append(node("p", f.provision))
   }
-  if (review.subdimension === "missingLinks") card.append(node("p", "Gezählt wird der verweisende Abschnitt. Bei C04 ergänzen sich die Stichprobe von ChatGPT und die Prüfung durch Qwen. Angezeigt werden die fachlich geprüften Befunde. Unklare Verweise, ungültige Antworten und fehlende Zieltexte bleiben offen, sofern sie nicht separat geklärt wurden."))
+  if (review.subdimension === "missingLinks") card.append(node("p", "Gezählt wird der verweisende Abschnitt. C03 prüft die Existenz, C04 den fachlichen Bezug. Die fachlich geprüften Befunde aus der ersten Auswertung bleiben enthalten. Technische Ausfälle werden ohne fachliches Urteil ausgewiesen."))
   const active = review.rules.includes(rule) ? rule : null
   if(result.counts) view.append(controls,card,methods(data,doc.id,scope.id,active),blindLink(data,scope.id,active))
   else view.append(controls, methods(data, doc.id, scope.id, active), blindLink(data, scope.id, active), card)
@@ -191,13 +198,13 @@ function comparison(data, metric = "findings") {
       }
     }
   }
-  view.append(overview(documents),node("h2","Prüfwege am Original"),node("p","C01 und C02 zeigen hier den Stand vor der Nachprüfung. Die verlinkten Ergebnisse unten enthalten die Nachprüfung."),
-    node("p", "Regel · Aufträge / Befunde / offen"), node("p", "C04 umfasst getrennte Teilmengen. Die JavaScript-Zeile zeigt Ziele ohne auswertbaren Text. Die Qwen-Zeile enthält die Ergebnisse nach fachlicher Nachprüfung."),
+  view.append(overview(documents),overview(documents,"missingLinks"),node("h2","Prüfwege am Original"),node("p","C01 bis C04 zeigen hier den Stand vor der Nachprüfung. Die verlinkten Ergebnisse unten enthalten die Nachprüfung."),
+    node("p", "Regel · Aufträge / Befunde / offen"), node("p", "C04 umfasst getrennte Teilmengen. Die damalige JavaScript-Auswahl blendete die Änderungshistorie aus. Die Qwen-Zeile zeigt den Stand nach der ersten fachlichen Kontrolle."),
     node("p", "Frei · erfasst / übersehen / Regelgrenze / offen"),
     table(["Unterdimension", "Regel", "Modell · Stand", "Modus", ...documents.map(d => d.id)], lines),
     node("p", boundary), blindLink(data),
     node("h2", "Regelprüfung nach Abschnitten und Befunden"))
-  const options = [["findings", "Befunde"], ["checked", "Prüfumfang"], ["open", "Offene Abschnitte"], ["notice","Prüfhinweise · C01/C02"], ["clear","Unauffällig · C01/C02"], ["technical","Technisch nicht durchführbar · C01/C02"]]
+  const options = [["findings", "Befunde"], ["checked", "Prüfumfang"], ["open", "Offene Abschnitte"], ["notice","Prüfhinweise · C01–C04"], ["clear","Unauffällig · C01–C04"], ["technical","Technisch nicht durchführbar · C01–C04"]]
   const rows = []
   for (const scope of dimensions) {
     const results = documents.map(d => d.reviews.find(r => r.subdimension === scope.id))
@@ -227,7 +234,7 @@ function comparison(data, metric = "findings") {
 }
 
 function validation({ runs, crosscheck = [], documents }) {
-  view.append(overview(documents))
+  view.append(overview(documents),overview(documents,"missingLinks"))
   view.append(node("h2", "Freie Gegenprüfung der Originalfassungen"))
   if (crosscheck.length) for (const series of groups(crosscheck)) {
     const total = key => series.reduce((n, row) => n + row[key], 0)
@@ -253,7 +260,7 @@ function validation({ runs, crosscheck = [], documents }) {
 }
 
 async function load(name) {
-  const response = await fetch(name + ".v1.json?v=assessment1")
+  const response = await fetch(name + ".v1.json?v=links2")
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)
