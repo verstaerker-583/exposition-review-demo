@@ -1909,13 +1909,20 @@ export function prepareChecks(doc,includeModel=false,session=new Map()){
   return {plans,rows,requests}
 }
 
-export function checkTree(doc,dimensions,rows,{chapter="",status="",scope="",rule=""}={}){
+export function matchesResult(row,status){
+  if(!status)return true
+  if(status==="checked")return !row.pending
+  if(status==="pending")return row.pending
+  return row.resultClass===status
+}
+
+export function checkTree(doc,dimensions,rows,{chapter="",status="",rule=""}={}){
   const walk=items=>items.flatMap(item=>[item,...walk(item[2])])
   const outline=walk(doc.outline)
   const branch=outline.find(([id])=>id===chapter)
   const sections=new Set(walk(branch?[branch]:doc.outline).map(([id])=>id))
-  const visible=rows.filter(r=>(!scope||r.scope===scope)&&(!rule||r.rule===rule)&&
-    (!status||(status==="pending"?r.pending:r.resultClass===status))&&
+  const visible=rows.filter(r=>(!rule||r.rule===rule)&&
+    matchesResult(r,status)&&
     (!chapter||sections.has(r.location.split(" · ")[0])||r.target?.split(" · ").some(id=>sections.has(id))))
   function chapters(items,bySection){
     return items.flatMap(([id,title,children])=>{

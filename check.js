@@ -1,4 +1,4 @@
-import {excerptsFor,prepareChecks,checkTree,responseFormat,modelResult} from "./review.js?v=tree4"
+import {excerptsFor,prepareChecks,checkTree,responseFormat,modelResult} from "./review.js?v=direct1"
 
 export const session=new Map()
 const endpoint="https://openrouter.ai/api/v1/"
@@ -8,9 +8,11 @@ const section=text=>text?.split(" · ")[0]
 const flatten=items=>items.flatMap(item=>[item,...flatten(item[2])])
 const money=value=>value.toLocaleString("de",{maximumSignificantDigits:4})+" USD"
 
-export function check({data,view,node,select,finalLabels:labels,capabilities,expert=false,first,second,third}){
-  let edition=data.documents.find(d=>d.id===first)?.id??data.documents[0].id
-  let chapter="",status=expert?"":"finding",includeModel=expert,scope=second??"",rule=third??""
+export function check({data,view,node,select,finalLabels:labels,capabilities,selection}){
+  const [id,code,metric]=selection
+  let edition=data.documents.find(d=>d.id===id)?.id??data.documents[0].id
+  let includeModel=!!code&&edition===id&&[...Object.keys(labels),"pending","checked"].includes(metric)
+  let chapter="",status=includeModel?metric:"finding",rule=includeModel?code:""
 
   const rank=r=>Object.keys(labels).indexOf(r.resultClass)
   const root=node("div")
@@ -26,7 +28,8 @@ export function check({data,view,node,select,finalLabels:labels,capabilities,exp
     const doc=data.documents.find(d=>d.id===edition)
     const outline=flatten(doc.outline)
     const {plans,rows,requests}=prepareChecks(doc,includeModel,session)
-    const groups=checkTree(doc,data.dimensions,rows,{chapter,status,scope,rule})
+    if(rule&&!rows.some(r=>r.rule===rule))rule=""
+    const groups=checkTree(doc,data.dimensions,rows,{chapter,status,rule})
     const local=rows.filter(r=>r.direct)
     const mode=node("div")
     mode.className="mode"
@@ -35,7 +38,7 @@ export function check({data,view,node,select,finalLabels:labels,capabilities,exp
     for(const enabled of [false,true]){
       const option=button(enabled?"Lokal + Modell":"Lokal",()=>{
         includeModel=enabled
-        if(!enabled&&status==="pending")status=""
+        if(!enabled&&["pending","checked"].includes(status))status=""
         draw()
         root.querySelector(".mode [aria-pressed=true]").focus()
       })
@@ -45,18 +48,19 @@ export function check({data,view,node,select,finalLabels:labels,capabilities,exp
     const controls=node("div",
       select("Handbuch",data.documents.map(d=>[d.id,d.id]),edition,v=>{edition=v;chapter="";draw()}),
       select("Kapitel",[["","Alle"],...outline.map(([id,title])=>[id,id+" "+title])],chapter,v=>{chapter=v;draw()}),
-      select("Ergebnis",[["","Alle"],...Object.entries(labels),...(includeModel?[["pending","Ausstehend"]]:[])],status,v=>{status=v;draw()}))
+      select("Ergebnis",[["","Alle"],...Object.entries(labels),...(includeModel?[["pending","Ausstehend"],["checked","Durchgeführt"]]:[])],status,v=>{status=v;draw()}))
     controls.className="checkFilters"
-    if(expert){
-      const areas=data.dimensions.filter(d=>rows.some(r=>r.scope===d.id))
-      controls.append(select("Unterdimension",[["","Alle"],...areas.map(d=>[d.id,d.label])],scope,v=>{scope=v;rule="";draw()}))
-      const codes=[...new Set(rows.filter(r=>!scope||r.scope===scope).map(r=>r.rule))]
-      controls.append(select("Regel",[["","Alle"],...codes.map(id=>[id,id])],rule,v=>{rule=v;draw()}))
-    }
-    const selected=[...new Set(rows.filter(r=>(!scope||scope===r.scope)&&(!rule||rule===r.rule)).map(r=>r.rule))]
-    if(includeModel&&groups.length&&requests.some(j=>selected.includes(j.task.rule)))
+    const selected=rule?[rule]:[...new Set(rows.map(r=>r.rule))]
+    if(!rule&&includeModel&&groups.length&&requests.some(j=>selected.includes(j.task.rule)))
       controls.append(button("Alle prüfen",()=>prepare(doc,selected)))
-    root.replaceChildren(...(expert?[]:[mode]),controls)
+    root.replaceChildren(mode,controls)
+    if(rule){
+      const reset=button("Regel "+rule+" ×",()=>{rule="";draw()})
+      reset.className="ruleFilter"
+      reset.title="Regelfilter entfernen"
+      reset.setAttribute("aria-label","Regelfilter "+rule+" entfernen")
+      controls.append(reset)
+    }
     if(message)root.append(node("p",message))
     if(!groups.length){
       root.append(node("p",status==="finding"?"Kein Mangelverdacht in der gewählten Ansicht.":"Keine Treffer für diese Auswahl."))
@@ -73,7 +77,7 @@ export function check({data,view,node,select,finalLabels:labels,capabilities,exp
       }).filter(Boolean).join(" · ")
       const box=node("details",node("summary",name,node("small",counts)))
       box.dataset.path=path
-      box.open=expanded.has(path)||!!(expert||chapter||status)
+      box.open=expanded.has(path)||!!(rule||chapter||status)
       const wrap=node("div",box)
       wrap.className="checkGroup"
       parent.append(wrap)
