@@ -149,3 +149,25 @@ footer { margin-top: 32px; border-top: 1px solid #d5dfe5; padding-top: 18px }
 .checks dialog::backdrop { background:#10374988 }
 .checks dialog button { margin:5px }
 @media(max-width:550px){ nav {font-size:13px;gap:8px} nav a {padding:6px 0} }
+
+.checkFilters { align-items:end; margin-bottom:24px }
+.checkFilters label { margin:0 }
+.checkFilters button { min-height:46px; font-weight:650 }
+.checks>.checkGroup { background:white; border:1px solid #d5dfe5; border-radius:10px; margin:12px 0; padding:16px 18px 4px }
+.checks>.checkGroup>button { top:20px; right:16px }
+.checks>.checkGroup>details>summary { font-size:19px }
+.checks .checkGroup button { font-size:14px; padding:8px 10px; color:#006858; background:#e9f5f2 }
+.checks .checkGroup button:disabled { color:#536573; background:#edf1f3 }
+.checks .checkGroup .checkGroup { padding-left:8px }
+.checks summary { line-height:1.55 }
+.checks .status { white-space:normal }
+.checks .status::before { content:"● "; font-size:12px }
+#expert { margin-bottom:16px }
+@media(max-width:550px){
+ .checks>.checkGroup { padding:10px 10px 0 }
+ .checks>.checkGroup>button { top:14px; right:10px }
+ .checkGroup>details>summary { padding-right:0 }
+ .checkGroup>details>summary::before { content:""; float:right; width:115px; height:36px }
+ .checks .checkGroup .checkGroup { padding-left:0 }
+ .checks details details { margin-left:6px }
+}
