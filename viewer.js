@@ -180,7 +180,7 @@ function validation({ runs, crosscheck = [] }) {
   if (!runs.length) return view.append(node("article", "Noch keine Regeln im Blindtest. Es liegen keine Erfolgswerte vor."))
   const label = r => r.batch
   const rows = [...runs].sort((a,b) => label(b).localeCompare(label(a)))
-  view.append(node("p", "Lauf 06 · C01 bestanden, C02 offen. Aus 80 Fällen entstanden 68 Prüfaufträge, je 34 pro Regel. Die Auswahl übersah einen Fehler bei C01 und drei bei C02. Qwen übersah einen weiteren bei C02. Alle Antworten waren gültig. Seit Lauf 05 zählen auch Fehler ohne Prüfauftrag als verpasst. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
+  view.append(node("p", "C01 hat Lauf 06 bestanden. C02 hat Lauf 07 mit 20 Treffern und einem Fehlalarm bestanden. Alle 40 Fälle der neuen C02-Serie führten zu gültigen Antworten. Seit Lauf 05 zählen auch Fehler ohne Prüfauftrag als verpasst. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
     table(["Lauf", "Regel", "Modell", "Commit", "Fehlerfälle", "Gegenbeispiele", "Treffer", "Fehlalarme", "Offen", "Ungültig", "Präzision", "Sensitivität"],
       rows.map(r => [label(r), r.rule, r.model, r.commit, r.positives, r.negatives, r.tp, r.fp, r.open, r.invalid, r.precision, r.sensitivity])),
     node("h2", "Modellurteile vor der Formatprüfung"),
