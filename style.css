@@ -30,3 +30,8 @@ thead, tr:hover { background: #f1f6f7 }
 td a { display: block; color: #006858; text-underline-offset: 4px }
 footer { margin-top: 32px; border-top: 1px solid #d5dfe5; padding-top: 18px }
 @media(max-width:480px) { .stats { grid-template-columns: 1fr } main { padding-top: 24px } }
+
+.methods { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); gap: 16px; margin: 20px 0 }
+.methods section { background: white; border: 1px solid #d5dfe5; border-radius: 9px; padding: 16px; overflow-wrap: anywhere }
+.methods h3 { margin: 0 0 8px }
+.methods p { margin: 6px 0 }

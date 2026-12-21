@@ -28,7 +28,52 @@ function sectionCount({ checked, unchecked, open }) {
   return checked.length + unchecked.length + open.length
 }
 
-function review({ documents, dimensions, rules }, documentId, subdimension, rule) {
+const sum = (rows, key) => rows.reduce((n, r) => n + r[key], 0)
+const short = r => r.model + " · " + r.commit.slice(0, 7)
+const matches = (r, scope, rule) => (!scope || r.subdimension === scope) && (!rule || r.rule === rule)
+const boundary = "Regelgrenze bedeutet außerhalb des festgelegten Prüfbereichs. Diese Fälle zählen nicht als Regelfehler."
+function groups(rows) {
+  const map = new Map()
+  for (const r of rows) {
+    const key = JSON.stringify([r.model, r.mode, r.commit, r.batch])
+    if (!map.has(key)) map.set(key, [])
+    map.get(key).push(r)
+  }
+  return [...map.values()]
+}
+
+function methods(data, doc, scope, rule) {
+  const panel = node("div")
+  panel.className = "methods"
+  for (const [source, heading] of [[data.originals, "Regelprüfung"], [data.crosscheck, "Freie Gegenprüfung"]]) {
+    const part = node("section", node("h3", heading))
+    const sets = groups(source.filter(r => r.document === doc && matches(r, scope, rule)))
+    if (!sets.length) part.append(node("p", "Ausstehend"))
+    for (const rows of sets) {
+      const n = key => sum(rows, key)
+      part.append(node("small", short(rows[0])))
+      if (rows[0].mode === "rules") {
+        part.append(node("p", n("tasks") + " JS-Prüfaufträge · " + n("findings") + " Befunde · " + n("open") + " offen"))
+      } else {
+        part.append(node("p", n("pairs") + " Vergleichspaare, davon " + n("supplements") + " ergänzend"),
+          node("p", "Erfasst " + n("captured") + " · Übersehen " + n("overlooked") + " · Regelgrenze " + n("outOfScope") + " · Offen " + n("open")),
+          node("details", node("summary", "Was zählt als Regelgrenze?"), boundary))
+      }
+    }
+    panel.append(part)
+  }
+  return panel
+}
+
+function blindLink(data, scope, rule) {
+  const rows = data.runs.filter(r => matches(r, scope, rule))
+  const link = node("a", "Blindabnahme · " + ([...new Set(rows.map(r => r.model))].join(", ") || "ausstehend"))
+  link.href = "#validation"
+  return node("p", link, " · Separate Testfälle ohne Zuordnung zu einzelnen CAE-Fassungen.")
+}
+
+function review(data, documentId, subdimension, rule) {
+  const { documents, dimensions, rules } = data
   const doc = documents.find(d => d.id === documentId) ?? documents[0]
   const scope = dimensions.find(d => d.id === subdimension) ?? dimensions[0]
   const review = doc.reviews.find(r => r.subdimension === scope.id)
@@ -65,10 +110,33 @@ function review({ documents, dimensions, rules }, documentId, subdimension, rule
     card.append(node("p", f.reason))
     if (f.provision) card.append(node("p", f.provision))
   }
-  view.append(controls, card)
+  const active = review.rules.includes(rule) ? rule : null
+  view.append(controls, methods(data, doc.id, scope.id, active), blindLink(data, scope.id, active), card)
 }
 
-function comparison({ documents, dimensions }, metric = "findings") {
+function comparison(data, metric = "findings") {
+  const { documents, dimensions } = data
+  const lines = []
+  for (const series of groups([...data.originals, ...data.crosscheck])) {
+    const first = series[0]
+    const free = first.mode === "free"
+    for (const scope of dimensions) {
+      const section = series.filter(r => r.subdimension === scope.id)
+      for (const rule of new Set(section.map(r => r.rule))) {
+        lines.push([scope.label, rule, short(first), free ? "Frei" : "Regel", ...documents.map(d => {
+          const r = section.find(r => r.document === d.id && r.rule === rule)
+          if (!r) return "–"
+          return (free ? [r.captured, r.overlooked, r.outOfScope, r.open] : [r.tasks, r.findings, r.open]).join(" / ")
+        })])
+      }
+    }
+  }
+  view.append(node("h2", "Prüfwege am Original"),
+    node("p", "Regel · Aufträge / Befunde / offen"),
+    node("p", "Frei · erfasst / übersehen / Regelgrenze / offen"),
+    table(["Unterdimension", "Regel", "Modell · Stand", "Modus", ...documents.map(d => d.id)], lines),
+    node("p", boundary), blindLink(data),
+    node("h2", "Regelprüfung nach Abschnitten und Befunden"))
   const options = [["findings", "Befunde"], ["checked", "Prüfumfang"], ["open", "Offene Prüfungen"]]
   const rows = []
   for (const scope of dimensions) {
@@ -98,27 +166,27 @@ function comparison({ documents, dimensions }, metric = "findings") {
 }
 
 function validation({ runs, crosscheck = [] }) {
-  view.append(node("h2", "Gegenprüfung der Originalfassungen"))
-  if (crosscheck.length) {
-    const total = key => crosscheck.reduce((n, row) => n + row[key], 0)
-    const pairs = total("pairs")
-    view.append(node("p", `Die Vorauswahl erfasst ${pairs - total("missed")} von ${pairs} bekannten Vergleichspaaren (zuvor ${pairs - total("missedBefore")}). Davon sind ${total("open")} fachlich offen. Die Zahlen beziehen sich nur auf diese Paare. Sie messen keine Sensitivität.`),
-      table(["Fassung", "Regel", "Paare", "Übersehen vorher", "Übersehen jetzt", "Bestätigte Fehlurteile", "Offen"],
-        crosscheck.map(r => [r.document, r.rule, r.pairs, r.missedBefore, r.missed, r.misjudged, r.open])))
+  view.append(node("h2", "Freie Gegenprüfung der Originalfassungen"))
+  if (crosscheck.length) for (const series of groups(crosscheck)) {
+    const total = key => series.reduce((n, row) => n + row[key], 0)
+    const pairs = total("pairs") - total("outOfScope")
+    view.append(node("p", `${short(series[0])} · Die Vorauswahl erfasst ${pairs - total("missed")} von ${pairs} Vergleichspaaren im Regelumfang (zuvor ${pairs - total("missedBefore")}). Davon sind ${total("open")} fachlich offen. Die Zahlen beziehen sich nur auf diese Paare. Sie messen keine Sensitivität.`),
+      node("p", boundary),
+      table(["Fassung", "Regel", "Modell · Stand", "Paare", "Nicht ausgewählt vorher", "Nicht ausgewählt jetzt", "Bestätigte Fehlurteile", "Erfasst", "Übersehen", "Regelgrenze", "Offen"],
+        series.map(r => [r.document, r.rule, short(r), r.pairs, r.missedBefore, r.missed, r.misjudged, r.captured, r.overlooked, r.outOfScope, r.open])))
   } else view.append(node("p", "Gegenprüfung ausstehend."))
-  view.append(node("h2", "Blindabnahme mit Qwen3.5 27B"))
+  view.append(node("h2", "Regelbasierte Blindabnahme"))
   view.append(node("p", "Je Regel sind mindestens 90 % Präzision und 90 % Sensitivität erforderlich. Der Blindtest umfasst mindestens 20 neue Fehlerfälle und 20 neue zulässige Gegenbeispiele."))
   if (!runs.length) return view.append(node("article", "Noch keine Regeln im Blindtest. Es liegen keine Erfolgswerte vor."))
-  const ids = [...new Set(runs.map(r => r.commit))]
-  const label = r => String(ids.indexOf(r.commit) + 1).padStart(2, "0")
+  const label = r => r.batch
   const rows = [...runs].sort((a,b) => label(b).localeCompare(label(a)))
   view.append(node("p", "Lauf 05 · Beide Regeln verfehlen die Abnahme. Von 80 Fällen führten 59 zu Prüfaufträgen (C01 25, C02 34). Die Auswahl übersah vier Fehler bei C01 und drei bei C02. Qwen übersah einen weiteren bei C01. Alle 59 Antworten waren gültig. Lauf 04 bewertete bereits ausgewählte Paare. Ohne gültige Befundmeldung ist die Präzision nicht definiert (–). Offene und ungültige Antworten auf Fehlerfälle zählen als verpasst."),
     table(["Lauf", "Regel", "Modell", "Commit", "Fehlerfälle", "Gegenbeispiele", "Treffer", "Fehlalarme", "Offen", "Ungültig", "Präzision", "Sensitivität"],
       rows.map(r => [label(r), r.rule, r.model, r.commit, r.positives, r.negatives, r.tp, r.fp, r.open, r.invalid, r.precision, r.sensitivity])),
     node("h2", "Modellurteile vor der Formatprüfung"),
     node("p", "Nur zur Diagnose. Seit Lauf 03 sind Einzelobjekte und Listen mit genau einer Antwort zulässig. Lauf 02 enthält 22 Antworten in einer zusätzlichen Liste. In Lauf 01 hatten alle 36 Befundmeldungen ein ungültiges Belegformat."),
-    table(["Lauf", "Regel", "Treffer", "Fehlalarme", "Offen", "Präzision", "Sensitivität"],
-      rows.map(r => [label(r), r.rule, r.rawTp, r.rawFp, r.rawOpen ?? r.open, r.rawPrecision, r.rawSensitivity])))
+    table(["Lauf", "Regel", "Modell", "Treffer", "Fehlalarme", "Offen", "Präzision", "Sensitivität"],
+      rows.map(r => [label(r), r.rule, r.model, r.rawTp, r.rawFp, r.rawOpen ?? r.open, r.rawPrecision, r.rawSensitivity])))
 }
 
 async function load(name) {
@@ -138,7 +206,8 @@ async function render() {
     link.ariaCurrent = link.hash === "#" + page ? "page" : null
   view.replaceChildren("Ergebnisse werden geladen …")
   try {
-    const data = await load(page === "validation" ? "validation" : "review")
+    const data = page === "validation" ? await load("validation")
+      : Object.assign({}, ...await Promise.all([load("review"), load("validation")]))
     if (hash !== location.hash) return
     view.replaceChildren()
     const draw = { review, comparison, validation }[page]
