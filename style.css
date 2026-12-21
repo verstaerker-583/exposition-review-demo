@@ -35,3 +35,17 @@ footer { margin-top: 32px; border-top: 1px solid #d5dfe5; padding-top: 18px }
 .methods section { background: white; border: 1px solid #d5dfe5; border-radius: 9px; padding: 16px; overflow-wrap: anywhere }
 .methods h3 { margin: 0 0 8px }
 .methods p { margin: 6px 0 }
+
+.outcomes { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); gap:10px; margin:18px 0 26px }
+.finding { --ink:#982e35; --wash:#fff0ef }
+.notice { --ink:#805000; --wash:#fff4d8 }
+.clear { --ink:#096351; --wash:#e4f6ef }
+.technical { --ink:#48576a; --wash:#eaf0f6 }
+.outcomes div { background:var(--wash); color:var(--ink); padding:14px; border-radius:8px; font-size:14px; font-weight:600 }
+.issue { padding:16px 18px; border-left:4px solid var(--ink); background:var(--wash); border-radius:6px; margin:16px 0; overflow-wrap:anywhere }
+.issue small { color:var(--ink); letter-spacing:.02em }
+.issue h3 { margin:6px 0 }
+.issue p { margin:6px 0 10px }
+.issue strong { font-size:14px; margin-top:12px; padding:0 }
+.issue blockquote { margin:6px 0 14px; padding:12px; background:white; border-radius:6px }
+@media(max-width:480px) { .outcomes { grid-template-columns:repeat(2,minmax(0,1fr)) } .outcomes div { padding:10px; overflow-wrap:anywhere } }

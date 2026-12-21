@@ -42,11 +42,64 @@ function groups(rows) {
   return [...map.values()]
 }
 
+const categories = {finding:"Befund",notice:"Prüfhinweis",clear:"Unauffällig",technical:"Technisch nicht durchführbar"}
+function totals(rows) {
+  return Object.fromEntries(Object.keys(categories).map(k=>[k,rows.reduce((n,r)=>n+Number(r.status===k),0)]))
+}
+
+function summary(counts) {
+  const box=node("div")
+  box.className="outcomes"
+  for(const [key,label] of Object.entries(categories)){
+    const item=node("div",node("b",counts[key]),label)
+    item.className=key
+    box.append(item)
+  }
+  return box
+}
+
+function assessments(review,rule) {
+  const rows=review.details.filter(r=>!rule||r.rule===rule)
+  const checked=rows.filter(r=>r.reviewed)
+  const block=node("section",node("h2","Fachliche Nachprüfung"),
+    node("p",checked.length+" zuvor offene Aufträge. Gleiche Themen sind zusammengefasst. Die Zahlen oben zählen einzelne Prüfaufträge."))
+  const topics=new Map()
+  for(const row of rows){
+    const key=row.title??row.id
+    if(!topics.has(key)) topics.set(key,[])
+    topics.get(key).push(row)
+  }
+  for(const key of Object.keys(categories)) for(const group of topics.values()){
+    const first=group[0]
+    if(first.status!==key) continue
+    const sources=new Map(group.flatMap(r=>r.sources).map(s=>[s.location+"|"+s.quote,s]))
+    const refs=[...new Set([...sources.values()].map(s=>s.section))]
+    const evidence=node("details",node("summary","Fundstellen · "+refs.join(" · ")))
+    for(const s of sources.values()) evidence.append(node("strong",s.location),node("blockquote",s.quote))
+    const entry=node("section",node("small",categories[key]+" · "+first.rule+" · "+group.length+(group.length===1?" Auftrag":" Aufträge")),
+      node("h3",first.title??refs.join(" / ")),node("p",first.reason),evidence)
+    entry.className="issue "+key
+    block.append(entry)
+  }
+  return block
+}
+
+function overview(documents) {
+  const reviews=documents.map(d=>d.reviews.find(r=>r.subdimension==="contradictions"))
+  const rows=reviews.flatMap(r=>r.details.filter(x=>x.reviewed))
+  const n=totals(rows)
+  const counts=Object.fromEntries(Object.keys(categories).map(k=>[k,sum(reviews.map(r=>r.counts),k)]))
+  return node("section",node("h2","C01 und C02 · Nachprüfung der Originale"),
+    node("p",rows.length+" zuvor offene Aufträge zu "+new Set(rows.map(r=>r.title)).size+" Themen · "+n.finding+" mit Befund · "+n.notice+" mit Prüfhinweis · "+n.clear+" unauffällig"),
+    node("h3","Alle "+Object.values(counts).reduce((a,b)=>a+b,0)+" Aufträge aus fünf Fassungen"),summary(counts),
+    node("p","Die Nachprüfung bewertet die Konsistenz der Handbücher. Die ursprüngliche Gegenprüfung und die Blindserien bleiben separat ausgewiesen."))
+}
+
 function methods(data, doc, scope, rule) {
   const panel = node("div")
   panel.className = "methods"
   for (const [source, heading] of [[data.originals, "Regelprüfung"], [data.crosscheck, "Freie Gegenprüfung"]]) {
-    const part = node("section", node("h3", heading))
+    const part = node("section", node("h3", scope==="contradictions" ? heading+" · vor Nachprüfung" : heading))
     const sets = groups(source.filter(r => r.document === doc && matches(r, scope, rule)))
     if (!sets.length) part.append(node("p", "Ausstehend"))
     for (const rows of sets) {
@@ -95,7 +148,11 @@ function review(data, documentId, subdimension, rule) {
   else {
     card.append(node("p", scope.id === "gaps" ? "Gezählt werden Abschnitte mit ausgewählten Ausgangsstellen. Bei gekürztem Kontext bleiben unbestätigte Lücken offen. Die Prüfanweisungen für H01 und H02 wurden nach Lauf 15 überarbeitet. Die Blindserie 16 prüft kurze Fälle. Die Originalurteile stammen aus der früheren Prüfung mit ChatGPT." : "Gezählt werden Abschnitte mit ausgewählten Textpaaren. Die übrigen Inhalte der Abschnitte bleiben ungeprüft."))
     for (const id of result.rules ?? [rule]) card.append(node("p", id + " · " + rules[id]))
-    card.append(node("p", "Befunde · " + result.findings.length))
+    if(result.counts) {
+      card.insertBefore(summary(result.counts),stats)
+      card.insertBefore(assessments(review,review.rules.includes(rule)?rule:null),stats)
+      card.insertBefore(node("h2","Prüfumfang nach Abschnitten"),stats)
+    } else card.append(node("p","Befunde · "+result.findings.length))
   }
   for (const [key, label] of Object.entries(labels)) {
     const ids = result.coverage[key]
@@ -104,6 +161,7 @@ function review(data, documentId, subdimension, rule) {
   }
   if (doc.imagePages.length) card.append(node("details", node("summary", "Unverarbeitete Bildseiten"), doc.imagePages.join(", ")))
   for (const f of result.findings) {
+    if(result.counts && review.rules.includes(f.rule)) continue
     card.append(node("h2", f.rule))
     for (const source of f.sources ?? [f])
       card.append(node("p", source.location), node("blockquote", source.quote))
@@ -112,7 +170,8 @@ function review(data, documentId, subdimension, rule) {
   }
   if (review.subdimension === "missingLinks") card.append(node("p", "Gezählt wird der verweisende Abschnitt. Bei C04 ergänzen sich die Stichprobe von ChatGPT und die Prüfung durch Qwen. Angezeigt werden die fachlich geprüften Befunde. Unklare Verweise, ungültige Antworten und fehlende Zieltexte bleiben offen, sofern sie nicht separat geklärt wurden."))
   const active = review.rules.includes(rule) ? rule : null
-  view.append(controls, methods(data, doc.id, scope.id, active), blindLink(data, scope.id, active), card)
+  if(result.counts) view.append(controls,card,methods(data,doc.id,scope.id,active),blindLink(data,scope.id,active))
+  else view.append(controls, methods(data, doc.id, scope.id, active), blindLink(data, scope.id, active), card)
 }
 
 function comparison(data, metric = "findings") {
@@ -132,13 +191,13 @@ function comparison(data, metric = "findings") {
       }
     }
   }
-  view.append(node("h2", "Prüfwege am Original"),
+  view.append(overview(documents),node("h2","Prüfwege am Original"),node("p","C01 und C02 zeigen hier den Stand vor der Nachprüfung. Die verlinkten Ergebnisse unten enthalten die Nachprüfung."),
     node("p", "Regel · Aufträge / Befunde / offen"), node("p", "C04 umfasst getrennte Teilmengen. Die JavaScript-Zeile zeigt Ziele ohne auswertbaren Text. Die Qwen-Zeile enthält die Ergebnisse nach fachlicher Nachprüfung."),
     node("p", "Frei · erfasst / übersehen / Regelgrenze / offen"),
     table(["Unterdimension", "Regel", "Modell · Stand", "Modus", ...documents.map(d => d.id)], lines),
     node("p", boundary), blindLink(data),
     node("h2", "Regelprüfung nach Abschnitten und Befunden"))
-  const options = [["findings", "Befunde"], ["checked", "Prüfumfang"], ["open", "Offene Prüfungen"]]
+  const options = [["findings", "Befunde"], ["checked", "Prüfumfang"], ["open", "Offene Abschnitte"], ["notice","Prüfhinweise · C01/C02"], ["clear","Unauffällig · C01/C02"], ["technical","Technisch nicht durchführbar · C01/C02"]]
   const rows = []
   for (const scope of dimensions) {
     const results = documents.map(d => d.reviews.find(r => r.subdimension === scope.id))
@@ -147,7 +206,8 @@ function comparison(data, metric = "findings") {
       const cells = results.map(r => {
         const data = rule ? r.byRule?.[rule] : r
         let value = "–"
-        if (data && metric === "checked") {
+        if (["notice","clear","technical"].includes(metric)) value=data?.counts?.[metric]??"–"
+        else if (data && metric === "checked") {
           const c = data.coverage
           value = c.checked.length + " / " + sectionCount(c)
         } else if (data && r.rules.length) {
@@ -162,11 +222,12 @@ function comparison(data, metric = "findings") {
     }
   }
   view.append(select("Kennzahl", options, metric, value => location.hash = "comparison/" + value),
-    node("p", "– bedeutet ungeprüft. Der Prüfumfang zeigt geprüfte Abschnitte im Verhältnis zur Gesamtzahl."),
+    node("p", "– bedeutet ungeprüft oder Kennzahl nicht verfügbar. Der Prüfumfang zeigt geprüfte Abschnitte im Verhältnis zur Gesamtzahl."),
     table(["Dimension", "Unterdimension / Regel", ...documents.map(d => d.id)], rows))
 }
 
-function validation({ runs, crosscheck = [] }) {
+function validation({ runs, crosscheck = [], documents }) {
+  view.append(overview(documents))
   view.append(node("h2", "Freie Gegenprüfung der Originalfassungen"))
   if (crosscheck.length) for (const series of groups(crosscheck)) {
     const total = key => series.reduce((n, row) => n + row[key], 0)
@@ -192,7 +253,7 @@ function validation({ runs, crosscheck = [] }) {
 }
 
 async function load(name) {
-  const response = await fetch(name + ".v1.json")
+  const response = await fetch(name + ".v1.json?v=assessment1")
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)
@@ -208,8 +269,7 @@ async function render() {
     link.ariaCurrent = link.hash === "#" + page ? "page" : null
   view.replaceChildren("Ergebnisse werden geladen …")
   try {
-    const data = page === "validation" ? await load("validation")
-      : Object.assign({}, ...await Promise.all([load("review"), load("validation")]))
+    const data = Object.assign({}, ...await Promise.all([load("review"), load("validation")]))
     if (hash !== location.hash) return
     view.replaceChildren()
     const draw = { review, comparison, validation }[page]
