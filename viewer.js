@@ -1,5 +1,5 @@
-import {expandDocument,flatten} from "./review.js?v=notes1"
-import {check,sourceAnchor} from "./check.js?v=notes1"
+import {flatten} from "./review.js?v=forms1"
+import {check,sourceAnchor} from "./check.js?v=forms1"
 const view = document.querySelector("#view")
 const title = document.querySelector("h1")
 
@@ -40,6 +40,16 @@ const capabilities={
 
 function htmlBlock(b,linked=text=>[text??""]){
   const block=part=>htmlBlock(part,linked)
+  if(typeof b==="string")return node("p",...linked(b))
+  if(b.type==="checkboxGroup")return node("div",...b.lines.map(line=>node("div",...linked(line))))
+  if(b.type==="formLine")return node("p",...b.parts.flatMap(part=>{
+    if(typeof part==="string")return linked(part)
+    const field=node("span")
+    field.className="formField"
+    field.setAttribute("role","img")
+    field.setAttribute("aria-label","Formularfeld")
+    return field
+  }))
   if(b.type==="paragraph")return b.emphasis==="strong"?node("p",node("b",...linked(b.text))):node("p",...linked(b.text))
   if(b.type==="list"){
     const list=node(b.style==="ordered"?"ol":"ul")
@@ -56,7 +66,16 @@ function htmlBlock(b,linked=text=>[text??""]){
   if(b.type==="table"){
     const grid=node("table")
     if(b.caption)grid.append(node("caption",b.caption))
-    const row=(cells,tag)=>node("tr",...cells.map(c=>node(tag,...(c?.blocks?c.blocks.map(block):linked(c?.text??c,c)))))
+    function cell(c,i){
+      if(typeof c==="boolean"){
+        const mark=node("abbr",c?(b.uppercaseMarks?.includes(i+1)?"X":"x"):"-")
+        mark.title=c?"Ja":"Nein"
+        return [mark]
+      }
+      if(c?.type==="formLine")return [block(c)]
+      return c?.blocks?c.blocks.map(block):linked(c?.text??c,c)
+    }
+    const row=(cells,tag)=>node("tr",...cells.map((c,i)=>node(tag,...cell(c,i))))
     if(b.columns)grid.append(node("thead",row(b.columns,"th")))
     grid.append(node("tbody",...b.rows.map(r=>row(r,"td"))))
     for(const [r,c,n] of b.rowSpans??[]){
@@ -72,7 +91,7 @@ const manuals=new Map()
 async function loadManual(doc){
   const response=await fetch("manual-"+doc.id+".json",{cache:"no-cache"})
   if(!response.ok)throw Error()
-  const manual=expandDocument(await response.json())
+  const manual=await response.json()
   const shape=items=>items.map(s=>[s.id,s.title,shape(s.children??[])])
   if(manual.id!==doc.id||manual.versionDate!==doc.date||
     JSON.stringify(shape(manual.sections))!==JSON.stringify(doc.outline))throw Error()
@@ -114,14 +133,7 @@ async function manual({root,doc,picker,findings,openFinding}){
   status.remove()
   const ids=new Set(flatten(doc.outline).map(([id])=>id))
   const address=(id,block)=>anchor(doc.id,id,block)
-  const toc=items=>node("ul",...items.map(s=>{
-    const li=node("li",manualLink(s.id+" "+s.title,address(s.id)))
-    if(s.children?.length)li.append(toc(s.children))
-    return li
-  }))
-  const contents=node("details",node("summary","Inhaltsverzeichnis"),toc(selected.sections))
-  contents.id=address("contents")
-  root.append(node("h2",selected.name+" · "+doc.date),contents)
+  root.append(node("h2",selected.name+" · "+doc.date))
   function linked(text){
     return String(text??"").split(/(?<![\p{L}\d.])((?:[A-E]|0)(?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)/gu)
       .map((part,i)=>i%2&&ids.has(part)?manualLink(part,address(part)):part)
@@ -159,11 +171,13 @@ async function manual({root,doc,picker,findings,openFinding}){
       part.append(...group.map(n=>n.body))
       return content
     }
-    if(b.type==="tableOfContents")return node("ul",...b.entries.map(x=>{
-      const text=[x.number,x.title].filter(Boolean).join(" · ")
-      return node("li",ids.has(x.number)?manualLink(text,address(x.number)):text)
-    }))
-    if(b.type==="referenceIndex")return node("ul",...b.entries.map(x=>node("li",x.reference)))
+    if(b.type==="tableOfContents"){
+      const list=node("ul",...b.entries.map(({number,title,target})=>
+        node("li",manualLink(number+" · "+title,address(target)))))
+      list.className="toc"
+      return list
+    }
+    if(b.type==="referenceIndex")return node("ul",...b.entries.map(x=>node("li",x)))
     if(b.type==="flowchart"){
       const chart=node("figure",node("figcaption",b.title||"Diagramm"," · Textansicht"))
       const names=new Map((b.nodes??[]).map(n=>[n.id,n.text||n.id]))
@@ -186,14 +200,12 @@ async function manual({root,doc,picker,findings,openFinding}){
       title.id=address(s.id)
       nodes.set(title.id,title)
       article.append(title)
-      for(const p of s.content??[]){
-        for(const [i,b] of p.blocks.entries()){
-          const part=node("div")
-          part.id=address(s.id,i+1)
-          part.prepend(block(b,part))
-          nodes.set(part.id,part)
-          article.append(part)
-        }
+      for(const [i,b] of s.blocks.entries()){
+        const part=node("div")
+        part.id=address(s.id,i+1)
+        part.prepend(block(b,part))
+        nodes.set(part.id,part)
+        article.append(part)
       }
       sections(s.children??[],depth+1)
     }
@@ -220,7 +232,7 @@ async function manual({root,doc,picker,findings,openFinding}){
 let reviewData
 async function load(name) {
   if(name==='review' && reviewData)return reviewData
-  const response = await fetch(name + ".v1.json?v=notes1",{cache:"no-cache"})
+  const response = await fetch(name + ".v1.json?v=forms1",{cache:"no-cache"})
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)

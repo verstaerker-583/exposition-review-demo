@@ -12,7 +12,18 @@ export const dimensions = [
 
 // Restore civil source records before passing them to rules or archived adapters.
 export function expandDocument(document) {
+  const label = line => line.parts.filter(p=>typeof p==="string").join("").replace(/ +/g," ").trim()
   function block(b) {
+    if (b.type === "formLine") return {type:"paragraph",...(b.role && {role:b.role}),text:label(b)}
+    if (b.type === "table") {
+      const {uppercaseMarks=[],...table} = b
+      function value(cell,i) {
+        if (typeof cell === "boolean") return cell ? uppercaseMarks.includes(i+1) ? "X" : "x" : "-"
+        if (cell?.type === "formLine") return label(cell) || null
+        return cell
+      }
+      return {...table,rows:b.rows.map(row=>row.map(value))}
+    }
     if (typeof b === "string") return {type:"paragraph", text:b}
     if (b.type === "referenceIndex" && typeof b.entries[0] === "string")
       return {...b, entries:b.entries.map(reference=>({reference}))}
