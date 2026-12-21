@@ -404,6 +404,23 @@
       "basis": "blind",
       "subdimension": "gaps",
       "batch": "15"
+    },
+    {
+      "batch": "40",
+      "rule": "C04",
+      "model": "qwen/qwen3.5-27b",
+      "commit": "28288739ae2d7515dd41875b4f28cd513d270336",
+      "mode": "rules",
+      "basis": "blind",
+      "subdimension": "missingLinks",
+      "positives": 20,
+      "negatives": 20,
+      "tp": 0,
+      "fp": 0,
+      "open": 21,
+      "invalid": 1,
+      "precision": "–",
+      "sensitivity": "0,0 %"
     }
   ],
   "crosscheck": [
