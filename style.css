@@ -171,3 +171,15 @@ footer { margin-top: 32px; border-top: 1px solid #d5dfe5; padding-top: 18px }
  .checks .checkGroup .checkGroup { padding-left:0 }
  .checks details details { margin-left:6px }
 }
+
+.ability { margin:28px 0 }
+.ability h2 { margin:0 0 10px; font-size:18px }
+.ability [data-rule] { display:grid; grid-template-columns: minmax(0,1fr) 145px 108px 108px; align-items:center; gap:16px; padding:18px; background:white; border:1px solid #d5dfe5; border-radius:10px; margin:8px 0 }
+.ability p { margin:4px 0; font-size:15px }
+.ability small { color:#526878; font-weight:400; letter-spacing:normal }
+.ability [data-rule]>div:not(:first-child) { font-size:14px; color:#526878 }
+.ability b { display:block; font-size:17px; color:#172f43 }
+@media(max-width:850px) {
+  .ability [data-rule] { grid-template-columns:1fr 1fr; gap:10px; padding:14px }
+  .ability [data-rule]>:is(div:first-child,span) { grid-column:1/-1 }
+}

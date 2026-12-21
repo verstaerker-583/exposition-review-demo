@@ -74,8 +74,7 @@ export function check({data,view,node,select,finalLabels,rows}){
         if(!box.open||box.children.length>1)return
         const review=doc.reviews.find(s=>s.rules.includes(r.rule))
         const detail=!session.has(edition+"/"+r.rule)&&review.details?.find(x=>x.id===r.id)
-        const technical=node("details",node("summary","Prüfdetails"),node("small",r.rule+" · "+r.model+(r.model==="JavaScript"?"":" → JavaScript")+
-          (r.batch?" · Lauf "+r.batch:"")+(r.commit?" · "+r.commit.slice(0,7):"")))
+        const technical=node("details",node("summary","Prüfdetails"),node("small",r.rule+" · "+r.model+(r.model==="JavaScript"?"":" → JavaScript")))
         box.append(node("p",r.reason||(r.valid===false?"Die Antwort konnte nicht ausgewertet werden. Bitte die Textstellen prüfen.":"Keine Begründung gespeichert.")),
           node("p",r.location))
         const quotes=excerptsFor(plan(review),r.id,r.sources??detail?.sources)
