@@ -535,6 +535,40 @@
       "invalid": 1,
       "precision": "84,2 %",
       "sensitivity": "80,0 %"
+    },
+    {
+      "batch": "45",
+      "rule": "C01",
+      "model": "qwen/qwen3.5-27b",
+      "commit": "83e3b64f2f712dcdac645937fa313b0bef425b95",
+      "mode": "rules",
+      "basis": "blind",
+      "subdimension": "contradictions",
+      "positives": 20,
+      "negatives": 20,
+      "tp": 17,
+      "fp": 1,
+      "open": 3,
+      "invalid": 0,
+      "precision": "94,4 %",
+      "sensitivity": "85,0 %"
+    },
+    {
+      "batch": "45",
+      "rule": "C02",
+      "model": "qwen/qwen3.5-27b",
+      "commit": "83e3b64f2f712dcdac645937fa313b0bef425b95",
+      "mode": "rules",
+      "basis": "blind",
+      "subdimension": "contradictions",
+      "positives": 20,
+      "negatives": 20,
+      "tp": 20,
+      "fp": 2,
+      "open": 0,
+      "invalid": 0,
+      "precision": "90,9 %",
+      "sensitivity": "100,0 %"
     }
   ],
   "crosscheck": [
