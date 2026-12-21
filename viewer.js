@@ -140,7 +140,7 @@ function methods(data, doc, scope, rule) {
 
 function blindLink(data, scope, rule) {
   if(scope==="gaps" && rule==="H01") return node("p",nodeLink()," · Die Modellläufe 15 und 16 betreffen die frühere Fassung.")
-  function nodeLink(){const a=node("a","H01 · Blindabnahme ausstehend");a.href="#validation";return a}
+  function nodeLink(){const a=node("a","H01 · Lauf 17 · Zielwerte verfehlt");a.href="#validation";return a}
   const rows = data.runs.filter(r => matches(r, scope, rule))
   const link = node("a", "Blindabnahme · " + ([...new Set(rows.map(r => r.model))].join(", ") || "ausstehend"))
   link.href = "#validation"
@@ -263,7 +263,7 @@ function validation({ runs, crosscheck = [], documents }) {
       table(["Fassung", "Regel", "Modell · Stand", "Fälle", "Nicht ausgewählt vorher", "Nicht ausgewählt jetzt", "Bestätigte Fehlurteile", "Erfasst", "Übersehen", "Regelgrenze", series[0].rule==="H01"?"Technisch nicht durchführbar":"Offen"],
         series.map(r => [r.document, r.rule, short(r), r.pairs, r.missedBefore, r.missed, r.misjudged, r.captured, r.overlooked, r.outOfScope, r.open])))
   } else view.append(node("p", "Gegenprüfung ausstehend."))
-  view.append(node("h2", "Regelbasierte Blindabnahme"),node("p","H01 · Der neue Strukturtest mit JavaScript ergab 20 Treffer und keinen Fehlalarm bei 20 Gegenbeispielen. Die unabhängige Abnahme steht aus. Die Modellwerte von H01 aus 15 und 16 gelten für frühere Regeln."))
+  view.append(node("h2", "Regelbasierte Blindabnahme"),node("p","H01 verfehlt in Serie 17 die Abnahme mit 100 % Präzision und 76 % Sensitivität. JavaScript erkannte 19 von 20 Strukturfehlern ohne Fehlalarm. Zwei Diagrammfälle blieben ohne Auftrag und stehen unter „Ungültig“. Qwen ordnete die Belege in allen zehn Begriffsfällen korrekt zu. Die fünf fehlenden Inhalte führten nur zu Hinweisen und zählen als verpasst."))
   view.append(node("p", "Je Regel sind mindestens 90 % Präzision und 90 % Sensitivität erforderlich. Der Blindtest umfasst mindestens 20 neue Fehlerfälle und 20 neue zulässige Gegenbeispiele."))
   if (!runs.length) return view.append(node("article", "Noch keine Regeln im Blindtest. Es liegen keine Erfolgswerte vor."))
   const label = r => r.batch
