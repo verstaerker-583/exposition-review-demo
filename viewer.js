@@ -42,7 +42,25 @@ function groups(rows) {
   return [...map.values()]
 }
 
-const categories = {finding:"Befund",notice:"Prüfhinweis",clear:"Unauffällig",technical:"Technisch nicht durchführbar"}
+const categories={finding:"Mangelverdacht",clear:"Unauffällig",technical:"Nicht prüfbar",failed:"Prüfung fehlgeschlagen"}
+
+// Preserve raw verdicts and coverage. Only translate completed task outcomes.
+function outcome(row){
+  if(row.valid===false)return {...row,status:"failed",reason:row.failure??"Die Modellantwort war ungültig oder unvollständig. Bitte die Prüfung wiederholen."}
+  if(row.status==="notice")return {...row,status:row.reason?.includes("Belegauswahl gekürzt")?"technical":"finding"}
+  if(row.status!=="open")return row
+  if(row.rule==="C03")return {...row,status:"finding",reason:"Das Verweisziel "+row.target+" fehlt im Abschnittsverzeichnis. Bitte die Formularnummer prüfen."}
+  if(row.direct)return {...row,status:"technical",reason:row.reason||"Die Prüfgrundlage ist nicht vollständig auswertbar."}
+  return {...row,status:"failed",reason:row.reason||"Die Prüfung lieferte keine verwertbare Entscheidung."}
+}
+
+function reviewCounts(review,rule){
+  const result=rule?review.byRule[rule]:review
+  if(!result?.counts)return review.rules.length?{finding:result?.findings.length}:{}
+  const {finding,notice,clear,technical}=result.counts
+  const limited=(review.details??[]).filter(r=>(!rule||r.rule===rule)&&r.status==="notice"&&outcome(r).status==="technical").length
+  return {finding:finding+notice-limited,clear,technical:technical+limited,failed:result.counts.failed??0}
+}
 
 function summary(counts) {
   const box=node("div")
@@ -67,7 +85,7 @@ function modelSummary(first,rows=[]){
   box.append(node("h3",heading))
   const grid=node("div")
   grid.className="first-grid"
-  const fields=first ? ["Befunde","Unauffällig","Offen"] : ["Aufträge","Befunde",rows.length && rows.every(r=>r.rule==="H01")?"Technisch offen":"Offen"]
+  const fields=first ? ["Mangelverdacht","Unauffällig","Prüfung fehlgeschlagen"] : ["Aufträge","Befunde",rows.length && rows.every(r=>r.rule==="H01")?"Technisch offen":"Offen"]
   fields.forEach((label,i)=>grid.append(node("div",node("b",counts?counts[i]:rows.length?sum(rows,["tasks","findings","open"][i]):"–"),label)))
   box.append(grid, node("span",first?"Nach JavaScript-Auswertung · nur Qwen-Aufträge":rows.length?"Vor der fachlichen Nachprüfung":"Keine Aufträge ausgewiesen"))
   return box
@@ -76,7 +94,7 @@ function modelSummary(first,rows=[]){
 function modelDetails(first){
   const {items}=first
   const block=node("section",node("h3",modelName(first.model)+" · C04 vor fachlicher Kontrolle"),
-    node("p","Pro Auftrag steht das Modellurteil vor der formalen Prüfung. Abgelehnte Antworten zählen oben als offen."))
+    node("p","Pro Auftrag steht das Modellurteil vor der formalen Prüfung. Abgelehnte Antworten zählen als fehlgeschlagene Prüfungen."))
   const valid=items.filter(x=>x.valid)
   block.append(node("p",valid.length+" formal gültig · "+(items.length-valid.length)+" ungültig · "+
     valid.filter(x=>x.verdict==="finding").length+" gültige Befundmeldungen"))
@@ -95,7 +113,7 @@ function modelDetails(first){
 }
 
 function assessments(review,result,rule,pass) {
-  const rows=(review.details??[]).filter(r=>!rule||r.rule===rule)
+  const rows=(review.details??[]).filter(r=>!rule||r.rule===rule).map(outcome)
   const checked=rows.filter(r=>r.reviewed)
   const block=node("section",node("h2","Ergebnisse im Detail"))
   block.className="results"
@@ -112,7 +130,7 @@ function assessments(review,result,rule,pass) {
   if(!review.rules.length) block.append(node("p","Keine Regeln hinterlegt. Die fachliche Prüfung steht aus."))
   else if(!result.counts) block.append(node("p","Die Auswertung weist nur Befunde und offene Aufträge aus. Ein Strich kennzeichnet nicht ausgewiesene Kategorien."))
   else if(checked.length) block.append(node("p","Fachliche Nachprüfung von "+checked.length+" Aufträgen. Gleiche Themen sind zusammengefasst. Die Übersicht zählt einzelne Aufträge."))
-  else if(!rows.length) block.append(node("p","Keine Fundstellen mit Klärungsbedarf."))
+  else if(!rows.length) block.append(node("p","Keine auffälligen Fundstellen."))
   const topics=new Map()
   for(const row of rows){
     const key=JSON.stringify([row.rule,row.status,row.title??row.id,row.reason])
@@ -193,7 +211,7 @@ function review(data, documentId, subdimension, rule) {
   const heading=node("h2",scope.label)
   const first=scope.id==="missingLinks" && active!=="C03" && firstPass(doc)
   const initial=data.originals.filter(r=>r.document===doc.id && matches(r,scope.id,active))
-  const metrics=result.counts??(review.rules.length ? {finding:result.findings.length} : {})
+  const metrics=reviewCounts(review,active)
   const card=node("article",node("small",doc.id+" · "+doc.date+" · "+sectionCount(review.coverage)+" Abschnitte"),
     heading,modelSummary(first,initial),node("h3",active?"Fachliches Ergebnis · "+active:"Fachliches Ergebnis · alle Regeln"),summary(metrics))
   card.className="review"
@@ -210,6 +228,7 @@ function review(data, documentId, subdimension, rule) {
   if(doc.imagePages.length) sections.append(node("p","Unverarbeitete Bildseiten · "+doc.imagePages.join(", ")))
   coverage.append(sections)
   const notes=node("details",node("summary","Prüfregeln und Zählweise"))
+  notes.className="ruleText"
   for(const id of result.rules??[active]) notes.append(node("p",id+" · "+rules[id]))
   if(scope.id==="discontinuities"){
     notes.append(node("p","Gezählt werden Abschnitte mit ausgewählten Übergängen. Weitere Abläufe bleiben ungeprüft."))
@@ -233,7 +252,7 @@ function review(data, documentId, subdimension, rule) {
 
 function comparison(data, metric = "findings") {
   const { documents, dimensions } = data
-  const options = [["findings", "Befunde"], ["checked", "Prüfumfang"], ["open", "Offene Abschnitte"], ["notice","Prüfhinweise"], ["clear","Unauffällig"], ["technical","Technisch nicht durchführbar"]]
+  const options = [["findings","Mangelverdacht"],["checked","Prüfumfang"],["open","Offene Abschnitte"],["clear","Unauffällig"],["technical","Nicht prüfbar"],["failed","Prüfung fehlgeschlagen"]]
   const rows = []
   for (const scope of dimensions) {
     const results = documents.map(d => d.reviews.find(r => r.subdimension === scope.id))
@@ -242,12 +261,12 @@ function comparison(data, metric = "findings") {
       const cells = results.map(r => {
         const data = rule ? r.byRule?.[rule] : r
         let value = "–"
-        if (["notice","clear","technical"].includes(metric)) value=data?.counts?.[metric]??"–"
+        if (["clear","technical","failed"].includes(metric)) value=reviewCounts(r,rule)[metric]??"–"
         else if (data && metric === "checked") {
           const c = data.coverage
           value = c.checked.length + " / " + sectionCount(c)
         } else if (data && r.rules.length) {
-          value = metric === "open" ? data.coverage.open.length : data.findings.length
+          value = metric === "open" ? data.coverage.open.length : reviewCounts(r,rule).finding
         }
         const link = node("a", value)
         link.href = "#review/" + r.documentId + "/" + scope.id + (rule ? "/" + rule : "")
@@ -316,7 +335,7 @@ function validation({dimensions,documents,runs},selected) {
   if(selected)Array.from(view.querySelectorAll("[data-rule]")).find(el=>el.dataset.rule===selected)?.scrollIntoView({block:"center"})
 }
 
-const finalLabels={finding:"Befund",notice:"Prüfhinweis",open:"Offen",technical:"Technisch nicht durchführbar",clear:"Unauffällig"}
+const finalLabels=categories
 
 // Original snapshots are keyed by edition, rule and stable task ID. A later
 // partial run replaces only its own tasks, even if the answer was rejected.
@@ -346,7 +365,7 @@ function latestOriginals({documents,originals}) {
 
 function results(data, selected, edition) {
   const {documents,rules,runs}=data
-  const all=latestOriginals(data)
+  const all=latestOriginals(data).map(outcome)
   const ids=[...new Set([...Object.keys(rules),...all.map(x=>x.rule),...runs.map(x=>x.rule)])].sort()
   const name=rule=>(rules[rule]??rule).split(/[:.]/)[0]
   const summary=ids.map(rule=>{
@@ -357,7 +376,7 @@ function results(data, selected, edition) {
       cases.length?cases.filter(x=>x.status===k).length:"–")]
   })
   const head=node("section",node("h2","Automatische Prüfung der Originale"),
-    node("p","Je Auftrag zählt das Ergebnis nach der JavaScript-Auswertung. Ungültige Modellantworten bleiben offen. Die spätere fachliche Nachprüfung ist getrennt im Review zu sehen."),
+    node("p","Je Auftrag zählt das Ergebnis nach der JavaScript-Auswertung. Ungültige Modellantworten gelten als fehlgeschlagene Prüfungen. Die spätere fachliche Nachprüfung ist getrennt im Review zu sehen."),
     table(["Regel","Aufträge",...Object.values(finalLabels)],summary))
   function method(model){
     return model==="JavaScript" || model==="–" ? model : modelName(model)+" → JS"
@@ -483,8 +502,8 @@ async function render() {
     if (hash !== location.hash) return
     view.replaceChildren()
     if(page==="check") {
-      const {check}=await import("./check.js?v=auto1")
-      if(hash===location.hash) check({data,view,node,select,finalLabels,rows:latestOriginals(data)})
+      const {check}=await import("./check.js?v=classes1")
+      if(hash===location.hash) check({data,view,node,select,finalLabels,outcome,rows:latestOriginals(data)})
       return
     }
     const draw = { review, comparison, validation, results }[page]

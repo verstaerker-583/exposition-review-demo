@@ -183,3 +183,20 @@ footer { margin-top: 32px; border-top: 1px solid #d5dfe5; padding-top: 18px }
   .ability [data-rule] { grid-template-columns:1fr 1fr; gap:10px; padding:14px }
   .ability [data-rule]>:is(div:first-child,span) { grid-column:1/-1 }
 }
+
+.checks .mode { display:inline-flex; gap:3px; padding:4px; background:#e2ebef; border-radius:10px; margin-bottom:18px }
+.checks .mode button[aria-pressed=false] { color:#284657; background:transparent }
+.checks .mode button[aria-pressed=true] { background:#006858; color:white; font-weight:600 }
+.checks .ruleText b,.coverage .ruleText p { font-size:14px; line-height:1.4; font-weight:400; margin:4px 0 }
+.checks .ruleText>div { margin:6px 0; line-height:1.4 }
+.checks .ruleText small { margin:2px 0 }
+.status.technical { color:#a04700 }
+.status.failed { color:#526171 }
+.technical { --ink:#974400; --wash:#fff0df }
+.failed { --ink:#47586a; --wash:#eaf0f6 }
+.review .outcomes div { overflow-wrap:anywhere }
+
+@media(max-width:820px) {
+  .primary .first-grid>div:last-child { grid-column:1/-1 }
+  .primary .first-grid>div:nth-child(-n+2) { min-height:68px }
+}

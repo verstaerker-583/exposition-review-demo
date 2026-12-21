@@ -3,14 +3,14 @@ import {excerptsFor,unpackPlans,automaticResults,responseFormat,normalizeRespons
 const session=new Map()
 const endpoint="https://openrouter.ai/api/v1/"
 const options={credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"}
-let edition,chapter="",status="",model="qwen/qwen3.5-27b"
+let edition,chapter="",status="finding",includeModel=false,model="qwen/qwen3.5-27b"
 const section=text=>text?.split(" · ")[0]
 const flatten=items=>items.flatMap(item=>[item,...flatten(item[2])])
 const money=value=>value.toLocaleString("de",{maximumSignificantDigits:4})+" USD"
 
-export function check({data,view,node,select,finalLabels,rows}){
+export function check({data,view,node,select,finalLabels:labels,outcome,rows}){
   edition??=data.documents[0].id
-  const labels={finding:"Befund",open:"Klärung erforderlich",notice:"Prüfhinweis",technical:"Nicht prüfbar",clear:"Unauffällig"}
+
   const rank=r=>Object.keys(labels).indexOf(r.status)
   const root=node("div")
   root.className="checks"
@@ -41,11 +41,24 @@ export function check({data,view,node,select,finalLabels,rows}){
     const rules=scopes.flatMap(s=>s.rules)
     const outline=flatten(doc.outline)
     if(active!==doc)selectEdition(doc)
-    const current=rows.filter(r=>r.doc===edition).map(r=>local.get(r.id)??session.get(r.id)??r)
+    const current=(includeModel?rows.filter(r=>r.doc===edition).map(r=>local.get(r.id)??session.get(r.id)??r):[...local.values()]).map(outcome)
     const branch=outline.find(([id])=>id===chapter)
     const ids=branch && new Set(flatten([branch]).map(([id])=>id))
     const visible=current.filter(r=>(!status||r.status===status)&&(!ids||
       ids.has(section(r.location))||r.target?.split(" · ").some(t=>ids.has(t))))
+    const mode=node("div")
+    mode.className="mode"
+    mode.setAttribute("role","group")
+    mode.setAttribute("aria-label","Prüfmodus")
+    for(const enabled of [false,true]){
+      const option=button(enabled?"Lokal + Modell":"Lokal",()=>{
+        includeModel=enabled
+        draw()
+        root.querySelector(".mode [aria-pressed=true]").focus()
+      })
+      option.setAttribute("aria-pressed",String(includeModel===enabled))
+      mode.append(option)
+    }
     const controls=node("div",
       select("Handbuch",data.documents.map(d=>[d.id,d.id]),edition,v=>{edition=v;chapter="";draw()}),
       select("Kapitel",[["","Alle"],...outline.map(([id,title])=>[id,id+" "+title])],chapter,v=>{chapter=v;draw()}),
@@ -53,27 +66,27 @@ export function check({data,view,node,select,finalLabels,rows}){
     controls.className="checkFilters"
     function action(list,label){
       const pending=requests.filter(j=>list.includes(j.task.rule))
-      if(!pending.length){
+      if(!includeModel||!pending.length){
         const done=[...local.values()].some(r=>list.includes(r.rule))
-        return node("small",done?"Automatisch geprüft":"")
+        return node("small",done?(pending.length?"Lokaler Anteil geprüft":"Automatisch geprüft"):pending.length?"Modell erforderlich":"")
       }
       const known=pending.filter(j=>current.some(r=>r.id===j.task.id)).length
       return button(label??(!known?"Ausführen":known===pending.length?"Wiederholen":"Prüfen"),()=>prepare(doc,list))
     }
-    controls.append(action(rules,"Alle prüfen"))
-    root.replaceChildren(controls)
-    const info=node("p",local.size+" Prüfaufträge automatisch lokal ausgewertet. Modellanfragen starten erst nach Freigabe.")
+    if(includeModel)controls.append(action(rules,"Alle prüfen"))
+    root.replaceChildren(mode,controls)
+    const info=node("p",local.size+" Prüfaufträge automatisch lokal ausgewertet."+(includeModel?" Modellanfragen starten erst nach Freigabe.":""))
     info.className="localStatus"
     root.append(info)
+    if(!visible.length)root.append(node("p",status==="finding"?"Kein Mangelverdacht in der gewählten Ansicht.":"Keine Treffer für diese Auswahl."))
     if(message)root.append(node("p",message))
     function group(parent,name,list){
       const part=visible.filter(r=>list.includes(r.rule))
-      const counts=Object.keys(labels).map((key,i)=>{
+      const counts=Object.keys(labels).map(key=>{
         const n=part.filter(r=>r.status===key).length
-        return n&&n+" "+(n===1?["Befund","offene Prüfung","Prüfhinweis","nicht prüfbar","unauffällig"]:
-          ["Befunde","offene Prüfungen","Prüfhinweise","nicht prüfbar","unauffällig"])[i]
+        return n&&labels[key]+" "+n
       }).filter(Boolean).join(" · ")
-      const empty=current.some(r=>list.includes(r.rule))?"Keine Treffer":"Noch keine Daten"
+      const empty=current.some(r=>list.includes(r.rule))?"Keine Treffer":list.length?"Keine Prüfung in diesem Modus":"Noch nicht geprüft"
       const box=node("details",node("summary",name,node("small",counts||empty)))
       box.dataset.path=name
       box.open=expanded.has(name)||!!(part.length&&(chapter||status))
@@ -118,12 +131,12 @@ export function check({data,view,node,select,finalLabels,rows}){
         if(!nested.length&&!own.length)return []
         const all=[...own,...nested.flatMap(el=>el.results)]
         const count=all.filter(r=>r.status==="finding").length
-        const open=all.filter(r=>r.status==="open").length
+        
         const box=node("details",node("summary",id+" "+title,
-          count?" · "+count+(count===1?" Befund":" Befunde"):"",open?" · "+open+" offen":""))
+          count?" · Mangelverdacht "+count:""))
         box.results=all
         box.dataset.path=scope+"/"+id
-        box.open=!!branch||expanded.has(box.dataset.path)
+        box.open=!!branch||status==="finding"||expanded.has(box.dataset.path)
         const clear=own.filter(r=>r.status==="clear")
         box.append(...own.filter(r=>r.status!=="clear").sort((a,b)=>rank(a)-rank(b)).map(entry),...nested)
         if(clear.length)box.append(node("details",node("summary",clear.length+(clear.length===1?" unauffällige Prüfung":" unauffällige Prüfungen")),...clear.map(entry)))
@@ -146,6 +159,7 @@ export function check({data,view,node,select,finalLabels,rows}){
         sub.append(...chapters(doc.outline,bySection,d.id))
         if(list(d).length){
           const options=node("details",node("summary","Einzelne Regeln prüfen"))
+          options.className="ruleText"
           for(const rule of list(d))options.append(node("div",node("b",rule+" · "+data.rules[rule]+" "),action([rule])))
           sub.append(options)
         }
@@ -153,6 +167,7 @@ export function check({data,view,node,select,finalLabels,rows}){
       })
     })
     async function prepare(doc,list){
+      if(!includeModel)return
       const remote=requests.filter(j=>list.includes(j.task.rule))
       const done=[...local.values()].filter(r=>list.includes(r.rule)).length
       const dialog=node("dialog",node("h2",doc.id+" prüfen"),
@@ -210,8 +225,8 @@ export function check({data,view,node,select,finalLabels,rows}){
                 response_format:responseFormat(task),provider:{data_collection:"deny",require_parameters:true},
                 messages:[{role:"user",content:JSON.stringify(task)}]})})
             if(!response.ok)throw Error()
-            const choice=(await response.json()).choices?.[0]
             try{
+              const choice=(await response.json()).choices?.[0]
               answer=normalizeResponse(JSON.parse(choice.message.content))
               if(choice.finish_reason!=="stop"||answer.taskId!==task.id)throw Error()
             }catch{invalid=true;answer=null}
@@ -225,8 +240,15 @@ export function check({data,view,node,select,finalLabels,rows}){
           dialog.close()
           draw(remote.length+" Modellanfragen abgeschlossen. Neue Ergebnisse bleiben bis zum Neuladen sichtbar.")
         }catch{
-          progress.textContent="Prüfung unterbrochen. Bisherige Ergebnisse bleiben erhalten. Bereits gesendete Anfragen können Kosten verursachen."
-          stop.textContent="Schließen"
+          if(!dialog.isConnected||!dialog.open||abort.signal.aborted)return
+          const job=remote[results.length]
+          if(!job)throw Error("Fehler bei der Ergebnisanzeige")
+          const row=automaticResults({...job.plan,tasks:[job.task]},[],null,true)[0]
+          results.push({...row,scope:job.plan.subdimension,model,valid:false,
+            failure:"Die Modellanfrage ist fehlgeschlagen. Verbindung und Zugang prüfen."})
+          for(const result of results)session.set(result.id,result)
+          dialog.close()
+          draw("Prüfung fehlgeschlagen. Weitere Anfragen wurden gestoppt. Bereits versandte Anfragen können Kosten verursachen.")
         }
       }
     }
