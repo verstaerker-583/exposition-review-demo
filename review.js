@@ -1053,6 +1053,17 @@ function processPaths(document, tasks) {
 }
 
 // H04: select explicit transitions. Never infer a duty from an external standard.
+// H04: finite verb before the time marker, particle in the same clause.
+function splitExecution(text){
+  const match=/^(?:\d+[.)]?\s*\|\s*)?(?:die|der|das) [\p{L}-]+ (führt|führen|nimmt|nehmen) (?:anschließend|anschliessend|danach|daraufhin|dann|nun|hierauf) (?:die|den|das) ([\p{L}-]+) (aus|durch|auf)\.?$/iu.exec(text)
+  if(!match)return
+  const [,verb,object,particle]=match.map(v=>v.toLowerCase())
+  if(verb.startsWith("führ")?particle!=="auf"&&/^(prüfung|test|kontrolle|arbeiten|versuch|reparatur)$/.test(object):
+     particle==="auf"&&/^(arbeiten?|betrieb|reparatur|prüfung|instandsetzung)$/.test(object))return match
+}
+
+const approvalRequest=/\bford(?:ert|ern) (?:die )?(?:freigabe|zustimmung|genehmigung)(?: bei(?:m| der) [\p{L}-]+)? an\.?$/iu
+
 function transitionTasks(document){
   const tasks=[], shortcuts=processPaths(document,tasks)
   // Include structured lists inside table cells without changing other rules.
@@ -1096,10 +1107,10 @@ function transitionTasks(document){
   const trigger=/\b(?:antrag\p{L}*|beantrag\p{L}*|eingereicht|einzureichen|vorzulegen|vorgelegt|angefordert|zur (?:prüfung|genehmigung|freigabe)|erst nach|nur nach|voraussetzung\p{L}*|bedarf (?:der|einer)|erfordert|setzt .{1,60} voraus)\b/iu
   const state=/\b(?:nach (?:der |dem |erfolgter |erfolgreicher |positiver |Erhalt der )*(?:\p{L}*genehmigung|freigabe|prüfung|abnahme|bestätigung|auditierung)|(?:nun |jetzt |anschließend |danach |daraufhin )(?:(?:mit |nach |gemäß )?de[nmrs] )?(?:genehmigt|freigegeben|geprüft|bestätigt)\p{L}*|(?:(?<!auch |erst |immer )dann|danach|daraufhin|anschließend|sodann|im anschluss|unmittelbar|direkt danach|nun|jetzt|anschliessend|hierauf|in der folge)\b[^.!?]{0,100}?(?:beginn|begonn|start|arbeit|einbau|eingebaut|(?:durch|aus)(?:ge)?führ|führ\p{L}*\b[^.!?]{0,80}\b(?:aus|durch)\b|montier|entn(?:ehm|imm)|nutz|in betrieb (?:nehm|genomm)|erteil|verwend|flug|flieg|freigabe))/iu
   for(const [i,source] of lines.entries()){
-    const match=state.exec(source.text)
+    const match=state.exec(source.text)??splitExecution(source.text)
     if(!match)continue
     const before=lines.slice(Math.max(0,i-5),i).filter(p=>p.section===source.section)
-    const prior=before.reverse().find(p=>trigger.test(p.text))
+    const prior=before.reverse().find(p=>trigger.test(p.text)||approvalRequest.test(p.text))
     const local=trigger.test(source.text.slice(0,match.index))
     if(!local&&!prior)continue
     // A stated gate answers only the local timing question.
@@ -1132,8 +1143,9 @@ function approvalChain(task){
   const administrative=/\b(?:eingang\w*|eingangsbestätigung|empfang\w*|antragsdatum|kopie des antrags|antragskopie|aktenzeichen|eingangsnummer|vorgangsnummer|registriernummer|\p{L}+eingang|annahme der (?:unterlagen|dokumente)|vollständigkeit der (?:unterlagen|dokumente))\b/u
   const before=local.slice(0,end)
   const approvedRequest=t=>/\bantrag\b/.test(t)&&/\b(?:genehmigt|bewilligt|freigegeben)\b/.test(t)&&!/\b(?:muss|darf|werden|soll|beantragt)\b/.test(t)
-  const requests=before.filter(p=>request.test(clean(p))&&!approvedRequest(clean(p))&&!administrative.test(clean(p)))
-  const duties=before.filter(p=>gate.test(clean(p))&&mandatory.test(clean(p))&&!request.test(clean(p)))
+  const asks=t=>request.test(t)||approvalRequest.test(t)
+  const requests=before.filter(p=>asks(clean(p))&&!approvedRequest(clean(p))&&!administrative.test(clean(p)))
+  const duties=before.filter(p=>gate.test(clean(p))&&mandatory.test(clean(p))&&!asks(clean(p)))
   if(!requests.length||!duties.length)return
   const duty=duties[0], application=requests[0], target=local[end]
   const refs=[duty,application,target]
@@ -1142,14 +1154,23 @@ function approvalChain(task){
   if(duties.length!==1||requests.length!==1||duty.index>=application.index||
      chain.length!==target.index-duty.index+1||chain.length>8||
      chain.some(p=>restriction.test(p===duty?clean(p).replace(/^ohne (.+ (?:darf|dürfen) .+) nicht\b/,"$1"):clean(p))||/[?!;]|[.]\s+\p{Lu}/u.test(p.text))||
-     !/^(?:dann|danach|daraufhin|anschließend|sodann|im anschluss|unmittelbar|direkt danach|nun|jetzt|anschliessend|hierauf|in der folge)\b/.test(clean(target)))return unclear
+     (!splitExecution(clean(target))&&!/^(?:dann|danach|daraufhin|anschließend|sodann|im anschluss|unmittelbar|direkt danach|nun|jetzt|anschliessend|hierauf|in der folge)\b/.test(clean(target))))return unclear
 
   // Keep the scope narrow when the text names specific objects or actors.
+  const split=splitExecution(clean(target))
+  if(split){
+    const object=split[2]
+    if(!clean(duty).split(/[^\p{L}-]+/u).some(w=>w===object||w===object+"beginn")&&!/\bdurchführung\b/.test(clean(duty)))return unclear
+    for(const p of chain.slice(2,-1)){
+      const decision=clean(p).match(/\b(?:gibt|genehmigt|stimmt) (?:die|das|den|der|dem) ([\p{L}-]+)/u)
+      if(decision&&decision[1]!==object)return unclear
+    }
+  }
   const actors=chain.filter(p=>p!==application).flatMap(p=>[...clean(p).matchAll(/\b(?:des|durch den|durch die|vom) (leiters?|halter[sn]?|prüfstelle|behörde|lba|easa|cao|camo)\b/g)].map(m=>m[1].replace(/^(leiter|halter)s$/,"$1")))
   if(new Set(actors).size>1||chain.some(p=>/\b(?:ander\w*|separat\w*|vorläufig\w*|nachträglich|später|erst danach)\b/.test(clean(p))))return unclear
   // Bind purpose phrases to the action, not just the word "für".
   // A different artifact or location still blocks an automatic decision.
-  const stem=w=>w.replace(/(?:ern|en|es|er|em|e|s)$/u,"")
+  const stem=w=>/^(?:entnahme|entnehmen|entnimmt|entnommen)$/.test(w)?"entnehmen":w.replace(/(?:ern|en|es|er|em|e|s)$/u,"")
   const words=t=>(t.match(/\p{L}{4,}/gu)??[]).map(stem)
   const related=(word,t)=>words(t).some(w=>w===word||
     Math.min(w.length,word.length)>=5&&(w.endsWith(word)||word.endsWith(w)||word.endsWith("ung")&&w.startsWith(word+"s")))
@@ -1178,16 +1199,29 @@ function approvalChain(task){
   if(chain.some(p=>p!==duty&&/\babweichend\w*/.test(clean(p))))return unclear
   const numbers=chain.map(p=>p.text.match(/^\s*(\d+)[.)]?\s*\|/)?.[1]).filter(Boolean)
   const codes=new Set(chain.flatMap(p=>[...p.text.matchAll(/\b(?:Antrag|Auftrag|Bauteil|Vorgang|Muster|Standort|Werkstatt|Teil|Triebwerk|Motor|Halle|Flugzeug|Luftfahrzeug)\s+([A-Z]\d*|\d+)\b/g)].map(m=>m[1])))
-  if(codes.size>1||numbers.some((v,i)=>i>0&&Number(v)!==Number(numbers[i-1])+1)||
-     chain.some(p=>/\b(?:könnte|soll|kann|geplant|beantragte|erwartet|beantragt werden soll|voraussichtlich|beispiel|nach beginn|nach arbeitsbeginn|nach abschluss)\b/.test(clean(p))))return unclear
+  // Only a directly stated use with the same object and qualifiers can
+  // disambiguate "kann". Never infer that a possible grant has occurred.
+  const use=clean(duty).match(/^die nutzung (?:der|des) ([\p{L}-]+(?: am \p{L}+)?) (?:erfordert|bedarf) /u)
+  const execution=clean(target).match(/^\p{L}+ kann (?:die|das|der) ([\p{L}-]+(?: am \p{L}+)?) genutzt werden\.?$/u)
+  const directUse=use&&execution&&use[1]===execution[1]&&
+    !chain.some(p=>p!==target&&p!==duty&&/\b(?:für|durch|von|am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag))\b/.test(clean(p)))
+  if(codes.size>1)return {...unclear,refs:chain,
+    reason:"Die Kennungen im Ablauf weichen voneinander ab. Welche Genehmigung gilt für den ausgeführten Vorgang?"}
+  if(numbers.some((v,i)=>i>0&&Number(v)!==Number(numbers[i-1])+1)||
+     chain.some(p=>!(p===target&&directUse)&&/\b(?:könnte|könnten|soll|kann|können|geplant|beantragte|erwartet|beantragt werden soll|voraussichtlich|beispiel|nach beginn|nach arbeitsbeginn|nach abschluss)\b/.test(clean(p))))return unclear
   if(/\b(?:prüfen|kontrollieren|beantragen|abwarten|vorbereiten|anfordern|freigeben|erteilen)\b/.test(clean(target)))return unclear
   const between=chain.filter(p=>p.index>application.index&&p.index<target.index)
   if(chain[1]!==application)return unclear
   if(between.some(p=>/\b(?:andere\w*|künftig|beantragte\w*|ausstehend\w*|wird .+ werden|in aussicht|vorbehaltlich|nichtig|fehlt|nur bei|lediglich|bloß)\b/.test(clean(p))&&gate.test(clean(p))))return unclear
+  const appointment=t=>/^(?:der|die|das) [\p{L}-]+ bestätig(?:t|en) (?:den termin|das datum)\.?$/u.test(t)
   const decisions=between.filter(p=>{
     const t=clean(p)
     if(/\b(?:beantragt|erforderlich|erwartet|ausgesetzt|entzogen|abgelaufen|ungültig|verfallen|zurückgestellt|beanstandet|beantragung|beantragen|unterschrift fehlt)\b/.test(t))return false
-    const granted=approvedRequest(t)||gate.test(t)&&(permit.test(t)||
+    const release=t.match(/^(?:der|die|das) [\p{L}-]+ (?:hat|haben) (?:die|das|den) ([\p{L}-]+) freigegeben\.?$/u)
+    const confirmed=release&&[duty,target].every(p=>clean(p).split(/[^\p{L}-]+/u).includes(release[1]))
+    const delivered=/^(?:der|die|das) [\p{L}-]+ (?:sendet|senden|übermittelt|übermitteln) (?:den positiven bescheid|die positive entscheidung) an (?:den|die|das) [\p{L}-]+\.?$/u.test(t)&&
+      /\bpositiv\w* (?:entscheidung|bescheid)\b/.test(clean(duty))
+    const granted=confirmed||delivered||approvedRequest(t)||gate.test(t)&&(permit.test(t)||
       /\b(?:erteilt|ausgestellte\w*|zugestellt|ausgehändigt|eingegangen|liegt .{1,30} vor)\b/.test(t))&&!request.test(t)
     return !administrative.test(t)&&(granted||/\b(?:genehmigt (?:die|den|das)|stimmt .+ zu|gibt .+ frei)\b/.test(t))
   })
@@ -1199,7 +1233,7 @@ function approvalChain(task){
   // administrative events between submission and execution.
   if(task.incomplete||local.length!==task.parts.length||end!==local.length-1||
      before.some(p=>p.index<duty.index&&/[.!?]|\b(?:genehmigt|freigegeben|erteilt)\b/.test(clean(p)))||
-     between.some(p=>!administrative.test(clean(p))||gate.test(clean(p))||permit.test(clean(p)))||
+     between.some(p=>!administrative.test(clean(p))&&!appointment(clean(p))||gate.test(clean(p))||permit.test(clean(p)))||
      chain.some(p=>/\b(?:genehmigt|freigegeben|bewilligt|bescheid erhalten|nach erhalt|bereits|sobald|unter vorbehalt)\b/.test(clean(p)))||
      gate.test(clean(target))||permit.test(clean(application)))return unclear
   if(task.inaccessible)return {status:"technical",refs,reason:"Nicht auswertbare Handbuchinhalte verhindern die Prüfung der Freigabe."}
