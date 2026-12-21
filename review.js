@@ -221,8 +221,14 @@ function passages(sections) {
           if (part.type === "paragraph") emit(part.text, prefix || 1, context)
           if (part.type === "table") {
             const rowText = row => row.map(cellText).join(" | ")
+            if(!pdfPage){
+              const heads=part.headerRows??[]
+              heads.forEach((h,i)=>emit(rowText(h),prefix+"K"+(i+1)))
+            }
             part.rows.forEach((row, i) => {
-              const header = part.columns ?? (i ? part.rows[0] : [])
+              const group = part.subheaders?.findLast(h=>h.before<=i+1)
+              if(group?.before===i+1)emit(rowText(group.cells),prefix+"Z"+(i+1))
+              const header = group?.cells ?? part.columns ?? part.headerRows?.flat() ?? (pdfPage && i ? part.rows[0] : [])
               const line = rowText(row.map((cell,j)=>{
                 const span = part.rowSpans?.find(([r,c,n])=>j+1===c && i>=r && i<r+n-1)
                 return span ? part.rows[span[0]-1][j] : cell

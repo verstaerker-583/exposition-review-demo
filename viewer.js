@@ -1,5 +1,5 @@
-import {flatten} from "./review.js?v=forms1"
-import {check,sourceAnchor} from "./check.js?v=forms1"
+import {flatten} from "./review.js?v=heads1"
+import {check,sourceAnchor} from "./check.js?v=heads1"
 const view = document.querySelector("#view")
 const title = document.querySelector("h1")
 
@@ -75,14 +75,30 @@ function htmlBlock(b,linked=text=>[text??""]){
       if(c?.type==="formLine")return [block(c)]
       return c?.blocks?c.blocks.map(block):linked(c?.text??c,c)
     }
-    const row=(cells,tag)=>node("tr",...cells.map((c,i)=>node(tag,...cell(c,i))))
-    if(b.columns)grid.append(node("thead",row(b.columns,"th")))
-    grid.append(node("tbody",...b.rows.map(r=>row(r,"td"))))
-    for(const [r,c,n] of b.rowSpans??[]){
-      const rows=grid.tBodies[0].rows
-      rows[r-1].cells[c-1].rowSpan=n
-      for(let j=r;j<r+n-1;j++)rows[j].deleteCell(c-1)
+    function heading(cells){
+      return node("tr",...cells.map(c=>{
+        const th=node("th",...linked(c && typeof c==="object"?c.text:c))
+        th.scope=c?.colSpan?"colgroup":"col"
+        if(c?.colSpan)th.colSpan=c.colSpan
+        if(c?.rowSpan)th.rowSpan=c.rowSpan
+        return th
+      }))
     }
+    const heads=b.headerRows??(b.columns?[b.columns]:[])
+    if(heads.length)grid.append(node("thead",...heads.map(heading)))
+    const rows=b.rows.map(cells=>node("tr",...cells.map((c,i)=>node("td",...cell(c,i)))))
+    const cells=rows.map(row=>Array.from(row.cells))
+    for(const [r,c,n] of b.rowSpans??[]){
+      const extra=b.subheaders?.filter(h=>h.before>r&&h.before<r+n).length??0
+      cells[r-1][c-1].rowSpan=n+extra
+      for(let j=r;j<r+n-1;j++)cells[j][c-1].remove()
+    }
+    for(const [r,c,n] of b.colSpans??[]){
+      cells[r-1][c-1].colSpan=n
+      for(let j=c;j<c+n-1;j++)cells[r-1][j].remove()
+    }
+    for(const h of (b.subheaders??[]).slice().reverse())rows.splice(h.before-1,0,heading(h.cells))
+    grid.append(node("tbody",...rows))
     return grid
   }
 }
@@ -156,14 +172,16 @@ async function manual({root,doc,picker,findings,openFinding}){
       const own=notes(cell?.footnotes)
       const candidates=own.length?own:markers
       const note=candidates.find(({marker})=>text.endsWith(marker)&&
-        (!/^\d/.test(marker)||text.endsWith(" "+marker)))??own.find(n=>text.includes(n.marker))
+        (!/^\d/.test(marker)||(text===marker||text.endsWith(" "+marker))))??own.find(n=>text.includes(n.marker))
       if(!note)return linked(text)
       const {marker,body}=note
       const at=text.lastIndexOf(marker)
       const link=manualLink(marker,body.id)
       link.title=note.text
       link.setAttribute("aria-label","Fußnote "+marker)
-      return [...linked(text.slice(0,at).trimEnd()),node("sup",link),
+      const before=text.slice(0,at).trimEnd()
+      const box=before.match(/[☑☐]$/)?.[0]
+      return [...annotated(box?before.slice(0,-1).trimEnd():before),...(box?[" "+box+" "]:[]),node("sup",link),
         ...linked(text.slice(at+marker.length)),...own.map(n=>n.body)]
     }
     const content=htmlBlock(b,annotated)
@@ -232,7 +250,7 @@ async function manual({root,doc,picker,findings,openFinding}){
 let reviewData
 async function load(name) {
   if(name==='review' && reviewData)return reviewData
-  const response = await fetch(name + ".v1.json?v=forms1",{cache:"no-cache"})
+  const response = await fetch(name + ".v1.json?v=heads1",{cache:"no-cache"})
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)
