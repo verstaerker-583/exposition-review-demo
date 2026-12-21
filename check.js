@@ -1,4 +1,4 @@
-import {excerptsFor,prepareChecks,checkTree,responseFormat,modelResult} from "./review.js?v=direct1"
+import {excerptsFor,prepareChecks,checkTree,filterChecks,matchesResult,responseFormat,modelResult} from "./review.js?v=work1"
 
 export const session=new Map()
 const endpoint="https://openrouter.ai/api/v1/"
@@ -8,132 +8,404 @@ const section=text=>text?.split(" · ")[0]
 const flatten=items=>items.flatMap(item=>[item,...flatten(item[2])])
 const money=value=>value.toLocaleString("de",{maximumSignificantDigits:4})+" USD"
 
-export function check({data,view,node,select,finalLabels:labels,capabilities,selection}){
-  const [id,code,metric]=selection
-  let edition=data.documents.find(d=>d.id===id)?.id??data.documents[0].id
-  let includeModel=!!code&&edition===id&&[...Object.keys(labels),"pending","checked"].includes(metric)
-  let chapter="",status=includeModel?metric:"finding",rule=includeModel?code:""
 
-  const rank=r=>Object.keys(labels).indexOf(r.resultClass)
+const state={edition:"",chapter:"",status:"finding",group:"",rule:"",includeModel:false,useSaved:true,filter:"",focus:""}
+const ratings={open:"Offen",confirmed:"Mangel bestätigt",dismissed:"Kein Mangel",ignored:"Nicht bewertet"}
+const books=new Map()
+function bookFor(doc){
+  if(books.has(doc.id))return books.get(doc.id)
+  const key="exposition-review.v1."+doc.id
+  let raw=null,records=[],blocked=false
+  try{
+    raw=localStorage.getItem(key)
+    if(raw)records=JSON.parse(raw)
+    if(!Array.isArray(records)||records.some(r=>!r?.finding?.id||!Object.hasOwn(ratings,r.rating)))throw Error()
+  }catch{blocked=true;records=[]}
+  const book={records,blocked,save(next){
+    try{
+      if(blocked||localStorage.getItem(key)!==raw)throw Error()
+      const value=JSON.stringify(next)
+      localStorage.setItem(key,value)
+      raw=value
+    }catch{book.blocked=true}
+    book.records=next
+  }}
+  books.set(doc.id,book)
+  return book
+}
+
+export function check({data,view,node,select,table,labels,capabilities,page,selection}){
+  const metrics={...labels,pending:"Noch nicht geprüft",checked:"Durchgeführt"}
+  const [edition,rule,status,mode,saved,chapter]=selection
+  if(page==="check"&&data.documents.some(d=>d.id===edition)&&Object.hasOwn(metrics,status)){
+    Object.assign(state,{edition,rule,status,includeModel:mode!=="local",useSaved:saved!=="off",chapter:chapter||"",focus:""})
+  }
+  if(page==="comparison"&&Object.hasOwn(metrics,edition))state.status=edition
+  state.edition ||= data.documents[0].id
   const root=node("div")
-  root.className="checks"
+  root.className="checks "+page
   view.append(root)
-  function button(label,action){
+  const warning=node("p","Lokales Speichern nicht möglich oder Arbeitsstand in einem anderen Tab geändert. Bitte vor dem Neuladen JSON exportieren.")
+  warning.setAttribute("role","alert")
+  function button(label,action,pressed){
     const b=node("button",label)
     b.onclick=action
+    if(pressed!==undefined)b.setAttribute("aria-pressed",String(pressed))
     return b
   }
+  function change(values){
+    Object.assign(state,values)
+    draw()
+  }
   function draw(message=""){
-    const expanded=new Set([...root.querySelectorAll("details[open]")].map(el=>el.dataset.path))
+    const {edition,includeModel,useSaved,group}=state
     const doc=data.documents.find(d=>d.id===edition)
     const outline=flatten(doc.outline)
-    const {plans,rows,requests}=prepareChecks(doc,includeModel,session)
-    if(rule&&!rows.some(r=>r.rule===rule))rule=""
-    const groups=checkTree(doc,data.dimensions,rows,{chapter,status,rule})
-    const local=rows.filter(r=>r.direct)
+    const index=new Map(outline.map(([id],i)=>[id,i]))
+    if(!index.has(state.chapter))state.chapter=""
+    const {chapter,status}=state
+    const prepared=d=>prepareChecks(d,includeModel,session,useSaved)
+    const book=bookFor(doc)
+    const save=records=>{
+      book.save(records)
+      if(book.blocked)root.prepend(warning)
+    }
+    const picker=select("Fassung",data.documents.map(d=>[d.id,d.id]),edition,v=>change({edition:v,chapter:"",focus:""}))
+    const result=select("Ergebnis",[...(page==="check"?[["","Alle"]]:[]),...Object.entries(metrics).filter(([id])=>includeModel||id!=="pending")],
+      status|| (page==="comparison"?"checked":""),status=>change({status,focus:""}))
     const mode=node("div")
     mode.className="mode"
-    mode.setAttribute("role","group")
-    mode.setAttribute("aria-label","Prüfmodus")
-    for(const enabled of [false,true]){
-      const option=button(enabled?"Lokal + Modell":"Lokal",()=>{
-        includeModel=enabled
-        if(!enabled&&["pending","checked"].includes(status))status=""
-        draw()
-        root.querySelector(".mode [aria-pressed=true]").focus()
-      })
-      option.setAttribute("aria-pressed",String(includeModel===enabled))
-      mode.append(option)
+    for(const enabled of [false,true])mode.append(button(enabled?"Lokal + Modell":"Lokal",()=>
+      change({includeModel:enabled,status:!enabled&&status==="pending"?"finding":status}),includeModel===enabled))
+    const bar=node("div",mode)
+    bar.className="row"
+    if(includeModel){
+      const toggle=node("input")
+      toggle.type="checkbox"
+      toggle.checked=useSaved
+      toggle.onchange=()=>change({useSaved:toggle.checked})
+      const label=node("label",toggle," Vorliegende Modellergebnisse verwenden")
+      label.className="toggle"
+      bar.append(label)
     }
-    const controls=node("div",
-      select("Handbuch",data.documents.map(d=>[d.id,d.id]),edition,v=>{edition=v;chapter="";draw()}),
-      select("Kapitel",[["","Alle"],...outline.map(([id,title])=>[id,id+" "+title])],chapter,v=>{chapter=v;draw()}),
-      select("Ergebnis",[["","Alle"],...Object.entries(labels),...(includeModel?[["pending","Ausstehend"],["checked","Durchgeführt"]]:[])],status,v=>{status=v;draw()}))
+    const chapters=select("Kapitel",[["","Alle"],...outline.map(([id,title])=>[id,id+" "+title])],chapter,chapter=>change({chapter,focus:""}))
+    const controls=node("div")
     controls.className="checkFilters"
-    const selected=rule?[rule]:[...new Set(rows.map(r=>r.rule))]
-    if(!rule&&includeModel&&groups.length&&requests.some(j=>selected.includes(j.task.rule)))
-      controls.append(button("Alle prüfen",()=>prepare(doc,selected)))
-    root.replaceChildren(mode,controls)
+    root.replaceChildren()
+    if(page!=="protocol")root.append(bar)
+    root.append(controls)
+    if(message)root.append(node("p",message))
+    if(page==="comparison"){
+      controls.append(chapters,result)
+      const metric=status||"checked"
+      const sets=data.documents.map(d=>chapter&&!flatten(d.outline).some(([id])=>id===chapter)?[]:filterChecks(d,prepared(d).rows,{chapter}))
+      const matrix=[]
+      for(const area of data.dimensions){
+        for(const code of new Set(sets.flat().filter(r=>r.scope===area.id).map(r=>r.rule))){
+          const cells=sets.map((rows,i)=>{
+            const tasks=rows.filter(r=>r.rule===code)
+            if(!tasks.length||(!["pending","checked"].includes(metric)&&tasks.every(r=>r.pending)))return "–"
+            const count=tasks.filter(r=>matchesResult(r,metric)).length
+            const d=data.documents[i].id
+            const link=node("a",metric==="checked"?count+" / "+tasks.length:count)
+            link.href=["#check",d,code,metric,includeModel?"both":"local",useSaved?"on":"off",chapter].join("/")
+            link.ariaLabel=[d,code,metrics[metric],link.textContent].join(" · ")
+            return link
+          })
+          matrix.push([area.label,code+" · "+capabilities[code][0],...cells])
+        }
+      }
+      root.append(matrix.length?table(["Unterdimension","Regel",...data.documents.map(d=>d.id)],matrix):node("p","Keine Prüfungen für diese Auswahl."))
+      return
+    }
+    const {plans,rows,requests}=page==="protocol"?prepareChecks(doc,true,session):prepared(doc)
+    const local=rows.filter(r=>r.direct)
+    const sources=r=>excerptsFor(plans.find(p=>p.subdimension===r.scope),r.id,r.sources).filter(s=>s&&(s.text||s.quote))
+    const latest=code=>data.runs.filter(r=>r.basis==="blind"&&r.mode==="rules"&&r.rule===code).sort((a,b)=>Number(b.batch)-Number(a.batch))[0]
+    const order=(a,b)=>index.get(section(a.location))-index.get(section(b.location))||a.location.localeCompare(b.location,"de",{numeric:true})
+    const findings=rows.filter(r=>r.resultClass==="finding").sort(order)
+    const stored=new Map(book.records.map(e=>[JSON.stringify(e.finding),e]))
+    const current=findings.map(r=>{
+      const finding={id:r.id,edition,date:doc.date,rule:r.rule,revision:latest(r.rule)?.commit??"",description:data.rules[r.rule],
+        location:r.location,target:r.target??"",resultClass:r.resultClass,reason:r.reason??"",model:r.direct?"local":r.model,
+        sources:sources(r).map(s=>({location:s.location??s.section,text:s.quote||s.text}))}
+      const signature=JSON.stringify(finding)
+      return stored.get(signature)??{finding,rating:"open",comment:"",updated:null}
+    })
+    const byId=new Map(current.map(x=>[x.finding.id,x]))
+    function edit(entry,values){
+      Object.assign(entry,values,{updated:new Date().toISOString()})
+      save(book.records.includes(entry)?book.records:[...book.records,entry])
+    }
+    function comment(entry){
+      const field=node("textarea")
+      field.rows=2
+      field.value=entry.comment
+      field.placeholder="Kommentar (optional)"
+      field.setAttribute("aria-label","Kommentar zu "+entry.finding.location)
+      field.oninput=()=>edit(entry,{comment:field.value})
+      return field
+    }
+    if(book.blocked)root.prepend(warning)
+
+    if(page==="protocol"){
+      const previous=book.records.filter(x=>!current.includes(x))
+      const report=()=>({version:1,edition,date:doc.date,records:current,previous:book.records.filter(x=>!current.includes(x))})
+      function download(){
+        const a=node("a")
+        a.href=URL.createObjectURL(new Blob([JSON.stringify(report(),null,2)],{type:"application/json"}))
+        a.download="Prüfprotokoll-"+edition+".json"
+        a.click()
+        setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+      }
+      const file=node("input")
+      file.type="file"
+      file.accept=".json,application/json"
+      file.hidden=true
+      file.onchange=async()=>{
+        if(!file.files.length)return
+        try{
+          const input=JSON.parse(await file.files[0].text())
+          if(input.version!==1||input.edition!==edition||input.date!==doc.date||!Array.isArray(input.records)||!Array.isArray(input.previous))throw Error()
+          const next=[...book.records],seen=new Set()
+          let conflicts=0,archived=0
+          for(const row of [...input.records,...input.previous]){
+            const f=row.finding
+            if(!f||f.edition!==edition||f.date!==doc.date||typeof f.id!=="string"||!f.id.startsWith(edition+"/")||
+              typeof f.rule!=="string"||!Object.hasOwn(data.rules,f.rule)||!f.id.startsWith(edition+"/"+f.rule+"/")||f.resultClass!=="finding"||typeof f.location!=="string"||
+              !["target","reason","revision","description","model"].every(k=>typeof f[k]==="string")||
+              !Array.isArray(f.sources)||!f.sources.every(s=>typeof s.text==="string"&&typeof s.location==="string")||
+              typeof row.comment!=="string"||!Object.hasOwn(ratings,row.rating)||typeof row.rating!=="string"||
+              (row.updated!==null&&(typeof row.updated!=="string"||!Number.isFinite(Date.parse(row.updated)))))throw Error()
+            const normalized={id:f.id,edition,date:f.date,rule:f.rule,revision:f.revision,description:f.description,
+              location:f.location,target:f.target,resultClass:f.resultClass,reason:f.reason,model:f.model,
+              sources:f.sources.map(({location,text})=>({location,text}))}
+            const key=JSON.stringify(normalized)
+            if(seen.has(key))throw Error()
+            seen.add(key)
+            if(!row.updated&&row.rating==="open"&&!row.comment)continue
+            if(JSON.stringify(byId.get(f.id)?.finding)!==key)archived++
+            const i=next.findIndex(x=>JSON.stringify(x.finding)===key)
+            const item={finding:normalized,rating:row.rating,comment:row.comment,updated:row.updated}
+            if(i<0)next.push(item)
+            else if(next[i].rating!==item.rating||next[i].comment!==item.comment){conflicts++;next[i]=item}
+          }
+          if(!file.isConnected||state.edition!==edition)return
+          if(conflicts&&!confirm(conflicts+" abweichende lokale Einstufungen oder Kommentare durch die importierten Angaben ersetzen?"))return
+          save(next)
+          draw("Prüfprotokoll übernommen."+(archived?" "+archived+" abweichende Befunde separat aufbewahrt.":""))
+        }catch{draw("Import abgelehnt. Bitte Dateiformat und Fassung prüfen.")}
+      }
+      controls.append(picker,button("JSON exportieren",download),button("JSON importieren",()=>file.click()),file)
+      const filters=node("div",button("Alle · "+current.length,()=>change({filter:""}),!state.filter))
+      filters.className="actions"
+      for(const [key,label] of Object.entries(ratings)){
+        const n=current.filter(e=>e.rating===key).length
+        if(n||state.filter===key)filters.append(button(label+" · "+n,()=>change({filter:key}),state.filter===key))
+      }
+      const done=current.filter(e=>e.rating!=="open").length
+      root.append(node("p",done+" von "+current.length+" bearbeitet · Lokal + Modell · Speicherung in diesem Browser"),filters)
+      const entries=current.filter(x=>!state.filter||state.filter===x.rating)
+      if(entries.length)root.append(table(["Fundstelle","Regel","Einstufung","Kommentar"],entries.map(entry=>{
+        const f=entry.finding
+        const a=node("a",f.location+(f.target?" → "+f.target:""))
+        a.href="#check"
+        a.onclick=()=>Object.assign(state,{includeModel:true,useSaved:true,focus:f.id,chapter:"",rule:"",status:"finding"})
+        const choice=select("Einstufung",Object.entries(ratings),entry.rating,rating=>{edit(entry,{rating});draw()})
+        choice.className="rating"
+        return [a,f.rule,choice,comment(entry)]
+      })))
+      else root.append(node("p","Keine Mangelverdachtsfälle für diese Auswahl."))
+      if(previous.length)root.append(node("p",previous.length+" frühere oder abweichende Bewertungen sind im Export separat enthalten."))
+      return
+    }
+
+    if(state.rule&&!rows.some(r=>r.rule===state.rule))state.rule=""
+    const {rule}=state
+    controls.append(picker,chapters,result,select("Gruppierung",[["","Keine"],["chapter","Kapitel"],["rule","Prüfregel"]],group,group=>change({group})))
     if(rule){
-      const reset=button("Regel "+rule+" ×",()=>{rule="";draw()})
+      const reset=button("Regel "+rule+" ×",()=>{history.replaceState(null,"","#check");change({rule:""})})
       reset.className="ruleFilter"
       reset.title="Regelfilter entfernen"
-      reset.setAttribute("aria-label","Regelfilter "+rule+" entfernen")
       controls.append(reset)
     }
-    if(message)root.append(node("p",message))
-    if(!groups.length){
+    const selected=rule?[rule]:[...new Set(rows.map(r=>r.rule))]
+    if(!rule&&includeModel&&requests.some(j=>selected.includes(j.task.rule)))
+      controls.append(button("Alles prüfen",()=>prepare(doc,selected)))
+    const scope=filterChecks(doc,rows,{chapter,rule})
+    const visible=scope.filter(r=>matchesResult(r,status)).sort(order)
+    const groups=checkTree(doc,data.dimensions,rows,{chapter,rule,status})
+    const summary=node("div")
+    summary.className="actions"
+    for(const key of ["finding","checked","clear","pending","technical","failed"]){
+      const n=scope.filter(r=>matchesResult(r,key)).length
+      if(n)summary.append(button(metrics[key]+" · "+n,()=>change({status:key,focus:""}),status===key))
+    }
+    root.append(summary)
+    if(!visible.length){
+      if(rule&&requests.some(j=>j.task.rule===rule))root.append(button("Regel prüfen",()=>prepare(doc,[rule])))
       root.append(node("p",status==="finding"?"Kein Mangelverdacht in der gewählten Ansicht.":"Keine Treffer für diese Auswahl."))
       return
     }
-    const info=node("p",local.filter(r=>selected.includes(r.rule)).length+" Prüfaufträge automatisch lokal ausgewertet."+
-      (includeModel?" Modellanfragen starten erst nach Freigabe.":""))
-    info.className="localStatus"
-    root.append(info)
-    function group(parent,name,items,path=name){
-      const counts=Object.entries({...labels,pending:"Ausstehend"}).map(([key,label])=>{
-        const n=items.filter(r=>(r.pending?"pending":r.resultClass)===key).length
-        return n&&label+" "+n
-      }).filter(Boolean).join(" · ")
-      const box=node("details",node("summary",name,node("small",counts)))
-      box.dataset.path=path
-      box.open=expanded.has(path)||!!(rule||chapter||status)
-      const wrap=node("div",box)
-      wrap.className="checkGroup"
-      parent.append(wrap)
+    const work=visible.filter(r=>byId.has(r.id))
+    const progress=node("p")
+    progress.className="progress"
+    function update(){
+      const open=work.filter(r=>byId.get(r.id).rating==="open").length
+      progress.textContent=(work.length-open)+" von "+work.length+" bearbeitet · "+open+" offen"
+    }
+    if(work.length){update();root.append(progress)}
+    const boxes=new Map()
+    function reveal(id){
+      const box=boxes.get(id)
+      if(!box)return
+      state.focus=id
+      for(let el=box;el;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true
+      box.firstChild.focus({preventScroll:true})
+      box.scrollIntoView({block:"start"})
+    }
+    function evaluate(r,box){
+      const item=byId.get(r.id)
+      const actions=node("div"),navigation=node("div")
+      actions.className=navigation.className="actions"
+      const index=work.indexOf(r)
+      function next(){
+        const other=[...work.slice(index+1),...work.slice(0,index)].find(x=>byId.get(x.id).rating==="open")
+        if(other)reveal(other.id)
+        else progress.scrollIntoView({block:"center"})
+      }
+      const badge=node("span")
+      box.firstChild.append(badge)
+      function refresh(){
+        badge.textContent=" · "+ratings[item.rating]
+        actions.replaceChildren()
+        for(const [key,label] of Object.entries(ratings)){
+          if(key==="open"&&item.rating==="open")continue
+          actions.append(button(key==="open"?"Wieder öffnen":label,()=>{
+            edit(item,{rating:key})
+            refresh()
+            update()
+            if(key!=="open")next()
+          },key===item.rating))
+        }
+      }
+      refresh()
+      if(index)navigation.append(button("← Zurück",()=>reveal(work[index-1].id)))
+      if(work.length>1)navigation.append(button("Überspringen →",next))
+      box.append(comment(item),actions,navigation)
+    }
+    function quote(source){
+      const text=source.quote||source.text
+      const parts=source.incomplete===false&&doc.checks.layout?.[source.section]
+      if(!parts)return node("blockquote",text)
+      const container=node("div")
+      container.className="original"
+      let offset=0,last="",block,sectionId=""
+      for(const [id,length,tag,key] of parts){
+        if(sectionId!==id){
+          sectionId=id
+          const title=outline[index.get(id)]?.[1]
+          if(title)container.append(node(id===source.section?"h3":"h4",(id===source.section?"":id+" ")+title))
+          last=""
+        }
+        const line=text.slice(offset,offset+length)
+        offset+=length+1
+        if(tag==="p")container.append(node("p",line))
+        else{
+          if(last!==key+tag){block=node(tag==="li"?"ul":"table");container.append(block)}
+          block.append(tag==="li"?node("li",line):node("tr",...line.split(" | ").map(cell=>node("td",cell))))
+        }
+        last=key+tag
+      }
+      return container
+    }
+
+    const items=groups.flatMap(d=>d.areas.flatMap(a=>a.rules))
+    function details(item){
+      const {code,pending,total,local:done}=item
+      const box=node("details",node("summary","Prüfdetails · "+code),node("p",data.rules[code]))
+      box.className="ruleText"
+      const method={local:"Lokal",mixed:"Lokal + Modell",model:"Modell"}[item.mode]
+      const models=new Set(rows.filter(r=>r.rule===code&&!r.direct&&r.model).map(r=>r.model))
+      box.append(node("small",[method,...models].join(" · ")))
+      const r=latest(code)
+      if(r){
+        const [,batch,note]=capabilities[code]
+        if(r.batch===batch&&note)box.append(node("p",note))
+        const values=[["Präzision",r.precision],["Sensitivität",r.sensitivity]].filter(([,v])=>v!=null&&v!=="–")
+        const passed=r.tp>=.9*r.positives&&r.tp>=.9*(r.tp+r.fp)
+        const valid=r.positives>=20&&r.negatives>=20
+        box.append(node("details",node("summary","Zuverlässigkeit"+(valid?(passed?" · Ziel erreicht":" · Ziel verfehlt"):"")),
+          node("p",values.map(([k,v])=>k+" "+v).join(" · ")),
+          node("p",(r.model==="JavaScript"?"Lokal":r.model)+" · "+r.tp+" von "+r.positives+" Fehlern erkannt · "+r.fp+" Fehlalarme bei "+r.negatives+" Gegenbeispielen")))
+      }
+      if(total>done)box.append(button(pending?"Prüfen":"Erneut prüfen",()=>prepare(doc,[code])))
       return box
     }
-    function entry(r,plan){
-      const badge=node("span",r.pending?"Ausstehend":labels[r.resultClass])
+    function entry(r){
+      const badge=node("span",r.pending?metrics.pending:labels[r.resultClass])
       badge.className=r.pending?"pending":"status "+r.resultClass
-      const target=r.target?.split(" · ").filter(t=>outline.some(([id])=>id===t)).join(", ")
+      const target=r.target?.split(" · ").filter(t=>index.has(t)).join(", ")
       const title=section(r.location)+(target?(r.scope==="contradictions"?" ↔ ":" → ")+target:"")
       const box=node("details",node("summary",title+" · ",badge))
       box.dataset.path=r.id
-      box.open=expanded.has(r.id)
+      box.className="case"
+      boxes.set(r.id,box)
       box.ontoggle=()=>{
         if(!box.open||box.children.length>1)return
-        if(!r.pending)box.append(node("p",r.reason||"Keine Begründung gespeichert."))
-        box.append(node("p",r.location))
-        const quotes=excerptsFor(plan,r.id,r.sources)
+        box.append(node("h3",capabilities[r.rule][0]))
+        if(session.has(r.id))box.append(node("small","Modellergebnis dieser Sitzung"))
+        if(r.reason)box.append(node("p",r.reason))
+        const quotes=sources(r)
         if(quotes.length){
-          const excerpts=node("details",node("summary",quotes.length===2?"Beide Textstellen anzeigen":"Textstellen anzeigen"))
-          for(const s of quotes)excerpts.append(node("blockquote",s.location??s.section," · ",s.quote||s.text||"Kein lesbarer Zieltext verfügbar."))
+          const excerpts=node("details",node("summary","Textstellen"))
+          excerpts.open=r.resultClass==="finding"
+          for(const s of quotes)excerpts.append(node("small",s.location??s.section),quote(s))
           box.append(excerpts)
-        }
+        }else box.append(node("small",r.location))
+        if(group!=="rule")box.append(details(items.find(i=>i.code===r.rule)))
+        if(byId.has(r.id))evaluate(r,box)
       }
+      box.firstChild.onclick=()=>{state.focus=r.id}
       return box
     }
-    function chapters(items,code,plan){
-      return items.map(({id,title,own,nested})=>{
-        const box=node("details",node("summary",id+" "+title))
-        box.dataset.path=code+"/"+id
-        box.open=!!chapter||status==="finding"||expanded.has(box.dataset.path)
-        const clear=own.filter(r=>r.resultClass==="clear")
-        box.append(...own.filter(r=>r.resultClass!=="clear").sort((a,b)=>rank(a)-rank(b)).map(r=>entry(r,plan)),
-          ...chapters(nested,code,plan))
-        if(clear.length)box.append(node("details",node("summary",clear.length+(clear.length===1?" unauffällige Prüfung":" unauffällige Prüfungen")),...clear.map(r=>entry(r,plan))))
-        return box
-      })
+    function branch(parent,title){
+      const box=node("details",node("summary",title))
+      box.className="branch"
+      box.open=true
+      parent.append(box)
+      return box
     }
-    for(const dimension of groups){
-      const parent=group(root,dimension.name,dimension.rows)
-      for(const area of dimension.areas){
-        const sub=group(parent,area.name,area.rows)
-        const plan=plans.find(p=>p.subdimension===area.id)
-        for(const item of area.rules){
-          const {code,pending,total,local:done}=item
-          const box=group(sub,code+" · "+capabilities[code][0],item.rows,code)
-          const method={local:"Lokal",mixed:"Lokal + Modell",model:"Modell"}[item.mode]
-          const models=[...new Set(rows.filter(r=>r.rule===code&&!r.direct&&r.model).map(r=>r.model))]
-          const details=node("details",node("summary","Prüfdetails"),node("p",data.rules[code]),
-            node("small",item.mode==="local"?"Lokal · "+done+" automatisch geprüft":method+" · "+done+" lokal · "+(total-done-pending)+" mit Modell · "+pending+" ausstehend"))
-          if(models.length)details.append(node("small",models.join(", ")))
-          details.className="ruleText"
-          if(total>done)details.append(button(pending===total-done?"Ausführen":pending?"Prüfen":"Wiederholen",()=>prepare(doc,[code])))
-          box.append(details,...chapters(item.chapters,code,plan))
+    if(group==="rule"){
+      function nest(parent,chapters){
+        for(const c of chapters){
+          const b=branch(parent,c.id+" "+c.title)
+          b.append(...c.own.map(entry))
+          nest(b,c.nested)
         }
       }
+      for(const d of groups){
+        const parent=branch(root,d.name)
+        for(const area of d.areas){
+          const sub=branch(parent,area.name)
+          for(const item of area.rules){
+            const b=branch(sub,item.code+" · "+capabilities[item.code][0]+" ("+item.rows.length+")")
+            b.dataset.path=item.code
+            b.append(details(item))
+            nest(b,item.chapters)
+          }
+        }
+      }
+    }else if(group==="chapter"){
+      for(const [id,title] of outline){
+        const list=visible.filter(r=>section(r.location)===id)
+        if(list.length)branch(root,id+" "+title).append(...list.map(entry))
+      }
+    }else root.append(...visible.map(entry))
+    if(boxes.has(state.focus))reveal(state.focus)
+    else if(status==="finding"&&work.length){
+      const first=work.find(r=>byId.get(r.id).rating==="open")??work[0]
+      boxes.get(first.id).open=true
     }
     async function prepare(doc,list){
       if(!includeModel)return
@@ -154,7 +426,7 @@ export function check({data,view,node,select,finalLabels:labels,capabilities,sel
       key.autocomplete="off"
       const start=button("Prüfung starten",run)
       start.disabled=true
-      dialog.append(node("p",(missing.length?"Nur ausstehende Modellaufträge":"Alle Modellaufträge wiederholen")+" · alle Kapitel der ausgewählten Regeln."),price,start,stop)
+      dialog.append(node("p",(missing.length?"Nur ausstehende Modellprüfungen":"Alle Modellprüfungen wiederholen")+" · alle Kapitel der ausgewählten Regeln."),price,start,stop)
       try{
         const response=await fetch(endpoint+"models",{...options,signal:abort.signal})
         if(!response.ok)throw Error()
@@ -201,7 +473,7 @@ export function check({data,view,node,select,finalLabels:labels,capabilities,sel
           if(!dialog.isConnected||!dialog.open)return
           for(const result of results)session.set(result.id,result)
           dialog.close()
-          if(status==="pending")status=""
+          if(status==="pending")state.status=""
           draw(remote.length+" Modellanfragen abgeschlossen. Neue Ergebnisse bleiben bis zum Neuladen sichtbar.")
         }catch{
           if(!dialog.isConnected||!dialog.open||abort.signal.aborted)return

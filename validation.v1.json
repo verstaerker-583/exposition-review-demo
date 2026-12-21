@@ -824,6 +824,23 @@
       "invalid": 0,
       "precision": "100,0 %",
       "sensitivity": "75,0 %"
+    },
+    {
+      "rule": "H04",
+      "model": "JavaScript",
+      "commit": "7a729ed26b8e9027b45e5b6c799c2da739e359f9",
+      "subdimension": "discontinuities",
+      "mode": "rules",
+      "basis": "blind",
+      "batch": "26",
+      "positives": 24,
+      "negatives": 24,
+      "tp": 15,
+      "fp": 0,
+      "open": 15,
+      "invalid": 0,
+      "precision": "100,0 %",
+      "sensitivity": "62,5 %"
     }
   ],
   "crosscheck": [],

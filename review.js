@@ -1794,7 +1794,7 @@ export function automaticResults(plan,responses,pass,live=false,failure=null) {
 }
 
 // Share repeated CAE excerpts and instructions across results and reruns.
-function browserPlans(document) {
+export function browserPlans(document) {
   const values=[], index=new Map()
   function ref(value){
     const key=JSON.stringify(value)
@@ -1814,7 +1814,17 @@ function browserPlans(document) {
     }
     plans.push(plan)
   }
-  return {values,plans}
+  const layout={}
+  const lines=passages(document.sections)
+  for(const value of values){
+    if(value.incomplete!==false||layout[value.section])continue
+    const parts=lines.filter(p=>p.section===value.section||p.section.startsWith(value.section+"."))
+    if(parts.map(p=>p.text).join("\n")!==value.text)continue
+    layout[value.section]=parts.map(p=>[p.section,p.text.length,
+      p.location.includes(" · Punkt ")?"li":p.location.includes(" · Zeile ")?"tr":"p",
+      p.id.split(":").slice(1,3).join(":")])
+  }
+  return {values,plans,layout}
 }
 
 export function unpackPlans({values,plans}) {
@@ -1893,7 +1903,7 @@ export function publicReview({version,dimensions,rules,documents}){
   }))}
 }
 
-export function prepareChecks(doc,includeModel=false,session=new Map()){
+export function prepareChecks(doc,includeModel=false,session=new Map(),useSaved=true){
   const saved=new Map(doc.reviews.flatMap(s=>s.records).map(r=>[r.id,r]))
   const rows=[],requests=[],plans=unpackPlans(doc.checks)
   for(const plan of plans){
@@ -1901,7 +1911,7 @@ export function prepareChecks(doc,includeModel=false,session=new Map()){
     const byId=new Map(tasks.map(t=>[t.id,t]))
     for(const row of automaticResults({...plan,tasks},[],null,true)){
       const task=byId.get(row.id)
-      const result=row.direct?{...row,model:"JavaScript"}:session.get(row.id)??saved.get(row.id)
+      const result=row.direct?{...row,model:"JavaScript"}:session.get(row.id)??(useSaved?saved.get(row.id):undefined)
       if(!row.direct)requests.push({plan,task,pending:!result})
       rows.push({...result??row,doc:doc.id,scope:plan.subdimension,pending:!result})
     }
@@ -1916,14 +1926,18 @@ export function matchesResult(row,status){
   return row.resultClass===status
 }
 
-export function checkTree(doc,dimensions,rows,{chapter="",status="",rule=""}={}){
+export function filterChecks(doc,rows,{chapter="",status="",rule=""}={}){
   const walk=items=>items.flatMap(item=>[item,...walk(item[2])])
   const outline=walk(doc.outline)
   const branch=outline.find(([id])=>id===chapter)
   const sections=new Set(walk(branch?[branch]:doc.outline).map(([id])=>id))
-  const visible=rows.filter(r=>(!rule||r.rule===rule)&&
+  return rows.filter(r=>(!rule||r.rule===rule)&&
     matchesResult(r,status)&&
     (!chapter||sections.has(r.location.split(" · ")[0])||r.target?.split(" · ").some(id=>sections.has(id))))
+}
+
+export function checkTree(doc,dimensions,rows,filters={}){
+  const visible=filterChecks(doc,rows,filters)
   function chapters(items,bySection){
     return items.flatMap(([id,title,children])=>{
       const nested=chapters(children,bySection),own=bySection.get(id)??[]
