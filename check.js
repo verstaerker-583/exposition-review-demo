@@ -706,7 +706,12 @@ export function check({
       box.ontoggle = () => {
         if (!box.open || box.children.length > 1) return
         box.append(node("h3", capabilities[r.rule][0]))
-        if (r.reason) box.append(node("p", r.reason))
+        // Preserve the original evidence used to match saved ratings.
+        const reason = r.reason?.replace(
+          / (?:Bitte die (?:Prüfung wiederholen|Formularnummer prüfen)|Verbindung und Zugang prüfen)\.$/u,
+          "",
+        )
+        if (reason) box.append(node("p", reason))
         const quotes = sources(r)
         if (quotes.length) {
           const excerpts = node("details", node("summary", "Textstellen"))

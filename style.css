@@ -116,6 +116,9 @@ textarea {
   border-radius: 4px;
   padding: 9px;
 }
+select {
+  contain: paint;
+}
 select,
 button {
   min-height: 42px;
