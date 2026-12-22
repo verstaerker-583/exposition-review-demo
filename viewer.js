@@ -1,3 +1,4 @@
+import { diagram, stopCharts } from "./charts.js"
 import { flatten } from "./review.js"
 import { check, sectionLabel, sourceAnchor } from "./check.js"
 const view = document.querySelector("#view")
@@ -300,7 +301,7 @@ async function manual({ root, doc, picker, findings, openFinding }) {
       .split(/(?<![\p{L}\d.])((?:[A-E]|0)(?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)/gu)
       .map((part, i) => (i % 2 && ids.has(part) ? manualLink(part, address(part)) : part))
   }
-  function block(b, part, chartId) {
+  function block(b, part) {
     let count = 0
     function notes(items = []) {
       return items.map(({ marker, text }) => {
@@ -354,31 +355,7 @@ async function manual({ root, doc, picker, findings, openFinding }) {
       return list
     }
     if (b.type === "referenceIndex") return node("ul", ...b.entries.map((x) => node("li", x)))
-    if (b.type === "flowchart") {
-      const chart = node("figure", node("figcaption", b.title || "Diagramm"))
-      const names = new Map((b.nodes ?? []).map((n) => [n.id, n.text || n.id]))
-      const steps = node("ul")
-      for (const [id, title] of names) {
-        const links = (b.edges ?? [])
-          .filter((e) => e.from === id)
-          .map((e) => (e.label ? e.label + " → " : "") + (names.get(e.to) ?? e.to))
-        steps.append(node("li", ...linked(title), links.length ? " → " + links.join(" · ") : ""))
-      }
-      const svg = selected.charts?.[chartId]
-      if (svg) {
-        const image = node("img")
-        image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)
-        image.alt = b.title
-        const details = node("details", node("summary", "Textansicht"), steps)
-        image.onerror = () => {
-          image.remove()
-          details.open = true
-        }
-        chart.append(image, details)
-      } else chart.append(steps)
-      if (b.note) chart.append(node("p", b.note))
-      return chart
-    }
+    if (b.type === "flowchart") return diagram(b, node)
     return node("p", b.text || b.title || "Siehe Original-PDF")
   }
   const article = node("article")
@@ -394,7 +371,7 @@ async function manual({ root, doc, picker, findings, openFinding }) {
       let number = 0
       for (const b of s.blocks) {
         const part = node("div")
-        part.prepend(b === heading ? title : block(b, part, s.id + ":" + (number + 1)))
+        part.prepend(b === heading ? title : block(b, part))
         let targets = [part]
         if (["address", "signature", "assignment"].includes(b.type) && !b.singleParagraph)
           targets = part.firstChild.children
@@ -412,6 +389,14 @@ async function manual({ root, doc, picker, findings, openFinding }) {
     }
   }
   sections(selected.sections, 2)
+  for (const link of selected.flowchartConnections ?? []) {
+    const from = nodes.get(address(...link.fromChart.split(":")))
+    const target = nodes.get(address(...link.toChart.split(":")))
+    const label = link.type === "return" ? "Zurück zu " : "Weiter zu "
+    from
+      .querySelector("figure")
+      .append(manualLink(label + target.querySelector("figcaption").textContent, target.id))
+  }
   for (const entry of findings) {
     const f = entry.finding
     const marked = new Set()
@@ -448,6 +433,7 @@ async function render() {
     jump()
     return
   }
+  stopCharts()
   title.textContent = {
     manual: "Handbuch",
     check: "Prüfen",
