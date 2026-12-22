@@ -27,12 +27,23 @@ export function expandDocument(document) {
       return { ...b, entries: b.entries.map(([reference, pages]) => ({ reference, pages })) }
     return b
   }
+  function expandBlocks(blocks) {
+    return blocks.flatMap((b) => {
+      if (b.type !== "address") return block(b)
+      const lines = b.lines.map((line) => ({
+        type: "paragraph",
+        text: line.map((part) => part.text ?? part).join(""),
+        ...(line[0].emphasis && { emphasis: line[0].emphasis }),
+      }))
+      return b.singleParagraph ? { type: "paragraph", text: lines.map((line) => line.text).join(" ") } : lines
+    })
+  }
   function section(s) {
     const out = { ...s }
     if (s.blocks) {
       delete out.blocks
-      out.content = s.blocks.length ? [{ blocks: s.blocks.map(block) }] : []
-    } else if (s.content) out.content = s.content.map((p) => ({ ...p, blocks: p.blocks.map(block) }))
+      out.content = s.blocks.length ? [{ blocks: expandBlocks(s.blocks) }] : []
+    } else if (s.content) out.content = s.content.map((p) => ({ ...p, blocks: expandBlocks(p.blocks) }))
     if (s.children) out.children = s.children.map(section)
     return out
   }

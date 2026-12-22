@@ -97,9 +97,26 @@ const RULE_CAPABILITIES = {
   ],
 }
 
+function contactPart(part) {
+  if (typeof part === "string") return part
+  const { field, text } = part
+  const label = part.emphasis === "strong" ? node("b", text) : text
+  let href
+  if (field === "telephone" && /^\+?[\d ()-]+$/.test(text)) href = "tel:" + text.replace(/[ ()-]/g, "")
+  if (field === "email" && /^[^\s@?#]+@[^\s@?#]+$/.test(text)) href = "mailto:" + text
+  if (field === "url" && /^(https?:\/\/|www\.)/i.test(text))
+    href = /^www\./i.test(text) ? "https://" + text : text
+  if (!href) return label
+  const link = node("a", label)
+  link.href = href
+  return link
+}
+
 function htmlBlock(b, linked = (text) => [text ?? ""]) {
   const block = (part) => htmlBlock(part, linked)
   if (typeof b === "string") return node("p", ...linked(b))
+  if (b.type === "address")
+    return node("address", ...b.lines.map((line) => node("div", ...line.map(contactPart))))
   if (b.type === "checkboxGroup") return node("div", ...b.lines.map((line) => node("div", ...linked(line))))
   if (b.type === "formLine")
     return node(
@@ -328,11 +345,15 @@ async function manual({ root, doc, picker, findings, openFinding }) {
       title.id = address(s.id)
       nodes.set(title.id, title)
       if (!heading) article.append(title)
-      for (const [i, b] of s.blocks.entries()) {
+      let number = 0
+      for (const b of s.blocks) {
         const part = node("div")
-        part.id = address(s.id, i + 1)
         part.prepend(b === heading ? title : block(b, part))
-        nodes.set(part.id, part)
+        const targets = b.type === "address" && !b.singleParagraph ? part.firstChild.children : [part]
+        for (const target of targets) {
+          target.id = address(s.id, ++number)
+          nodes.set(target.id, target)
+        }
         article.append(part)
       }
       sections(s.children ?? [], depth + 1)

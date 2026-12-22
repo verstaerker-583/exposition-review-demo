@@ -403,6 +403,10 @@ td textarea {
 .manual article p {
   white-space: pre-line;
 }
+.manual address {
+  margin-block: 0.75em;
+  font-style: normal;
+}
 .manual article a:not(.marker) {
   display: inline;
   white-space: nowrap;
