@@ -1,6 +1,9 @@
 import { diagram, stopCharts } from "./charts.js"
-import { flatten } from "./review.js"
-import { check, sectionLabel, sourceAnchor } from "./check.js"
+const context = {}
+function sectionLabel(id, title, short = false) {
+  if (!/^[A-Z0-9]$|\d|\./u.test(id)) return title
+  return short ? id : id + " " + title
+}
 const view = document.querySelector("#view")
 const title = document.querySelector("h1")
 
@@ -41,61 +44,6 @@ function table(headers, rows) {
   )
   container.className = "scroll"
   return container
-}
-
-const RESULT_LABELS = {
-  finding: "Mangelverdacht",
-  clear: "Unauffällig",
-  technical: "Nicht prüfbar",
-  failed: "Prüfung fehlgeschlagen",
-}
-const RULE_CAPABILITIES = {
-  C01: [
-    "Widersprüchliche Angaben",
-    "48",
-    "Widersprechen sich Werte, Fristen oder Zuordnungen für denselben Sachverhalt?",
-    "Schwerpunkt sind Empfänger, Versandwege und Fristen.",
-  ],
-  C02: [
-    "Widersprüchliche Vorgaben",
-    "45",
-    "Schließen sich Zuständigkeiten, Befugnisse oder Verfahrensvorgaben unter denselben Bedingungen aus?",
-  ],
-  C03: [
-    "Fehlendes Verweisziel",
-    "08",
-    "Gibt es den genannten Abschnitt in dieser Fassung?",
-    "Bei mehrdeutigen Formularnummern bleibt das Ziel offen.",
-  ],
-  C04: [
-    "Unpassendes Verweisziel",
-    "51",
-    "Enthält der Zielabschnitt die angekündigte Information oder das benötigte Verfahren?",
-    "Prüfen Sie Diagramme und mehrteilige Verweise auch bei unauffälligem Ergebnis.",
-  ],
-  H01: [
-    "Unvollständige Angaben",
-    "18",
-    "Stimmt die Zahl der angekündigten Listeneinträge und Diagramme? Sind die angekündigten Tabellenfelder ausgefüllt?",
-  ],
-  H02: [
-    "Fehlende Zahlenwerte",
-    "20",
-    "Fehlen erforderliche Zahlenwerte oder bleibt ein Grenzwert ohne Zuordnung?",
-    "Geprüft werden kurze, ausdrücklich vollständige Fallunterscheidungen. Zuständigkeiten sind ausgenommen.",
-  ],
-  H03: [
-    "Unterbrochene Prozesspfade",
-    "23",
-    "Sind alle Schritte im bestätigten Diagramm erreichbar? Fehlen Ausgänge oder bleiben Anschlüsse offen?",
-    "Geprüft werden kurze Diagramme mit Schleifen, fehlendem Nein-Zweig oder vorgeschriebenem Rückweg.",
-  ],
-  H04: [
-    "Unklare Prozessübergänge",
-    "26",
-    "Sind die Voraussetzungen für den nächsten Schritt auch auf alternativen Wegen erfüllt?",
-    "Die lokale Prüfung umfasst kurze Genehmigungsabläufe ohne Diagramme.",
-  ],
 }
 
 function contactPart(part) {
@@ -250,18 +198,11 @@ function htmlBlock(b, linked = (text) => [text ?? ""]) {
 }
 
 const manuals = new Map()
-async function loadManual(doc) {
-  const response = await fetch("manual-" + doc.id + ".json", { cache: "no-cache" })
-  if (!response.ok) throw Error()
-  const manual = await response.json()
-  const shape = (items) => items.map((s) => [s.id, s.title, shape(s.children ?? [])])
-  if (
-    manual.id !== doc.id ||
-    manual.versionDate !== doc.date ||
-    JSON.stringify(shape(manual.sections)) !== JSON.stringify(doc.outline)
-  )
-    throw Error()
-  return manual
+let editions
+async function load(name) {
+  const response = await fetch(name + ".json", { cache: "no-cache" })
+  if (!response.ok) throw Error(name)
+  return response.json()
 }
 const anchor = (edition, id, block) => ["manual", edition, id, block].filter(Boolean).join("/")
 function manualLink(label, id) {
@@ -270,40 +211,67 @@ function manualLink(label, id) {
   return link
 }
 function jump() {
-  const key = location.hash.slice(1)
+  const key = decodeURI(location.hash.slice(1))
   const target = document.getElementById(key) ?? document.getElementById(key.split("/").slice(0, 3).join("/"))
   if (target) target.scrollIntoView()
 }
 
-async function manual({ root, doc, picker, findings, openFinding }) {
-  const controls = node("div", picker)
-  controls.className = "checkFilters"
+async function manual(requested) {
+  const root = node("div")
+  root.className = "checks manual"
   const status = node("p", "Handbuch wird geladen …")
   status.setAttribute("role", "status")
-  delete root.dataset.manual
-  root.replaceChildren(controls, status)
-  if (!manuals.has(doc.id)) manuals.set(doc.id, loadManual(doc))
-  const request = manuals.get(doc.id)
+  view.replaceChildren(root)
+  root.append(status)
   let selected
   try {
-    selected = await request
+    editions ??= await load("manuals")
+    if (!status.isConnected) return
+    const id = requested || context.edition || editions[0]
+    const picker = select(
+      "Fassung",
+      editions.map((key) => [key, key]),
+      id,
+      (key) => {
+        location.hash = "manual/" + key
+      },
+    )
+    const controls = node("div", picker)
+    controls.className = "checkFilters"
+    root.prepend(controls)
+    if (!editions.includes(id)) {
+      status.textContent = "Fassung nicht verfügbar."
+      return
+    }
+    selected = manuals.get(id) ?? (await load("manual-" + id))
+    if (selected.id !== id || !Array.isArray(selected.sections)) throw Error()
+    manuals.set(id, selected)
   } catch {
-    if (manuals.get(doc.id) === request) manuals.delete(doc.id)
     if (!status.isConnected) return
     const retry = node("button", "Erneut versuchen")
-    retry.onclick = () => manual({ root, doc, picker, findings, openFinding })
+    retry.onclick = () => manual(requested)
     status.replaceChildren("Handbuch nicht geladen. ", retry)
     return
   }
   if (!status.isConnected) return
   status.remove()
-  const ids = new Set(flatten(doc.outline).map(([id]) => id))
-  const address = (id, block) => anchor(doc.id, id, block)
-  root.append(node("h2", selected.name + " · " + doc.date))
+  context.edition = selected.id
+  const address = (id, block) => anchor(selected.id, id, block)
+  root.append(node("h2", selected.name + " · " + selected.versionDate))
+  function identifiers(items) {
+    return items.flatMap((s) => [s.id, ...identifiers(s.children ?? [])])
+  }
+  const ids = identifiers(selected.sections)
+    .filter((id) => id.length > 1 && /[.\d]/u.test(id))
+    .sort((a, b) => b.length - a.length)
+    .map((id) => id.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
+  const reference = !ids.length
+    ? undefined
+    : new RegExp("(?<![\\p{L}\\p{N}_.])(" + ids.join("|") + ")(?![\\p{L}\\p{N}_]|\\.[\\p{L}\\p{N}])", "gu")
   function linked(text) {
     return String(text ?? "")
-      .split(/(?<![\p{L}\d.])((?:[A-E]|0)(?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)/gu)
-      .map((part, i) => (i % 2 && ids.has(part) ? manualLink(part, address(part)) : part))
+      .split(reference)
+      .map((part, i) => (i % 2 ? manualLink(part, address(part)) : part))
   }
   function block(b, part, noteId) {
     let count = 0
@@ -418,34 +386,31 @@ async function manual({ root, doc, picker, findings, openFinding }) {
       .querySelector("figure")
       .append(manualLink(label + target.querySelector("figcaption").textContent, target.id))
   }
-  for (const entry of findings) {
-    const f = entry.finding
-    const marked = new Set()
-    for (const where of [f.location, ...f.sources.map((s) => s.location), f.target]) {
-      const target = nodes.get(sourceAnchor(doc.id, where)) ?? nodes.get(address(where.split(" · ")[0]))
-      if (!target || marked.has(target)) continue
-      marked.add(target)
-      const link = manualLink(f.rule + " · Mangelverdacht", "check")
-      link.onclick = () => openFinding(entry)
-      link.className = "marker"
-      target.append(link)
-    }
-  }
   root.append(article)
-  root.dataset.manual = doc.id
+  root.dataset.manual = selected.id
   jump()
+  try {
+    const [{ markFindings }, data] = await results()
+    if (article.isConnected) markFindings(selected, nodes, data, node)
+  } catch {
+    // The manual remains usable without results.
+  }
 }
 
-let reviewData
-async function load(name) {
-  const response = await fetch(name + ".json", { cache: "no-cache" })
-  if (!response.ok) throw new Error(name)
-  const data = await response.json()
-  if (name === "review" ? !Array.isArray(data.documents) || !data.rules : !Array.isArray(data.runs))
-    throw new Error(name)
-  return data
+let pending
+function results() {
+  return (pending ??= Promise.all([import("./check.js"), load("review")])
+    .then(([ui, data]) => {
+      if (!Array.isArray(data.documents) || !data.rules) throw Error()
+      return [ui, { ...data, runs: [] }]
+    })
+    .catch((error) => {
+      pending = undefined
+      throw error
+    }))
 }
 
+let validation
 async function render() {
   const hash = location.hash
   const [route, ...selection] = hash.slice(1).split("/")
@@ -463,21 +428,23 @@ async function render() {
   }[page]
   for (const link of document.querySelectorAll("nav a"))
     link.ariaCurrent = link.hash === "#" + page ? "page" : null
+  if (page === "manual") return manual(selection[0])
   view.replaceChildren("Ergebnisse werden geladen …")
   try {
-    reviewData ??= Object.assign({}, ...(await Promise.all([load("review"), load("validation")])))
+    const [{ check }, data] = await results()
+    validation ??= await load("validation")
+    if (!Array.isArray(validation.runs)) throw Error()
     if (hash !== location.hash) return
     view.replaceChildren()
     check({
-      manual,
+      context,
+      sectionLabel,
       htmlBlock,
-      data: reviewData,
+      data: { ...data, runs: validation.runs },
       view,
       node,
       select,
       table,
-      labels: RESULT_LABELS,
-      capabilities: RULE_CAPABILITIES,
       page,
       selection,
     })

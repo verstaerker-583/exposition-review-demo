@@ -32,12 +32,62 @@ const state = {
   filter: "",
   focus: "",
 }
-const numbered = (id) => /^[A-Z0-9](?:\.|$)/.test(id)
-export function sectionLabel(id, title) {
-  return numbered(id) ? id + " " + title : title
+const labels = {
+  finding: "Mangelverdacht",
+  clear: "Unauffällig",
+  technical: "Nicht prüfbar",
+  failed: "Prüfung fehlgeschlagen",
+}
+const capabilities = {
+  C01: [
+    "Widersprüchliche Angaben",
+    "48",
+    "Widersprechen sich Werte, Fristen oder Zuordnungen für denselben Sachverhalt?",
+    "Schwerpunkt sind Empfänger, Versandwege und Fristen.",
+  ],
+  C02: [
+    "Widersprüchliche Vorgaben",
+    "45",
+    "Schließen sich Zuständigkeiten, Befugnisse oder Verfahrensvorgaben unter denselben Bedingungen aus?",
+  ],
+  C03: [
+    "Fehlendes Verweisziel",
+    "08",
+    "Gibt es den genannten Abschnitt in dieser Fassung?",
+    "Bei mehrdeutigen Formularnummern bleibt das Ziel offen.",
+  ],
+  C04: [
+    "Unpassendes Verweisziel",
+    "51",
+    "Enthält der Zielabschnitt die angekündigte Information oder das benötigte Verfahren?",
+    "Prüfen Sie Diagramme und mehrteilige Verweise auch bei unauffälligem Ergebnis.",
+  ],
+  H01: [
+    "Unvollständige Angaben",
+    "18",
+    "Stimmt die Zahl der angekündigten Listeneinträge und Diagramme? Sind die angekündigten Tabellenfelder ausgefüllt?",
+  ],
+  H02: [
+    "Fehlende Zahlenwerte",
+    "20",
+    "Fehlen erforderliche Zahlenwerte oder bleibt ein Grenzwert ohne Zuordnung?",
+    "Geprüft werden kurze, ausdrücklich vollständige Fallunterscheidungen. Zuständigkeiten sind ausgenommen.",
+  ],
+  H03: [
+    "Unterbrochene Prozesspfade",
+    "23",
+    "Sind alle Schritte im bestätigten Diagramm erreichbar? Fehlen Ausgänge oder bleiben Anschlüsse offen?",
+    "Geprüft werden kurze Diagramme mit Schleifen, fehlendem Nein-Zweig oder vorgeschriebenem Rückweg.",
+  ],
+  H04: [
+    "Unklare Prozessübergänge",
+    "26",
+    "Sind die Voraussetzungen für den nächsten Schritt auch auf alternativen Wegen erfüllt?",
+    "Die lokale Prüfung umfasst kurze Genehmigungsabläufe ohne Diagramme.",
+  ],
 }
 
-export function sourceAnchor(edition, location) {
+function sourceAnchor(edition, location) {
   const [id, part] = location.split(" · ")
   const block = /^Block ([0-9]+)$/.exec(part)?.[1]
   return ["manual", edition, id, block].filter(Boolean).join("/")
@@ -101,16 +151,50 @@ function bookFor(doc) {
   return book
 }
 
+function prepared(doc) {
+  return prepareChecks(doc, state.includeModel, session, state.useSaved, bookFor(doc).imported)
+}
+function openFinding(entry) {
+  Object.assign(state, {
+    edition: entry.finding.edition,
+    focus: entry.finding.id,
+    chapter: "",
+    rule: "",
+    status: "finding",
+  })
+}
+export function markFindings(manual, nodes, data, node) {
+  const doc = data.documents.find((d) => d.id === manual.id)
+  if (!doc || manual.versionDate !== doc.date) return
+  const shape = (items) => items.map((s) => [s.id, s.title, shape(s.children ?? [])])
+  if (JSON.stringify(shape(manual.sections)) !== JSON.stringify(doc.outline)) return
+  const { plans, rows } = prepared(doc)
+  const { current } = reviewEntries(data, doc, plans, rows, [])
+  for (const entry of current) {
+    const f = entry.finding
+    const marked = new Set()
+    for (const where of [f.location, ...f.sources.map((s) => s.location), f.target]) {
+      const target = nodes.get(sourceAnchor(doc.id, where)) ?? nodes.get(sourceAnchor(doc.id, section(where)))
+      if (!target || marked.has(target)) continue
+      marked.add(target)
+      const link = node("a", f.rule + " · Mangelverdacht")
+      link.href = "#check"
+      link.onclick = () => openFinding(entry)
+      link.className = "marker"
+      target.append(link)
+    }
+  }
+}
+
 export function check({
-  manual,
+  context,
+  sectionLabel,
   htmlBlock,
   data,
   view,
   node,
   select,
   table,
-  labels,
-  capabilities,
   page,
   selection,
 }) {
@@ -129,11 +213,7 @@ export function check({
     ].join("/")
   }
   const [edition, rule, status, mode, saved, chapter, group, filter] = selection
-  if (
-    page !== "manual" &&
-    data.documents.some((d) => d.id === edition) &&
-    (status === "" || Object.hasOwn(metrics, status))
-  ) {
+  if (data.documents.some((d) => d.id === edition) && (status === "" || Object.hasOwn(metrics, status))) {
     Object.assign(state, {
       edition,
       rule,
@@ -147,7 +227,8 @@ export function check({
     })
   }
   if (page === "comparison" && Object.hasOwn(metrics, edition)) state.status = edition
-  if (page === "manual" && data.documents.some((d) => d.id === edition)) state.edition = edition
+  if (!edition && data.documents.some((d) => d.id === context.edition) && state.edition !== context.edition)
+    Object.assign(state, { edition: context.edition, chapter: "", focus: "", filter: "" })
   state.edition ||= data.documents[0].id
   const root = node("div")
   root.className = "checks " + page
@@ -165,14 +246,15 @@ export function check({
     draw()
   }
   function draw(message = "") {
-    const { edition, includeModel, useSaved, group } = state
+    const { edition, includeModel, useSaved } = state
+    context.edition = edition
     const doc = data.documents.find((d) => d.id === edition)
     const outline = flatten(doc.outline)
     const index = new Map(outline.map(([id], i) => [id, i]))
     function locationLabel(value) {
       return value
         .split(" · ")
-        .map((id) => (numbered(id) ? id : (outline[index.get(id)]?.[1] ?? id)))
+        .map((id) => sectionLabel(id, outline[index.get(id)]?.[1] ?? id, true))
         .join(" · ")
     }
     if (!index.has(state.chapter)) state.chapter = ""
@@ -181,7 +263,6 @@ export function check({
       const hash = route(page, state)
       if (location.hash !== hash) history.replaceState(null, "", hash)
     }
-    const prepared = (d) => prepareChecks(d, includeModel, session, useSaved, bookFor(d).imported)
     const book = bookFor(doc)
     const save = (records, imported) => {
       book.save(records, imported)
@@ -192,7 +273,6 @@ export function check({
       data.documents.map((d) => [d.id, d.id]),
       edition,
       (v) => {
-        if (page === "manual") history.replaceState(null, "", "#manual/" + v)
         change({ edition: v, chapter: "", focus: "", filter: "" })
       },
     )
@@ -227,7 +307,7 @@ export function check({
     const controls = node("div")
     controls.className = "checkFilters"
     root.replaceChildren()
-    if (page !== "manual") root.append(bar)
+    root.append(bar)
     root.append(controls)
     if (message) root.append(node("p", message))
     if (page === "comparison") {
@@ -274,19 +354,9 @@ export function check({
     const { plans, rows, requests: jobs } = prepared(doc)
     const entriesForDoc = reviewEntries(data, doc, plans, rows, book.records)
     const { sources, latest, current, byId } = entriesForDoc
-    function openFinding(entry) {
-      Object.assign(state, {
-        focus: entry.finding.id,
-        group: state.group || (entry.rating === "open" ? "" : "chapter"),
-        chapter: "",
-        rule: "",
-        status: "finding",
-      })
-    }
-    if (page === "manual") {
-      manual({ root, doc, picker, findings: current, openFinding })
-      return
-    }
+    const focused = byId.get(state.focus)
+    if (page === "check" && focused && focused.rating !== "open" && !state.group) state.group = "chapter"
+    const { group } = state
     function edit(entry, values) {
       Object.assign(entry, values, { clientId, updated: new Date().toISOString() })
       save(book.records.includes(entry) ? book.records : [...book.records, entry])
@@ -426,7 +496,7 @@ export function check({
           ["rule", "Regel"],
         ],
         group,
-        (group) => change({ group }),
+        (group) => change({ group, focus: "" }),
       ),
     )
     if (rule) {
