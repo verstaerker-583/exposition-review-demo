@@ -44,7 +44,7 @@ export function expandDocument(document) {
         if (b.list) lines.push(b.list)
         return lines.map(block)
       }
-      if (b.type !== "address") return block(b)
+      if (!["address", "signature", "assignment"].includes(b.type)) return block(b)
       const lines = b.lines.map((line) => ({
         type: "paragraph",
         text: line.map((part) => part.text ?? part).join(""),

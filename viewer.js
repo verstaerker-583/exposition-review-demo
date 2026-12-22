@@ -131,19 +131,21 @@ function htmlBlock(b, linked = (text) => [text ?? ""]) {
     if (b.text) note.append(" ", ...linked(b.text))
     return note
   }
-  if (b.type === "citation" || b.type === "documentInfo") {
-    const line = node(
-      "p",
-      ...b.parts.map((part) => {
-        if (typeof part === "string") return part
-        const value = node(part.field === "title" ? "cite" : "span", part.text)
-        value.dataset.field = part.field
-        return value
-      }),
-    )
-    line.className = b.type
-    if (b.emphasis) line.style.fontWeight = "bold"
-    return line
+  if (["citation", "documentInfo", "signature", "assignment"].includes(b.type)) {
+    const paragraph = (parts) =>
+      node(
+        "p",
+        ...parts.map((part) => {
+          if (typeof part === "string") return part
+          const value = node(part.field === "title" ? "cite" : "span", part.text)
+          value.dataset.field = part.field
+          return value
+        }),
+      )
+    const content = b.lines ? node("div", ...b.lines.map(paragraph)) : paragraph(b.parts)
+    content.className = b.type
+    if (b.emphasis) content.style.fontWeight = "bold"
+    return content
   }
   if (b.type === "address")
     return node("address", ...b.lines.map((line) => node("div", ...line.map(contactPart))))
@@ -383,7 +385,8 @@ async function manual({ root, doc, picker, findings, openFinding }) {
         const part = node("div")
         part.prepend(b === heading ? title : block(b, part))
         let targets = [part]
-        if (b.type === "address" && !b.singleParagraph) targets = part.firstChild.children
+        if (["address", "signature", "assignment"].includes(b.type) && !b.singleParagraph)
+          targets = part.firstChild.children
         if (b.type === "definition") {
           const [term, body] = part.firstChild.children
           targets = [term, ...Array.from(body.children).slice(b.inline ? 1 : 0)]
