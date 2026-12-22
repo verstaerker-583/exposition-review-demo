@@ -493,7 +493,7 @@ export function check({
         [
           ["", "Keine"],
           ["chapter", "Kapitel"],
-          ["rule", "Regel"],
+          ["rule", "Prüfdimension"],
         ],
         group,
         (group) => change({ group, focus: "" }),

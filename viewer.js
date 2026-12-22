@@ -260,7 +260,17 @@ async function manual(requested) {
   status.remove()
   context.edition = selected.id
   const address = (id, block) => anchor(selected.id, id, block)
-  root.append(node("h2", selected.name + " · " + selected.versionDate))
+  const label = selected.name + " · " + selected.versionDate
+  const source = selected.source?.url
+  const heading = node("h2")
+  if (typeof source === "string" && /^https?:\/\//i.test(source)) {
+    const link = node("a", label)
+    link.href = source
+    link.title = "Original öffnen"
+    link.rel = "noreferrer"
+    heading.append(link)
+  } else heading.append(label)
+  root.append(heading)
   function identifiers(items) {
     return items.flatMap((s) => [s.id, ...identifiers(s.children ?? [])])
   }

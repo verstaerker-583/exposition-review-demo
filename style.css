@@ -54,8 +54,7 @@ main {
 }
 small,
 label,
-th,
-footer {
+th {
   font-size: 14px;
   color: #526878;
 }
@@ -122,11 +121,6 @@ td a {
   display: block;
   color: #006858;
   text-underline-offset: 4px;
-}
-footer {
-  margin-top: 32px;
-  border-top: 1px solid #d5dfe5;
-  padding-top: 18px;
 }
 .status {
   font-weight: 650;
