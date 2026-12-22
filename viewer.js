@@ -1,5 +1,5 @@
-import {flatten} from "./review.js"
-import {check,sourceAnchor} from "./check.js"
+import { flatten } from "./review.js"
+import { check, sourceAnchor } from "./check.js"
 const view = document.querySelector("#view")
 const title = document.querySelector("h1")
 
@@ -18,281 +18,372 @@ function select(label, options, value, change) {
 }
 
 function table(headers, rows) {
-  const container = node("div", node("table",
-    node("thead", node("tr", ...headers.map(h => node("th", h)))),
-    node("tbody", ...rows.map(row => node("tr", ...row.map((c,i) => {const cell=node("td",c);cell.dataset.label=headers[i];return cell}))))))
+  const container = node(
+    "div",
+    node(
+      "table",
+      node("thead", node("tr", ...headers.map((h) => node("th", h)))),
+      node(
+        "tbody",
+        ...rows.map((row) =>
+          node(
+            "tr",
+            ...row.map((c, i) => {
+              const cell = node("td", c)
+              cell.dataset.label = headers[i]
+              return cell
+            }),
+          ),
+        ),
+      ),
+    ),
+  )
   container.className = "scroll"
   return container
 }
 
-const RESULT_LABELS={finding:"Mangelverdacht",clear:"Unauffällig",technical:"Nicht prüfbar",failed:"Prüfung fehlgeschlagen"}
-const RULE_CAPABILITIES={
-  C01:["Widersprüchliche Angaben","48","Empfänger, Versandwege und Fristen für denselben Sachverhalt."],
-  C02:["Widersprüchliche Festlegungen","45","Unvereinbare Vorgaben für denselben Vorgang."],
-  C03:["Fehlende Verweisziele","08","Existiert der genannte Abschnitt im Handbuch?"],
-  C04:["Fachlich unpassende Verweisziele","51","Diagramme und mehrteilige Verweise auch bei Entwarnung fachlich prüfen."],
-  H01:["Unvollständige Inhalte","18","Anzahl angekündigter Listeneinträge und Diagramme sowie Belegung zugesagter Tabellenfelder."],
-  H02:["Fehlende quantitative Festlegungen","20","Größen und Grenzwerte in kurzen, ausdrücklich vollständigen Fallaufteilungen. Zuständigkeiten sind ausgenommen."],
-  H03:["Unterbrochene Prozesspfade","23","Kurze Prozessdiagramme mit Schleifen, fehlendem Nein-Zweig oder gefordertem Rückweg."],
-  H04:["Nicht nachvollziehbare Prozessübergänge","26","Die lokale Prüfung umfasst kurze Genehmigungsabläufe ohne Diagramme."]
+const RESULT_LABELS = {
+  finding: "Mangelverdacht",
+  clear: "Unauffällig",
+  technical: "Nicht prüfbar",
+  failed: "Prüfung fehlgeschlagen",
+}
+const RULE_CAPABILITIES = {
+  C01: ["Widersprüchliche Angaben", "48", "Empfänger, Versandwege und Fristen für denselben Sachverhalt."],
+  C02: ["Widersprüchliche Festlegungen", "45", "Unvereinbare Vorgaben für denselben Vorgang."],
+  C03: ["Fehlende Verweisziele", "08", "Existiert der genannte Abschnitt im Handbuch?"],
+  C04: [
+    "Fachlich unpassende Verweisziele",
+    "51",
+    "Diagramme und mehrteilige Verweise auch bei Entwarnung fachlich prüfen.",
+  ],
+  H01: [
+    "Unvollständige Inhalte",
+    "18",
+    "Anzahl angekündigter Listeneinträge und Diagramme sowie Belegung zugesagter Tabellenfelder.",
+  ],
+  H02: [
+    "Fehlende quantitative Festlegungen",
+    "20",
+    "Größen und Grenzwerte in kurzen, ausdrücklich vollständigen Fallaufteilungen. Zuständigkeiten sind ausgenommen.",
+  ],
+  H03: [
+    "Unterbrochene Prozesspfade",
+    "23",
+    "Kurze Prozessdiagramme mit Schleifen, fehlendem Nein-Zweig oder gefordertem Rückweg.",
+  ],
+  H04: [
+    "Nicht nachvollziehbare Prozessübergänge",
+    "26",
+    "Die lokale Prüfung umfasst kurze Genehmigungsabläufe ohne Diagramme.",
+  ],
 }
 
-
-function htmlBlock(b,linked=text=>[text??""]){
-  const block=part=>htmlBlock(part,linked)
-  if(typeof b==="string")return node("p",...linked(b))
-  if(b.type==="checkboxGroup")return node("div",...b.lines.map(line=>node("div",...linked(line))))
-  if(b.type==="formLine")return node("p",...b.parts.flatMap(part=>{
-    if(typeof part==="string")return linked(part)
-    const field=node("span")
-    field.className="formField"
-    field.setAttribute("role","img")
-    field.setAttribute("aria-label","Formularfeld")
-    return field
-  }))
-  if(b.type==="paragraph")return b.emphasis==="strong"?node("p",node("b",...linked(b.text))):node("p",...linked(b.text))
-  if(b.type==="list"){
-    const list=node(b.style==="ordered"?"ol":"ul")
-    if(b.start)list.start=b.start
-    for(const [i,item] of b.items.entries()){
-      const li=node("li",...linked(item.text??item),...(item.children??[]).map(block))
-      const marker=item.marker??b.marker?.replace(/^1/,String((b.start??1)+i))
-      if(marker)li.dataset.marker=marker==="o"?"○":marker==="·"?"•":marker
-      if(item.marker&&/^\d/.test(item.marker))li.value=parseInt(item.marker,10)
+function htmlBlock(b, linked = (text) => [text ?? ""]) {
+  const block = (part) => htmlBlock(part, linked)
+  if (typeof b === "string") return node("p", ...linked(b))
+  if (b.type === "checkboxGroup") return node("div", ...b.lines.map((line) => node("div", ...linked(line))))
+  if (b.type === "formLine")
+    return node(
+      "p",
+      ...b.parts.flatMap((part) => {
+        if (typeof part === "string") return linked(part)
+        const field = node("span")
+        field.className = "formField"
+        field.setAttribute("role", "img")
+        field.setAttribute("aria-label", "Formularfeld")
+        return field
+      }),
+    )
+  if (b.type === "paragraph")
+    return b.emphasis === "strong" ? node("p", node("b", ...linked(b.text))) : node("p", ...linked(b.text))
+  if (b.type === "list") {
+    const list = node(b.style === "ordered" ? "ol" : "ul")
+    if (b.start) list.start = b.start
+    for (const [i, item] of b.items.entries()) {
+      const li = node("li", ...linked(item.text ?? item), ...(item.children ?? []).map(block))
+      const marker = item.marker ?? b.marker?.replace(/^1/, String((b.start ?? 1) + i))
+      if (marker) li.dataset.marker = marker === "o" ? "○" : marker === "·" ? "•" : marker
+      if (item.marker && /^\d/.test(item.marker)) li.value = parseInt(item.marker, 10)
       list.append(li)
     }
     return list
   }
-  if(b.type==="table"){
-    const grid=node("table")
-    if(b.caption)grid.append(node("caption",b.caption))
-    function cell(c,i){
-      if(typeof c==="boolean"){
-        const mark=node("abbr",c?(b.uppercaseMarks?.includes(i+1)?"X":"x"):"-")
-        mark.title=c?"Ja":"Nein"
+  if (b.type === "table") {
+    const grid = node("table")
+    if (b.caption) grid.append(node("caption", b.caption))
+    function cell(c, i) {
+      if (typeof c === "boolean") {
+        const mark = node("abbr", c ? (b.uppercaseMarks?.includes(i + 1) ? "X" : "x") : "-")
+        mark.title = c ? "Ja" : "Nein"
         return [mark]
       }
-      if(c?.type==="formLine")return [block(c)]
-      if(c?.text===null)return []
-      return c?.blocks?c.blocks.map(block):linked(c?.text??c,c)
+      if (c?.type === "formLine") return [block(c)]
+      if (c?.text === null) return []
+      return c?.blocks ? c.blocks.map(block) : linked(c?.text ?? c, c)
     }
-    function heading(cells,group=false){
-      return node("tr",...cells.map((c,i)=>{
-        const label=c?.rowAxis?[c.columnAxis,node("br"),c.rowAxis]:cell(c,i)
-        const th=node(c==null||c?.text===null||c?.rowAxis||group&&i?"td":"th",...label)
-        if(th.tagName==="TH")th.scope=group?"rowgroup":c?.colSpan?"colgroup":"col"
-        if(c?.colSpan)th.colSpan=c.colSpan
-        if(c?.rowSpan)th.rowSpan=c.rowSpan
-        return th
-      }))
+    function heading(cells, group = false) {
+      return node(
+        "tr",
+        ...cells.map((c, i) => {
+          const label = c?.rowAxis ? [c.columnAxis, node("br"), c.rowAxis] : cell(c, i)
+          const th = node(c == null || c?.text === null || c?.rowAxis || (group && i) ? "td" : "th", ...label)
+          if (th.tagName === "TH") th.scope = group ? "rowgroup" : c?.colSpan ? "colgroup" : "col"
+          if (c?.colSpan) th.colSpan = c.colSpan
+          if (c?.rowSpan) th.rowSpan = c.rowSpan
+          return th
+        }),
+      )
     }
-    const heads=b.headerRows??(b.columns?[b.columns]:[])
-    if(heads.length)grid.append(node("thead",...heads.map(h=>heading(h))))
-    const rows=b.rows.map(cells=>node("tr",...cells.map((c,i)=>{
-      const label=b.rowHeader===i+1&&c!=null
-      const td=node(label?"th":"td",...cell(c,i))
-      if(label)td.scope="row"
-      return td
-    })))
-    for(const n of b.deletedRows??[])for(const td of rows[n-1].cells){
-      if(td.textContent)td.replaceChildren(node("del",...td.childNodes))
+    const heads = b.headerRows ?? (b.columns ? [b.columns] : [])
+    if (heads.length) grid.append(node("thead", ...heads.map((h) => heading(h))))
+    const rows = b.rows.map((cells) =>
+      node(
+        "tr",
+        ...cells.map((c, i) => {
+          const label = b.rowHeader === i + 1 && c != null
+          const td = node(label ? "th" : "td", ...cell(c, i))
+          if (label) td.scope = "row"
+          return td
+        }),
+      ),
+    )
+    for (const n of b.deletedRows ?? [])
+      for (const td of rows[n - 1].cells) {
+        if (td.textContent) td.replaceChildren(node("del", ...td.childNodes))
+      }
+    const cells = rows.map((row) => Array.from(row.cells))
+    for (const [r, c, n] of b.rowSpans ?? []) {
+      const extra = b.subheaders?.filter((h) => h.before > r && h.before < r + n).length ?? 0
+      cells[r - 1][c - 1].rowSpan = n + extra
+      for (let j = r; j < r + n - 1; j++) cells[j][c - 1].remove()
     }
-    const cells=rows.map(row=>Array.from(row.cells))
-    for(const [r,c,n] of b.rowSpans??[]){
-      const extra=b.subheaders?.filter(h=>h.before>r&&h.before<r+n).length??0
-      cells[r-1][c-1].rowSpan=n+extra
-      for(let j=r;j<r+n-1;j++)cells[j][c-1].remove()
-    }
-    for(const [r,c,n] of b.colSpans??[]){
-      cells[r-1][c-1].colSpan=n
-      for(let j=c;j<c+n-1;j++)cells[r-1][j].remove()
+    for (const [r, c, n] of b.colSpans ?? []) {
+      cells[r - 1][c - 1].colSpan = n
+      for (let j = c; j < c + n - 1; j++) cells[r - 1][j].remove()
     }
     let body
-    const headers=new Map(b.subheaders?.map(h=>[h.before,h]))
-    rows.forEach((row,i)=>{
-      const h=headers.get(i+1)
-      if(!body||h?.rowGroup)grid.append(body=node("tbody"))
-      if(h)body.append(heading(h.cells,h.rowGroup))
+    const headers = new Map(b.subheaders?.map((h) => [h.before, h]))
+    rows.forEach((row, i) => {
+      const h = headers.get(i + 1)
+      if (!body || h?.rowGroup) grid.append((body = node("tbody")))
+      if (h) body.append(heading(h.cells, h.rowGroup))
       body.append(row)
     })
     return grid
   }
 }
 
-const manuals=new Map()
-async function loadManual(doc){
-  const response=await fetch("manual-"+doc.id+".json",{cache:"no-cache"})
-  if(!response.ok)throw Error()
-  const manual=await response.json()
-  const shape=items=>items.map(s=>[s.id,s.title,shape(s.children??[])])
-  if(manual.id!==doc.id||manual.versionDate!==doc.date||
-    JSON.stringify(shape(manual.sections))!==JSON.stringify(doc.outline))throw Error()
+const manuals = new Map()
+async function loadManual(doc) {
+  const response = await fetch("manual-" + doc.id + ".json", { cache: "no-cache" })
+  if (!response.ok) throw Error()
+  const manual = await response.json()
+  const shape = (items) => items.map((s) => [s.id, s.title, shape(s.children ?? [])])
+  if (
+    manual.id !== doc.id ||
+    manual.versionDate !== doc.date ||
+    JSON.stringify(shape(manual.sections)) !== JSON.stringify(doc.outline)
+  )
+    throw Error()
   return manual
 }
-const anchor=(edition,id,block)=>["manual",edition,id,block].filter(Boolean).join("/")
-function manualLink(label,id){
-  const link=node("a",label)
-  link.href="#"+id
+const anchor = (edition, id, block) => ["manual", edition, id, block].filter(Boolean).join("/")
+function manualLink(label, id) {
+  const link = node("a", label)
+  link.href = "#" + id
   return link
 }
-function jump(){
-  const key=location.hash.slice(1)
-  const target=document.getElementById(key)??document.getElementById(key.split("/").slice(0,3).join("/"))
-  if(target)target.scrollIntoView()
+function jump() {
+  const key = location.hash.slice(1)
+  const target = document.getElementById(key) ?? document.getElementById(key.split("/").slice(0, 3).join("/"))
+  if (target) target.scrollIntoView()
 }
 
-async function manual({root,doc,picker,findings,openFinding}){
-  const controls=node("div",picker)
-  controls.className="checkFilters"
-  const status=node("p","Handbuch wird geladen …")
-  status.setAttribute("role","status")
+async function manual({ root, doc, picker, findings, openFinding }) {
+  const controls = node("div", picker)
+  controls.className = "checkFilters"
+  const status = node("p", "Handbuch wird geladen …")
+  status.setAttribute("role", "status")
   delete root.dataset.manual
-  root.replaceChildren(controls,status)
-  if(!manuals.has(doc.id))manuals.set(doc.id,loadManual(doc))
-  const request=manuals.get(doc.id)
+  root.replaceChildren(controls, status)
+  if (!manuals.has(doc.id)) manuals.set(doc.id, loadManual(doc))
+  const request = manuals.get(doc.id)
   let selected
-  try{
-    selected=await request
-  }catch{
-    if(manuals.get(doc.id)===request)manuals.delete(doc.id)
-    if(!status.isConnected)return
-    const retry=node("button","Erneut versuchen")
-    retry.onclick=()=>manual({root,doc,picker,findings,openFinding})
-    status.replaceChildren("Handbuch konnte nicht geladen werden. ",retry)
+  try {
+    selected = await request
+  } catch {
+    if (manuals.get(doc.id) === request) manuals.delete(doc.id)
+    if (!status.isConnected) return
+    const retry = node("button", "Erneut versuchen")
+    retry.onclick = () => manual({ root, doc, picker, findings, openFinding })
+    status.replaceChildren("Handbuch konnte nicht geladen werden. ", retry)
     return
   }
-  if(!status.isConnected)return
+  if (!status.isConnected) return
   status.remove()
-  const ids=new Set(flatten(doc.outline).map(([id])=>id))
-  const address=(id,block)=>anchor(doc.id,id,block)
-  root.append(node("h2",selected.name+" · "+doc.date))
-  function linked(text){
-    return String(text??"").split(/(?<![\p{L}\d.])((?:[A-E]|0)(?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)/gu)
-      .map((part,i)=>i%2&&ids.has(part)?manualLink(part,address(part)):part)
+  const ids = new Set(flatten(doc.outline).map(([id]) => id))
+  const address = (id, block) => anchor(doc.id, id, block)
+  root.append(node("h2", selected.name + " · " + doc.date))
+  function linked(text) {
+    return String(text ?? "")
+      .split(/(?<![\p{L}\d.])((?:[A-E]|0)(?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)/gu)
+      .map((part, i) => (i % 2 && ids.has(part) ? manualLink(part, address(part)) : part))
   }
-  function block(b,part){
-    let count=0
-    function notes(items=[]){
-      return items.map(({marker,text})=>{
-        const body=node("p",node("sup",marker),node("span",...linked(text)))
-        body.id=part.id+"/note"+(++count)
-        body.className="footnote"
-        body.tabIndex=-1
-        return {marker,text,body}
+  function block(b, part) {
+    let count = 0
+    function notes(items = []) {
+      return items.map(({ marker, text }) => {
+        const body = node("p", node("sup", marker), node("span", ...linked(text)))
+        body.id = part.id + "/note" + ++count
+        body.className = "footnote"
+        body.tabIndex = -1
+        return { marker, text, body }
       })
     }
-    const group=notes(b.footnotes)
-    const markers=[...group].sort((a,b)=>b.marker.length-a.marker.length)
-    function annotated(text,cell){
-      if(!text)return [""]
-      const own=notes(cell?.footnotes)
-      const candidates=own.length?own:markers
-      const note=candidates.find(({marker})=>text.endsWith(marker)&&
-        (!/^\d/.test(marker)||(text===marker||text.endsWith(" "+marker))))??own.find(n=>text.includes(n.marker))
-      if(!note)return linked(text)
-      const {marker,body}=note
-      const at=text.lastIndexOf(marker)
-      const link=manualLink(marker,body.id)
-      link.title=note.text
-      link.setAttribute("aria-label","Fußnote "+marker)
-      const before=text.slice(0,at).trimEnd()
-      const box=before.match(/[☑☐]$/)?.[0]
-      return [...annotated(box?before.slice(0,-1).trimEnd():before),...(box?[" "+box+" "]:[]),node("sup",link),
-        ...linked(text.slice(at+marker.length)),...own.map(n=>n.body)]
+    const group = notes(b.footnotes)
+    const markers = [...group].sort((a, b) => b.marker.length - a.marker.length)
+    function annotated(text, cell) {
+      if (!text) return [""]
+      const own = notes(cell?.footnotes)
+      const candidates = own.length ? own : markers
+      const note =
+        candidates.find(
+          ({ marker }) =>
+            text.endsWith(marker) && (!/^\d/.test(marker) || text === marker || text.endsWith(" " + marker)),
+        ) ?? own.find((n) => text.includes(n.marker))
+      if (!note) return linked(text)
+      const { marker, body } = note
+      const at = text.lastIndexOf(marker)
+      const link = manualLink(marker, body.id)
+      link.title = note.text
+      link.setAttribute("aria-label", "Fußnote " + marker)
+      const before = text.slice(0, at).trimEnd()
+      const box = before.match(/[☑☐]$/)?.[0]
+      return [
+        ...annotated(box ? before.slice(0, -1).trimEnd() : before),
+        ...(box ? [" " + box + " "] : []),
+        node("sup", link),
+        ...linked(text.slice(at + marker.length)),
+        ...own.map((n) => n.body),
+      ]
     }
-    const content=htmlBlock(b,annotated)
-    if(content){
-      part.append(...group.map(n=>n.body))
+    const content = htmlBlock(b, annotated)
+    if (content) {
+      part.append(...group.map((n) => n.body))
       return content
     }
-    if(b.type==="tableOfContents"){
-      const list=node("ul",...b.entries.map(({number,title,target})=>
-        node("li",manualLink(number+" · "+title,address(target)))))
-      list.className="toc"
+    if (b.type === "tableOfContents") {
+      const list = node(
+        "ul",
+        ...b.entries.map(({ number, title, target }) =>
+          node("li", manualLink(number + " · " + title, address(target))),
+        ),
+      )
+      list.className = "toc"
       return list
     }
-    if(b.type==="referenceIndex")return node("ul",...b.entries.map(x=>node("li",x)))
-    if(b.type==="flowchart"){
-      const chart=node("figure",node("figcaption",b.title||"Diagramm"," · Textansicht"))
-      const names=new Map((b.nodes??[]).map(n=>[n.id,n.text||n.id]))
-      const steps=node("ul")
-      for(const [id,title] of names){
-        const links=(b.edges??[]).filter(e=>e.from===id).map(e=>(e.label?e.label+" → ":"")+(names.get(e.to)??e.to))
-        steps.append(node("li",...linked(title),links.length?" → "+links.join(" · "):""))
+    if (b.type === "referenceIndex") return node("ul", ...b.entries.map((x) => node("li", x)))
+    if (b.type === "flowchart") {
+      const chart = node("figure", node("figcaption", b.title || "Diagramm", " · Textansicht"))
+      const names = new Map((b.nodes ?? []).map((n) => [n.id, n.text || n.id]))
+      const steps = node("ul")
+      for (const [id, title] of names) {
+        const links = (b.edges ?? [])
+          .filter((e) => e.from === id)
+          .map((e) => (e.label ? e.label + " → " : "") + (names.get(e.to) ?? e.to))
+        steps.append(node("li", ...linked(title), links.length ? " → " + links.join(" · ") : ""))
       }
       chart.append(steps)
-      if(b.note)chart.append(node("p",b.note))
+      if (b.note) chart.append(node("p", b.note))
       return chart
     }
-    return node("p",b.text||b.title||"Siehe Original-PDF")
+    return node("p", b.text || b.title || "Siehe Original-PDF")
   }
-  const article=node("article")
-  const nodes=new Map()
-  function sections(items,depth){
-    for(const s of items){
-      const title=node("h"+Math.min(depth,6),s.id+" "+s.title)
-      title.id=address(s.id)
-      nodes.set(title.id,title)
+  const article = node("article")
+  const nodes = new Map()
+  function sections(items, depth) {
+    for (const s of items) {
+      const title = node("h" + Math.min(depth, 6), s.id + " " + s.title)
+      title.id = address(s.id)
+      nodes.set(title.id, title)
       article.append(title)
-      for(const [i,b] of s.blocks.entries()){
-        const part=node("div")
-        part.id=address(s.id,i+1)
-        part.prepend(block(b,part))
-        nodes.set(part.id,part)
+      for (const [i, b] of s.blocks.entries()) {
+        const part = node("div")
+        part.id = address(s.id, i + 1)
+        part.prepend(block(b, part))
+        nodes.set(part.id, part)
         article.append(part)
       }
-      sections(s.children??[],depth+1)
+      sections(s.children ?? [], depth + 1)
     }
   }
-  sections(selected.sections,2)
-  for(const entry of findings){
-    const f=entry.finding
-    const marked=new Set()
-    for(const where of [f.location,...f.sources.map(s=>s.location),f.target]){
-      const target=nodes.get(sourceAnchor(doc.id,where))??nodes.get(address(where.split(" · ")[0]))
-      if(!target||marked.has(target))continue
+  sections(selected.sections, 2)
+  for (const entry of findings) {
+    const f = entry.finding
+    const marked = new Set()
+    for (const where of [f.location, ...f.sources.map((s) => s.location), f.target]) {
+      const target = nodes.get(sourceAnchor(doc.id, where)) ?? nodes.get(address(where.split(" · ")[0]))
+      if (!target || marked.has(target)) continue
       marked.add(target)
-      const link=manualLink(f.rule+" · Mangelverdacht","check")
-      link.onclick=()=>openFinding(entry)
-      link.className="marker"
+      const link = manualLink(f.rule + " · Mangelverdacht", "check")
+      link.onclick = () => openFinding(entry)
+      link.className = "marker"
       target.append(link)
     }
   }
   root.append(article)
-  root.dataset.manual=doc.id
+  root.dataset.manual = doc.id
   jump()
 }
 
 let reviewData
 async function load(name) {
-  if(name==='review' && reviewData)return reviewData
-  const response = await fetch(name + ".json",{cache:"no-cache"})
+  const response = await fetch(name + ".json", { cache: "no-cache" })
   if (!response.ok) throw new Error(name)
   const data = await response.json()
-  if (name==="review" ? !Array.isArray(data.documents) || !data.rules : !Array.isArray(data.runs)) throw new Error(name)
-  if(name==="review")reviewData=data
+  if (name === "review" ? !Array.isArray(data.documents) || !data.rules : !Array.isArray(data.runs))
+    throw new Error(name)
   return data
 }
 
 async function render() {
   const hash = location.hash
-  const [route,...selection] = hash.slice(1).split("/")
-  const page = ["manual","comparison","protocol"].includes(route) ? route : "check"
-  if(page==="manual"&&selection[0]&&view.firstChild?.dataset?.manual===selection[0]){
+  const [route, ...selection] = hash.slice(1).split("/")
+  const page = ["manual", "comparison", "protocol"].includes(route) ? route : "check"
+  if (page === "manual" && selection[0] && view.firstChild?.dataset?.manual === selection[0]) {
     jump()
     return
   }
-  title.textContent = {manual:"Handbuch",check:"Prüfen",comparison:"Vergleichen",protocol:"Prüfprotokoll"}[page]
+  title.textContent = {
+    manual: "Handbuch",
+    check: "Prüfen",
+    comparison: "Vergleichen",
+    protocol: "Prüfprotokoll",
+  }[page]
   for (const link of document.querySelectorAll("nav a"))
     link.ariaCurrent = link.hash === "#" + page ? "page" : null
   view.replaceChildren("Ergebnisse werden geladen …")
   try {
-    const data = Object.assign({}, ...await Promise.all([load("review"), load("validation")]))
+    reviewData ??= Object.assign({}, ...(await Promise.all([load("review"), load("validation")])))
     if (hash !== location.hash) return
     view.replaceChildren()
-    check({manual,htmlBlock,data,view,node,select,table,labels:RESULT_LABELS,capabilities:RULE_CAPABILITIES,page,selection})
+    check({
+      manual,
+      htmlBlock,
+      data: reviewData,
+      view,
+      node,
+      select,
+      table,
+      labels: RESULT_LABELS,
+      capabilities: RULE_CAPABILITIES,
+      page,
+      selection,
+    })
   } catch {
-    if (hash === location.hash) view.replaceChildren("Ergebnisse konnten nicht geladen werden. Bitte erneut versuchen.")
+    if (hash === location.hash)
+      view.replaceChildren("Ergebnisse konnten nicht geladen werden. Bitte erneut versuchen.")
   }
 }
 

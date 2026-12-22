@@ -1,383 +1,798 @@
-import { diagramEvidence, chartKey, chartLocation, cellText, passages, imagePages, classify } from "./shared.js"
+import {
+  diagramEvidence,
+  chartKey,
+  chartLocation,
+  cellText,
+  passages,
+  imagePages,
+  classify,
+} from "./shared.js"
 
 export const RULES = {
   H03: "Unterbrochene Prozesspfade. Prüfe Erreichbarkeit, Ausgänge und offene Anschlüsse in bestätigten Prozessdiagrammen.",
-  H04: "Nicht nachvollziehbare Prozessübergänge. Prüfe ausdrücklich vorausgesetzte Zustände und alternative Wege anhand der Handbuchbelege."
+  H04: "Nicht nachvollziehbare Prozessübergänge. Prüfe ausdrücklich vorausgesetzte Zustände und alternative Wege anhand der Handbuchbelege.",
 }
-export const MODES = { H03:"local", H04:"mixed" }
+export const MODES = { H03: "local", H04: "mixed" }
 
 // H03: retain page-local identities, including both ends of a repeated step.
-function processPaths({document,lines:context}, tasks) {
-  const {charts,connections}=diagramEvidence(document)
-  const shortcuts=[]
-  const processes=charts.filter(c=>c.kind==="process")
-  const unavailable=new Set()
-  function scan(sections,excluded=false){
-    for(const s of sections){
-      const skip=excluded||s.role||s.reviewStatus
-      for(const p of s.content??[]) for(const b of p.blocks)
-        if(b.type==="flowchart"&&b.kind==="process"&&(skip||p.role||p.reviewStatus||b.role||b.reviewStatus!=="sourceVerified"))
-          unavailable.add(s.id)
-      scan(s.children??[],skip)
+function processPaths({ document, lines: context }, tasks) {
+  const { charts, connections } = diagramEvidence(document)
+  const shortcuts = []
+  const processes = charts.filter((c) => c.kind === "process")
+  const unavailable = new Set()
+  function scan(sections, excluded = false) {
+    for (const s of sections) {
+      const skip = excluded || s.role || s.reviewStatus
+      for (const p of s.content ?? [])
+        for (const b of p.blocks)
+          if (
+            b.type === "flowchart" &&
+            b.kind === "process" &&
+            (skip || p.role || p.reviewStatus || b.role || b.reviewStatus !== "sourceVerified")
+          )
+            unavailable.add(s.id)
+      scan(s.children ?? [], skip)
     }
   }
   scan(document.sections)
-  for(const section of new Set([...processes.map(c=>c.section),...unavailable])){
-    const pages=processes.filter(c=>c.section===section)
-    const nodes=new Map(), key=(page,id)=>page+":"+id
-    const id=document.id+"/H03/"+section
-    let broken=unavailable.has(section)
-    for(const c of pages) for(const n of c.nodes){
-      const k=key(chartKey(c),n.id)
-      if(nodes.has(k)) broken=true
-      nodes.set(k,{...n,key:k,section,location:section+chartLocation(chartKey(c))+" · "+n.id,
-        text:n.text||n.labels?.join(" / ")||c.title,prev:[],next:[]})
-    }
-    function edge(a,b,label){
-      const u=nodes.get(a),v=nodes.get(b)
-      if(!u||!v){broken=true;return}
-      u.next.push({to:v,label})
+  for (const section of new Set([...processes.map((c) => c.section), ...unavailable])) {
+    const pages = processes.filter((c) => c.section === section)
+    const nodes = new Map(),
+      key = (page, id) => page + ":" + id
+    const id = document.id + "/H03/" + section
+    let broken = unavailable.has(section)
+    for (const c of pages)
+      for (const n of c.nodes) {
+        const k = key(chartKey(c), n.id)
+        if (nodes.has(k)) broken = true
+        nodes.set(k, {
+          ...n,
+          key: k,
+          section,
+          location: section + chartLocation(chartKey(c)) + " · " + n.id,
+          text: n.text || n.labels?.join(" / ") || c.title,
+          prev: [],
+          next: [],
+        })
+      }
+    function edge(a, b, label) {
+      const u = nodes.get(a),
+        v = nodes.get(b)
+      if (!u || !v) {
+        broken = true
+        return
+      }
+      u.next.push({ to: v, label })
       v.prev.push(u)
     }
-    for(const c of pages) for(const e of c.edges)
-      edge(key(chartKey(c),e.from),key(chartKey(c),e.to),e.label)
-    for(const e of document.flowchartConnections??[]){
-      const a=key((e.fromChart??e.fromPage),e.fromNode), b=key((e.toChart??e.toPage),e.toNode)
-      if(!nodes.has(a)&&!nodes.has(b)) continue
-      if(!connections.includes(e)||!["sameStep","next","return"].includes(e.type)) broken=true
-      else edge(a,b)
+    for (const c of pages)
+      for (const e of c.edges) edge(key(chartKey(c), e.from), key(chartKey(c), e.to), e.label)
+    for (const e of document.flowchartConnections ?? []) {
+      const a = key(e.fromChart ?? e.fromPage, e.fromNode),
+        b = key(e.toChart ?? e.toPage, e.toNode)
+      if (!nodes.has(a) && !nodes.has(b)) continue
+      if (!connections.includes(e) || !["sameStep", "next", "return"].includes(e.type)) broken = true
+      else edge(a, b)
     }
-    const all=[...nodes.values()]
-    const cite=({section,location,text})=>({section,location,text})
-    function record(status,reason,refs){
-      const sources=refs.map(cite).map(({section,location,text})=>({section,location,quote:text}))
-      tasks.push({id,rule:"H03",section,verdict:status==="technical"?"open":status,
-        assessment:{rule:"H03",status,title:section+" · "+(pages[0]?.title??"Prozessdiagramm"),reason,sources}})
+    const all = [...nodes.values()]
+    const cite = ({ section, location, text }) => ({ section, location, text })
+    function record(status, reason, refs) {
+      const sources = refs
+        .map(cite)
+        .map(({ section, location, text }) => ({ section, location, quote: text }))
+      tasks.push({
+        id,
+        rule: "H03",
+        section,
+        verdict: status === "technical" ? "open" : status,
+        assessment: {
+          rule: "H03",
+          status,
+          title: section + " · " + (pages[0]?.title ?? "Prozessdiagramm"),
+          reason,
+          sources,
+        },
+      })
     }
-    if(broken||!all.length){
-      record("technical","Diagrammfreigabe, Knoten oder Seitenanschluss nicht eindeutig auswertbar.",all.slice(0,1))
+    if (broken || !all.length) {
+      record(
+        "technical",
+        "Diagrammfreigabe, Knoten oder Seitenanschluss nicht eindeutig auswertbar.",
+        all.slice(0, 1),
+      )
       continue
     }
     // A report copied to an archive is not an alternative control-flow exit.
-    const auxiliary=n=>n.type==="documents" && !n.next.length
-    const steps=n=>n.next.map(e=>e.to).filter(v=>!auxiliary(v))
-    function reach(seed,next){
-      const seen=new Set(seed)
-      for(const n of seen) for(const v of next(n)) seen.add(v)
+    const auxiliary = (n) => n.type === "documents" && !n.next.length
+    const steps = (n) => n.next.map((e) => e.to).filter((v) => !auxiliary(v))
+    function reach(seed, next) {
+      const seen = new Set(seed)
+      for (const n of seen) for (const v of next(n)) seen.add(v)
       return seen
     }
-    const roots=all.filter(n=>!n.prev.length&&!auxiliary(n))
-    const starts=roots.filter(n=>["start","terminal"].includes(n.type)&&n.next.length)
-    const entry=starts.length?starts:roots
-    const seen=reach(entry,steps)
-    const ends=all.filter(n=>!steps(n).length&&!auxiliary(n))
-    const escaping=reach(ends,n=>n.prev)
-    const trapped=all.filter(n=>seen.has(n)&&!escaping.has(n)&&reach(steps(n),steps).has(n))
-    const orphan=all.filter(n=>!seen.has(n)&&!auxiliary(n)&&n.type!=="documents" &&
-      !(n.type==="process"&&!n.prev.length&&steps(n).some(v=>seen.has(v))))
-    const open=ends.filter(n=>seen.has(n)&&(["connector","junction","decision","start"].includes(n.type)||
-      /^(?:weiter (?:auf|mit)|zurück zu|fortsetzung|anschließend)\b/i.test(n.text)))
-    const single=all.filter(n=>seen.has(n)&&n.type==="decision"&&steps(n).length===1)
-    const requiredEnd=ends.find(n=>n.type==="terminal"&&/^Ende\b/i.test(n.text))
+    const roots = all.filter((n) => !n.prev.length && !auxiliary(n))
+    const starts = roots.filter((n) => ["start", "terminal"].includes(n.type) && n.next.length)
+    const entry = starts.length ? starts : roots
+    const seen = reach(entry, steps)
+    const ends = all.filter((n) => !steps(n).length && !auxiliary(n))
+    const escaping = reach(ends, (n) => n.prev)
+    const trapped = all.filter((n) => seen.has(n) && !escaping.has(n) && reach(steps(n), steps).has(n))
+    const orphan = all.filter(
+      (n) =>
+        !seen.has(n) &&
+        !auxiliary(n) &&
+        n.type !== "documents" &&
+        !(n.type === "process" && !n.prev.length && steps(n).some((v) => seen.has(v))),
+    )
+    const open = ends.filter(
+      (n) =>
+        seen.has(n) &&
+        (["connector", "junction", "decision", "start"].includes(n.type) ||
+          /^(?:weiter (?:auf|mit)|zurück zu|fortsetzung|anschließend)\b/i.test(n.text)),
+    )
+    const single = all.filter((n) => seen.has(n) && n.type === "decision" && steps(n).length === 1)
+    const requiredEnd = ends.find((n) => n.type === "terminal" && /^Ende\b/i.test(n.text))
     // Require a uniquely named step, an explicit obligation and the same branch.
-    const normalize=s=>s.toLowerCase().replace(/[„“"»«]/g,"").replace(/\s+/g," ").trim()
-    const mandates=context.filter(p=>p.section===section&&
-      /\b(?:muss|zwingend|verpflichtend|unbedingt|ist .+ zu (?:wiederholen|durchlaufen|erreichen|erledigen|prüfen))\b/i.test(p.text)&&
-      !/\b(?:nicht|außer|optional|ggf|sofern|wenn|oder|entfällt|statt|nur bei|kann|alternativ|ausnahme)\b/i.test(p.text))
+    const normalize = (s) =>
+      s
+        .toLowerCase()
+        .replace(/[„“"»«]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+    const mandates = context.filter(
+      (p) =>
+        p.section === section &&
+        /\b(?:muss|zwingend|verpflichtend|unbedingt|ist .+ zu (?:wiederholen|durchlaufen|erreichen|erledigen|prüfen))\b/i.test(
+          p.text,
+        ) &&
+        !/\b(?:nicht|außer|optional|ggf|sofern|wenn|oder|entfällt|statt|nur bei|kann|alternativ|ausnahme)\b/i.test(
+          p.text,
+        ),
+    )
     let breach
-    if(starts.length===1 && requiredEnd && all.filter(n=>n.type==="decision").length===1){
-      const choice=all.find(n=>n.type==="decision")
-      const negative=choice.next.filter(e=>/^nein$/i.test(e.label??""))
-      for(const line of mandates){
-        const txt=normalize(line.text)
-        if(!seen.has(choice)||!/\b(?:negativ\w* (?:ergebnis|entscheidung|bescheid)|ablehnung|nein[- ](?:zweig|pfad))\b/.test(txt))continue
-        const named=all.filter(n=>["process","subroutine"].includes(n.type)&&n.text.length>=6&&txt.includes(normalize(n.text)))
-        if(named.length!==1)continue
-        const step=named[0]
-        if(!seen.has(step)&&!step.prev.length&&!negative.length&&single.includes(choice)&&
-            choice.next.some(e=>/^ja$/i.test(e.label??""))&&/\b(?:schritt|arbeitsschritt|durchzuführen|durchgeführt|folgen|auszuführen|ausgeführt)\b/.test(txt)){
-          breach={line,refs:[choice,step],reason:"Der ausdrücklich verlangte Schritt ist vom Einstieg nicht erreichbar. An der Entscheidung fehlt der negative Weg."}
-        }
-        if(negative.length===1&&negative[0].to===step&&steps(step).length===1&&open.includes(steps(step)[0])&&
-            steps(step)[0].type==="connector"&&/\b(?:zurück|rücksprung|wiederhol|erneut)/.test(normalize(steps(step)[0].text))&&
-            /\b(?:entscheidung|prüfung)\b.{0,55}\b(?:wiederhol|erneut|nochmals)/.test(txt)&&
-            !/\b(?:seite|s\.)\s*\d/.test(txt)){
-          breach={line,refs:[choice,step,steps(step)[0]],reason:"Der vorgeschriebene Rückweg zur Entscheidung endet an einem offenen Anschluss."}
-        }
-      }
-    }
-    if(breach) record("finding",breach.reason,[...breach.refs,breach.line])
-    else if(trapped.length && requiredEnd && starts.length && !trapped.some(n=>n.type==="connector"))
-      record("finding","Aus der erreichbaren Schleife führt kein Prozesspfad zum dargestellten Ende oder zu einem anderen Ausgang.",[...trapped,requiredEnd])
-    else if(trapped.length||orphan.length||open.length||single.length){
-      const issues=[],refs=new Set()
-      function add(group,question){
-        if(!group.length)return
-        issues.push(group.map(n=>n.key).join(", ")+" · "+question)
-        for(const n of group) for(const v of [...n.prev.flatMap(p=>p.prev),...n.prev,n]) refs.add(v)
-      }
-      add(trapped,"Ist die Wiederholung ohne Ausgang beabsichtigt?")
-      add(orphan,"Über welchen Einstieg wird der Schritt erreicht?")
-      add(open,"Endet der Vorgang hier oder wo wird er fortgesetzt?")
-      add(single,"Ist der einzige dargestellte Entscheidungsweg ausreichend?")
-      record("notice",issues.join(" "),[...refs])
-    } else record("clear","Keine strukturelle Unterbrechung im geprüften Prozessgraphen.",entry)
-    // Only compare an unlabeled, direct bypass with a path to the same decision.
-    for(const fork of seen) if(fork.type==="junction"&&fork.next.length>1){
-      for(const {to:target,label} of fork.next){
-        if(label||target.type!=="decision")continue
-        for(const {to:first} of fork.next){
-          if(first===target||first.type!=="process")continue
-          const path=[]
-          let n=first
-          while(n!==target && !path.includes(n) && steps(n).length===1 && ["process","subroutine","junction"].includes(n.type)){
-            path.push(n)
-            n=steps(n)[0]
+    if (starts.length === 1 && requiredEnd && all.filter((n) => n.type === "decision").length === 1) {
+      const choice = all.find((n) => n.type === "decision")
+      const negative = choice.next.filter((e) => /^nein$/i.test(e.label ?? ""))
+      for (const line of mandates) {
+        const txt = normalize(line.text)
+        if (
+          !seen.has(choice) ||
+          !/\b(?:negativ\w* (?:ergebnis|entscheidung|bescheid)|ablehnung|nein[- ](?:zweig|pfad))\b/.test(txt)
+        )
+          continue
+        const named = all.filter(
+          (n) =>
+            ["process", "subroutine"].includes(n.type) &&
+            n.text.length >= 6 &&
+            txt.includes(normalize(n.text)),
+        )
+        if (named.length !== 1) continue
+        const step = named[0]
+        if (
+          !seen.has(step) &&
+          !step.prev.length &&
+          !negative.length &&
+          single.includes(choice) &&
+          choice.next.some((e) => /^ja$/i.test(e.label ?? "")) &&
+          /\b(?:schritt|arbeitsschritt|durchzuführen|durchgeführt|folgen|auszuführen|ausgeführt)\b/.test(txt)
+        ) {
+          breach = {
+            line,
+            refs: [choice, step],
+            reason:
+              "Der ausdrücklich verlangte Schritt ist vom Einstieg nicht erreichbar. An der Entscheidung fehlt der negative Weg.",
           }
-          if(n===target) shortcuts.push({id:fork.key+"-"+first.key+"-"+target.key,
-            source:cite(target),via:path.map(cite),fork:fork.key})
+        }
+        if (
+          negative.length === 1 &&
+          negative[0].to === step &&
+          steps(step).length === 1 &&
+          open.includes(steps(step)[0]) &&
+          steps(step)[0].type === "connector" &&
+          /\b(?:zurück|rücksprung|wiederhol|erneut)/.test(normalize(steps(step)[0].text)) &&
+          /\b(?:entscheidung|prüfung)\b.{0,55}\b(?:wiederhol|erneut|nochmals)/.test(txt) &&
+          !/\b(?:seite|s\.)\s*\d/.test(txt)
+        ) {
+          breach = {
+            line,
+            refs: [choice, step, steps(step)[0]],
+            reason: "Der vorgeschriebene Rückweg zur Entscheidung endet an einem offenen Anschluss.",
+          }
         }
       }
     }
+    if (breach) record("finding", breach.reason, [...breach.refs, breach.line])
+    else if (trapped.length && requiredEnd && starts.length && !trapped.some((n) => n.type === "connector"))
+      record(
+        "finding",
+        "Aus der erreichbaren Schleife führt kein Prozesspfad zum dargestellten Ende oder zu einem anderen Ausgang.",
+        [...trapped, requiredEnd],
+      )
+    else if (trapped.length || orphan.length || open.length || single.length) {
+      const issues = [],
+        refs = new Set()
+      function add(group, question) {
+        if (!group.length) return
+        issues.push(group.map((n) => n.key).join(", ") + " · " + question)
+        for (const n of group) for (const v of [...n.prev.flatMap((p) => p.prev), ...n.prev, n]) refs.add(v)
+      }
+      add(trapped, "Ist die Wiederholung ohne Ausgang beabsichtigt?")
+      add(orphan, "Über welchen Einstieg wird der Schritt erreicht?")
+      add(open, "Endet der Vorgang hier oder wo wird er fortgesetzt?")
+      add(single, "Ist der einzige dargestellte Entscheidungsweg ausreichend?")
+      record("notice", issues.join(" "), [...refs])
+    } else record("clear", "Keine strukturelle Unterbrechung im geprüften Prozessgraphen.", entry)
+    // Only compare an unlabeled, direct bypass with a path to the same decision.
+    for (const fork of seen)
+      if (fork.type === "junction" && fork.next.length > 1) {
+        for (const { to: target, label } of fork.next) {
+          if (label || target.type !== "decision") continue
+          for (const { to: first } of fork.next) {
+            if (first === target || first.type !== "process") continue
+            const path = []
+            let n = first
+            while (
+              n !== target &&
+              !path.includes(n) &&
+              steps(n).length === 1 &&
+              ["process", "subroutine", "junction"].includes(n.type)
+            ) {
+              path.push(n)
+              n = steps(n)[0]
+            }
+            if (n === target)
+              shortcuts.push({
+                id: fork.key + "-" + first.key + "-" + target.key,
+                source: cite(target),
+                via: path.map(cite),
+                fork: fork.key,
+              })
+          }
+        }
+      }
   }
   return shortcuts
 }
 
 // H04: select explicit transitions. Never infer a duty from an external standard.
 // H04: finite verb before the time marker, particle in the same clause.
-function splitExecution(text){
-  const match=/^(?:\d+[.)]?\s*\|\s*)?(?:die|der|das) [\p{L}-]+ (führt|führen|nimmt|nehmen) (?:anschließend|anschliessend|danach|daraufhin|dann|nun|hierauf) (?:die|den|das) ([\p{L}-]+) (aus|durch|auf)\.?$/iu.exec(text)
-  if(!match)return
-  const [,verb,object,particle]=match.map(v=>v.toLowerCase())
-  if(verb.startsWith("führ")?particle!=="auf"&&/^(prüfung|test|kontrolle|arbeiten|versuch|reparatur)$/.test(object):
-     particle==="auf"&&/^(arbeiten?|betrieb|reparatur|prüfung|instandsetzung)$/.test(object))return match
+function splitExecution(text) {
+  const match =
+    /^(?:\d+[.)]?\s*\|\s*)?(?:die|der|das) [\p{L}-]+ (führt|führen|nimmt|nehmen) (?:anschließend|anschliessend|danach|daraufhin|dann|nun|hierauf) (?:die|den|das) ([\p{L}-]+) (aus|durch|auf)\.?$/iu.exec(
+      text,
+    )
+  if (!match) return
+  const [, verb, object, particle] = match.map((v) => v.toLowerCase())
+  if (
+    verb.startsWith("führ")
+      ? particle !== "auf" && /^(prüfung|test|kontrolle|arbeiten|versuch|reparatur)$/.test(object)
+      : particle === "auf" && /^(arbeiten?|betrieb|reparatur|prüfung|instandsetzung)$/.test(object)
+  )
+    return match
 }
 
-const APPROVAL_REQUEST=/\bford(?:ert|ern) (?:die )?(?:freigabe|zustimmung|genehmigung)(?: bei(?:m| der) [\p{L}-]+)? an\.?$/iu
+const APPROVAL_REQUEST =
+  /\bford(?:ert|ern) (?:die )?(?:freigabe|zustimmung|genehmigung)(?: bei(?:m| der) [\p{L}-]+)? an\.?$/iu
 
-function transitionTasks(input){
-  const {document}=input
-  const tasks=[], shortcuts=processPaths(input,tasks)
+function transitionTasks(input) {
+  const { document } = input
+  const tasks = [],
+    shortcuts = processPaths(input, tasks)
   // Include structured lists inside table cells without changing other rules.
-  function nested(block){
-    if(typeof block==="string")return block
-    return [cellText(block),...(block?.blocks??block?.items??block?.children??[]).map(nested)].filter(Boolean).join(" ")
+  function nested(block) {
+    if (typeof block === "string") return block
+    return [cellText(block), ...(block?.blocks ?? block?.items ?? block?.children ?? []).map(nested)]
+      .filter(Boolean)
+      .join(" ")
   }
-  function enrich(sections){
-    return sections.map(s=>({...s,content:(s.content??[]).filter(p=>!p.role&&!p.reviewStatus).map(p=>({...p,
-      blocks:p.blocks.map(b=>b.type==="table"?{...b,rows:b.rows.map(row=>row.map(nested))}:b)})),
-      children:enrich(s.children??[])}))
+  function enrich(sections) {
+    return sections.map((s) => ({
+      ...s,
+      content: (s.content ?? [])
+        .filter((p) => !p.role && !p.reviewStatus)
+        .map((p) => ({
+          ...p,
+          blocks: p.blocks.map((b) =>
+            b.type === "table" ? { ...b, rows: b.rows.map((row) => row.map(nested)) } : b,
+          ),
+        })),
+      children: enrich(s.children ?? []),
+    }))
   }
-  const lines=passages(enrich(document.sections))
-  const inaccessible=imagePages(document).length>0||/"role":|"reviewStatus":|\[field\]|"type":"flowchart"/.test(JSON.stringify(document.sections))
-  function select({id,source,via=[],fork},focus){
-    const section=source.section
-    const here=lines.indexOf(source)
-    const words=new Set([source,...via].flatMap(x=>x.text.toLowerCase().match(/\p{L}{6,}/gu)??[]))
-    const score=(p,i)=>(p.section===section?30:0)+(here>=0?Math.max(0,12-Math.abs(i-here)):0)+
-      (p.text.toLowerCase().match(/\p{L}{6,}/gu)??[]).filter(w=>words.has(w)).length
-    const ranked=lines.map((p,i)=>({p,i,s:score(p,i)})).sort((a,b)=>b.s-a.s)
-    const parts=[]
-    let size=0
-    for(const {p,i} of ranked){
-      if(parts.length>=28||size+p.text.length+(p.context?.length??0)>6000) continue
-      size+=p.text.length+(p.context?.length??0)
-      parts.push({...p,index:i})
+  const lines = passages(enrich(document.sections))
+  const inaccessible =
+    imagePages(document).length > 0 ||
+    /"role":|"reviewStatus":|\[field\]|"type":"flowchart"/.test(JSON.stringify(document.sections))
+  function select({ id, source, via = [], fork }, focus) {
+    const section = source.section
+    const here = lines.indexOf(source)
+    const words = new Set([source, ...via].flatMap((x) => x.text.toLowerCase().match(/\p{L}{6,}/gu) ?? []))
+    const score = (p, i) =>
+      (p.section === section ? 30 : 0) +
+      (here >= 0 ? Math.max(0, 12 - Math.abs(i - here)) : 0) +
+      (p.text.toLowerCase().match(/\p{L}{6,}/gu) ?? []).filter((w) => words.has(w)).length
+    const ranked = lines.map((p, i) => ({ p, i, s: score(p, i) })).sort((a, b) => b.s - a.s)
+    const parts = []
+    let size = 0
+    for (const { p, i } of ranked) {
+      if (parts.length >= 28 || size + p.text.length + (p.context?.length ?? 0) > 6000) continue
+      size += p.text.length + (p.context?.length ?? 0)
+      parts.push({ ...p, index: i })
     }
-    parts.sort((a,b)=>a.index-b.index).forEach((p,i)=>p.number=i+1)
-    const task={id:document.id+"/H04/"+id,rule:"H04",section,source,via,focus,fork,
-      parts,incomplete:parts.length!==lines.length,inaccessible,
-      prompt:"Ordne dem Übergang nur Belege desselben Vorgangs zu. requirement = Nummer der ausdrücklich notwendigen Voraussetzung, sonst 0. proof = Nummer der Anschlussbedingung, zulässigen Übergabe oder passenden externen Verweisung, 0 bei fehlendem Beleg, -1 bei Mehrdeutigkeit. implicit nur bei fachlich selbstverständlicher Fortsetzung oder wenn keine solche Voraussetzung gilt. Ein Antrag allein belegt keine Erteilung. Für den direkten Diagrammweg muss der Beleg das Überspringen erklären. Keine Normprüfung."}
-    const chain=approvalChain(task)
-    if(chain){
-      task.verdict=chain.status==="technical"?"open":chain.status
-      task.assessment=approvalRow(task,chain)
+    parts.sort((a, b) => a.index - b.index).forEach((p, i) => (p.number = i + 1))
+    const task = {
+      id: document.id + "/H04/" + id,
+      rule: "H04",
+      section,
+      source,
+      via,
+      focus,
+      fork,
+      parts,
+      incomplete: parts.length !== lines.length,
+      inaccessible,
+      prompt:
+        "Ordne dem Übergang nur Belege desselben Vorgangs zu. requirement = Nummer der ausdrücklich notwendigen Voraussetzung, sonst 0. proof = Nummer der Anschlussbedingung, zulässigen Übergabe oder passenden externen Verweisung, 0 bei fehlendem Beleg, -1 bei Mehrdeutigkeit. implicit nur bei fachlich selbstverständlicher Fortsetzung oder wenn keine solche Voraussetzung gilt. Ein Antrag allein belegt keine Erteilung. Für den direkten Diagrammweg muss der Beleg das Überspringen erklären. Keine Normprüfung.",
+    }
+    const chain = approvalChain(task)
+    if (chain) {
+      task.verdict = chain.status === "technical" ? "open" : chain.status
+      task.assessment = approvalRow(task, chain)
     }
     tasks.push(task)
   }
-  for(const path of shortcuts) select(path,"Direkter Weg ab "+path.fork+" ohne die Schritte des Parallelwegs")
-  const trigger=/\b(?:antrag\p{L}*|beantrag\p{L}*|eingereicht|einzureichen|vorzulegen|vorgelegt|angefordert|zur (?:prüfung|genehmigung|freigabe)|erst nach|nur nach|voraussetzung\p{L}*|bedarf (?:der|einer)|erfordert|setzt .{1,60} voraus)\b/iu
-  const state=/\b(?:nach (?:der |dem |erfolgter |erfolgreicher |positiver |Erhalt der )*(?:\p{L}*genehmigung|freigabe|prüfung|abnahme|bestätigung|auditierung)|(?:nun |jetzt |anschließend |danach |daraufhin )(?:(?:mit |nach |gemäß )?de[nmrs] )?(?:genehmigt|freigegeben|geprüft|bestätigt)\p{L}*|(?:(?<!auch |erst |immer )dann|danach|daraufhin|anschließend|sodann|im anschluss|unmittelbar|direkt danach|nun|jetzt|anschliessend|hierauf|in der folge)\b[^.!?]{0,100}?(?:beginn|begonn|start|arbeit|einbau|eingebaut|(?:durch|aus)(?:ge)?führ|führ\p{L}*\b[^.!?]{0,80}\b(?:aus|durch)\b|montier|entn(?:ehm|imm)|nutz|in betrieb (?:nehm|genomm)|erteil|verwend|flug|flieg|freigabe))/iu
-  for(const [i,source] of lines.entries()){
-    const match=state.exec(source.text)??splitExecution(source.text)
-    if(!match)continue
-    const before=lines.slice(Math.max(0,i-5),i).filter(p=>p.section===source.section)
-    const prior=before.reverse().find(p=>trigger.test(p.text)||APPROVAL_REQUEST.test(p.text))
-    const local=trigger.test(source.text.slice(0,match.index))
-    if(!local&&!prior)continue
+  for (const path of shortcuts)
+    select(path, "Direkter Weg ab " + path.fork + " ohne die Schritte des Parallelwegs")
+  const trigger =
+    /\b(?:antrag\p{L}*|beantrag\p{L}*|eingereicht|einzureichen|vorzulegen|vorgelegt|angefordert|zur (?:prüfung|genehmigung|freigabe)|erst nach|nur nach|voraussetzung\p{L}*|bedarf (?:der|einer)|erfordert|setzt .{1,60} voraus)\b/iu
+  const state =
+    /\b(?:nach (?:der |dem |erfolgter |erfolgreicher |positiver |Erhalt der )*(?:\p{L}*genehmigung|freigabe|prüfung|abnahme|bestätigung|auditierung)|(?:nun |jetzt |anschließend |danach |daraufhin )(?:(?:mit |nach |gemäß )?de[nmrs] )?(?:genehmigt|freigegeben|geprüft|bestätigt)\p{L}*|(?:(?<!auch |erst |immer )dann|danach|daraufhin|anschließend|sodann|im anschluss|unmittelbar|direkt danach|nun|jetzt|anschliessend|hierauf|in der folge)\b[^.!?]{0,100}?(?:beginn|begonn|start|arbeit|einbau|eingebaut|(?:durch|aus)(?:ge)?führ|führ\p{L}*\b[^.!?]{0,80}\b(?:aus|durch)\b|montier|entn(?:ehm|imm)|nutz|in betrieb (?:nehm|genomm)|erteil|verwend|flug|flieg|freigabe))/iu
+  for (const [i, source] of lines.entries()) {
+    const match = state.exec(source.text) ?? splitExecution(source.text)
+    if (!match) continue
+    const before = lines.slice(Math.max(0, i - 5), i).filter((p) => p.section === source.section)
+    const prior = before.reverse().find((p) => trigger.test(p.text) || APPROVAL_REQUEST.test(p.text))
+    const local = trigger.test(source.text.slice(0, match.index))
+    if (!local && !prior) continue
     // A stated gate answers only the local timing question.
-    if(/^nach /i.test(match[0])&&!/\b(?:nicht|ohne|statt|vor oder|auch vor)\s*$/i.test(source.text.slice(0,match.index))&&
-      !/\b(?:auf|und|oder|der|des)\s*$/i.test(source.text)&&!source.text.includes("?")){
-      const {id,section,location,text}=source
-      tasks.push({id:document.id+"/H04/"+id,rule:"H04",section,source,verdict:"clear",
-        assessment:{rule:"H04",status:"clear",title:section+" · "+match[0],
-          reason:"Die zeitliche Voraussetzung ist ausdrücklich genannt. Geprüft wurde nur dieser Anschluss.",sources:[{section,location,quote:text}]}})
+    if (
+      /^nach /i.test(match[0]) &&
+      !/\b(?:nicht|ohne|statt|vor oder|auch vor)\s*$/i.test(source.text.slice(0, match.index)) &&
+      !/\b(?:auf|und|oder|der|des)\s*$/i.test(source.text) &&
+      !source.text.includes("?")
+    ) {
+      const { id, section, location, text } = source
+      tasks.push({
+        id: document.id + "/H04/" + id,
+        rule: "H04",
+        section,
+        source,
+        verdict: "clear",
+        assessment: {
+          rule: "H04",
+          status: "clear",
+          title: section + " · " + match[0],
+          reason: "Die zeitliche Voraussetzung ist ausdrücklich genannt. Geprüft wurde nur dieser Anschluss.",
+          sources: [{ section, location, quote: text }],
+        },
+      })
       continue
     }
-    select({id:source.id,source,via:local?[]:[prior]},match[0].toLowerCase().startsWith("nach ")?match[0]:"Voraussetzung für den Folgeschritt")
+    select(
+      { id: source.id, source, via: local ? [] : [prior] },
+      match[0].toLowerCase().startsWith("nach ") ? match[0] : "Voraussetzung für den Folgeschritt",
+    )
   }
   return tasks
 }
 
 // H04: separate a mandatory approval, an application and the decision.
 // A passage number from the model is a candidate, never proof by itself.
-function approvalChain(task){
-  if(task.fork)return
-  const local=task.parts.filter(p=>p.section===task.section)
-  const end=local.findIndex(p=>p.id===task.source.id)
-  if(end<0)return
-  const clean=p=>p.text.toLowerCase().replace(/^\s*\d+[.)]?\s*\|\s*/,"").trim()
-  const gate=/\b(?:\p{L}*(?:genehmigung|freigabe|erlaubnis|zustimmung)|positiv\w* (?:entscheidung|bescheid))\b/u
-  const request=/\b(?:antrag|beantrag\w*|eingereicht|einzureichen|vorzulegen|vorgelegt|anfordern|angefordert)\b/
-  const restriction=/\b(?:nicht|kein\w*|ohne|entfällt|offen|noch|bedingt|optional|ausnahm\w*|abgelehnt|verweigert|versagt|widerrufen|ausstehend|falls|sofern|wenn|außer|alternativ|oder|statt|siehe|vgl|gegebenenfalls|ggf)\b/
-  const mandatory=/\b(?:muss|müssen|bedarf|erfordert|erforderlich|notwendig|voraussetzung|nur mit|erst nach|setzt .+ voraus|ohne .+ (?:darf|dürfen) .+ nicht)\b/
-  const permit=/\b(?:erteilt\w*|liegt vor|vorliegt|genehmigt|freigegeben|bewilligt|abzuwarten|abgewartet|nach (?:der )?(?:freigabe|genehmigung|zustimmung)|bis .+ gesperrt|erst .+ löst .+ aus)\b/
-  const administrative=/\b(?:eingang\w*|eingangsbestätigung|empfang\w*|antragsdatum|kopie des antrags|antragskopie|aktenzeichen|eingangsnummer|vorgangsnummer|registriernummer|\p{L}+eingang|annahme der (?:unterlagen|dokumente)|vollständigkeit der (?:unterlagen|dokumente))\b/u
-  const before=local.slice(0,end)
-  const approvedRequest=t=>/\bantrag\b/.test(t)&&/\b(?:genehmigt|bewilligt|freigegeben)\b/.test(t)&&!/\b(?:muss|darf|werden|soll|beantragt)\b/.test(t)
-  const asks=t=>request.test(t)||APPROVAL_REQUEST.test(t)
-  const requests=before.filter(p=>asks(clean(p))&&!approvedRequest(clean(p))&&!administrative.test(clean(p)))
-  const duties=before.filter(p=>gate.test(clean(p))&&mandatory.test(clean(p))&&!asks(clean(p)))
-  if(!requests.length||!duties.length)return
-  const duty=duties[0], application=requests[0], target=local[end]
-  const refs=[duty,application,target]
-  const unclear={status:"notice",refs,reason:"Gilt die Freigabe für genau diesen Vorgang und liegt sie vor dem Folgeschritt vor?"}
-  const chain=local.filter(p=>p.index>=duty.index&&p.index<=target.index)
-  if(duties.length!==1||requests.length!==1||duty.index>=application.index||
-     chain.length!==target.index-duty.index+1||chain.length>8||
-     chain.some(p=>restriction.test(p===duty?clean(p).replace(/^ohne (.+ (?:darf|dürfen) .+) nicht\b/,"$1"):clean(p))||/[?!;]|[.]\s+\p{Lu}/u.test(p.text))||
-     (!splitExecution(clean(target))&&!/^(?:dann|danach|daraufhin|anschließend|sodann|im anschluss|unmittelbar|direkt danach|nun|jetzt|anschliessend|hierauf|in der folge)\b/.test(clean(target))))return unclear
+function approvalChain(task) {
+  if (task.fork) return
+  const local = task.parts.filter((p) => p.section === task.section)
+  const end = local.findIndex((p) => p.id === task.source.id)
+  if (end < 0) return
+  const clean = (p) =>
+    p.text
+      .toLowerCase()
+      .replace(/^\s*\d+[.)]?\s*\|\s*/, "")
+      .trim()
+  const gate =
+    /\b(?:\p{L}*(?:genehmigung|freigabe|erlaubnis|zustimmung)|positiv\w* (?:entscheidung|bescheid))\b/u
+  const request =
+    /\b(?:antrag|beantrag\w*|eingereicht|einzureichen|vorzulegen|vorgelegt|anfordern|angefordert)\b/
+  const restriction =
+    /\b(?:nicht|kein\w*|ohne|entfällt|offen|noch|bedingt|optional|ausnahm\w*|abgelehnt|verweigert|versagt|widerrufen|ausstehend|falls|sofern|wenn|außer|alternativ|oder|statt|siehe|vgl|gegebenenfalls|ggf)\b/
+  const mandatory =
+    /\b(?:muss|müssen|bedarf|erfordert|erforderlich|notwendig|voraussetzung|nur mit|erst nach|setzt .+ voraus|ohne .+ (?:darf|dürfen) .+ nicht)\b/
+  const permit =
+    /\b(?:erteilt\w*|liegt vor|vorliegt|genehmigt|freigegeben|bewilligt|abzuwarten|abgewartet|nach (?:der )?(?:freigabe|genehmigung|zustimmung)|bis .+ gesperrt|erst .+ löst .+ aus)\b/
+  const administrative =
+    /\b(?:eingang\w*|eingangsbestätigung|empfang\w*|antragsdatum|kopie des antrags|antragskopie|aktenzeichen|eingangsnummer|vorgangsnummer|registriernummer|\p{L}+eingang|annahme der (?:unterlagen|dokumente)|vollständigkeit der (?:unterlagen|dokumente))\b/u
+  const before = local.slice(0, end)
+  const approvedRequest = (t) =>
+    /\bantrag\b/.test(t) &&
+    /\b(?:genehmigt|bewilligt|freigegeben)\b/.test(t) &&
+    !/\b(?:muss|darf|werden|soll|beantragt)\b/.test(t)
+  const asks = (t) => request.test(t) || APPROVAL_REQUEST.test(t)
+  const requests = before.filter(
+    (p) => asks(clean(p)) && !approvedRequest(clean(p)) && !administrative.test(clean(p)),
+  )
+  const duties = before.filter((p) => gate.test(clean(p)) && mandatory.test(clean(p)) && !asks(clean(p)))
+  if (!requests.length || !duties.length) return
+  const duty = duties[0],
+    application = requests[0],
+    target = local[end]
+  const refs = [duty, application, target]
+  const unclear = {
+    status: "notice",
+    refs,
+    reason: "Gilt die Freigabe für genau diesen Vorgang und liegt sie vor dem Folgeschritt vor?",
+  }
+  const chain = local.filter((p) => p.index >= duty.index && p.index <= target.index)
+  if (
+    duties.length !== 1 ||
+    requests.length !== 1 ||
+    duty.index >= application.index ||
+    chain.length !== target.index - duty.index + 1 ||
+    chain.length > 8 ||
+    chain.some(
+      (p) =>
+        restriction.test(
+          p === duty ? clean(p).replace(/^ohne (.+ (?:darf|dürfen) .+) nicht\b/, "$1") : clean(p),
+        ) || /[?!;]|[.]\s+\p{Lu}/u.test(p.text),
+    ) ||
+    (!splitExecution(clean(target)) &&
+      !/^(?:dann|danach|daraufhin|anschließend|sodann|im anschluss|unmittelbar|direkt danach|nun|jetzt|anschliessend|hierauf|in der folge)\b/.test(
+        clean(target),
+      ))
+  )
+    return unclear
 
   // Keep the scope narrow when the text names specific objects or actors.
-  const split=splitExecution(clean(target))
-  if(split){
-    const object=split[2]
-    if(!clean(duty).split(/[^\p{L}-]+/u).some(w=>w===object||w===object+"beginn")&&!/\bdurchführung\b/.test(clean(duty)))return unclear
-    for(const p of chain.slice(2,-1)){
-      const decision=clean(p).match(/\b(?:gibt|genehmigt|stimmt) (?:die|das|den|der|dem) ([\p{L}-]+)/u)
-      if(decision&&decision[1]!==object)return unclear
+  const split = splitExecution(clean(target))
+  if (split) {
+    const object = split[2]
+    if (
+      !clean(duty)
+        .split(/[^\p{L}-]+/u)
+        .some((w) => w === object || w === object + "beginn") &&
+      !/\bdurchführung\b/.test(clean(duty))
+    )
+      return unclear
+    for (const p of chain.slice(2, -1)) {
+      const decision = clean(p).match(/\b(?:gibt|genehmigt|stimmt) (?:die|das|den|der|dem) ([\p{L}-]+)/u)
+      if (decision && decision[1] !== object) return unclear
     }
   }
-  const actors=chain.filter(p=>p!==application).flatMap(p=>[...clean(p).matchAll(/\b(?:des|durch den|durch die|vom) (leiters?|halter[sn]?|prüfstelle|behörde|lba|easa|cao|camo)\b/g)].map(m=>m[1].replace(/^(leiter|halter)s$/,"$1")))
-  if(new Set(actors).size>1||chain.some(p=>/\b(?:ander\w*|separat\w*|vorläufig\w*|nachträglich|später|erst danach)\b/.test(clean(p))))return unclear
+  const actors = chain
+    .filter((p) => p !== application)
+    .flatMap((p) =>
+      [
+        ...clean(p).matchAll(
+          /\b(?:des|durch den|durch die|vom) (leiters?|halter[sn]?|prüfstelle|behörde|lba|easa|cao|camo)\b/g,
+        ),
+      ].map((m) => m[1].replace(/^(leiter|halter)s$/, "$1")),
+    )
+  if (
+    new Set(actors).size > 1 ||
+    chain.some((p) =>
+      /\b(?:ander\w*|separat\w*|vorläufig\w*|nachträglich|später|erst danach)\b/.test(clean(p)),
+    )
+  )
+    return unclear
   // Bind purpose phrases to the action, not just the word "für".
   // A different artifact or location still blocks an automatic decision.
-  const stem=w=>/^(?:entnahme|entnehmen|entnimmt|entnommen)$/.test(w)?"entnehmen":w.replace(/(?:ern|en|es|er|em|e|s)$/u,"")
-  const words=t=>(t.match(/\p{L}{4,}/gu)??[]).map(stem)
-  const related=(word,t)=>words(t).some(w=>w===word||
-    Math.min(w.length,word.length)>=5&&(w.endsWith(word)||word.endsWith(w)||word.endsWith("ung")&&w.startsWith(word+"s")))
+  const stem = (w) =>
+    /^(?:entnahme|entnehmen|entnimmt|entnommen)$/.test(w)
+      ? "entnehmen"
+      : w.replace(/(?:ern|en|es|er|em|e|s)$/u, "")
+  const words = (t) => (t.match(/\p{L}{4,}/gu) ?? []).map(stem)
+  const related = (word, t) =>
+    words(t).some(
+      (w) =>
+        w === word ||
+        (Math.min(w.length, word.length) >= 5 &&
+          (w.endsWith(word) || word.endsWith(w) || (word.endsWith("ung") && w.startsWith(word + "s")))),
+    )
   // Distinguish compound permits (e.g. flight versus installation).
-  const permits=new Set(chain.flatMap(p=>clean(p).match(/\p{L}+(?:genehmigung|freigabe|erlaubnis)\b/gu)??[]))
-  if(permits.size>1)return unclear
-  const purpose=/\b[Ff]ür\s+(?:(?:d(?:ie|as|en)|ein(?:e|en)?)\s+)?(?:\p{Ll}[\p{L}-]*(?:en|es|e)\s+)?(\p{Lu}[\p{L}-]*)/gu
-  for(const p of chain){
-    if(!/\bfür\b/.test(clean(p)))continue
-    const objects=[...p.text.matchAll(purpose)]
-    if(objects.length!==(clean(p).match(/\bfür\b/g)??[]).length)return unclear
-    for(const [,object] of objects){
-      const word=stem(object.toLowerCase())
-      const reference=p===target?clean(duty):clean(target)
-      if(!related(word,reference))return unclear
+  const permits = new Set(
+    chain.flatMap((p) => clean(p).match(/\p{L}+(?:genehmigung|freigabe|erlaubnis)\b/gu) ?? []),
+  )
+  if (permits.size > 1) return unclear
+  const purpose =
+    /\b[Ff]ür\s+(?:(?:d(?:ie|as|en)|ein(?:e|en)?)\s+)?(?:\p{Ll}[\p{L}-]*(?:en|es|e)\s+)?(\p{Lu}[\p{L}-]*)/gu
+  for (const p of chain) {
+    if (!/\bfür\b/.test(clean(p))) continue
+    const objects = [...p.text.matchAll(purpose)]
+    if (objects.length !== (clean(p).match(/\bfür\b/g) ?? []).length) return unclear
+    for (const [, object] of objects) {
+      const word = stem(object.toLowerCase())
+      const reference = p === target ? clean(duty) : clean(target)
+      if (!related(word, reference)) return unclear
     }
   }
   // A grant for disassembly cannot authorize installation (and vice versa).
-  const operation=t=>/\b(?:ausbau|ausbauen|demontier\w*)\b/.test(t)?"remove":
-    /\b(?:einbau|einbauen|eingebaut|montier\w*)\b/.test(t)?"install":null
-  const actions=new Set(chain.map(p=>operation(clean(p))).filter(Boolean))
-  if(actions.size>1)return unclear
-  if(/\babweichend\w*/.test(clean(duty))&&!words(clean(duty)).some(w=>w.length>=5&&related(w,clean(target))))return unclear
+  const operation = (t) =>
+    /\b(?:ausbau|ausbauen|demontier\w*)\b/.test(t)
+      ? "remove"
+      : /\b(?:einbau|einbauen|eingebaut|montier\w*)\b/.test(t)
+        ? "install"
+        : null
+  const actions = new Set(chain.map((p) => operation(clean(p))).filter(Boolean))
+  if (actions.size > 1) return unclear
+  if (
+    /\babweichend\w*/.test(clean(duty)) &&
+    !words(clean(duty)).some((w) => w.length >= 5 && related(w, clean(target)))
+  )
+    return unclear
   // Numbered table rows must keep their sequence. Do not equate approval
   // of a different application, organization or component with this one.
-  if(chain.some(p=>p!==duty&&/\babweichend\w*/.test(clean(p))))return unclear
-  const numbers=chain.map(p=>p.text.match(/^\s*(\d+)[.)]?\s*\|/)?.[1]).filter(Boolean)
-  const codes=new Set(chain.flatMap(p=>[...p.text.matchAll(/\b(?:Antrag|Auftrag|Bauteil|Vorgang|Muster|Standort|Werkstatt|Teil|Triebwerk|Motor|Halle|Flugzeug|Luftfahrzeug)\s+([A-Z]\d*|\d+)\b/g)].map(m=>m[1])))
+  if (chain.some((p) => p !== duty && /\babweichend\w*/.test(clean(p)))) return unclear
+  const numbers = chain.map((p) => p.text.match(/^\s*(\d+)[.)]?\s*\|/)?.[1]).filter(Boolean)
+  const codes = new Set(
+    chain.flatMap((p) =>
+      [
+        ...p.text.matchAll(
+          /\b(?:Antrag|Auftrag|Bauteil|Vorgang|Muster|Standort|Werkstatt|Teil|Triebwerk|Motor|Halle|Flugzeug|Luftfahrzeug)\s+([A-Z]\d*|\d+)\b/g,
+        ),
+      ].map((m) => m[1]),
+    ),
+  )
   // Only a directly stated use with the same object and qualifiers can
   // disambiguate "kann". Never infer that a possible grant has occurred.
-  const use=clean(duty).match(/^die nutzung (?:der|des) ([\p{L}-]+(?: am \p{L}+)?) (?:erfordert|bedarf) /u)
-  const execution=clean(target).match(/^\p{L}+ kann (?:die|das|der) ([\p{L}-]+(?: am \p{L}+)?) genutzt werden\.?$/u)
-  const directUse=use&&execution&&use[1]===execution[1]&&
-    !chain.some(p=>p!==target&&p!==duty&&/\b(?:für|durch|von|am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag))\b/.test(clean(p)))
-  if(codes.size>1)return {...unclear,refs:chain,
-    reason:"Die Kennungen im Ablauf weichen voneinander ab. Welche Genehmigung gilt für den ausgeführten Vorgang?"}
-  if(numbers.some((v,i)=>i>0&&Number(v)!==Number(numbers[i-1])+1)||
-     chain.some(p=>!(p===target&&directUse)&&/\b(?:könnte|könnten|soll|kann|können|geplant|beantragte|erwartet|beantragt werden soll|voraussichtlich|beispiel|nach beginn|nach arbeitsbeginn|nach abschluss)\b/.test(clean(p))))return unclear
-  if(/\b(?:prüfen|kontrollieren|beantragen|abwarten|vorbereiten|anfordern|freigeben|erteilen)\b/.test(clean(target)))return unclear
-  const between=chain.filter(p=>p.index>application.index&&p.index<target.index)
-  if(chain[1]!==application)return unclear
-  if(between.some(p=>/\b(?:andere\w*|künftig|beantragte\w*|ausstehend\w*|wird .+ werden|in aussicht|vorbehaltlich|nichtig|fehlt|nur bei|lediglich|bloß)\b/.test(clean(p))&&gate.test(clean(p))))return unclear
-  const appointment=t=>/^(?:der|die|das) [\p{L}-]+ bestätig(?:t|en) (?:den termin|das datum)\.?$/u.test(t)
-  const decisions=between.filter(p=>{
-    const t=clean(p)
-    if(/\b(?:beantragt|erforderlich|erwartet|ausgesetzt|entzogen|abgelaufen|ungültig|verfallen|zurückgestellt|beanstandet|beantragung|beantragen|unterschrift fehlt)\b/.test(t))return false
-    const release=t.match(/^(?:der|die|das) [\p{L}-]+ (?:hat|haben) (?:die|das|den) ([\p{L}-]+) freigegeben\.?$/u)
-    const confirmed=release&&[duty,target].every(p=>clean(p).split(/[^\p{L}-]+/u).includes(release[1]))
-    const delivered=/^(?:der|die|das) [\p{L}-]+ (?:sendet|senden|übermittelt|übermitteln) (?:den positiven bescheid|die positive entscheidung) an (?:den|die|das) [\p{L}-]+\.?$/u.test(t)&&
-      /\bpositiv\w* (?:entscheidung|bescheid)\b/.test(clean(duty))
-    const granted=confirmed||delivered||approvedRequest(t)||gate.test(t)&&(permit.test(t)||
-      /\b(?:erteilt|ausgestellte\w*|zugestellt|ausgehändigt|eingegangen|liegt .{1,30} vor)\b/.test(t))&&!request.test(t)
-    return !administrative.test(t)&&(granted||/\b(?:genehmigt (?:die|den|das)|stimmt .+ zu|gibt .+ frei)\b/.test(t))
+  const use = clean(duty).match(/^die nutzung (?:der|des) ([\p{L}-]+(?: am \p{L}+)?) (?:erfordert|bedarf) /u)
+  const execution = clean(target).match(
+    /^\p{L}+ kann (?:die|das|der) ([\p{L}-]+(?: am \p{L}+)?) genutzt werden\.?$/u,
+  )
+  const directUse =
+    use &&
+    execution &&
+    use[1] === execution[1] &&
+    !chain.some(
+      (p) =>
+        p !== target &&
+        p !== duty &&
+        /\b(?:für|durch|von|am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag))\b/.test(
+          clean(p),
+        ),
+    )
+  if (codes.size > 1)
+    return {
+      ...unclear,
+      refs: chain,
+      reason:
+        "Die Kennungen im Ablauf weichen voneinander ab. Welche Genehmigung gilt für den ausgeführten Vorgang?",
+    }
+  if (
+    numbers.some((v, i) => i > 0 && Number(v) !== Number(numbers[i - 1]) + 1) ||
+    chain.some(
+      (p) =>
+        !(p === target && directUse) &&
+        /\b(?:könnte|könnten|soll|kann|können|geplant|beantragte|erwartet|beantragt werden soll|voraussichtlich|beispiel|nach beginn|nach arbeitsbeginn|nach abschluss)\b/.test(
+          clean(p),
+        ),
+    )
+  )
+    return unclear
+  if (
+    /\b(?:prüfen|kontrollieren|beantragen|abwarten|vorbereiten|anfordern|freigeben|erteilen)\b/.test(
+      clean(target),
+    )
+  )
+    return unclear
+  const between = chain.filter((p) => p.index > application.index && p.index < target.index)
+  if (chain[1] !== application) return unclear
+  if (
+    between.some(
+      (p) =>
+        /\b(?:andere\w*|künftig|beantragte\w*|ausstehend\w*|wird .+ werden|in aussicht|vorbehaltlich|nichtig|fehlt|nur bei|lediglich|bloß)\b/.test(
+          clean(p),
+        ) && gate.test(clean(p)),
+    )
+  )
+    return unclear
+  const appointment = (t) =>
+    /^(?:der|die|das) [\p{L}-]+ bestätig(?:t|en) (?:den termin|das datum)\.?$/u.test(t)
+  const decisions = between.filter((p) => {
+    const t = clean(p)
+    if (
+      /\b(?:beantragt|erforderlich|erwartet|ausgesetzt|entzogen|abgelaufen|ungültig|verfallen|zurückgestellt|beanstandet|beantragung|beantragen|unterschrift fehlt)\b/.test(
+        t,
+      )
+    )
+      return false
+    const release = t.match(
+      /^(?:der|die|das) [\p{L}-]+ (?:hat|haben) (?:die|das|den) ([\p{L}-]+) freigegeben\.?$/u,
+    )
+    const confirmed =
+      release &&
+      [duty, target].every((p) =>
+        clean(p)
+          .split(/[^\p{L}-]+/u)
+          .includes(release[1]),
+      )
+    const delivered =
+      /^(?:der|die|das) [\p{L}-]+ (?:sendet|senden|übermittelt|übermitteln) (?:den positiven bescheid|die positive entscheidung) an (?:den|die|das) [\p{L}-]+\.?$/u.test(
+        t,
+      ) && /\bpositiv\w* (?:entscheidung|bescheid)\b/.test(clean(duty))
+    const granted =
+      confirmed ||
+      delivered ||
+      approvedRequest(t) ||
+      (gate.test(t) &&
+        (permit.test(t) ||
+          /\b(?:erteilt|ausgestellte\w*|zugestellt|ausgehändigt|eingegangen|liegt .{1,30} vor)\b/.test(t)) &&
+        !request.test(t))
+    return (
+      !administrative.test(t) &&
+      (granted || /\b(?:genehmigt (?:die|den|das)|stimmt .+ zu|gibt .+ frei)\b/.test(t))
+    )
   })
-  if(decisions.length===1&&between.every(p=>p===decisions[0]||administrative.test(clean(p)))){
-    return {status:"clear",refs:[duty,application,decisions[0],target],
-      reason:"Die ausdrücklich verlangte Zustimmung ist zwischen Antrag und Folgeschritt abgesichert."}
+  if (decisions.length === 1 && between.every((p) => p === decisions[0] || administrative.test(clean(p)))) {
+    return {
+      status: "clear",
+      refs: [duty, application, decisions[0], target],
+      reason: "Die ausdrücklich verlangte Zustimmung ist zwischen Antrag und Folgeschritt abgesichert.",
+    }
   }
   // An absence finding requires a complete, single sequence with only
   // administrative events between submission and execution.
-  if(task.incomplete||local.length!==task.parts.length||end!==local.length-1||
-     before.some(p=>p.index<duty.index&&/[.!?]|\b(?:genehmigt|freigegeben|erteilt)\b/.test(clean(p)))||
-     between.some(p=>!administrative.test(clean(p))&&!appointment(clean(p))||gate.test(clean(p))||permit.test(clean(p)))||
-     chain.some(p=>/\b(?:genehmigt|freigegeben|bewilligt|bescheid erhalten|nach erhalt|bereits|sobald|unter vorbehalt)\b/.test(clean(p)))||
-     gate.test(clean(target))||permit.test(clean(application)))return unclear
-  if(task.inaccessible)return {status:"technical",refs,reason:"Nicht auswertbare Handbuchinhalte verhindern die Prüfung der Freigabe."}
-  return {status:"finding",refs:[duty,application,...between,target],
-    reason:"Der Ablauf verlangt eine positive Entscheidung. Nach der Antragstellung folgt die Ausführung ohne erkennbaren Freigabeschritt. Die Antragstellung belegt keine Erteilung."}
-}
-
-function approvalRow(task,{status,reason,refs}){
-  const sources=refs.map(({section,location,text})=>({section,location,quote:text}))
-  return {rule:"H04",status,resultClass:classify(status,task),title:task.section+" · "+task.focus,reason,sources}
-}
-
-function transitionResult(task,response){
-  const {proof,requirement,implicit}=response
-  if(Object.keys(response).length!==4||typeof implicit!=="boolean"||
-    !Number.isInteger(proof)||!Number.isInteger(requirement)||requirement<0||proof< -1||
-    requirement>task.parts.length||proof>task.parts.length||implicit&&(proof!==0||requirement!==0))
-    throw Error("Ungültige H04-Zuordnung")
-  const required=task.parts[requirement-1], evidence=task.parts[proof-1]
-  const chain=approvalChain(task)
-  if(chain)return approvalRow(task,chain)
-  const here=task.parts.find(p=>p.id===task.source.id)
-  const same=evidence&&evidence.section===task.section
-  const negative=/\b(?:abgelehnt|verweigert|widerrufen|ausstehend|nicht erteilt|nicht genehmigt|keine freigabe)\b/i
-  const administrative=/\b(?:eingang\w*|empfang\w*|antrag\w*|beantrag\w*|eingereicht|einzureichen|vorgelegt|vorzulegen)\b/i
-  const conditional=task.fork&&same&&task.via.every(v=>v.text.toLowerCase().match(/\p{L}{6,}/gu)?.some(w=>evidence.text.toLowerCase().includes(w)))&&/\b(?:sofern|wenn|falls|bei)\b/i.test(evidence.text)&&
-    /\b(?:entfällt|übersprungen|unmittelbar|direkt|verzichtet|ohne erneute)\b/i.test(evidence.text)
-  const fragment=here&&same&&/\b(?:auf|und|oder)\s*$/i.test(task.source.text)&&
-    evidence.index>here.index&&evidence.index-here.index<=6&&
-    task.parts.filter(p=>p.section===task.section&&p.index>here.index&&p.index<=evidence.index).length===evidence.index-here.index&&
-    /abgeschlossen|bestätigt|freigegeben|unterzeichnet|dokumentiert/i.test(evidence.text)
-  const local=here&&same&&evidence.index<=here.index&&here.index-evidence.index<=5&&
-    /(?:erfolgreich\w* (?:kontrolle|prüfung)|nach (?:der )?(?:freigabe|genehmigung|prüfung)|erteilte\w* (?:genehmigung|freigabe)|(?:muss|müssen) .{0,70}erwirken|liegt vor|wurde (?:erteilt|genehmigt|freigegeben))/i.test(evidence.text)
-  const plausible=same&&!negative.test(evidence.text)&&!/\b(?:eingangsbestätigung|eingang|empfang|für andere|nachträglich|später|erst danach)\b/i.test(evidence.text)&&(task.fork?conditional:
-    (fragment||local)&&(!administrative.test(evidence.text)||evidence.id===task.source.id&&/erwirken\b/i.test(evidence.text)))
-  const ordinary=implicit&&!task.fork&&!task.incomplete&&
-    ![task.source,...task.via].some(p=>administrative.test(p.text)||/genehmigung|freigabe|zustimmung/i.test(p.text))
-  const status=plausible||ordinary?"clear":"notice"
-  const reason={
-    clear:implicit?"Fachlich selbstverständlicher oder nicht gesondert bedingter Übergang.":"Anschlussbedingung im Handbuch zugeordnet.",
-    notice:"Unter welcher Bedingung ist dieser Übergang möglich? "+(task.incomplete?"Belegauswahl gekürzt.":"Zuordnung offen."),
-    technical:"Nicht auswertbare Handbuchinhalte verhindern die Prüfung der Anschlussbedingung.",
-    finding:"Der Folgeschritt setzt einen ausdrücklich verlangten Zustand voraus. Der vollständige Text enthält keinen passenden Übergang."
-  }[status]
-  const refs=[...(task.fork?task.via:[]),task.source,required,evidence].filter(Boolean)
-  if(evidence&&/\b(?:auf|und|oder)\s*$/i.test(task.source.text)){
-    const start=task.parts.find(p=>p.id===task.source.id)
-    if(start&&start.index<evidence.index)
-      refs.splice(1,0,...task.parts.filter(p=>p.section===task.section&&p.index>start.index&&p.index<evidence.index))
+  if (
+    task.incomplete ||
+    local.length !== task.parts.length ||
+    end !== local.length - 1 ||
+    before.some(
+      (p) => p.index < duty.index && /[.!?]|\b(?:genehmigt|freigegeben|erteilt)\b/.test(clean(p)),
+    ) ||
+    between.some(
+      (p) =>
+        (!administrative.test(clean(p)) && !appointment(clean(p))) ||
+        gate.test(clean(p)) ||
+        permit.test(clean(p)),
+    ) ||
+    chain.some((p) =>
+      /\b(?:genehmigt|freigegeben|bewilligt|bescheid erhalten|nach erhalt|bereits|sobald|unter vorbehalt)\b/.test(
+        clean(p),
+      ),
+    ) ||
+    gate.test(clean(target)) ||
+    permit.test(clean(application))
+  )
+    return unclear
+  if (task.inaccessible)
+    return {
+      status: "technical",
+      refs,
+      reason: "Nicht auswertbare Handbuchinhalte verhindern die Prüfung der Freigabe.",
+    }
+  return {
+    status: "finding",
+    refs: [duty, application, ...between, target],
+    reason:
+      "Der Ablauf verlangt eine positive Entscheidung. Nach der Antragstellung folgt die Ausführung ohne erkennbaren Freigabeschritt. Die Antragstellung belegt keine Erteilung.",
   }
-  const sources=[...new Map(refs.map(x=>[x.location,x])).values()].map(({section,location,text})=>({section,location,quote:text}))
-  return {rule:"H04",status,resultClass:classify(status,task),title:task.section+" · "+task.focus,reason,sources}
+}
+
+function approvalRow(task, { status, reason, refs }) {
+  const sources = refs.map(({ section, location, text }) => ({ section, location, quote: text }))
+  return {
+    rule: "H04",
+    status,
+    resultClass: classify(status, task),
+    title: task.section + " · " + task.focus,
+    reason,
+    sources,
+  }
+}
+
+function transitionResult(task, response) {
+  const { proof, requirement, implicit } = response
+  if (
+    Object.keys(response).length !== 4 ||
+    typeof implicit !== "boolean" ||
+    !Number.isInteger(proof) ||
+    !Number.isInteger(requirement) ||
+    requirement < 0 ||
+    proof < -1 ||
+    requirement > task.parts.length ||
+    proof > task.parts.length ||
+    (implicit && (proof !== 0 || requirement !== 0))
+  )
+    throw Error("Ungültige H04-Zuordnung")
+  const required = task.parts[requirement - 1],
+    evidence = task.parts[proof - 1]
+  const chain = approvalChain(task)
+  if (chain) return approvalRow(task, chain)
+  const here = task.parts.find((p) => p.id === task.source.id)
+  const same = evidence && evidence.section === task.section
+  const negative =
+    /\b(?:abgelehnt|verweigert|widerrufen|ausstehend|nicht erteilt|nicht genehmigt|keine freigabe)\b/i
+  const administrative =
+    /\b(?:eingang\w*|empfang\w*|antrag\w*|beantrag\w*|eingereicht|einzureichen|vorgelegt|vorzulegen)\b/i
+  const conditional =
+    task.fork &&
+    same &&
+    task.via.every((v) =>
+      v.text
+        .toLowerCase()
+        .match(/\p{L}{6,}/gu)
+        ?.some((w) => evidence.text.toLowerCase().includes(w)),
+    ) &&
+    /\b(?:sofern|wenn|falls|bei)\b/i.test(evidence.text) &&
+    /\b(?:entfällt|übersprungen|unmittelbar|direkt|verzichtet|ohne erneute)\b/i.test(evidence.text)
+  const fragment =
+    here &&
+    same &&
+    /\b(?:auf|und|oder)\s*$/i.test(task.source.text) &&
+    evidence.index > here.index &&
+    evidence.index - here.index <= 6 &&
+    task.parts.filter((p) => p.section === task.section && p.index > here.index && p.index <= evidence.index)
+      .length ===
+      evidence.index - here.index &&
+    /abgeschlossen|bestätigt|freigegeben|unterzeichnet|dokumentiert/i.test(evidence.text)
+  const local =
+    here &&
+    same &&
+    evidence.index <= here.index &&
+    here.index - evidence.index <= 5 &&
+    /(?:erfolgreich\w* (?:kontrolle|prüfung)|nach (?:der )?(?:freigabe|genehmigung|prüfung)|erteilte\w* (?:genehmigung|freigabe)|(?:muss|müssen) .{0,70}erwirken|liegt vor|wurde (?:erteilt|genehmigt|freigegeben))/i.test(
+      evidence.text,
+    )
+  const plausible =
+    same &&
+    !negative.test(evidence.text) &&
+    !/\b(?:eingangsbestätigung|eingang|empfang|für andere|nachträglich|später|erst danach)\b/i.test(
+      evidence.text,
+    ) &&
+    (task.fork
+      ? conditional
+      : (fragment || local) &&
+        (!administrative.test(evidence.text) ||
+          (evidence.id === task.source.id && /erwirken\b/i.test(evidence.text))))
+  const ordinary =
+    implicit &&
+    !task.fork &&
+    !task.incomplete &&
+    ![task.source, ...task.via].some(
+      (p) => administrative.test(p.text) || /genehmigung|freigabe|zustimmung/i.test(p.text),
+    )
+  const status = plausible || ordinary ? "clear" : "notice"
+  const reason = {
+    clear: implicit
+      ? "Fachlich selbstverständlicher oder nicht gesondert bedingter Übergang."
+      : "Anschlussbedingung im Handbuch zugeordnet.",
+    notice:
+      "Unter welcher Bedingung ist dieser Übergang möglich? " +
+      (task.incomplete ? "Belegauswahl gekürzt." : "Zuordnung offen."),
+    technical: "Nicht auswertbare Handbuchinhalte verhindern die Prüfung der Anschlussbedingung.",
+    finding:
+      "Der Folgeschritt setzt einen ausdrücklich verlangten Zustand voraus. Der vollständige Text enthält keinen passenden Übergang.",
+  }[status]
+  const refs = [...(task.fork ? task.via : []), task.source, required, evidence].filter(Boolean)
+  if (evidence && /\b(?:auf|und|oder)\s*$/i.test(task.source.text)) {
+    const start = task.parts.find((p) => p.id === task.source.id)
+    if (start && start.index < evidence.index)
+      refs.splice(
+        1,
+        0,
+        ...task.parts.filter(
+          (p) => p.section === task.section && p.index > start.index && p.index < evidence.index,
+        ),
+      )
+  }
+  const sources = [...new Map(refs.map((x) => [x.location, x])).values()].map(
+    ({ section, location, text }) => ({ section, location, quote: text }),
+  )
+  return {
+    rule: "H04",
+    status,
+    resultClass: classify(status, task),
+    title: task.section + " · " + task.focus,
+    reason,
+    sources,
+  }
 }
 
 export { transitionTasks, transitionResult }
