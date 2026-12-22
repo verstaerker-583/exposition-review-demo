@@ -169,7 +169,11 @@ function htmlBlock(b, linked = (text) => [text ?? ""]) {
     const list = node(b.style === "ordered" ? "ol" : "ul")
     if (b.start) list.start = b.start
     for (const [i, item] of b.items.entries()) {
-      const li = node("li", ...linked(item.text ?? item), ...(item.children ?? []).map(block))
+      const li = node(
+        "li",
+        ...linked(item.text ?? item, item.footnoteRefs ? item : undefined),
+        ...(item.children ?? []).map(block),
+      )
       const marker = item.marker ?? b.marker?.replace(/^1/, String((b.start ?? 1) + i))
       if (marker) li.dataset.marker = marker === "o" ? "○" : marker === "·" ? "•" : marker
       if (item.marker && /^\d/.test(item.marker)) li.value = parseInt(item.marker, 10)
@@ -301,7 +305,7 @@ async function manual({ root, doc, picker, findings, openFinding }) {
       .split(/(?<![\p{L}\d.])((?:[A-E]|0)(?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)/gu)
       .map((part, i) => (i % 2 && ids.has(part) ? manualLink(part, address(part)) : part))
   }
-  function block(b, part) {
+  function block(b, part, noteId) {
     let count = 0
     function notes(items = []) {
       return items.map(({ marker, text }) => {
@@ -315,6 +319,17 @@ async function manual({ root, doc, picker, findings, openFinding }) {
     const group = notes(b.footnotes)
     const markers = [...group].sort((a, b) => b.marker.length - a.marker.length)
     function annotated(text, cell) {
+      if (cell?.footnoteRefs) {
+        const marker = cell.footnoteRefs[0]
+        const at = text.indexOf(marker + ")")
+        const link = manualLink(marker, noteId(marker))
+        link.setAttribute("aria-label", "Fußnote " + marker)
+        return [
+          ...linked(text.slice(0, at)),
+          node("sup", link),
+          ...linked(text.slice(at + marker.length + 1)),
+        ]
+      }
       if (!text) return [""]
       const own = notes(cell?.footnotes)
       const candidates = own.length ? own : markers
@@ -341,6 +356,11 @@ async function manual({ root, doc, picker, findings, openFinding }) {
     }
     const content = htmlBlock(b, annotated)
     if (content) {
+      if (b.footnoteList)
+        Array.from(content.children).forEach((item, i) => {
+          item.id = noteId(b.items[i].marker ? parseInt(b.items[i].marker, 10) : (b.start ?? 1) + i)
+        })
+      if (b.footnoteMarker) content.id = noteId(b.footnoteMarker)
       part.append(...group.map((n) => n.body))
       return content
     }
@@ -355,7 +375,7 @@ async function manual({ root, doc, picker, findings, openFinding }) {
       return list
     }
     if (b.type === "referenceIndex") return node("ul", ...b.entries.map((x) => node("li", x)))
-    if (b.type === "flowchart") return diagram(b, node)
+    if (b.type === "flowchart") return diagram(b, node, noteId)
     return node("p", b.text || b.title || "Siehe Original-PDF")
   }
   const article = node("article")
@@ -368,10 +388,11 @@ async function manual({ root, doc, picker, findings, openFinding }) {
       title.id = address(s.id)
       nodes.set(title.id, title)
       if (!heading) article.append(title)
+      const noteId = (marker) => address(s.id, "note-" + marker)
       let number = 0
       for (const b of s.blocks) {
         const part = node("div")
-        part.prepend(b === heading ? title : block(b, part))
+        part.prepend(b === heading ? title : block(b, part, noteId))
         let targets = [part]
         if (["address", "signature", "assignment"].includes(b.type) && !b.singleParagraph)
           targets = part.firstChild.children

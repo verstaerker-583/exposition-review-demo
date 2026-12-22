@@ -508,23 +508,52 @@ td textarea {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.manual figure > button {
-  display: block;
-  background: white;
+.manual .drawing {
+  position: relative;
+  width: fit-content;
   max-width: 100%;
   margin: 1em auto;
+}
+.manual .drawing button {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: white;
   cursor: zoom-in;
 }
-.manual figure button img {
+.manual .drawing svg {
+  position: relative;
   display: block;
   max-width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+.manual figure svg a rect {
+  pointer-events: all;
+  cursor: pointer;
+  fill: transparent !important;
+  stroke: none !important;
+}
+.manual figure svg .reference {
+  font-size: 1.2em;
+  font-weight: bold;
+  text-decoration: underline;
+}
+.manual figure svg a:is(:hover, :focus) rect {
+  fill: #00867033 !important;
+}
+.manual [id*="/note-"]:target {
+  outline: 2px solid #cd812b;
+  outline-offset: 2px;
 }
 .manual figure dialog {
   width: fit-content;
   max-width: 94vw;
   max-height: 90vh;
 }
-.manual figure dialog img {
+.manual figure dialog svg {
+  height: auto;
   display: block;
   max-width: none;
   cursor: zoom-out;
