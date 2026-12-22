@@ -3,7 +3,6 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Exposition Review · CAE</title>
-  <link rel="stylesheet" href="style.css" />
   <header>
     <div class="wrap">
       <strong
@@ -27,5 +26,22 @@
       Geprüft wird nur der Handbuchinhalt. Unsichere Inhalte und unbestätigte Diagramme bleiben ungeprüft.
     </footer>
   </main>
-  <script type="module" src="viewer.js"></script>
+  <script>
+    async function start() {
+      const response = await fetch("assets.json", { cache: "no-cache" })
+      if (!response.ok) throw new Error("assets.json")
+      const imports = await response.json()
+      const style = document.createElement("link")
+      style.rel = "stylesheet"
+      style.href = imports["./style.css"]
+      const map = document.createElement("script")
+      map.type = "importmap"
+      map.textContent = JSON.stringify({ imports })
+      document.head.append(style, map)
+      await import("./viewer.js")
+    }
+    start().catch(() => {
+      document.querySelector("#view").textContent = "Website nicht geladen. Bitte laden Sie die Seite neu."
+    })
+  </script>
 </html>
