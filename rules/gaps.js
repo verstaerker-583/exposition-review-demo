@@ -1,4 +1,4 @@
-import { blockLocation, passageId, cellText, imagePages } from "./shared.js"
+import { blockLocation, passageId, cellText, imagePages, diagramEvidence } from "./shared.js"
 
 export const RULES = {
   H01: "Unvollständige angekündigte Inhalte. Prüfe die angekündigte Anzahl von Listeneinträgen oder Diagrammen und die Belegung ausdrücklich angekündigter Tabellenfelder.",
@@ -7,6 +7,33 @@ export const RULES = {
 export const MODES = { H01: "local", H02: "mixed" }
 
 export const GAP_CONCLUSIONS = { compatible: "clear", uncertain: "open", missing: "finding" }
+
+const continuation = (block) => /\bFortsetzung\b/i.test(block.title)
+
+function ambiguousDiagrams(document, units) {
+  const { connections } = diagramEvidence(document)
+  const seen = new Set()
+  for (const [i, { block, page }] of units.entries()) {
+    const content = [block.nodes, block.edges ?? []].map((parts) =>
+      parts.map((p) => JSON.stringify(p)).sort(),
+    )
+    const key = JSON.stringify(content)
+    if (seen.has(key)) return true
+    seen.add(key)
+    if (!continuation(block)) continue
+    if (
+      !i ||
+      !connections.some(
+        (link) =>
+          (link.type === "sameStep" || link.type === "next") &&
+          (link.fromChart ?? link.fromPage) === units[i - 1].page &&
+          (link.toChart ?? link.toPage) === page,
+      )
+    )
+      return true
+  }
+  return false
+}
 
 // H01 checks a bounded, explicitly announced unit. It never infers a norm.
 function announcedUnits(document, lines) {
@@ -33,7 +60,7 @@ function announcedUnits(document, lines) {
     const cells = (s.content ?? []).flatMap((page) =>
       page.blocks.map((block, i) => ({
         block,
-        page: page.pdfPage ?? i + 1,
+        page: page.pdfPage ?? s.id + ":" + (i + 1),
         location: blockLocation(s.id, page.pdfPage, page.blockNumbers?.[i] ?? i + 1),
         source: index.get(passageId(s.id, page.pdfPage, page.blockNumbers?.[i] ?? i + 1, 1)),
         unsafe:
@@ -148,8 +175,11 @@ function announcedUnits(document, lines) {
           (diagram ? " geprüfte Diagrammblöcke." : " Einträge auf der obersten Listenebene.")
         const ambiguous =
           items.length > expected ||
-          new Set(items.map((x) => x.trim().toLowerCase())).size !== items.length ||
-          items.some((x) => /^(?:siehe|vgl\.)|\b(?:Fortsetzung|weitere siehe)\b/i.test(x)) ||
+          items.some((x) => /^(?:siehe|vgl\.)|\bweitere siehe\b/i.test(x)) ||
+          (diagram
+            ? ambiguousDiagrams(document, units)
+            : new Set(items.map((x) => x.trim().toLowerCase())).size !== items.length ||
+              items.some((x) => /\bFortsetzung\b/i.test(x))) ||
           (items.length < expected &&
             (s.children?.length ||
               rest.some((c) => !diagram && c.block !== next) ||
@@ -159,7 +189,9 @@ function announcedUnits(document, lines) {
           reason +
             (ambiguous
               ? " Bitte Zusammenfassung, Wiederholung oder Fortsetzung prüfen."
-              : " Geprüft wurde nur die Anzahl."),
+              : diagram && units.some((c) => continuation(c.block))
+                ? " Die Fortsetzungen sind mit dem jeweils vorherigen Diagramm verknüpft."
+                : " Geprüft wurde nur die Anzahl."),
         )
         continue
       }
