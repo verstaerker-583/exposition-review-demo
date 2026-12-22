@@ -276,12 +276,12 @@ async function manual(requested) {
       .split(reference)
       .map((part, i) => (i % 2 ? manualLink(part, address(part)) : part))
   }
-  function block(b, part, noteId) {
+  function block(b, part, noteId, blockId) {
     let count = 0
     function notes(items = []) {
       return items.map(({ marker, text }) => {
         const body = node("p", node("sup", marker), node("span", ...linked(text)))
-        body.id = part.id + "/note" + ++count
+        body.id = blockId + "/note" + ++count
         body.className = "footnote"
         body.tabIndex = -1
         return { marker, text, body }
@@ -363,7 +363,7 @@ async function manual(requested) {
       let number = 0
       for (const b of s.blocks) {
         const part = node("div")
-        part.prepend(b === heading ? title : block(b, part, noteId))
+        part.prepend(b === heading ? title : block(b, part, noteId, address(s.id, number + 1)))
         let targets = [part]
         if (["address", "signature", "assignment"].includes(b.type) && !b.singleParagraph)
           targets = part.firstChild.children
