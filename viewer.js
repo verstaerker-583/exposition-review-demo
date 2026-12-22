@@ -115,6 +115,36 @@ function contactPart(part) {
 function htmlBlock(b, linked = (text) => [text ?? ""]) {
   const block = (part) => htmlBlock(part, linked)
   if (typeof b === "string") return node("p", ...linked(b))
+  if (b.type === "definition") {
+    const term = node("dt", node("dfn", b.term))
+    const body = node("dd")
+    for (const [i, text] of b.definition.entries()) {
+      if (i) body.append(" ")
+      body.append(node("span", ...linked(text)))
+    }
+    if (b.list) body.append(block(b.list))
+    return node("dl", term, body)
+  }
+  if (b.type === "note") {
+    const note = node("p", node("strong", b.label))
+    note.className = b.kind
+    if (b.text) note.append(" ", ...linked(b.text))
+    return note
+  }
+  if (b.type === "citation" || b.type === "documentInfo") {
+    const line = node(
+      "p",
+      ...b.parts.map((part) => {
+        if (typeof part === "string") return part
+        const value = node(part.field === "title" ? "cite" : "span", part.text)
+        value.dataset.field = part.field
+        return value
+      }),
+    )
+    line.className = b.type
+    if (b.emphasis) line.style.fontWeight = "bold"
+    return line
+  }
   if (b.type === "address")
     return node("address", ...b.lines.map((line) => node("div", ...line.map(contactPart))))
   if (b.type === "checkboxGroup") return node("div", ...b.lines.map((line) => node("div", ...linked(line))))
@@ -146,6 +176,7 @@ function htmlBlock(b, linked = (text) => [text ?? ""]) {
   }
   if (b.type === "table") {
     const grid = node("table")
+    if (b.tableRole) grid.dataset.role = b.tableRole
     if (b.caption) grid.append(node("caption", b.caption))
     function cell(c, i) {
       if (typeof c === "boolean") {
@@ -177,7 +208,9 @@ function htmlBlock(b, linked = (text) => [text ?? ""]) {
         "tr",
         ...cells.map((c, i) => {
           const label = b.rowHeader === i + 1 && c != null
-          const td = node(label ? "th" : "td", ...cell(c, i))
+          const values = cell(c, i)
+          const term = label && ["abbreviations", "definitions"].includes(b.tableRole)
+          const td = node(label ? "th" : "td", ...(term ? [node("dfn", ...values)] : values))
           if (label) td.scope = "row"
           return td
         }),
@@ -349,7 +382,12 @@ async function manual({ root, doc, picker, findings, openFinding }) {
       for (const b of s.blocks) {
         const part = node("div")
         part.prepend(b === heading ? title : block(b, part))
-        const targets = b.type === "address" && !b.singleParagraph ? part.firstChild.children : [part]
+        let targets = [part]
+        if (b.type === "address" && !b.singleParagraph) targets = part.firstChild.children
+        if (b.type === "definition") {
+          const [term, body] = part.firstChild.children
+          targets = [term, ...Array.from(body.children).slice(b.inline ? 1 : 0)]
+        }
         for (const target of targets) {
           target.id = address(s.id, ++number)
           nodes.set(target.id, target)

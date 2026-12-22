@@ -403,6 +403,21 @@ td textarea {
 .manual article p {
   white-space: pre-line;
 }
+.manual article dfn {
+  font-style: normal;
+  font-weight: bold;
+}
+.manual article dd {
+  margin-inline-start: 1em;
+  max-width: 80ch;
+}
+.manual article p.citation {
+  font-size: 0.9em;
+  margin-block: 0.2em;
+}
+.manual article .warning strong {
+  color: #a52a18;
+}
 .manual address {
   margin-block: 0.75em;
   font-style: normal;

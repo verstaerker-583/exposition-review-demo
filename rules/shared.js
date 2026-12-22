@@ -7,10 +7,18 @@ export function expandDocument(document) {
       .replace(/ +/g, " ")
       .trim()
   function block(b) {
+    if (b.type === "citation" || b.type === "documentInfo" || b.type === "note") {
+      const text =
+        b.type === "note"
+          ? [b.label, b.text].filter(Boolean).join(" ")
+          : b.parts.map((part) => part.text ?? part).join("")
+      return { type: "paragraph", text, ...(b.emphasis && { emphasis: b.emphasis }) }
+    }
     if (b.type === "heading") return { type: "paragraph", text: b.text }
     if (b.type === "formLine") return { type: "paragraph", ...(b.role && { role: b.role }), text: label(b) }
     if (b.type === "table") {
       const { uppercaseMarks = [], ...table } = b
+      delete table.tableRole
       function value(cell, i) {
         if (typeof cell === "boolean") return cell ? (uppercaseMarks.includes(i + 1) ? "X" : "x") : "-"
         if (cell?.type === "formLine") return label(cell) || null
@@ -29,6 +37,13 @@ export function expandDocument(document) {
   }
   function expandBlocks(blocks) {
     return blocks.flatMap((b) => {
+      if (b.type === "definition") {
+        const lines = [...b.definition]
+        if (b.inline) lines[0] = b.term + " " + lines[0]
+        else lines.unshift(b.emphasis ? { type: "paragraph", text: b.term, emphasis: b.emphasis } : b.term)
+        if (b.list) lines.push(b.list)
+        return lines.map(block)
+      }
       if (b.type !== "address") return block(b)
       const lines = b.lines.map((line) => ({
         type: "paragraph",
