@@ -1,5 +1,5 @@
-import {flatten} from "./review.js?v=tables3"
-import {check,sourceAnchor} from "./check.js?v=tables3"
+import {flatten} from "./review.js"
+import {check,sourceAnchor} from "./check.js"
 const view = document.querySelector("#view")
 const title = document.querySelector("h1")
 
@@ -266,10 +266,10 @@ async function manual({root,doc,picker,findings,openFinding}){
 let reviewData
 async function load(name) {
   if(name==='review' && reviewData)return reviewData
-  const response = await fetch(name + ".v1.json?v=tables3",{cache:"no-cache"})
+  const response = await fetch(name + ".json",{cache:"no-cache"})
   if (!response.ok) throw new Error(name)
   const data = await response.json()
-  if (data.version !== 1) throw new Error(name)
+  if (name==="review" ? !Array.isArray(data.documents) || !data.rules : !Array.isArray(data.runs)) throw new Error(name)
   if(name==="review")reviewData=data
   return data
 }

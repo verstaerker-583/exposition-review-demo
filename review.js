@@ -10,7 +10,7 @@ export const dimensions = [
 ].map(([dimension, group, id, label, mode]) =>
   ({ dimension, group, id, label, ...(mode && { mode }) }))
 
-// Restore civil source records before passing them to rules or archived adapters.
+// Expand compact text, form fields and tables for inspection.
 export function expandDocument(document) {
   const label = line => line.parts.filter(p=>typeof p==="string").join("").replace(/ +/g," ").trim()
   function block(b) {
@@ -45,31 +45,10 @@ export function expandDocument(document) {
   return {...document, sections:document.sections.map(section)}
 }
 
-// Keep compatibility with rules pinned to the earlier source layout.
-export function previousCivilFormat(input) {
-  if (input.schemaVersion === "5.4") {
-    const documents = input.documents.map(doc=>{
-      const {format,...source} = doc.source
-      return {...doc,source}
-    })
-    return {...input,schemaVersion:"5.3",documents}
-  }
-  if (input.schemaVersion !== "2.6" || input.regime !== "EASA") return input
-  const {regime,...data} = input
-  const {alternate,pageCount,...eu} = data.sources.EU
-  const {pageCount:pages,...AMC} = data.sources.AMC
-  const EU = {...eu,...alternate,pdfUrl:eu.url,pdfSha256:eu.sha256}
-  return {...data,schemaVersion:"2.5",sources:{...data.sources,EU,AMC}}
-}
-
 export function expandCivil(data) {
-  if (data?.schemaVersion === "6.0")
+  if (data.documentType)
     return {...data,documents:data.documents.map(expandDocument)}
-  if (data) data = previousCivilFormat(data)
-  if (data?.schemaVersion === "5.3")
-    return {...data, schemaVersion:"5.2", documents:data.documents.map(expandDocument)}
-  if (data?.schemaVersion !== "2.5" || !["CAE","CAME"].includes(data.subject) ||
-      !data.referenceIndex?.documents) return data
+  if (data.regime !== "EASA" || !data.referenceIndex?.documents) return data
   function index(entry) {
     const numbers = entry.numbers.flatMap(n=>{
       if (typeof n === "string") return [n]
@@ -85,7 +64,7 @@ export function expandCivil(data) {
   const documents = Object.fromEntries(Object.entries(ref.documents).map(([k,v])=>[k,index(v)]))
   const referenceIndex = {...ref, documents}
   if (ref.previous) referenceIndex.previous = index(ref.previous)
-  return {...data, schemaVersion:"2.4", referenceIndex}
+  return {...data, referenceIndex}
 }
 
 // Compare markers across editions without changing their printed form.
@@ -1379,11 +1358,10 @@ function splitLinks(plan) {
 }
 
 export function generateTasks({ document, regulations, subdimension, structured = false, segmented = false, split = false, fullContext = false, diagramSegments = false, diagramRelations = false }) {
-  regulations = expandCivil(regulations)
   const scope = dimensions.find(item => item.id === subdimension)
   if (!scope || !document?.id || !document.sections?.length ||
       ((regulations !== undefined || scope.dimension === "compliance") &&
-       (regulations?.schemaVersion !== "2.4" || regulations.subject !== "CAE")))
+       (regulations?.subject !== "CAE" || regulations.regime !== "EASA" || !regulations.referenceIndex?.documents)))
     throw new TypeError("Ungültige Prüfgrundlage oder Unterdimension")
 
   document = expandDocument(document)
@@ -1898,8 +1876,7 @@ export function excerptsFor(plan,id,stored) {
 
 export function buildResults({ manuals, regulations, firstPass, linkReviews, reviews = [], responses = {}, linkResponses = {}, gapResponses = {}, transitionResponses = {}, structured = false, segmented = false, split = false, fullContext = false }) {
   manuals = expandCivil(manuals)
-  regulations = expandCivil(regulations)
-  if (!["5.1", "5.2"].includes(manuals.schemaVersion)) throw new Error("CAE 5.1 bis 5.4 erwartet")
+  if (manuals.documentType !== "Combined Airworthiness Exposition") throw new Error("CAE erwartet")
   const assessed=linkReviews && linkReports(manuals,regulations,linkResponses,linkReviews)
   if (firstPass && assessed) for (const report of assessed)
     report.byRule.C04.firstPass = firstPass[report.documentId]
@@ -1927,7 +1904,7 @@ export function buildResults({ manuals, regulations, firstPass, linkReviews, rev
       return report
     })
   }))
-  return { version: 1, dimensions, rules, documents }
+  return { dimensions, rules, documents }
 }
 
 // Execution is a property of the rule, never of the selected edition.
@@ -1938,8 +1915,8 @@ export const ruleModes=Object.freeze({
 
 // Export only reproducible local inputs and approved model decisions.
 // Historical overrides, crosschecks and other responses stay in the private replay.
-export function publicReview({version,dimensions,rules,documents}){
-  return {version,dimensions,rules,documents:documents.map(({id,date,pages,outline,checks,reviews})=>({
+export function publicReview({dimensions,rules,documents}){
+  return {dimensions,rules,documents:documents.map(({id,date,pages,outline,checks,reviews})=>({
     id,date,pages,outline,checks,
     reviews:reviews.map(({subdimension,rules,byRule})=>{
       const records=[]
@@ -2080,8 +2057,6 @@ export function reviewEntries(data,doc,plans,rows,records){
   return {current,byId,latest,sources,order}
 }
 
-export const applicationVersion="3.0.0"
-
 export function protocolResults(rows,latest){
   return rows.map(r=>({
     id:r.id,rule:r.rule,revision:latest(r.rule)?.commit??"",location:r.location,target:r.target,
@@ -2096,9 +2071,9 @@ const identifier=x=>typeof x==="string"&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-
 // Validate the entire replacement before changing the edition's stored state.
 export function readProtocol(data,doc,input){
   const edition=doc.id
-  if(input.version!==2||input.basis!==doc.basis||input.edition!==edition||input.date!==doc.date||!Array.isArray(input.records)||
+  if(input.basis!==doc.basis||input.edition!==edition||input.date!==doc.date||!Array.isArray(input.records)||
     !Array.isArray(input.previous)||!Array.isArray(input.results)||!identifier(input.clientId)||
-    !input.exportedAt||!timestamp(input.exportedAt)||typeof input.applicationVersion!=="string")throw Error()
+    !input.exportedAt||!timestamp(input.exportedAt))throw Error()
   const {plans,rows}=prepareChecks(doc,true)
   const {latest}=reviewEntries(data,doc,plans,rows,[])
   const expected=new Map(protocolResults(rows,latest).map(r=>[r.id,r]))

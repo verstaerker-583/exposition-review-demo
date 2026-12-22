@@ -1,5 +1,5 @@
 import {prepareChecks,checkTree,ruleInfo,filterChecks,comparisonCount,responseFormat,modelResult,
-  flatten,ratings,reviewEntries,readProtocol,protocolResults,applicationVersion,workList} from "./review.js?v=tables3"
+  flatten,ratings,reviewEntries,readProtocol,protocolResults,workList} from "./review.js"
 
 export const session=new Map()
 const endpoint="https://openrouter.ai/api/v1/"
@@ -27,6 +27,7 @@ const clientId=(()=>{
 const books=new Map()
 function bookFor(doc){
   if(books.has(doc.id))return books.get(doc.id)
+  // Keep the storage key stable for existing comments and ratings.
   const key="exposition-review.v1."+doc.id
   let raw=null,records=[],blocked=false,imported=null
   try{
@@ -166,7 +167,7 @@ export function check({manual,htmlBlock,data,view,node,select,table,labels,capab
       function report(){
         const all=prepareChecks(doc,true,session,true,book.imported)
         const {current,latest}=reviewEntries(data,doc,all.plans,all.rows,book.records)
-        return {version:2,basis:doc.basis,applicationVersion,clientId,exportedAt:new Date().toISOString(),edition,date:doc.date,
+        return {basis:doc.basis,clientId,exportedAt:new Date().toISOString(),edition,date:doc.date,
           results:protocolResults(all.rows,latest),records:current,previous:book.records.filter(x=>!current.includes(x))}
       }
       function download(){
@@ -186,7 +187,7 @@ export function check({manual,htmlBlock,data,view,node,select,table,labels,capab
           const selected=file.files[0]
           file.value=""
           const input=JSON.parse(await selected.text())
-          if(input?.version===2&&input.edition===edition&&input.basis!==doc.basis)
+          if(input?.edition===edition&&input.basis!==doc.basis)
             return draw("Import abgelehnt. Das Protokoll gehört zu einem anderen Prüfstand.")
           const {records,imported}=readProtocol(data,doc,input)
           if(!file.isConnected||state.edition!==edition)return
@@ -197,7 +198,7 @@ export function check({manual,htmlBlock,data,view,node,select,table,labels,capab
           for(const id of live)session.delete(id)
           Object.assign(state,{filter:"",focus:"",useSaved:true})
           draw("Prüfprotokoll übernommen.")
-        }catch{draw("Import abgelehnt. Bitte vollständiges Prüfprotokoll (Version 2), Regelstand und Fassung prüfen.")}
+        }catch{draw("Import abgelehnt. Bitte vollständiges Prüfprotokoll, Regelstand und Fassung prüfen.")}
       }
       controls.append(picker,button("Fassung exportieren (JSON)",download),button("JSON importieren",()=>file.click()),file)
       const filters=node("div",button("Alle · "+current.length,()=>change({filter:""}),!state.filter))
