@@ -517,16 +517,12 @@ td textarea {
 .manual figure svg a rect {
   pointer-events: all;
   cursor: pointer;
-  fill: transparent !important;
-  stroke: none !important;
+  opacity: 0;
 }
 .manual figure svg .reference {
   font-size: 1.2em;
   font-weight: bold;
   text-decoration: underline;
-}
-.manual figure svg a:is(:hover, :focus) rect {
-  fill: #00867033 !important;
 }
 .manual [id*="/note-"]:target {
   outline: 2px solid #cd812b;
