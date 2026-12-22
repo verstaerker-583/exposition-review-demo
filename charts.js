@@ -142,49 +142,18 @@ function linkNotes(image, chart, noteId) {
   if (image.querySelectorAll("a").length !== refs.length) throw Error("Fußnoten")
 }
 
-async function draw(figure, chart, steps, node, noteId) {
+async function draw(figure, chart, steps, noteId) {
   const api = await mermaid()
   if (!figure.isConnected) return
   const { svg } = await api.render("chart" + ++serial, mermaidSource(chart))
   if (!figure.isConnected) return
   const image = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement
   if (image.localName !== "svg" || image.querySelector("script,foreignObject,a")) throw Error("SVG")
-  const zoom = node("button")
-  zoom.setAttribute("aria-label", chart.title + " vergrößern")
-  const drawing = node("div", zoom, image)
-  drawing.className = "drawing"
-  zoom.onclick = () => {
-    const close = node("button", "Schließen")
-    const dialog = node("dialog", close)
-    dialog.setAttribute("aria-label", chart.title)
-    drawing.style.height = drawing.offsetHeight + "px"
-    image.style.width = Math.ceil(image.viewBox.baseVal.width * 1.5) + "px"
-    dialog.append(image)
-    function restore() {
-      image.onclick = null
-      drawing.append(image)
-      image.style.removeProperty("width")
-      drawing.style.removeProperty("height")
-      dialog.remove()
-    }
-    close.onclick = () => dialog.close()
-    dialog.onclose = restore
-    image.onclick = (event) => {
-      image.onclick = null
-      if (event.target.closest("a")) {
-        dialog.onclose = null
-        dialog.close()
-        restore()
-      } else dialog.close()
-    }
-    figure.append(dialog)
-    dialog.showModal()
-  }
-  steps.before(drawing)
+  steps.before(image)
   try {
     linkNotes(image, chart, noteId)
   } catch (error) {
-    drawing.remove()
+    image.remove()
     throw error
   }
   figure.classList.remove("loading")
@@ -239,7 +208,7 @@ export function diagram(chart, node, noteId) {
   figure.className = "loading"
   steps.className = "chartText"
   pending.set(figure, () =>
-    draw(figure, chart, steps, node, noteId).catch((error) => {
+    draw(figure, chart, steps, noteId).catch((error) => {
       console.warn("Diagramm konnte nicht angezeigt werden.", error)
       figure.classList.remove("loading")
       steps.classList.remove("chartText")
