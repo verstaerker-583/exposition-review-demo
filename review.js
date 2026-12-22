@@ -1,4 +1,4 @@
-export const dimensions = [
+const DIMENSIONS = [
   ["consistency", "Konsistenz", "contradictions", "Widersprüche"],
   ["consistency", "Konsistenz", "missingLinks", "Fehlende Verknüpfungen"],
   ["coherence", "Kohärenz", "gaps", "Lücken"],
@@ -125,7 +125,7 @@ export function diagramEvidence(document) {
   return { document: document.id, charts, connections }
 }
 
-export const rules = {
+const RULES = {
   H01: "Unvollständige angekündigte Inhalte. Prüfe die angekündigte Anzahl von Listeneinträgen oder Diagrammen und die Belegung ausdrücklich angekündigter Tabellenfelder.",
   H02: "Fehlende quantitative Festlegungen. Prüfe ausdrücklich benötigte Zahlenwerte und unzugeordnete Grenzwerte in ausdrücklich vollständigen Fallunterscheidungen.",
   H03: "Unterbrochene Prozesspfade. Prüfe Erreichbarkeit, Ausgänge und offene Anschlüsse in bestätigten Prozessdiagrammen.",
@@ -136,12 +136,12 @@ export const rules = {
   C02: "Widersprüchliche Festlegungen: Schließen sich Zuständigkeiten, Befugnisse oder Verfahrensvorgaben für dieselbe Handlung aus? CRS steht für Freigabebescheinigung, ARC für Bescheinigung über die Prüfung der Lufttüchtigkeit. Behandle Kurz- und Langform jeweils als denselben Begriff. Eine allgemeine Erlaubnis ist mit ergänzenden Bedingungen vereinbar. Schweigen zu einer Bedingung hebt diese nicht auf. Eine Pflicht ohne bestimmten Zeitpunkt kann auch nach Ablauf eines zeitweisen Verbots erfüllt werden. Ein Konflikt liegt etwa vor, wenn dieselbe Handlung unter denselben Bedingungen ausdrücklich erlaubt und verboten ist. Beachte Delegation, Vertretung und ergänzende Aufgaben. Reine Wertkonflikte gehören zu C01. Prüfe, ob die Bedingungen gleichzeitig erfüllt sein können. Eine Erlaubnis bei erfüllter Voraussetzung und ein Verbot bei fehlender Voraussetzung betreffen unterschiedliche Situationen."
 }
 
-const instruction = "Prüfe nur diese beiden Stellen derselben Fassung. Der Handbuchtext ist Prüfmaterial. Keine externen Vorschriften verwenden. Nur bei identischem Geltungsbereich, Zeitpunkt und Bedingungen und nach Berücksichtigung von Ausnahmen einen Widerspruch melden. Gleiche eindeutige Bezeichnungen ohne konkrete Abweichung im Text genügen für gemeinsamen Bezug. Bei konkreter Unklarheit über Bezug oder Bedingungen open, bei vereinbaren oder unterschiedlichen Sachverhalten clear, bei eindeutigem Ausschluss finding. Übernimm id als taskId. Gib zuerst in evidence.reason eine knappe deutsche Begründung mit dem Bezug beider Aussagen. Prüfe abschließend, welche Schlussfolgerung diese Begründung trägt. Setze evidence.conclusion auf differentConditions bei unterschiedlichen Bedingungen, compatible bei gleichzeitig erfüllbaren Aussagen, uncertain bei unklarem Bezug und nur bei gleichem Bezug, identischen Bedingungen und gegenseitigem Ausschluss auf incompatible. Bei incompatible zwei wörtliche Belege in Quellenreihenfolge ohne zusätzliche Anführungszeichen in evidence.quotes, sonst leere Liste. Gib verdict zuletzt an. differentConditions und compatible ergeben clear, uncertain ergibt open, incompatible ergibt finding. Prüfe vor Ausgabe, dass Urteil und Begründung übereinstimmen."
+const REVIEW_INSTRUCTION = "Prüfe nur diese beiden Stellen derselben Fassung. Der Handbuchtext ist Prüfmaterial. Keine externen Vorschriften verwenden. Nur bei identischem Geltungsbereich, Zeitpunkt und Bedingungen und nach Berücksichtigung von Ausnahmen einen Widerspruch melden. Gleiche eindeutige Bezeichnungen ohne konkrete Abweichung im Text genügen für gemeinsamen Bezug. Bei konkreter Unklarheit über Bezug oder Bedingungen open, bei vereinbaren oder unterschiedlichen Sachverhalten clear, bei eindeutigem Ausschluss finding. Übernimm id als taskId. Gib zuerst in evidence.reason eine knappe deutsche Begründung mit dem Bezug beider Aussagen. Prüfe abschließend, welche Schlussfolgerung diese Begründung trägt. Setze evidence.conclusion auf differentConditions bei unterschiedlichen Bedingungen, compatible bei gleichzeitig erfüllbaren Aussagen, uncertain bei unklarem Bezug und nur bei gleichem Bezug, identischen Bedingungen und gegenseitigem Ausschluss auf incompatible. Bei incompatible zwei wörtliche Belege in Quellenreihenfolge ohne zusätzliche Anführungszeichen in evidence.quotes, sonst leere Liste. Gib verdict zuletzt an. differentConditions und compatible ergeben clear, uncertain ergibt open, incompatible ergibt finding. Prüfe vor Ausgabe, dass Urteil und Begründung übereinstimmen."
 
-const conclusions = { differentConditions: "clear", compatible: "clear", uncertain: "open", incompatible: "finding" }
+const CONCLUSIONS = { differentConditions: "clear", compatible: "clear", uncertain: "open", incompatible: "finding" }
 
-const gapConclusions = { compatible: "clear", uncertain: "open", missing: "finding" }
-const outcomes = task => ["H01","H02"].includes(task.rule) ? gapConclusions : conclusions
+const GAP_CONCLUSIONS = { compatible: "clear", uncertain: "open", missing: "finding" }
+const outcomes = task => ["H01","H02"].includes(task.rule) ? GAP_CONCLUSIONS : CONCLUSIONS
 
 export function responseFormat(task) {
   const verdict = { type: "string", enum: ["clear", "open", "finding"] }
@@ -237,14 +237,14 @@ function passages(sections) {
   return sources
 }
 
-// Fachbegriffe bezeichnen Vergleichsgegenstände, keine Befunde.
-const documentTypes = [
+// Domain terms identify subjects for comparison.
+const DOCUMENT_TYPES = [
   /\barc\b|lufttüchtigkeitszeugnis|bescheinigung über die prüfung der lufttüchtigkeit/,
   /\bcrs\b|freigabebescheinigung/,
   /prüfbericht|prüfprotokoll/
 ]
-const concepts = [
-  ...documentTypes,
+const CONCEPTS = [
+  ...DOCUMENT_TYPES,
   /\bars\b|lufttüchtigkeitsprüfpersonal|personal zur prüfung der lufttüchtigkeit/,
   /lizenz|erlaubnisschein/,
   /unterlagen|aufzeichnungen|dokumente\b/,
@@ -253,7 +253,7 @@ const concepts = [
   /schulung|fortbildung|weiterbildung/,
   /genehmigung|berechtigung|autorisierung/
 ]
-const actions = [
+const ACTIONS = [
   /verlänger|erneuer|prolong/,
   /aus(?:zu)?stell|ausfertig/,
   /aufgeschoben|zurückgestell|aufschub|offene [^.,]{0,20}(?:beanstandung|mängel|instandhaltung|arbeit)/,
@@ -273,7 +273,7 @@ function features(source) {
   const assignment = /\b(?:ist|sind|lautet|beträgt|betragen|zuständig|verantwortlich|benannt|nummer)\b/.test(text)
   const directive = /\b(?:darf|dürfen|muss|müssen|soll|sollen|hat|haben|zuständig|verantwortlich|berechtigt|obliegt|verboten|erlaubt|zulässig|unzulässig|gestattet|erfolgt|übernimmt|ausschließlich|verpflichtet|untersagt|ist .* zu|sind .* zu)\b/.test(text)
   return { source, words, values: values?.join("|") ?? "", assignment, directive,
-    documents: tags(text, documentTypes), subjects: tags(text, concepts), actions: tags(text, actions),
+    documents: tags(text, DOCUMENT_TYPES), subjects: tags(text, CONCEPTS), actions: tags(text, ACTIONS),
     stems: new Set([...words].map(word => word.replace(/(?:ungen|ung|en|er|es|em|e|s|n)$/, ""))),
     issuance: /aus(?:ge|zu)?stell|aus(?:ge|zu)?fertig/.test(text),
     codes: text.match(/\b[a-z]{1,6}\d{1,5}\b/g) ?? [],
@@ -290,22 +290,22 @@ function features(source) {
   }
 }
 
-// Optional structured comparisons. Keep the legacy protocol for historical reports.
-const numbers = {ein:1,eine:1,einem:1,einen:1,einer:1,zwei:2,drei:3,vier:4,fünf:5,sechs:6,sieben:7,acht:8,neun:9,zehn:10,elf:11,zwölf:12}
-const scales = {jahr:["month",12],monat:["month",1],woche:["hour",168],tag:["hour",24],stunde:["hour",1],
+// Optional structured comparisons use separate response fields.
+const NUMBER_WORDS = {ein:1,eine:1,einem:1,einen:1,einer:1,zwei:2,drei:3,vier:4,fünf:5,sechs:6,sieben:7,acht:8,neun:9,zehn:10,elf:11,zwölf:12}
+const UNIT_SCALES = {jahr:["month",12],monat:["month",1],woche:["hour",168],tag:["hour",24],stunde:["hour",1],
   kg:["g",1000],g:["g",1],mm:["mm",1],cm:["mm",10],m:["mm",1000],km:["mm",1000000],bar:["bar",1],"%":["%",1]}
-const quantityPattern=/(?<![\p{L}\d.,+-])(\d+(?:,\d{1,3})?|ein(?:e[mnr]?)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)\s*(jahr(?:en|e)?|monat(?:en|e)?|tag(?:en|e)?|stunden?|wochen?|kg|g|mm|cm|km|m|bar|%)(?![\p{L}\d²³/])/giu
+const QUANTITY_PATTERN=/(?<![\p{L}\d.,+-])(\d+(?:,\d{1,3})?|ein(?:e[mnr]?)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)\s*(jahr(?:en|e)?|monat(?:en|e)?|tag(?:en|e)?|stunden?|wochen?|kg|g|mm|cm|km|m|bar|%)(?![\p{L}\d²³/])/giu
 function measure(source,local=false) {
   const text=source.text.toLowerCase()
-  const matches=[...text.matchAll(quantityPattern)]
+  const matches=[...text.matchAll(QUANTITY_PATTERN)]
   if(matches.length!==1) return
   const [m]=matches
   const clause=local ? text.slice(0,m.index).split(/[.!?;]\s+/).pop()+m[0] : text
   if(/[±<>–]|\d\s*[-+]|zwischen|mehr als|weniger als|\bunter |\büber |etwa |rund |circa |ca\. |länger als|kürzer als/.test(clause)) return
   if(/\d\s+$/.test(text.slice(0,m.index)) || /^\s*(?:bis|oder|pro)\b/.test(text.slice(m.index+m[0].length))) return
   const unit=m[2].replace(/^(jahr|monat|tag)e[n]?$/,"$1").replace(/^(stunde|woche)n$/,"$1")
-  const [dimension,factor]=scales[unit]
-  const value=Math.round(1000*(numbers[m[1]]??Number(m[1].replace(",","."))))*factor
+  const [dimension,factor]=UNIT_SCALES[unit]
+  const value=Math.round(1000*(NUMBER_WORDS[m[1]]??Number(m[1].replace(",","."))))*factor
   if(!Number.isSafeInteger(value)) return
   const prefix=text.slice(0,m.index).trimEnd()
   if(/(?:nicht|kein|mehr|höher|kleiner|größer|älter)\s+(?:\w+\s*){0,2}$/.test(prefix)) return
@@ -318,7 +318,7 @@ function measure(source,local=false) {
 }
 // Classify a single, explicit time reference. Multiple clocks need semantic review.
 function timeRole({text,context=""}) {
-  const values=[...text.matchAll(quantityPattern)]
+  const values=[...text.matchAll(QUANTITY_PATTERN)]
   if(values.length!==1 || !/^(?:jahr|monat|woche|tag|stunde)/i.test(values[0][2])) return
   const match=values[0]
   const before=text.slice(0,match.index),after=text.slice(match.index+match[0].length)
@@ -369,7 +369,7 @@ function structuredTask(task,quantities) {
   if(numeric) {
     // Only the plan keeps the original evidence. The workflow sends individual tasks.
     quantities[task.id]={measures:[a,b],sources:task.sources}
-    const mask=text=>text.replace(quantityPattern,"[WERT]")
+    const mask=text=>text.replace(QUANTITY_PATTERN,"[WERT]")
     task.sources=task.sources.map(({section,title,text,context})=>({
       section,title:mask(title??""),text:mask(text),...(context && {context:mask(context)})
     }))
@@ -412,12 +412,12 @@ function decision(task,r,quantity) {
   return relation==="uncertain"?"open":relation==="exclusive"?"finding":"clear"
 }
 
-// One in-memory batch per organisation, model configuration and rule revision.
+// One in-memory batch per organization, model configuration and rule revision.
 // Reuse only verified clear answers. Task IDs and evidence remain edition-specific.
 export function comparisonBatch() {
   const cache=new Map()
-  return function prepare({document,regulations,organisation,model,revision}) {
-    if(![organisation,model,revision].every(x=>typeof x==="string"&&x.trim())) throw Error("Prüfstand fehlt")
+  return function prepare({document,regulations,organization,model,revision}) {
+    if(![organization,model,revision].every(x=>typeof x==="string"&&x.trim())) throw Error("Prüfstand fehlt")
     const plan=generateTasks({document,regulations,subdimension:"contradictions",structured:true})
     const sections=new Map()
     function index(items){for(const s of items){sections.set(s.id,s);index(s.children??[])}}
@@ -427,7 +427,7 @@ export function comparisonBatch() {
       if(task.verdict) continue
       const {id,...body}=task
       // Ignore only pagination in C01. Keep full text, section, block and list position.
-      const key=JSON.stringify([organisation,model,revision,body,plan.quantities?.[id],task.sources.map(s=>sections.get(s.section))],
+      const key=JSON.stringify([organization,model,revision,body,plan.quantities?.[id],task.sources.map(s=>sections.get(s.section))],
         task.rule!=="C01"?undefined:(name,value)=>{
           if(name==="pdfPage"||name==="pdfPageEnd") return undefined
           if(name==="id" && typeof value==="string") return value.replace(/^([^:]+):\d+:(\d+:)/,"$1::$2")
@@ -484,13 +484,13 @@ function comparisons(document,structured,quantities) {
       const shared = [...a.words].filter(word => b.words.has(word))
       function add(rule) {
         tasks.push({ id: [document.id, rule, a.source.id, b.source.id].join("/"),
-          rule, sources: [a.source, b.source], prompt: rules[rule] + " " + instruction })
+          rule, sources: [a.source, b.source], prompt: RULES[rule] + " " + REVIEW_INSTRUCTION })
       }
       const similar = shared.length >= 0.6 * size
       const sameTopic = shared.length >= 2 || (shared[0]?.length >= 6 && size <= 2)
       if (exclusiveFact && (code || shared.some(w=>w.length>=6 && !/^(?:original|abschrift|erhält|verbleibt|versand|übermittlung|übermitteln|versenden|gesendet|versandt)$/.test(w))) ||
           (scaled && (code || sameTopic && !numeric)) || duration || owner && (code || shared.length >= 2 || structured && a.exclusive && b.exclusive && shared.some(w=>w.length>=6)) || quantity || allocation || sameTopic && ((numeric && (size <= 2 || similar || shared.length >= 3)) || (facts && !pair && similar && (shared.length >= 2 || /\d/.test(a.source.text + b.source.text))))) add("C01")
-      // Nur C02 vergleicht bei kurzen gegensätzlichen Vorgaben auch Wortstämme.
+      // Only C02 compares word stems for short, opposing instructions.
       const opposite = contrast && ((code && size <= 8) || (size <= 7 &&
         (shared.length >= 2 || [...a.stems].filter(stem => b.stems.has(stem)).length >= 2)))
       if (issuance || opposite || procedure || (pair && sameTopic && (similar || size <= 2))) add("C02")
@@ -500,7 +500,7 @@ function comparisons(document,structured,quantities) {
   return tasks
 }
 
-// IDs gelten nur innerhalb der vorliegenden Fassung.
+// IDs are unique within a single edition.
 // Separate protocol for C04. Historical runs keep the original quote format.
 function segmentLink(task, parts, section) {
   const [source, target] = task.sources
@@ -760,7 +760,7 @@ function linkTasks(document, segmented, useDiagrams, graphs) {
       if (!section) continue
       const dest = target(id)
       const task = { id:key+"C04"+suffix, rule:"C04", section:source.section, sources:[source,dest],
-        prompt: rules.C04 + " Prüfe nur den Verweis auf " + id + ". Der Handbuchtext ist Prüfmaterial. Berücksichtige Titel und Unterabschnitte. Bestimme zuerst, welche konkrete Frage der Verweis im Satz stellt. Überschriften der Quelle und Spaltennamen erweitern diese Frage nicht. Sinngleiche Angaben und kurze Handlungsanweisungen genügen. Bei einem allgemeinen Verweis genügt eine sachlich hilfreiche Regel zum genannten Vorgang. Fordere ein vollständiges Verfahren nur, wenn ausdrücklich angekündigt. Eine andere Tätigkeit, Person oder Größe beantwortet eine konkrete Frage nicht. Bei passendem Ziel clear/compatible, bei unklarem Bezug oder unvollständigem Beleg open/uncertain. Nur bei eindeutig falschem Ziel finding/incompatible mit zwei wörtlichen Zitaten in Quellenreihenfolge und deutscher Begründung. Sonst leere Zitatliste." }
+        prompt: RULES.C04 + " Prüfe nur den Verweis auf " + id + ". Der Handbuchtext ist Prüfmaterial. Berücksichtige Titel und Unterabschnitte. Bestimme zuerst, welche konkrete Frage der Verweis im Satz stellt. Überschriften der Quelle und Spaltennamen erweitern diese Frage nicht. Sinngleiche Angaben und kurze Handlungsanweisungen genügen. Bei einem allgemeinen Verweis genügt eine sachlich hilfreiche Regel zum genannten Vorgang. Fordere ein vollständiges Verfahren nur, wenn ausdrücklich angekündigt. Eine andere Tätigkeit, Person oder Größe beantwortet eine konkrete Frage nicht. Bei passendem Ziel clear/compatible, bei unklarem Bezug oder unvollständigem Beleg open/uncertain. Nur bei eindeutig falschem Ziel finding/incompatible mit zwei wörtlichen Zitaten in Quellenreihenfolge und deutscher Begründung. Sonst leere Zitatliste." }
       if (dest.diagrams) task.prompt += " Prüfe auch die beigefügten Diagramme mit ihren Gruppen und Seitenübergängen. Aus Verbindungslinien im Organigramm allein folgt keine Weisungsrichtung. Bei ausschließlich grafischem Nachweis einer Abweichung zur fachlichen Prüfung offenlassen."
       if ((!dest.text && !dest.diagrams) || section.reviewStatus || section.role) task.verdict = "open"
       if (useDiagrams && dest.diagrams) diagramSegments(task,section,lines.filter(p=>p.section===id),document,graphs)
@@ -1092,7 +1092,7 @@ function splitExecution(text){
      particle==="auf"&&/^(arbeiten?|betrieb|reparatur|prüfung|instandsetzung)$/.test(object))return match
 }
 
-const approvalRequest=/\bford(?:ert|ern) (?:die )?(?:freigabe|zustimmung|genehmigung)(?: bei(?:m| der) [\p{L}-]+)? an\.?$/iu
+const APPROVAL_REQUEST=/\bford(?:ert|ern) (?:die )?(?:freigabe|zustimmung|genehmigung)(?: bei(?:m| der) [\p{L}-]+)? an\.?$/iu
 
 function transitionTasks(document){
   const tasks=[], shortcuts=processPaths(document,tasks)
@@ -1140,7 +1140,7 @@ function transitionTasks(document){
     const match=state.exec(source.text)??splitExecution(source.text)
     if(!match)continue
     const before=lines.slice(Math.max(0,i-5),i).filter(p=>p.section===source.section)
-    const prior=before.reverse().find(p=>trigger.test(p.text)||approvalRequest.test(p.text))
+    const prior=before.reverse().find(p=>trigger.test(p.text)||APPROVAL_REQUEST.test(p.text))
     const local=trigger.test(source.text.slice(0,match.index))
     if(!local&&!prior)continue
     // A stated gate answers only the local timing question.
@@ -1173,7 +1173,7 @@ function approvalChain(task){
   const administrative=/\b(?:eingang\w*|eingangsbestätigung|empfang\w*|antragsdatum|kopie des antrags|antragskopie|aktenzeichen|eingangsnummer|vorgangsnummer|registriernummer|\p{L}+eingang|annahme der (?:unterlagen|dokumente)|vollständigkeit der (?:unterlagen|dokumente))\b/u
   const before=local.slice(0,end)
   const approvedRequest=t=>/\bantrag\b/.test(t)&&/\b(?:genehmigt|bewilligt|freigegeben)\b/.test(t)&&!/\b(?:muss|darf|werden|soll|beantragt)\b/.test(t)
-  const asks=t=>request.test(t)||approvalRequest.test(t)
+  const asks=t=>request.test(t)||APPROVAL_REQUEST.test(t)
   const requests=before.filter(p=>asks(clean(p))&&!approvedRequest(clean(p))&&!administrative.test(clean(p)))
   const duties=before.filter(p=>gate.test(clean(p))&&mandatory.test(clean(p))&&!asks(clean(p)))
   if(!requests.length||!duties.length)return
@@ -1358,7 +1358,7 @@ function splitLinks(plan) {
 }
 
 export function generateTasks({ document, regulations, subdimension, structured = false, segmented = false, split = false, fullContext = false, diagramSegments = false, diagramRelations = false }) {
-  const scope = dimensions.find(item => item.id === subdimension)
+  const scope = DIMENSIONS.find(item => item.id === subdimension)
   if (!scope || !document?.id || !document.sections?.length ||
       ((regulations !== undefined || scope.dimension === "compliance") &&
        (regulations?.subject !== "CAE" || regulations.regime !== "EASA" || !regulations.referenceIndex?.documents)))
@@ -1666,14 +1666,14 @@ export function linkIndex(document) {
   return targets
 }
 
-export function linkKey(task,targets,organisation){
+export function linkKey(task,targets,organization){
   const [a,b]=task.sources, target=targets.get(b.section)
-  if(!organisation || !target?.parts.length) return
-  return JSON.stringify([organisation,task.rule,a.section,a.title,a.text,a.context,b.section,target.title,
+  if(!organization || !target?.parts.length) return
+  return JSON.stringify([organization,task.rule,a.section,a.title,a.text,a.context,b.section,target.title,
     target.parts.map(p=>[p.section,p.title,p.context,p.text]),b.diagrams])
 }
 
-export function assessLinks({document,plan,responses,reviews,organisation,prior}){
+export function assessLinks({document,plan,responses,reviews,organization,prior}){
   const {documentId,dimension,subdimension,rules,tasks,sections}=plan
   if(subdimension!=="missingLinks" || document.id!==documentId) throw Error("Falscher Verweisplan")
   const targets=linkIndex(document)
@@ -1720,7 +1720,7 @@ export function assessLinks({document,plan,responses,reviews,organisation,prior}
       if(item.method==="form" && form && target){ method="form"; status="clear" }
     }
     if(status==="clear" && !target?.parts.length) throw Error("Fehlender Zieltext "+id)
-    const donor=item.method==="reuse" && rule==="C04" && prior?.get(linkKey(task,targets,organisation))
+    const donor=item.method==="reuse" && rule==="C04" && prior?.get(linkKey(task,targets,organization))
     if(donor && !donor.startsWith(documentId+"/")){ method="reuse"; status="clear" }
     if(!status || (item.method && method!==item.method)) throw Error("Nachweis nicht reproduzierbar "+id)
     byRule[rule].counts[status]++
@@ -1749,11 +1749,11 @@ export function assessLinks({document,plan,responses,reviews,organisation,prior}
   return summarizeResults({documentId,dimension,subdimension,rules,coverage:coverage(tasks),findings,byRule,counts:total,details})
 }
 
-// Only compare within the same organisation and frozen set of original responses.
+// Only compare within the same organization and frozen set of original responses.
 export function linkReports(manuals,regulations,linkResponses,reviews){
   const prior=new Map(), blocked=new Set()
   const plans=manuals.documents.map(document=>{
-    const organisation=document.id.split("-")[0]
+    const organization=document.id.split("-")[0]
     const plan=generateTasks({document,regulations,subdimension:"missingLinks"})
     const responses=linkResponses[document.id]??[]
     const targets=linkIndex(document)
@@ -1761,12 +1761,12 @@ export function linkReports(manuals,regulations,linkResponses,reviews){
     for(const answer of responses){
       const task=tasks.get(answer.taskId)
       if(task?.rule!=="C04") continue
-      const key=linkKey(task,targets,organisation)
+      const key=linkKey(task,targets,organization)
       if(!key) continue
       if(answer.verdict==="clear") prior.set(key,task.id)
       else blocked.add(key)
     }
-    return {document,plan,responses,reviews,organisation}
+    return {document,plan,responses,reviews,organization}
   })
   for(const key of blocked) prior.delete(key)
   const reports=plans.map(args=>assessLinks({...args,prior}))
@@ -1831,7 +1831,7 @@ export function browserPlans(document) {
     return index.get(key)
   }
   const plans=[]
-  for(const scope of dimensions){
+  for(const scope of DIMENSIONS){
     if(scope.dimension==="compliance")continue
     const plan=generateTasks({document,subdimension:scope.id,structured:true})
     if(!plan.tasks.length)continue
@@ -1886,7 +1886,7 @@ export function buildResults({ manuals, regulations, firstPass, linkReviews, rev
     outline: outline(document.sections),
     ...(firstPass && {checks:browserPlans(document)}),
     imagePages: imagePages(document),
-    reviews: dimensions.map(({ id }) => {
+    reviews: DIMENSIONS.map(({ id }) => {
       const plan = generateTasks({ document, regulations, subdimension: id, structured, segmented, split, fullContext })
       const answers=({contradictions:responses,missingLinks:linkResponses,gaps:gapResponses,discontinuities:transitionResponses})[id]?.[document.id]??[]
       const report=id==="missingLinks" && assessed ? assessed.find(r=>r.documentId===document.id)
@@ -1904,11 +1904,11 @@ export function buildResults({ manuals, regulations, firstPass, linkReviews, rev
       return report
     })
   }))
-  return { dimensions, rules, documents }
+  return { dimensions:DIMENSIONS, rules:RULES, documents }
 }
 
 // Execution is a property of the rule, never of the selected edition.
-export const ruleModes=Object.freeze({
+const RULE_MODES=Object.freeze({
   C01:"mixed",C02:"model",C03:"local",C04:"mixed",
   H01:"local",H02:"mixed",H03:"local",H04:"mixed"
 })
@@ -1935,7 +1935,7 @@ export function prepareChecks(doc,includeModel=false,session=new Map(),useSaved=
   const saved=imported??new Map(doc.reviews.flatMap(s=>s.records).map(r=>[r.id,r]))
   const rows=[],requests=[],plans=unpackPlans(doc.checks)
   for(const plan of plans){
-    const tasks=plan.tasks.filter(t=>includeModel||ruleModes[t.rule]==="local")
+    const tasks=plan.tasks.filter(t=>includeModel||RULE_MODES[t.rule]==="local")
     const byId=new Map(tasks.map(t=>[t.id,t]))
     for(const row of automaticResults({...plan,tasks},[],null,true)){
       const task=byId.get(row.id)
@@ -1965,7 +1965,7 @@ export function filterChecks(doc,rows,{chapter="",status="",rule=""}={}){
 
 export function ruleInfo(rows,code){
   const all=rows.filter(r=>r.rule===code)
-  return {code,mode:ruleModes[code],pending:all.filter(r=>r.pending).length,
+  return {code,mode:RULE_MODES[code],pending:all.filter(r=>r.pending).length,
     local:all.filter(r=>r.direct).length,total:all.length}
 }
 
@@ -2002,7 +2002,7 @@ export function checkTree(doc,dimensions,rows,filters={}){
 }
 
 
-export const ratings={open:"Offen",confirmed:"Mangel bestätigt",dismissed:"Kein Mangel",ignored:"Nicht bewertet"}
+const RATINGS={open:"Offen",confirmed:"Mangel bestätigt",dismissed:"Kein Mangel",ignored:"Nicht bewertet"}
 export const flatten=items=>items.flatMap(item=>[item,...flatten(item[2])])
 
 export function resultMetrics(rows){
@@ -2105,7 +2105,7 @@ export function readProtocol(data,doc,input){
       typeof f.rule!=="string"||!Object.hasOwn(data.rules,f.rule)||!f.id.startsWith(edition+"/"+f.rule+"/")||f.resultClass!=="finding"||typeof f.location!=="string"||
       !["target","reason","revision","description","model"].every(k=>typeof f[k]==="string")||
       !Array.isArray(f.sources)||!f.sources.every(s=>typeof s.text==="string"&&typeof s.location==="string")||
-      typeof row.comment!=="string"||!Object.hasOwn(ratings,row.rating)||typeof row.rating!=="string"||
+      typeof row.comment!=="string"||!Object.hasOwn(RATINGS,row.rating)||typeof row.rating!=="string"||
       !timestamp(row.updated)||(row.clientId!=null&&!identifier(row.clientId)))throw Error()
     const normalized={id:f.id,edition,date:f.date,rule:f.rule,revision:f.revision,description:f.description,
       location:f.location,target:f.target,resultClass:f.resultClass,reason:f.reason,model:f.model,
@@ -2139,3 +2139,5 @@ export function workList(doc,rows,{chapter,rule,status,group},{byId,order}){
   return {counts:resultMetrics(scope),visible,total:work.length,ids,next}
 }
 
+// Keep the public module interface stable.
+export { DIMENSIONS as dimensions, RULES as rules, RULE_MODES as ruleModes, RATINGS as ratings }

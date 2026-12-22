@@ -2,8 +2,8 @@ import {prepareChecks,checkTree,ruleInfo,filterChecks,comparisonCount,responseFo
   flatten,ratings,reviewEntries,readProtocol,protocolResults,workList} from "./review.js"
 
 export const session=new Map()
-const endpoint="https://openrouter.ai/api/v1/"
-const options={credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"}
+const OPENROUTER_ENDPOINT="https://openrouter.ai/api/v1/"
+const REQUEST_OPTIONS={credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"}
 let model="qwen/qwen3.5-27b"
 const section=text=>text?.split(" · ")[0]
 const money=value=>value.toLocaleString("de",{maximumSignificantDigits:4})+" USD"
@@ -173,7 +173,7 @@ export function check({manual,htmlBlock,data,view,node,select,table,labels,capab
       function download(){
         const a=node("a")
         a.href=URL.createObjectURL(new Blob([JSON.stringify(report(),null,2)],{type:"application/json"}))
-        a.download="Prüfprotokoll-"+edition+".json"
+        a.download="review-protocol-"+edition+".json"
         a.click()
         setTimeout(()=>URL.revokeObjectURL(a.href),10000)
       }
@@ -419,7 +419,7 @@ export function check({manual,htmlBlock,data,view,node,select,table,labels,capab
       start.disabled=true
       dialog.append(node("p",(missing.length?"Nur ausstehende Modellprüfungen":"Alle Modellprüfungen wiederholen")+" · alle Kapitel der ausgewählten Regeln."),price,start,stop)
       try{
-        const response=await fetch(endpoint+"models",{...options,signal:abort.signal})
+        const response=await fetch(OPENROUTER_ENDPOINT+"models",{...REQUEST_OPTIONS,signal:abort.signal})
         if(!response.ok)throw Error()
         const models=(await response.json()).data.filter(m=>m.supported_parameters?.includes("structured_outputs")&&
           [m.pricing.prompt,m.pricing.completion,m.pricing.request??0].every(p=>p!=null&&Number.isFinite(+p)&&+p>=0))
@@ -451,7 +451,7 @@ export function check({manual,htmlBlock,data,view,node,select,table,labels,capab
           for(const {task,plan} of remote){
             if(!dialog.isConnected||!dialog.open)return
             progress.textContent=(results.length+1)+" / "+remote.length
-            const response=await fetch(endpoint+"chat/completions",{...options,method:"POST",
+            const response=await fetch(OPENROUTER_ENDPOINT+"chat/completions",{...REQUEST_OPTIONS,method:"POST",
               signal:AbortSignal.any([abort.signal,AbortSignal.timeout(90000)]),
               headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
               body:JSON.stringify({model,temperature:0,max_tokens:512,reasoning:{enabled:false},

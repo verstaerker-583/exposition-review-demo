@@ -25,8 +25,8 @@ function table(headers, rows) {
   return container
 }
 
-const categories={finding:"Mangelverdacht",clear:"Unauffällig",technical:"Nicht prüfbar",failed:"Prüfung fehlgeschlagen"}
-const capabilities={
+const RESULT_LABELS={finding:"Mangelverdacht",clear:"Unauffällig",technical:"Nicht prüfbar",failed:"Prüfung fehlgeschlagen"}
+const RULE_CAPABILITIES={
   C01:["Widersprüchliche Angaben","48","Empfänger, Versandwege und Fristen für denselben Sachverhalt."],
   C02:["Widersprüchliche Festlegungen","45","Unvereinbare Vorgaben für denselben Vorgang."],
   C03:["Fehlende Verweisziele","08","Existiert der genannte Abschnitt im Handbuch?"],
@@ -290,7 +290,7 @@ async function render() {
     const data = Object.assign({}, ...await Promise.all([load("review"), load("validation")]))
     if (hash !== location.hash) return
     view.replaceChildren()
-    check({manual,htmlBlock,data,view,node,select,table,labels:categories,capabilities,page,selection})
+    check({manual,htmlBlock,data,view,node,select,table,labels:RESULT_LABELS,capabilities:RULE_CAPABILITIES,page,selection})
   } catch {
     if (hash === location.hash) view.replaceChildren("Ergebnisse konnten nicht geladen werden. Bitte erneut versuchen.")
   }
