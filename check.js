@@ -110,15 +110,34 @@ export function check({
   selection,
 }) {
   const metrics = { ...labels, pending: "Ausstehend", checked: "Durchgeführt" }
-  const [edition, rule, status, mode, saved, chapter] = selection
-  if (page === "check" && data.documents.some((d) => d.id === edition) && Object.hasOwn(metrics, status)) {
+  function route(page, { edition, rule, status, includeModel, useSaved, chapter, group, filter }) {
+    return [
+      "#" + page,
+      edition,
+      rule,
+      status,
+      includeModel ? "both" : "local",
+      useSaved ? "on" : "off",
+      chapter,
+      group,
+      filter,
+    ].join("/")
+  }
+  const [edition, rule, status, mode, saved, chapter, group, filter] = selection
+  if (
+    page !== "manual" &&
+    data.documents.some((d) => d.id === edition) &&
+    (status === "" || Object.hasOwn(metrics, status))
+  ) {
     Object.assign(state, {
       edition,
       rule,
       status,
-      includeModel: mode !== "local",
+      includeModel: mode === "both",
       useSaved: saved !== "off",
       chapter: chapter || "",
+      group: ["chapter", "rule"].includes(group) ? group : "",
+      filter: Object.hasOwn(ratings, filter) ? filter : "",
       focus: "",
     })
   }
@@ -147,6 +166,10 @@ export function check({
     const index = new Map(outline.map(([id], i) => [id, i]))
     if (!index.has(state.chapter)) state.chapter = ""
     const { chapter, status } = state
+    function syncRoute() {
+      const hash = route(page, state)
+      if (location.hash !== hash) history.replaceState(null, "", hash)
+    }
     const prepared = (d) => prepareChecks(d, includeModel, session, useSaved, bookFor(d).imported)
     const book = bookFor(doc)
     const save = (records, imported) => {
@@ -197,6 +220,7 @@ export function check({
     root.append(controls)
     if (message) root.append(node("p", message))
     if (page === "comparison") {
+      syncRoute()
       const metric = status || "checked"
       controls.append(
         chapters,
@@ -222,15 +246,7 @@ export function check({
             if (count === null) return "–"
             const d = data.documents[i].id
             const link = node("a", metric === "checked" ? count + " / " + tasks.length : count)
-            link.href = [
-              "#check",
-              d,
-              code,
-              metric,
-              includeModel ? "both" : "local",
-              useSaved ? "on" : "off",
-              chapter,
-            ].join("/")
+            link.href = route("check", { ...state, edition: d, rule: code, status: metric, group: "rule" })
             link.ariaLabel = [d, code, metrics[metric], link.textContent].join(" · ")
             return link
           })
@@ -244,8 +260,7 @@ export function check({
       )
       return
     }
-    const { plans, rows, requests } = prepared(doc)
-    const local = rows.filter((r) => r.direct)
+    const { plans, rows, requests: jobs } = prepared(doc)
     const entriesForDoc = reviewEntries(data, doc, plans, rows, book.records)
     const { sources, latest, current, byId } = entriesForDoc
     function openFinding(entry) {
@@ -277,6 +292,7 @@ export function check({
     if (book.blocked) root.prepend(warning)
 
     if (page === "protocol") {
+      syncRoute()
       function report() {
         const all = prepareChecks(doc, true, session, true, book.imported)
         const { current, latest } = reviewEntries(data, doc, all.plans, all.rows, book.records)
@@ -379,7 +395,12 @@ export function check({
     }
 
     if (state.rule && !rows.some((r) => r.rule === state.rule)) state.rule = ""
+    syncRoute()
     const { rule } = state
+    const scope = filterChecks(doc, rows, { chapter, rule })
+    const taskIds = new Set(scope.map((r) => r.id))
+    const requests = jobs.filter((j) => taskIds.has(j.task.id))
+    const local = scope.filter((r) => r.direct)
     controls.append(
       picker,
       chapters,
@@ -395,10 +416,7 @@ export function check({
       ),
     )
     if (rule) {
-      const reset = button("Regel " + rule + " ×", () => {
-        history.replaceState(null, "", "#check")
-        change({ rule: "" })
-      })
+      const reset = button("Regel " + rule + " ×", () => change({ rule: "", focus: "" }))
       reset.className = "ruleFilter"
       reset.title = "Regelfilter entfernen"
       controls.append(reset)
@@ -409,15 +427,12 @@ export function check({
           prepare(doc),
         ),
       )
-    const { counts, visible, total, ids, next } = workList(doc, rows, state, entriesForDoc)
+    const { counts, visible, total, ids, next } = workList(doc, scope, { status, group }, entriesForDoc)
     const summary = node("div")
     summary.className = "actions metrics"
     for (const [key, n] of Object.entries(counts)) {
       if (key !== status && (!n || (key === "checked" && !counts.pending))) continue
-      const label =
-        key === "finding" && !group && status === "finding"
-          ? "Mangelverdacht · " + ids.length + " offen"
-          : (metrics[key] ?? "Alle") + " · " + n
+      const label = (metrics[key] ?? "Alle") + " · " + n
       const choice = button(label, () => change({ status: key, focus: "" }), status === key)
       choice.value = key
       summary.append(choice)
@@ -430,11 +445,15 @@ export function check({
     }
     if (!visible.length) {
       if (!total) {
-        if (rule && requests.some((j) => j.task.rule === rule)) root.append(ruleButton(ruleInfo(rows, rule)))
+        if (rule && requests.length) root.append(ruleButton(ruleInfo(scope, rule)))
         root.append(
           node(
             "p",
-            status === "finding" ? "Kein Mangelverdacht in dieser Auswahl." : "Keine passenden Ergebnisse.",
+            status !== "finding" || !scope.length
+              ? "Keine passenden Ergebnisse."
+              : counts.pending || counts.failed || counts.technical
+                ? "Bisher kein Mangelverdacht."
+                : "Kein Mangelverdacht in dieser Auswahl.",
           ),
         )
       }
@@ -453,7 +472,6 @@ export function check({
       const item = byId.get(r.id)
       const actions = node("div")
       actions.className = "actions"
-      box.firstChild.append(" · " + ratings[item.rating])
       for (const [key, label] of Object.entries(ratings)) {
         if (key === "open") continue
         const active = key === item.rating
@@ -519,7 +537,7 @@ export function check({
       const box = node("details", node("summary", "Prüfdetails · " + code), node("p", question))
       box.className = "ruleText"
       const method = { local: "Lokal", mixed: "Lokal + Modell", model: "Modell" }[item.mode]
-      const models = new Set(rows.filter((r) => r.rule === code && !r.direct && r.model).map((r) => r.model))
+      const models = new Set(scope.filter((r) => r.rule === code && !r.direct && r.model).map((r) => r.model))
       box.append(node("small", [method, ...models].join(" · ")))
       if (note && latest(code)?.batch === batch) box.append(node("p", note))
       if (total > done) box.append(ruleButton(item))
@@ -535,6 +553,7 @@ export function check({
       const title =
         section(r.location) + (target ? (r.scope === "contradictions" ? " ↔ " : " → ") + target : "")
       const box = node("details", node("summary", title + " · ", badge))
+      if (byId.has(r.id)) box.firstChild.append(" · " + ratings[byId.get(r.id).rating])
       box.dataset.path = r.id
       box.className = "case"
       if (!group) box.name = "worklist"
@@ -560,7 +579,7 @@ export function check({
           }
           box.append(excerpts)
         } else box.append(node("small", r.location))
-        if (group !== "rule") box.append(details(ruleInfo(rows, r.rule)))
+        if (group !== "rule") box.append(details(ruleInfo(scope, r.rule)))
         if (byId.has(r.id)) evaluate(r, box)
       }
       box.firstChild.onclick = () => {
@@ -583,7 +602,7 @@ export function check({
           nest(b, c.nested)
         }
       }
-      for (const d of checkTree(doc, data.dimensions, rows, { chapter, rule, status })) {
+      for (const d of checkTree(doc, data.dimensions, scope, { status })) {
         const parent = branch(root, d.name)
         for (const area of d.areas) {
           const sub = branch(parent, area.name)
@@ -640,7 +659,7 @@ export function check({
         node(
           "p",
           (missing.length ? "Nur ausstehende Modellprüfungen" : "Alle Modellprüfungen wiederholen") +
-            " · alle Kapitel",
+            (chapter ? " · Kapitel " + chapter : " · alle Kapitel"),
         ),
         price,
         start,
