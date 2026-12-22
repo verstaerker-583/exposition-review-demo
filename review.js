@@ -194,6 +194,7 @@ const blockLocation = (section,page,n,end) => section +
 const passageId = (section,page,n,path) => [section,page,n,path].filter(v=>v!=null).join(":")
 
 function cellText(cell){
+  if(cell?.rowAxis)return cell.columnAxis+" / "+cell.rowAxis
   if(typeof cell==="string")return cell
   return [cell?.text,...(cell?.footnotes??[]).map(n=>n.marker+" "+n.text)].filter(Boolean).join(" ")
 }
@@ -228,7 +229,8 @@ function passages(sections) {
             part.rows.forEach((row, i) => {
               const group = part.subheaders?.findLast(h=>h.before<=i+1)
               if(group?.before===i+1)emit(rowText(group.cells),prefix+"Z"+(i+1))
-              const header = group?.cells ?? part.columns ?? part.headerRows?.flat() ?? (pdfPage && i ? part.rows[0] : [])
+              const columns = part.columns ?? part.headerRows?.flat() ?? (pdfPage && i ? part.rows[0] : [])
+              const header = group?.rowGroup ? [...columns,...group.cells] : group?.cells ?? columns
               const line = rowText(row.map((cell,j)=>{
                 const span = part.rowSpans?.find(([r,c,n])=>j+1===c && i>=r && i<r+n-1)
                 return span ? part.rows[span[0]-1][j] : cell
@@ -1863,7 +1865,7 @@ export function browserPlans(document) {
     plans.push(plan)
   }
   const layout={}
-  const lines=passages(document.sections)
+  const lines=passages(expandDocument(document).sections)
   for(const value of values){
     if(value.incomplete!==false||layout[value.section])continue
     const parts=lines.filter(p=>p.section===value.section||p.section.startsWith(value.section+"."))

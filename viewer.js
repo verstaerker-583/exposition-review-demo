@@ -1,5 +1,5 @@
-import {flatten} from "./review.js?v=heads1"
-import {check,sourceAnchor} from "./check.js?v=heads1"
+import {flatten} from "./review.js?v=heads2"
+import {check,sourceAnchor} from "./check.js?v=heads2"
 const view = document.querySelector("#view")
 const title = document.querySelector("h1")
 
@@ -73,20 +73,27 @@ function htmlBlock(b,linked=text=>[text??""]){
         return [mark]
       }
       if(c?.type==="formLine")return [block(c)]
+      if(c?.text===null)return []
       return c?.blocks?c.blocks.map(block):linked(c?.text??c,c)
     }
-    function heading(cells){
-      return node("tr",...cells.map(c=>{
-        const th=node("th",...linked(c && typeof c==="object"?c.text:c))
-        th.scope=c?.colSpan?"colgroup":"col"
+    function heading(cells,group=false){
+      return node("tr",...cells.map((c,i)=>{
+        const label=c?.rowAxis?[c.columnAxis,node("br"),c.rowAxis]:cell(c,i)
+        const th=node(c==null||c?.text===null||c?.rowAxis||group&&i?"td":"th",...label)
+        if(th.tagName==="TH")th.scope=group?"rowgroup":c?.colSpan?"colgroup":"col"
         if(c?.colSpan)th.colSpan=c.colSpan
         if(c?.rowSpan)th.rowSpan=c.rowSpan
         return th
       }))
     }
     const heads=b.headerRows??(b.columns?[b.columns]:[])
-    if(heads.length)grid.append(node("thead",...heads.map(heading)))
-    const rows=b.rows.map(cells=>node("tr",...cells.map((c,i)=>node("td",...cell(c,i)))))
+    if(heads.length)grid.append(node("thead",...heads.map(h=>heading(h))))
+    const rows=b.rows.map(cells=>node("tr",...cells.map((c,i)=>{
+      const label=b.rowHeader===i+1&&c!=null
+      const td=node(label?"th":"td",...cell(c,i))
+      if(label)td.scope="row"
+      return td
+    })))
     const cells=rows.map(row=>Array.from(row.cells))
     for(const [r,c,n] of b.rowSpans??[]){
       const extra=b.subheaders?.filter(h=>h.before>r&&h.before<r+n).length??0
@@ -97,8 +104,14 @@ function htmlBlock(b,linked=text=>[text??""]){
       cells[r-1][c-1].colSpan=n
       for(let j=c;j<c+n-1;j++)cells[r-1][j].remove()
     }
-    for(const h of (b.subheaders??[]).slice().reverse())rows.splice(h.before-1,0,heading(h.cells))
-    grid.append(node("tbody",...rows))
+    let body
+    const headers=new Map(b.subheaders?.map(h=>[h.before,h]))
+    rows.forEach((row,i)=>{
+      const h=headers.get(i+1)
+      if(!body||h?.rowGroup)grid.append(body=node("tbody"))
+      if(h)body.append(heading(h.cells,h.rowGroup))
+      body.append(row)
+    })
     return grid
   }
 }
@@ -250,7 +263,7 @@ async function manual({root,doc,picker,findings,openFinding}){
 let reviewData
 async function load(name) {
   if(name==='review' && reviewData)return reviewData
-  const response = await fetch(name + ".v1.json?v=heads1",{cache:"no-cache"})
+  const response = await fetch(name + ".v1.json?v=heads2",{cache:"no-cache"})
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)
