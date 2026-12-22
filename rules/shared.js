@@ -39,8 +39,9 @@ export function expandDocument(document) {
     return blocks.flatMap((b) => {
       if (b.type === "definition") {
         const lines = [...b.definition]
-        if (b.inline) lines[0] = b.term + " " + lines[0]
-        else lines.unshift(b.emphasis ? { type: "paragraph", text: b.term, emphasis: b.emphasis } : b.term)
+        const term = b.term + (b.suffix ?? "")
+        if (b.inline) lines[0] = term + " " + lines[0]
+        else lines.unshift(b.emphasis ? { type: "paragraph", text: term, emphasis: b.emphasis } : term)
         if (b.list) lines.push(b.list)
         return lines.map(block)
       }

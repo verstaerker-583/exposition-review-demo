@@ -116,7 +116,7 @@ function htmlBlock(b, linked = (text) => [text ?? ""]) {
   const block = (part) => htmlBlock(part, linked)
   if (typeof b === "string") return node("p", ...linked(b))
   if (b.type === "definition") {
-    const term = node("dt", node("dfn", b.term))
+    const term = node("dt", node("dfn", b.term), b.suffix ?? "")
     const body = node("dd")
     for (const [i, text] of b.definition.entries()) {
       if (i) body.append(" ")
