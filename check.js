@@ -80,7 +80,6 @@ const capabilities = {
     "Unpassendes Verweisziel",
     "51",
     "Enthält der Zielabschnitt die angekündigte Information oder das benötigte Verfahren?",
-    "Prüfen Sie Diagramme und mehrteilige Verweise auch bei unauffälligem Ergebnis.",
   ],
   H01: [
     "Unvollständige Angaben",
