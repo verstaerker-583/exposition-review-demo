@@ -727,7 +727,6 @@ export function prepareChecks(doc, includeModel = false, session = new Map(), im
 
 export function matchesResult(row, status) {
   if (!status) return true
-  if (status === "checked") return !row.pending
   if (status === "pending") return row.pending
   return row.resultClass === status
 }
@@ -805,20 +804,14 @@ const RATINGS = {
 export const flatten = (items) => items.flatMap((item) => [item, ...flatten(item[2])])
 
 export function resultMetrics(rows) {
-  const counts = { "": rows.length, finding: 0, checked: 0, clear: 0, pending: 0, technical: 0, failed: 0 }
-  for (const row of rows) {
-    if (row.pending) counts.pending++
-    else {
-      counts.checked++
-      counts[row.resultClass]++
-    }
-  }
+  const counts = { "": rows.length, finding: 0, failed: 0, technical: 0, pending: 0, clear: 0 }
+  for (const row of rows) counts[row.pending ? "pending" : row.resultClass]++
   return counts
 }
 
 export function comparisonCount(rows, metric) {
   const counts = resultMetrics(rows)
-  if (!rows.length || (!counts.checked && metric !== "pending" && metric !== "checked")) return null
+  if (!rows.length || (metric && metric !== "pending" && counts.pending === rows.length)) return null
   return counts[metric]
 }
 

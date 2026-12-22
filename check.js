@@ -25,13 +25,18 @@ const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 
 
 const EDITION_KEY = "exposition-review.edition"
 function defaultEdition(documents) {
+  const latest = documents.reduce((latest, d) => (d.date > latest.date ? d : latest)).id
+  if (new URLSearchParams(location.search).has("start")) {
+    history.replaceState(null, "", location.pathname)
+    return latest
+  }
   try {
     const saved = localStorage.getItem(EDITION_KEY)
     if (documents.some((d) => d.id === saved)) return saved
   } catch {
     // Storage is optional.
   }
-  return documents.reduce((latest, d) => (d.date > latest.date ? d : latest)).id
+  return latest
 }
 
 function compareEditions(a, b) {
@@ -39,7 +44,7 @@ function compareEditions(a, b) {
   return manual(a.id).localeCompare(manual(b.id), "de") || b.date.localeCompare(a.date)
 }
 
-const overview = (status) => ["", "clear", "checked", "pending"].includes(status)
+const overview = (status) => ["", "clear", "pending"].includes(status)
 function resultSelection(status) {
   return { status, group: overview(status) ? "rule" : "", focus: "" }
 }
@@ -52,11 +57,13 @@ const state = {
   includeModel: false,
   filter: "",
 }
-const resultLabels = {
+const metrics = {
   finding: "Auffällig",
-  clear: "Unauffällig",
-  technical: "Nicht prüfbar",
   failed: "Prüfung fehlgeschlagen",
+  technical: "Nicht prüfbar",
+  pending: "Ausstehend",
+  clear: "Unauffällig",
+  "": "Alle",
 }
 const capabilities = {
   C01: [
@@ -196,7 +203,7 @@ export function markFindings(manual, nodes, data, node) {
       const target = nodes.get(sourceAnchor(doc.id, where)) ?? nodes.get(sourceAnchor(doc.id, section(where)))
       if (!target || marked.has(target)) continue
       marked.add(target)
-      const link = node("a", f.rule + " · " + resultLabels.finding)
+      const link = node("a", f.rule + " · " + metrics.finding)
       link.href = "#check"
       link.onclick = () => openFinding(entry)
       link.className = "marker"
@@ -218,7 +225,6 @@ export function check({
   selection,
   query,
 }) {
-  const metrics = { ...resultLabels, pending: "Ausstehend", checked: "Durchgeführt" }
   function route(page, { edition, rule, status, includeModel, chapter, group, filter, focus }) {
     const params = new URLSearchParams()
     if (includeModel) params.set("model", "1")
@@ -262,7 +268,7 @@ export function check({
   const root = node("div")
   root.className = "checks " + page
   view.append(root)
-  const warning = node("p", "Änderungen nicht gespeichert. Speichern Sie das Protokoll vor dem Neuladen.")
+  const warning = node("p", "Änderungen nicht gespeichert.")
   warning.setAttribute("role", "alert")
   function button(label, action, pressed) {
     const b = node("button", label)
@@ -342,13 +348,12 @@ export function check({
     if (page === "comparison") {
       state.rule = state.focus = ""
       syncRoute()
-      const metric = status || "checked"
       controls.append(
         chapters,
         select(
           "Ergebnis",
           Object.entries(metrics).filter(([id]) => includeModel || id !== "pending"),
-          metric,
+          status,
           (status) => change(resultSelection(status)),
         ),
       )
@@ -364,18 +369,18 @@ export function check({
         )) {
           const cells = sets.map((rows, i) => {
             const tasks = rows.filter((r) => r.rule === code)
-            const count = comparisonCount(tasks, metric)
+            const count = comparisonCount(tasks, status)
             if (count === null) return "–"
             const d = documents[i].id
-            const link = node("a", metric === "checked" ? count + " / " + tasks.length : count)
+            const link = node("a", count)
             link.href = route("check", {
               ...state,
               edition: d,
               rule: code,
-              ...resultSelection(metric),
+              ...resultSelection(status),
               filter: "",
             })
-            link.ariaLabel = [d, code, metrics[metric], link.textContent].join(" · ")
+            link.ariaLabel = [d, code, metrics[status], link.textContent].join(" · ")
             return link
           })
           matrix.push([area.label, code + " · " + capabilities[code][0], ...cells])
@@ -440,7 +445,7 @@ export function check({
         })
         draw("Protokoll importiert.")
       } catch {
-        draw("Import abgelehnt. Prüfen Sie Datei, Fassung und Regelstand.")
+        draw("Import abgelehnt. Datei, Fassung oder Regelstand unpassend.")
       }
     }
     const load = button(page === "protocol" ? "Laden" : "Ergebnisse laden", () => file.click())
@@ -468,11 +473,13 @@ export function check({
         }
       }
       function download() {
+        const data = report()
+        const time = new Date(data.exportedAt)
+        const local = new Date(time.getTime() - time.getTimezoneOffset() * 60000)
+        const stamp = local.toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "-")
         const a = node("a")
-        a.href = URL.createObjectURL(
-          new Blob([JSON.stringify(report(), null, 2)], { type: "application/json" }),
-        )
-        a.download = "review-protocol-" + edition + ".json"
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }))
+        a.download = "Prüfprotokoll_" + edition + "_" + stamp + ".json"
         a.click()
         setTimeout(() => URL.revokeObjectURL(a.href), 10000)
       }
@@ -552,13 +559,12 @@ export function check({
     const { counts, visible, total, ids, next } = workList(doc, scope, { status, group }, entriesForDoc)
     const summary = node("div")
     summary.className = "actions metrics"
-    for (const [key, n] of Object.entries(counts)) {
-      if (key !== status && (!n || (key === "checked" && !counts.pending))) continue
-      const label = (metrics[key] ?? "Alle") + " · " + n
+    for (const [key, name] of Object.entries(metrics)) {
+      if (!counts[key] && key !== status) continue
+      const label = name + " · " + counts[key]
       const choice = button(label, () => change(resultSelection(key)), status === key)
       choice.value = key
-      if (key === "finding") summary.prepend(choice)
-      else summary.append(choice)
+      summary.append(choice)
     }
     if (selected.length) {
       const label = status === "" ? "Alle prüfen" : status === "pending" ? "Prüfen" : "Erneut prüfen"
@@ -681,7 +687,7 @@ export function check({
       return box
     }
     function entry(r) {
-      const badge = node("span", r.pending ? metrics.pending : resultLabels[r.resultClass])
+      const badge = node("span", r.pending ? metrics.pending : metrics[r.resultClass])
       badge.className = r.pending ? "pending" : "status " + r.resultClass
       const target = [...new Set(r.target?.split(" · "))]
         .filter((t) => index.has(t) && t !== section(r.location))
@@ -691,7 +697,8 @@ export function check({
         locationLabel(section(r.location)) +
         (target ? (r.scope === "contradictions" ? " ↔ " : " → ") + target : "")
       const box = node("details", node("summary", title + " · ", badge))
-      if (byId.has(r.id)) box.firstChild.append(" · " + ratings[byId.get(r.id).rating])
+      const rating = byId.get(r.id)?.rating
+      if (rating && rating !== "open") box.firstChild.append(" · " + ratings[rating])
       box.dataset.path = r.id
       box.className = "case"
       if (!group) box.name = "worklist"
@@ -803,7 +810,7 @@ export function check({
       const start = button("Prüfung starten", run)
       start.disabled = true
       dialog.append(
-        node("p", (metrics[status] ?? "Alle") + (chapter ? " · Kapitel " + chapter : " · alle Kapitel")),
+        node("p", metrics[status] + (chapter ? " · Kapitel " + chapter : " · alle Kapitel")),
         price,
         start,
         stop,
@@ -898,7 +905,7 @@ export function check({
           for (const result of results) session.set(result.id, result)
           dialog.close()
           if (status === "pending") Object.assign(state, resultSelection(""))
-          draw("Modellprüfung abgeschlossen. Ergebnisse bleiben bis zum Neuladen verfügbar.")
+          draw("Modellprüfung abgeschlossen. Ergebnisse gelten für diese Sitzung.")
         } catch {
           if (!dialog.isConnected || !dialog.open || abort.signal.aborted) return
           const job = remote[results.length]

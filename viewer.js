@@ -476,8 +476,7 @@ async function render() {
       query,
     })
   } catch {
-    if (hash === location.hash)
-      view.replaceChildren("Ergebnisse nicht geladen. Bitte laden Sie die Seite neu.")
+    if (hash === location.hash) view.replaceChildren("Ergebnisse nicht geladen.")
   }
 }
 

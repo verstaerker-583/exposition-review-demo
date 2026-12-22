@@ -11,14 +11,14 @@
   />
   <header>
     <div class="wrap">
-      <strong
+      <a class="brand" href="index.html?start" aria-label="Exposition Review – Neustart"
         ><img
           src="https://t60.com/media/site/b2442427db-1796834744/t60-symbol.png"
           alt="T60"
           width="48"
           height="48"
           referrerpolicy="no-referrer"
-        />Exposition Review</strong
+        />Exposition Review</a
       >
       <nav aria-label="Ansicht">
         <a href="#check">Prüfen</a>
@@ -33,6 +33,7 @@
     <div id="view">Ansicht wird geladen …</div>
   </main>
   <script>
+    document.querySelector(".brand").search = "?start=" + Date.now()
     async function start() {
       const response = await fetch("assets.json", { cache: "no-cache" })
       if (!response.ok) throw new Error("assets.json")
@@ -47,7 +48,7 @@
       await import("./viewer.js")
     }
     start().catch(() => {
-      document.querySelector("#view").textContent = "Website nicht geladen. Bitte laden Sie die Seite neu."
+      document.querySelector("#view").textContent = "Website nicht geladen."
     })
   </script>
 </html>
