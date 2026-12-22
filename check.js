@@ -32,29 +32,27 @@ function defaultEdition(documents) {
   return documents.reduce((latest, d) => (d.date > latest.date ? d : latest)).id
 }
 
-function comparisonPair(documents, doc) {
-  const family = (id) => id.replace(/-[^-]+$/, "")
-  const revisions = documents
-    .filter((d) => family(d.id) === family(doc.id))
-    .sort((a, b) => a.date.localeCompare(b.date))
-  const start = Math.max(0, revisions.indexOf(doc) - 1)
-  return revisions.slice(start, start + 2)
+function compareEditions(a, b) {
+  const manual = (id) => id.replace(/-[^-]+$/, "")
+  return manual(a.id).localeCompare(manual(b.id), "de") || b.date.localeCompare(a.date)
+}
+
+const overview = (status) => status === "" || status === "clear"
+function resultSelection(status) {
+  return { status, group: overview(status) ? "rule" : "", focus: "" }
 }
 
 const state = {
-  allEditions: false,
   edition: "",
   chapter: "",
-  status: "finding",
-  group: "",
+  ...resultSelection("finding"),
   rule: "",
   includeModel: false,
   useSaved: true,
   filter: "",
-  focus: "",
 }
 const labels = {
-  finding: "Mangelverdacht",
+  finding: "Auffällig",
   clear: "Unauffällig",
   technical: "Nicht prüfbar",
   failed: "Prüfung fehlgeschlagen",
@@ -178,10 +176,10 @@ function prepared(doc) {
 function openFinding(entry) {
   Object.assign(state, {
     edition: entry.finding.edition,
+    ...resultSelection("finding"),
     focus: entry.finding.id,
     chapter: "",
     rule: "",
-    status: "finding",
   })
 }
 export function markFindings(manual, nodes, data, node) {
@@ -198,7 +196,7 @@ export function markFindings(manual, nodes, data, node) {
       const target = nodes.get(sourceAnchor(doc.id, where)) ?? nodes.get(sourceAnchor(doc.id, section(where)))
       if (!target || marked.has(target)) continue
       marked.add(target)
-      const link = node("a", f.rule + " · Mangelverdacht")
+      const link = node("a", f.rule + " · Auffällig")
       link.href = "#check"
       link.onclick = () => openFinding(entry)
       link.className = "marker"
@@ -247,7 +245,7 @@ export function check({
       focus: "",
     })
   }
-  if (page === "comparison" && Object.hasOwn(metrics, edition)) state.status = edition
+  if (page === "comparison" && Object.hasOwn(metrics, edition)) Object.assign(state, resultSelection(edition))
   if (!edition && data.documents.some((d) => d.id === context.edition) && state.edition !== context.edition)
     Object.assign(state, { edition: context.edition, chapter: "", focus: "", filter: "" })
   state.edition ||= defaultEdition(data.documents)
@@ -311,7 +309,10 @@ export function check({
         button(
           enabled ? "Lokal + Modell" : "Lokal",
           () =>
-            change({ includeModel: enabled, status: !enabled && status === "pending" ? "finding" : status }),
+            change({
+              includeModel: enabled,
+              ...(!enabled && status === "pending" && resultSelection("finding")),
+            }),
           includeModel === enabled,
         ),
       )
@@ -341,21 +342,15 @@ export function check({
       syncRoute()
       const metric = status || "checked"
       controls.append(
-        picker,
         chapters,
         select(
           "Ergebnis",
           Object.entries(metrics).filter(([id]) => includeModel || id !== "pending"),
           metric,
-          (status) => change({ status, focus: "" }),
+          (status) => change(resultSelection(status)),
         ),
       )
-      const pair = comparisonPair(data.documents, doc)
-      if (pair.length < data.documents.length)
-        bar.append(
-          button("Alle Fassungen", () => change({ allEditions: !state.allEditions }), state.allEditions),
-        )
-      const documents = state.allEditions ? data.documents : pair
+      const documents = [...data.documents].sort(compareEditions)
       const sets = documents.map((d) => filterChecks(d, prepared(d).rows, { chapter }))
       const matrix = []
       for (const area of data.dimensions) {
@@ -375,8 +370,7 @@ export function check({
               ...state,
               edition: d,
               rule: code,
-              status: metric,
-              group: "",
+              ...resultSelection(metric),
               filter: "",
             })
             link.ariaLabel = [d, code, metrics[metric], link.textContent].join(" · ")
@@ -501,7 +495,7 @@ export function check({
             }),
           ),
         )
-      else root.append(node("p", "Keine passenden Verdachtsfälle."))
+      else root.append(node("p", "Keine passenden Auffälligkeiten."))
       const transfer = node(
         "div",
         button("JSON exportieren", download),
@@ -529,9 +523,9 @@ export function check({
       select(
         "Gruppierung",
         [
-          ["", "Keine"],
+          ["", "–"],
           ["chapter", "Kapitel"],
-          ["rule", "Prüfdimension"],
+          ["rule", "Prüfdimensionen"],
         ],
         group,
         (group) => change({ group, focus: "" }),
@@ -555,7 +549,7 @@ export function check({
     for (const [key, n] of Object.entries(counts)) {
       if (key !== status && (!n || (key === "checked" && !counts.pending))) continue
       const label = (metrics[key] ?? "Alle") + " · " + n
-      const choice = button(label, () => change({ status: key, focus: "" }), status === key)
+      const choice = button(label, () => change(resultSelection(key)), status === key)
       choice.value = key
       if (key === "finding") summary.prepend(choice)
       else summary.append(choice)
@@ -570,7 +564,7 @@ export function check({
       if (total) {
         const link = node("a", "Prüfprotokoll öffnen →")
         link.href = route("protocol", { ...state, filter: "" })
-        root.append(node("p", "Alle Mangelverdachtsfälle dieser Auswahl bearbeitet. ", link))
+        root.append(node("p", "Alle Auffälligkeiten dieser Auswahl bearbeitet. ", link))
       } else {
         if (rule && requests.length) root.append(ruleButton(ruleInfo(scope, rule)))
         root.append(
@@ -579,8 +573,8 @@ export function check({
             status !== "finding" || !scope.length
               ? "Keine passenden Ergebnisse."
               : counts.pending || counts.failed || counts.technical
-                ? "Bisher kein Mangelverdacht."
-                : "Kein Mangelverdacht in dieser Auswahl.",
+                ? "Bisher keine Auffälligkeiten."
+                : "Keine Auffälligkeiten in dieser Auswahl.",
           ),
         )
       }
@@ -604,7 +598,7 @@ export function check({
         const active = key === item.rating
         actions.append(
           button(
-            label,
+            key === "ignored" ? "Ausblenden" : label,
             () => {
               edit(item, { rating: active ? "open" : key })
               change({ focus: active ? r.id : (next(r.id) ?? (group ? r.id : "")) })
@@ -722,7 +716,7 @@ export function check({
     function branch(parent, title) {
       const box = node("details", node("summary", title))
       box.className = "branch"
-      box.open = true
+      box.open = !overview(status)
       parent.append(box)
       return box
     }
@@ -757,6 +751,7 @@ export function check({
     } else root.append(...visible.map(entry))
     if (boxes.has(state.focus)) reveal(state.focus)
     else if (status === "finding" && ids.length) boxes.get(ids[0]).open = true
+    else if (!group && (status === "technical" || status === "failed")) boxes.get(visible[0].id).open = true
     async function prepare(doc, list) {
       if (!includeModel) return
       const eligible = list ? requests.filter((j) => list.includes(j.task.rule)) : requests
@@ -885,7 +880,7 @@ export function check({
           if (!dialog.isConnected || !dialog.open) return
           for (const result of results) session.set(result.id, result)
           dialog.close()
-          if (status === "pending") state.status = ""
+          if (status === "pending") Object.assign(state, resultSelection(""))
           draw("Modellprüfung abgeschlossen. Ergebnisse bleiben bis zum Neuladen verfügbar.")
         } catch {
           if (!dialog.isConnected || !dialog.open || abort.signal.aborted) return

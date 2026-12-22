@@ -797,7 +797,7 @@ const RATINGS = {
   open: "Offen",
   confirmed: "Mangel bestätigt",
   dismissed: "Kein Mangel",
-  ignored: "Nicht bewertet",
+  ignored: "Ausgeblendet",
 }
 export const flatten = (items) => items.flatMap((item) => [item, ...flatten(item[2])])
 
