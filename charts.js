@@ -43,7 +43,7 @@ const shapes = {
   decision: "diam",
   junction: "f-circ",
   process: "rect",
-  connector: "stadium",
+  connector: "f-circ",
 }
 const escapeLabel = (text) => text.replace(/[&<>"|{}#\n\r]/gu, (c) => "#" + c.codePointAt(0) + ";")
 const nodeLabel = (n) => n.text ?? n.labels?.join(" · ") ?? ""
@@ -74,7 +74,14 @@ function mermaidSource(chart) {
     )
   }
   for (const e of chart.edges) {
-    const arrow = e.lineStyle === "dashed" ? "-.->" : "-->"
+    const arrow =
+      e.lineStyle === "dashed"
+        ? chart.directed === false
+          ? "-.-"
+          : "-.->"
+        : chart.directed === false
+          ? "---"
+          : "-->"
     const label = e.label ? '|"' + escapeLabel(e.label) + '"|' : ""
     lines.push(ids.get(e.from) + " " + arrow + label + " " + ids.get(e.to))
   }
@@ -122,21 +129,28 @@ async function draw(figure, chart, steps, node) {
 }
 
 export function diagram(chart, node) {
+  const separator = chart.directed === false ? " – " : " → "
   const steps = node("ul")
   const figure = node("figure", node("figcaption", chart.title), steps)
+  if (chart.lane) steps.before(node("p", chart.lane))
   const names = new Map(chart.nodes.map((n) => [n.id, nodeLabel(n) || "Verbindung " + n.id]))
   for (const n of chart.nodes) {
     const group = chart.groups?.find((g) => g.members.includes(n.id) || g.parent === n.id)
     const links = chart.edges
       .filter((e) => e.from === n.id)
       .map((e) =>
-        [e.label, e.lineStyle === "dashed" ? "gestrichelt" : "", names.get(e.to)].filter(Boolean).join(" → "),
+        [e.label, e.lineStyle === "dashed" ? "gestrichelt" : "", names.get(e.to)]
+          .filter(Boolean)
+          .join(separator),
       )
     steps.append(
-      node("li", [n.lane || group?.label, names.get(n.id), links.join(" · ")].filter(Boolean).join(" → ")),
+      node(
+        "li",
+        [n.lane || group?.label, names.get(n.id), links.join(" · ")].filter(Boolean).join(separator),
+      ),
     )
   }
-  if (chart.note) figure.append(node("p", chart.note))
+  for (const text of chart.annotations ?? []) figure.append(node("p", text))
   if (!globalThis.IntersectionObserver) return figure
   observer ??= new IntersectionObserver((entries) => {
     for (const { isIntersecting, target } of entries) {
