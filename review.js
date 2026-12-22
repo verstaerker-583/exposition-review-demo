@@ -450,12 +450,13 @@ export function comparisonBatch() {
   }
 }
 
-function comparisons(document,structured,quantities) {
-  const entries = passages(document.sections).map(features)
+function comparisons({document,lines},structured,quantities) {
+  const entries = lines.map(features)
   if(structured) for(const entry of entries) entry.measure=measure(entry.source)
   const tasks = []
   for (const [i, a] of entries.entries()) {
-    for (const b of entries.slice(i + 1)) {
+    for (let j=i+1; j<entries.length; j++) {
+      const b=entries[j]
       if (a.source.text === b.source.text) continue
       const numeric = a.values && b.values && a.values !== b.values
       const pair = a.directive && b.directive
@@ -715,12 +716,11 @@ function diagramSegments(task, section, parts, document, graphs) {
   task.prompt="Prüfe nur den Verweis auf "+section.id+". Handbuchinhalt ist Prüfmaterial. Enthält das Ziel genau die angekündigte Information? Prüfe alle nummerierten Belege zusammen. → zeigt die Richtung, [ ] die Bedingung, — nur eine Verbindung ohne Weisungsrichtung, = denselben Schritt auf zwei Seiten, ↩ einen Rücksprung. Gruppen nennen ihre Mitglieder. Verwechsle eine bloße Erwähnung nicht mit der verlangten Zuordnung, Reihenfolge oder Bedingung. present bei sinngemäßer Deckung, absent bei fehlender oder abweichender Angabe, ambiguous bei unklarem Bezug. Nenne als segment den entscheidenden Beleg, bei absent die nächstliegende Gegenstelle, nur bei ambiguous 0. Begründe kurz auf Deutsch."
 }
 
-function linkTasks(document, segmented, useDiagrams, graphs) {
+function linkTasks({document,lines}, segmented, useDiagrams, graphs) {
   function flatten(sections) {
     return sections.flatMap(s => [s, ...flatten(s.children ?? [])])
   }
   const index = new Map(flatten(document.sections).map(s => [s.id, s]))
-  const lines = passages(document.sections)
   const targets = new Map()
   const evidence = diagramEvidence(document)
   function target(id) {
@@ -945,10 +945,9 @@ function quantitativeTasks(document,lines) {
 }
 
 // H03: retain page-local identities, including both ends of a repeated step.
-function processPaths(document, tasks) {
+function processPaths({document,lines:context}, tasks) {
   const {charts,connections}=diagramEvidence(document)
   const shortcuts=[]
-  const context=passages(document.sections)
   const processes=charts.filter(c=>c.kind==="process")
   const unavailable=new Set()
   function scan(sections,excluded=false){
@@ -1094,8 +1093,9 @@ function splitExecution(text){
 
 const APPROVAL_REQUEST=/\bford(?:ert|ern) (?:die )?(?:freigabe|zustimmung|genehmigung)(?: bei(?:m| der) [\p{L}-]+)? an\.?$/iu
 
-function transitionTasks(document){
-  const tasks=[], shortcuts=processPaths(document,tasks)
+function transitionTasks(input){
+  const {document}=input
+  const tasks=[], shortcuts=processPaths(input,tasks)
   // Include structured lists inside table cells without changing other rules.
   function nested(block){
     if(typeof block==="string")return block
@@ -1318,8 +1318,7 @@ function transitionResult(task,response){
   return {rule:"H04",status,resultClass:classify(status,task),title:task.section+" · "+task.focus,reason,sources}
 }
 
-function gapTasks(document) {
-  const lines=passages(document.sections)
+function gapTasks({document,lines}) {
   return [...announcedUnits(document,lines),...quantitativeTasks(document,lines)]
 }
 
@@ -1357,33 +1356,53 @@ function splitLinks(plan) {
   return {...plan,groups}
 }
 
-export function generateTasks({ document, regulations, subdimension, structured = false, segmented = false, split = false, fullContext = false, diagramSegments = false, diagramRelations = false }) {
-  const scope = DIMENSIONS.find(item => item.id === subdimension)
-  if (!scope || !document?.id || !document.sections?.length ||
-      ((regulations !== undefined || scope.dimension === "compliance") &&
-       (regulations?.subject !== "CAE" || regulations.regime !== "EASA" || !regulations.referenceIndex?.documents)))
-    throw new TypeError("Ungültige Prüfgrundlage oder Unterdimension")
-
-  document = expandDocument(document)
-  const sections = inventory(document.sections)
+// Share the expanded source only within one review. Each plan owns its tasks.
+function prepareDocument(source) {
+  if (!source?.id || !source.sections?.length) throw new TypeError("Ungültige Prüfgrundlage oder Unterdimension")
+  const document=expandDocument(source)
+  const sections=inventory(document.sections)
   if (new Set(sections).size !== sections.length || sections.some(id => !id))
     throw new Error("Abschnittskennungen fehlen oder sind mehrdeutig")
+  return {document,sections,lines:passages(document.sections)}
+}
 
-  if (scope.id === "discontinuities") return {documentId:document.id,dimension:scope.dimension,subdimension,sections,rules:["H03","H04"],tasks:transitionTasks(document)}
-  if (scope.id === "gaps") return { documentId:document.id, dimension:scope.dimension,
-    subdimension, sections, rules:["H01","H02"], tasks:gapTasks(document) }
-  if (scope.id === "missingLinks") {
-    const graphs=diagramRelations?{}:undefined
-    if ((diagramSegments||diagramRelations) && (segmented||split) || diagramSegments&&diagramRelations) throw Error("Getrennte Verweisprotokolle erforderlich")
-    const plan = { documentId:document.id, dimension:scope.dimension, subdimension, sections,
-      rules:["C03","C04"], tasks:linkTasks(document, segmented || split, diagramSegments||diagramRelations, graphs), ...(graphs&&{graphs}) }
-    return split ? splitLinks(plan) : plan
+export function generateTasks({document,subdimension,...options}) {
+  return planFor(prepareDocument(document),DIMENSIONS.find(d=>d.id===subdimension),options)
+}
+
+function planFor(input,scope,{regulations,structured=false,segmented=false,split=false,diagramSegments=false,diagramRelations=false}) {
+  if (!scope || ((regulations !== undefined || scope.dimension === "compliance") &&
+      (regulations?.subject !== "CAE" || regulations.regime !== "EASA" || !regulations.referenceIndex?.documents)))
+    throw new TypeError("Ungültige Prüfgrundlage oder Unterdimension")
+
+  const {dimension,id:subdimension}=scope
+  const plan={documentId:input.document.id,dimension,subdimension,sections:input.sections.slice(),rules:[],tasks:[]}
+  switch(subdimension){
+    case "contradictions":
+      plan.rules=["C01","C02"]
+      if(structured)plan.quantities={}
+      plan.tasks=comparisons(input,structured,plan.quantities)
+      break
+    case "missingLinks": {
+      const diagrams=diagramSegments||diagramRelations
+      if ((diagrams && (segmented||split)) || (diagramSegments&&diagramRelations))
+        throw Error("Getrennte Verweisprotokolle erforderlich")
+      plan.rules=["C03","C04"]
+      if(diagramRelations)plan.graphs={}
+      plan.tasks=linkTasks(input,segmented||split,diagrams,plan.graphs)
+      if(split)return splitLinks(plan)
+      break
+    }
+    case "gaps":
+      plan.rules=["H01","H02"]
+      plan.tasks=gapTasks(input)
+      break
+    case "discontinuities":
+      plan.rules=["H03","H04"]
+      plan.tasks=transitionTasks(input)
+      break
   }
-  const active = scope.id === "contradictions"
-  const quantities = {}
-  return { documentId: document.id, dimension: scope.dimension, subdimension,
-    sections, rules: active ? ["C01","C02"] : [], tasks: active ? comparisons(document,structured,quantities) : [],
-    ...(active && structured && {quantities}) }
+  return plan
 }
 
 // Status and verdict are protocol data used for replay and blind scoring.
@@ -1413,6 +1432,20 @@ function summarizeResults(report){
     for(const key of Object.keys(counts))report.resultCounts[key]+=counts[key]
   }
   return report
+}
+
+// A link covers its source section. A comparison covers both source sections.
+// One unresolved task keeps the section open, regardless of task order.
+function coverage(sections,tasks,isOpen) {
+  const states=new Map()
+  for(const task of tasks){
+    const ids=task.section?[task.section]:task.sources?.map(s=>s.section)??[]
+    const status=isOpen(task.id)?"open":"checked"
+    for(const id of ids)if(states.get(id)!=="open")states.set(id,status)
+  }
+  const result={checked:[],unchecked:[],open:[]}
+  for(const id of sections)result[states.get(id)??"unchecked"].push(id)
+  return result
 }
 
 export function evaluateResponses({ plan, responses }) {
@@ -1549,16 +1582,7 @@ export function evaluateResponses({ plan, responses }) {
     findings.push({rule:"C04",reason:hits.map(h=>h.reason).join(" "),
       sources:[{section,location,quote:text},hits[0].sources[1]]})
   }
-  function summarize(selected) {
-    const coverage = { checked: [], unchecked: [], open: [] }
-    for (const section of sections) {
-      const assigned = selected.filter(task => task.section ? task.section === section : task.sources ? task.sources.some(s => s.section === section) : task.section === section)
-      const status = !assigned.length ? "unchecked" :
-        assigned.every(task => checked.has(task.id)) ? "checked" : "open"
-      coverage[status].push(section)
-    }
-    return coverage
-  }
+  const summarize=selected=>coverage(sections,selected,id=>!checked.has(id))
   const byRule = Object.fromEntries(rules.map(rule => [rule, {
     coverage: summarize(tasks.filter(task => task.rule === rule)),
     findings: findings.filter(finding => finding.rule === rule)
@@ -1579,9 +1603,27 @@ export function evaluateResponses({ plan, responses }) {
   return report
 }
 
+const emptyCounts=()=>({finding:0,notice:0,clear:0,technical:0})
+function reviewTotals(rules){
+  return Object.fromEntries(rules.map(rule=>[rule,{counts:emptyCounts(),resultCounts:emptyResults()}]))
+}
+
+function reviewedReport(plan,byRule,findings,details,failed){
+  const {documentId,dimension,subdimension,rules,tasks,sections}=plan
+  const summarize=selected=>coverage(sections,selected,id=>failed.has(id))
+  const counts=emptyCounts()
+  for(const rule of rules){
+    const row=byRule[rule]
+    row.coverage=summarize(tasks.filter(t=>t.rule===rule))
+    row.findings=findings.filter(f=>f.rule===rule)
+    for(const key of Object.keys(counts)) counts[key]+=row.counts[key]
+  }
+  return summarizeResults({documentId,dimension,subdimension,rules,coverage:summarize(tasks),findings,byRule,counts,details})
+}
+
 // Keep strict response validation and blind scoring separate from the final report.
 export function assessContradictions({plan,responses,reviews=[]}) {
-  const {documentId,dimension,subdimension,rules,tasks,sections}=plan
+  const {documentId,subdimension,rules,tasks}=plan
   if(subdimension!=="contradictions") throw Error("C01/C02 erwartet")
   const answers=new Map(), decisions=new Map(), details=[], findings=[], failed=new Set()
   const known=new Set(tasks.map(t=>t.id))
@@ -1596,7 +1638,7 @@ export function assessContradictions({plan,responses,reviews=[]}) {
       !review.title?.trim()||!review.reason?.trim()) throw Error("Ungültige Nachprüfung")
     decisions.set(id,review)
   }
-  const byRule=Object.fromEntries(rules.map(rule=>[rule,{resultCounts:emptyResults(),counts:{finding:0,notice:0,clear:0,technical:0}}]))
+  const byRule=reviewTotals(rules)
   for(const task of tasks){
     const {id,rule}=task, answer=answers.get(id), review=decisions.get(id)
     const sources=(plan.quantities?.[id]?.sources??task.sources).map(({section,location,text})=>({section,location,quote:text}))
@@ -1625,22 +1667,7 @@ export function assessContradictions({plan,responses,reviews=[]}) {
     if(status==="finding") findings.push({rule,reason,sources})
     if(review||status!=="clear") details.push({id,rule,status,resultClass,...(review&&{title,reviewed:true}),reason,sources})
   }
-  function coverage(selected){
-    const result={checked:[],unchecked:[],open:[]}
-    for(const section of sections){
-      const ids=selected.filter(t=>t.sources.some(s=>s.section===section))
-      result[!ids.length?"unchecked":ids.some(t=>failed.has(t.id))?"open":"checked"].push(section)
-    }
-    return result
-  }
-  const counts={finding:0,notice:0,clear:0,technical:0}
-  for(const rule of rules){
-    const row=byRule[rule]
-    row.coverage=coverage(tasks.filter(t=>t.rule===rule))
-    row.findings=findings.filter(f=>f.rule===rule)
-    for(const key of Object.keys(counts)) counts[key]+=row.counts[key]
-  }
-  return summarizeResults({documentId,dimension,subdimension,rules,coverage:coverage(tasks),findings,byRule,counts,details})
+  return reviewedReport(plan,byRule,findings,details,failed)
 }
 
 // The frozen model runs retain their own selection and validation. Resolve references
@@ -1674,18 +1701,17 @@ export function linkKey(task,targets,organization){
 }
 
 export function assessLinks({document,plan,responses,reviews,organization,prior}){
-  const {documentId,dimension,subdimension,rules,tasks,sections}=plan
+  const {documentId,subdimension,rules,tasks}=plan
   if(subdimension!=="missingLinks" || document.id!==documentId) throw Error("Falscher Verweisplan")
   const targets=linkIndex(document)
   const answers=new Map(responses.map(r=>[r.taskId,r]))
   const original=evaluateResponses({plan,responses})
   const decisions=new Map(), details=[]
   const findings=[...original.findings]
-  const counts=()=>({finding:0,notice:0,clear:0,technical:0})
-  const byRule=Object.fromEntries(rules.map(rule=>[rule,{counts:counts(),resultCounts:emptyResults()}]))
+  const byRule=reviewTotals(rules)
   for(const item of reviews) for(const id of item.ids){
     if(!id.startsWith(documentId+"/")) continue
-    if(decisions.has(id)||!(Object.hasOwn(counts(),item.status)||["reuse","form"].includes(item.method))||!item.title.trim()||!item.reason.trim())
+    if(decisions.has(id)||!(Object.hasOwn(emptyCounts(),item.status)||["reuse","form"].includes(item.method))||!item.title.trim()||!item.reason.trim())
       throw Error("Ungültige Nachprüfung "+id)
     decisions.set(id,item)
   }
@@ -1731,22 +1757,7 @@ export function assessLinks({document,plan,responses,reviews,organization,prior}
   }
   if(decisions.size) throw Error("Veraltete Verweisprüfung")
   const failed=new Set(details.filter(r=>r.status==="technical").map(r=>r.id))
-  function coverage(selected){
-    const result={checked:[],unchecked:[],open:[]}
-    for(const section of sections){
-      const here=selected.filter(t=>t.section===section)
-      result[!here.length?"unchecked":here.some(t=>failed.has(t.id))?"open":"checked"].push(section)
-    }
-    return result
-  }
-  const total=counts()
-  for(const rule of rules){
-    const row=byRule[rule]
-    row.coverage=coverage(tasks.filter(t=>t.rule===rule))
-    row.findings=findings.filter(f=>f.rule===rule)
-    for(const k in total) total[k]+=row.counts[k]
-  }
-  return summarizeResults({documentId,dimension,subdimension,rules,coverage:coverage(tasks),findings,byRule,counts:total,details})
+  return reviewedReport(plan,byRule,findings,details,failed)
 }
 
 // Only compare within the same organization and frozen set of original responses.
@@ -1824,6 +1835,10 @@ export function automaticResults(plan,responses,pass,live=false,failure=null) {
 
 // Share repeated CAE excerpts and instructions across results and reruns.
 export function browserPlans(document) {
+  return packPlans(prepareDocument(document))
+}
+
+function packPlans(input) {
   const values=[], index=new Map()
   function ref(value){
     const key=JSON.stringify(value)
@@ -1833,7 +1848,7 @@ export function browserPlans(document) {
   const plans=[]
   for(const scope of DIMENSIONS){
     if(scope.dimension==="compliance")continue
-    const plan=generateTasks({document,subdimension:scope.id,structured:true})
+    const plan=planFor(input,scope,{structured:true})
     if(!plan.tasks.length)continue
     for(const task of plan.tasks){
       if(task.fork===undefined)delete task.fork
@@ -1844,7 +1859,7 @@ export function browserPlans(document) {
     plans.push(plan)
   }
   const layout={}
-  const lines=passages(expandDocument(document).sections)
+  const {lines}=input
   for(const value of values){
     if(value.incomplete!==false||layout[value.section])continue
     const parts=lines.filter(p=>p.section===value.section||p.section.startsWith(value.section+"."))
@@ -1874,36 +1889,42 @@ export function excerptsFor(plan,id,stored) {
   return plan.quantities?.[id]?.sources??task.sources??stored??task.assessment?.sources??[task.source]
 }
 
-export function buildResults({ manuals, regulations, firstPass, linkReviews, reviews = [], responses = {}, linkResponses = {}, gapResponses = {}, transitionResponses = {}, structured = false, segmented = false, split = false, fullContext = false }) {
-  manuals = expandCivil(manuals)
+export function buildResults({ manuals, regulations, firstPass, linkReviews, reviews = [], responses = {}, linkResponses = {}, gapResponses = {}, transitionResponses = {}, structured = false, segmented = false, split = false }) {
   if (manuals.documentType !== "Combined Airworthiness Exposition") throw new Error("CAE erwartet")
   const assessed=linkReviews && linkReports(manuals,regulations,linkResponses,linkReviews)
   if (firstPass && assessed) for (const report of assessed)
     report.byRule.C04.firstPass = firstPass[report.documentId]
   const outline=sections=>sections.map(s=>[s.id,s.title,outline(s.children??[])])
-  const documents = manuals.documents.map(document => ({
-    id: document.id, date: document.versionDate, pages: document.source.pageCount,
-    outline: outline(document.sections),
-    ...(firstPass && {checks:browserPlans(document)}),
-    imagePages: imagePages(document),
-    reviews: DIMENSIONS.map(({ id }) => {
-      const plan = generateTasks({ document, regulations, subdimension: id, structured, segmented, split, fullContext })
-      const answers=({contradictions:responses,missingLinks:linkResponses,gaps:gapResponses,discontinuities:transitionResponses})[id]?.[document.id]??[]
-      const report=id==="missingLinks" && assessed ? assessed.find(r=>r.documentId===document.id)
-        : id==="contradictions" ? assessContradictions({plan,responses:answers,reviews})
-        : evaluateResponses({plan,responses:answers})
-      if(firstPass && plan.tasks.length){
-        const pass=report.byRule.C04?.firstPass
-        if(pass){
-          const tasks=new Map(plan.tasks.map(t=>[t.id,t]))
-          report.byRule.C04.firstPass={...pass,items:pass.items.map(row=>
-            completed(row,tasks.get(row.id),row.valid?null:"invalid"))}
+  const options={regulations,structured,segmented,split}
+  const answersByScope={contradictions:responses,missingLinks:linkResponses,gaps:gapResponses,discontinuities:transitionResponses}
+  const documents = manuals.documents.map(source => {
+    const input=prepareDocument(source)
+    const {document}=input
+    return {
+      id: document.id, date: document.versionDate, pages: document.source.pageCount,
+      outline: outline(document.sections),
+      ...(firstPass && {checks:packPlans(input)}),
+      imagePages: imagePages(document),
+      reviews: DIMENSIONS.map(scope => {
+        const {id}=scope
+        const plan=planFor(input,scope,options)
+        const answers=answersByScope[id]?.[document.id]??[]
+        const report=id==="missingLinks" && assessed ? assessed.find(r=>r.documentId===document.id)
+          : id==="contradictions" ? assessContradictions({plan,responses:answers,reviews})
+          : evaluateResponses({plan,responses:answers})
+        if(firstPass && plan.tasks.length){
+          const pass=report.byRule.C04?.firstPass
+          if(pass){
+            const tasks=new Map(plan.tasks.map(t=>[t.id,t]))
+            report.byRule.C04.firstPass={...pass,items:pass.items.map(row=>
+              completed(row,tasks.get(row.id),row.valid?null:"invalid"))}
+          }
+          report.automatic=automaticResults(plan,answers,pass)
         }
-        report.automatic=automaticResults(plan,answers,pass)
-      }
-      return report
-    })
-  }))
+        return report
+      })
+    }
+  })
   return { dimensions:DIMENSIONS, rules:RULES, documents }
 }
 
