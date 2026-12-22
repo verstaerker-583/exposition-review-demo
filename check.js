@@ -109,7 +109,7 @@ export function check({
   page,
   selection,
 }) {
-  const metrics = { ...labels, pending: "Noch nicht geprüft", checked: "Durchgeführt" }
+  const metrics = { ...labels, pending: "Ausstehend", checked: "Durchgeführt" }
   const [edition, rule, status, mode, saved, chapter] = selection
   if (page === "check" && data.documents.some((d) => d.id === edition) && Object.hasOwn(metrics, status)) {
     Object.assign(state, {
@@ -128,10 +128,7 @@ export function check({
   const root = node("div")
   root.className = "checks " + page
   view.append(root)
-  const warning = node(
-    "p",
-    "Lokales Speichern nicht möglich oder Arbeitsstand in einem anderen Tab geändert. Bitte vor dem Neuladen JSON exportieren.",
-  )
+  const warning = node("p", "Änderungen nicht gespeichert. Exportieren Sie das Protokoll vor dem Neuladen.")
   warning.setAttribute("role", "alert")
   function button(label, action, pressed) {
     const b = node("button", label)
@@ -183,7 +180,7 @@ export function check({
       toggle.type = "checkbox"
       toggle.checked = useSaved
       toggle.onchange = () => change({ useSaved: toggle.checked })
-      const label = node("label", toggle, " Gespeicherte Ergebnisse einbeziehen")
+      const label = node("label", toggle, " Gespeicherte Modellergebnisse")
       label.className = "toggle"
       bar.append(label)
     }
@@ -243,7 +240,7 @@ export function check({
       root.append(
         matrix.length
           ? table(["Unterdimension", "Regel", ...data.documents.map((d) => d.id)], matrix)
-          : node("p", "Keine Prüfungen für diese Auswahl."),
+          : node("p", "Keine passenden Prüfungen."),
       )
       return
     }
@@ -314,30 +311,26 @@ export function check({
           file.value = ""
           const input = JSON.parse(await selected.text())
           if (input?.edition === edition && input.basis !== doc.basis)
-            return draw("Import abgelehnt. Das Protokoll gehört zu einem anderen Prüfstand.")
+            return draw("Import abgelehnt. Das Protokoll hat einen anderen Prüfstand.")
           const { records, imported } = readProtocol(data, doc, input)
           if (!file.isConnected || state.edition !== edition) return
           const live = [...session.keys()].filter((id) => id.startsWith(edition + "/"))
           if (
             (book.records.length || book.imported || live.length) &&
-            !confirm(
-              "Arbeitsstand für " +
-                edition +
-                " einschließlich Ergebnissen, Einstufungen und Kommentaren vollständig ersetzen?",
-            )
+            !confirm("Ergebnisse, Einstufungen und Kommentare für " + edition + " vollständig ersetzen?")
           )
             return
           save(records, imported)
           for (const id of live) session.delete(id)
           Object.assign(state, { filter: "", focus: "", useSaved: true })
-          draw("Prüfprotokoll übernommen.")
+          draw("Protokoll importiert.")
         } catch {
-          draw("Import abgelehnt. Bitte vollständiges Prüfprotokoll, Regelstand und Fassung prüfen.")
+          draw("Import abgelehnt. Prüfen Sie Datei, Fassung und Regelstand.")
         }
       }
       controls.append(
         picker,
-        button("Fassung exportieren (JSON)", download),
+        button("JSON exportieren", download),
         button("JSON importieren", () => file.click()),
         file,
       )
@@ -353,7 +346,13 @@ export function check({
       }
       const done = current.filter((e) => e.rating !== "open").length
       root.append(
-        node("p", done + " von " + current.length + " bearbeitet · Export enthält die vollständige Fassung."),
+        node(
+          "p",
+          done +
+            " von " +
+            current.length +
+            " bearbeitet · Export umfasst alle Ergebnisse und Einstufungen dieser Fassung.",
+        ),
         filters,
       )
       const entries = current.filter((x) => !state.filter || state.filter === x.rating)
@@ -375,7 +374,7 @@ export function check({
             }),
           ),
         )
-      else root.append(node("p", "Keine Mangelverdachtsfälle für diese Auswahl."))
+      else root.append(node("p", "Keine passenden Verdachtsfälle."))
       return
     }
 
@@ -389,7 +388,7 @@ export function check({
         [
           ["", "Keine"],
           ["chapter", "Kapitel"],
-          ["rule", "Prüfregel"],
+          ["rule", "Regel"],
         ],
         group,
         (group) => change({ group }),
@@ -404,7 +403,12 @@ export function check({
       reset.title = "Regelfilter entfernen"
       controls.append(reset)
     }
-    if (!rule && requests.length) controls.append(button("Alles prüfen", () => prepare(doc)))
+    if (!rule && requests.length)
+      controls.append(
+        button(requests.some((job) => job.pending) ? "Ausstehende prüfen" : "Alle erneut prüfen", () =>
+          prepare(doc),
+        ),
+      )
     const { counts, visible, total, ids, next } = workList(doc, rows, state, entriesForDoc)
     const summary = node("div")
     summary.className = "actions metrics"
@@ -426,14 +430,11 @@ export function check({
     }
     if (!visible.length) {
       if (!total) {
-        if (rule && requests.some((j) => j.task.rule === rule))
-          root.append(button("Regel prüfen", () => prepare(doc, [rule])))
+        if (rule && requests.some((j) => j.task.rule === rule)) root.append(ruleButton(ruleInfo(rows, rule)))
         root.append(
           node(
             "p",
-            status === "finding"
-              ? "Kein Mangelverdacht in der gewählten Ansicht."
-              : "Keine Treffer für diese Auswahl.",
+            status === "finding" ? "Kein Mangelverdacht in dieser Auswahl." : "Keine passenden Ergebnisse.",
           ),
         )
       }
@@ -509,19 +510,19 @@ export function check({
       return container
     }
 
+    function ruleButton({ code, pending }) {
+      return button(pending ? "Regel prüfen" : "Regel erneut prüfen", () => prepare(doc, [code]))
+    }
     function details(item) {
-      const { code, pending, total, local: done } = item
-      const box = node("details", node("summary", "Prüfdetails · " + code), node("p", data.rules[code]))
+      const { code, total, local: done } = item
+      const [, batch, question, note] = capabilities[code]
+      const box = node("details", node("summary", "Prüfdetails · " + code), node("p", question))
       box.className = "ruleText"
       const method = { local: "Lokal", mixed: "Lokal + Modell", model: "Modell" }[item.mode]
       const models = new Set(rows.filter((r) => r.rule === code && !r.direct && r.model).map((r) => r.model))
       box.append(node("small", [method, ...models].join(" · ")))
-      const r = latest(code)
-      if (r) {
-        const [, batch, note] = capabilities[code]
-        if (r.batch === batch && note) box.append(node("p", note))
-      }
-      if (total > done) box.append(button(pending ? "Prüfen" : "Erneut prüfen", () => prepare(doc, [code])))
+      if (note && latest(code)?.batch === batch) box.append(node("p", note))
+      if (total > done) box.append(ruleButton(item))
       return box
     }
     function entry(r) {
@@ -541,7 +542,7 @@ export function check({
       box.ontoggle = () => {
         if (!box.open || box.children.length > 1) return
         box.append(node("h3", capabilities[r.rule][0]))
-        if (session.has(r.id)) box.append(node("small", "Modellergebnis dieser Sitzung"))
+        if (session.has(r.id)) box.append(node("small", "Modellergebnis · aktuelle Sitzung"))
         if (r.reason) box.append(node("p", r.reason))
         const quotes = sources(r)
         if (quotes.length) {
@@ -613,8 +614,13 @@ export function check({
       const done = list ? local.filter((r) => list.includes(r.rule)).length : local.length
       const dialog = node(
         "dialog",
-        node("h2", doc.id + " prüfen"),
-        node("p", done + " bereits lokal ausgewertet · " + remote.length + " Modellanfragen"),
+        node("h2", [doc.id, ...(list ?? [])].join(" · ") + " prüfen"),
+        node(
+          "p",
+          (done ? done + " lokal geprüft · " : "") +
+            remote.length +
+            (remote.length === 1 ? " Modellanfrage" : " Modellanfragen"),
+        ),
       )
       root.append(dialog)
       dialog.showModal()
@@ -634,7 +640,7 @@ export function check({
         node(
           "p",
           (missing.length ? "Nur ausstehende Modellprüfungen" : "Alle Modellprüfungen wiederholen") +
-            " · alle Kapitel der ausgewählten Regeln.",
+            " · alle Kapitel",
         ),
         price,
         start,
@@ -664,7 +670,7 @@ export function check({
           price.textContent = p
             ? "Geschätzt " +
               money((size / 3) * p.prompt + remote.length * (512 * p.completion + Number(p.request ?? 0))) +
-              " · ca. 3 Zeichen pro Eingabetoken und 512 Ausgabetoken je Anfrage. Tatsächliche Kosten können abweichen."
+              " bei ca. 3 Zeichen je Eingabetoken und 512 Ausgabetoken pro Anfrage. Kosten können abweichen."
             : "Modell auswählen"
         }
         price.before(
@@ -673,13 +679,13 @@ export function check({
         price.after(
           node(
             "p",
-            "Beim Start gehen Textstellen und Prüfaufträge über OpenRouter an den Modellanbieter. Abbruch stoppt weitere Anfragen. Bereits versandte können Kosten verursachen.",
+            "OpenRouter übermittelt Textstellen und Prüfaufträge an den Modellanbieter. Bei Abbruch können gesendete Anfragen Kosten verursachen.",
           ),
-          node("label", "OpenRouter API-Schlüssel", key),
+          node("label", "API-Schlüssel für OpenRouter", key),
         )
         estimate(model)
       } catch {
-        price.textContent = "Modellpreise nicht verfügbar. Kein Start möglich."
+        price.textContent = "Modellpreise fehlen. Start nicht möglich."
       }
       async function run() {
         const token = key.value.trim()
@@ -729,10 +735,7 @@ export function check({
           for (const result of results) session.set(result.id, result)
           dialog.close()
           if (status === "pending") state.status = ""
-          draw(
-            remote.length +
-              " Modellanfragen abgeschlossen. Neue Ergebnisse bleiben bis zum Neuladen sichtbar.",
-          )
+          draw("Modellprüfung abgeschlossen. Ergebnisse bleiben bis zum Neuladen verfügbar.")
         } catch {
           if (!dialog.isConnected || !dialog.open || abort.signal.aborted) return
           const job = remote[results.length]
@@ -746,7 +749,7 @@ export function check({
           for (const result of results) session.set(result.id, result)
           dialog.close()
           draw(
-            "Prüfung fehlgeschlagen. Weitere Anfragen wurden gestoppt. Bereits versandte Anfragen können Kosten verursachen.",
+            "Prüfung fehlgeschlagen. Keine weiteren Anfragen. Gesendete Anfragen können Kosten verursachen.",
           )
         }
       }

@@ -49,32 +49,50 @@ const RESULT_LABELS = {
   failed: "Prüfung fehlgeschlagen",
 }
 const RULE_CAPABILITIES = {
-  C01: ["Widersprüchliche Angaben", "48", "Empfänger, Versandwege und Fristen für denselben Sachverhalt."],
-  C02: ["Widersprüchliche Festlegungen", "45", "Unvereinbare Vorgaben für denselben Vorgang."],
-  C03: ["Fehlende Verweisziele", "08", "Existiert der genannte Abschnitt im Handbuch?"],
+  C01: [
+    "Widersprüchliche Angaben",
+    "48",
+    "Widersprechen sich Werte, Fristen oder Zuordnungen für denselben Sachverhalt?",
+    "Schwerpunkt sind Empfänger, Versandwege und Fristen.",
+  ],
+  C02: [
+    "Widersprüchliche Vorgaben",
+    "45",
+    "Schließen sich Zuständigkeiten, Befugnisse oder Verfahrensvorgaben unter denselben Bedingungen aus?",
+  ],
+  C03: [
+    "Fehlendes Verweisziel",
+    "08",
+    "Gibt es den genannten Abschnitt in dieser Fassung?",
+    "Bei mehrdeutigen Formularnummern bleibt das Ziel offen.",
+  ],
   C04: [
-    "Fachlich unpassende Verweisziele",
+    "Unpassendes Verweisziel",
     "51",
-    "Diagramme und mehrteilige Verweise auch bei Entwarnung fachlich prüfen.",
+    "Enthält der Zielabschnitt die angekündigte Information oder das benötigte Verfahren?",
+    "Prüfen Sie Diagramme und mehrteilige Verweise auch bei unauffälligem Ergebnis.",
   ],
   H01: [
-    "Unvollständige Inhalte",
+    "Unvollständige Angaben",
     "18",
-    "Anzahl angekündigter Listeneinträge und Diagramme sowie Belegung zugesagter Tabellenfelder.",
+    "Stimmt die Zahl der angekündigten Listeneinträge und Diagramme? Sind die angekündigten Tabellenfelder ausgefüllt?",
   ],
   H02: [
-    "Fehlende quantitative Festlegungen",
+    "Fehlende Zahlenwerte",
     "20",
-    "Größen und Grenzwerte in kurzen, ausdrücklich vollständigen Fallaufteilungen. Zuständigkeiten sind ausgenommen.",
+    "Fehlen erforderliche Zahlenwerte oder bleibt ein Grenzwert ohne Zuordnung?",
+    "Geprüft werden kurze, ausdrücklich vollständige Fallunterscheidungen. Zuständigkeiten sind ausgenommen.",
   ],
   H03: [
     "Unterbrochene Prozesspfade",
     "23",
-    "Kurze Prozessdiagramme mit Schleifen, fehlendem Nein-Zweig oder gefordertem Rückweg.",
+    "Sind alle Schritte im bestätigten Diagramm erreichbar? Fehlen Ausgänge oder bleiben Anschlüsse offen?",
+    "Geprüft werden kurze Diagramme mit Schleifen, fehlendem Nein-Zweig oder vorgeschriebenem Rückweg.",
   ],
   H04: [
-    "Nicht nachvollziehbare Prozessübergänge",
+    "Unklare Prozessübergänge",
     "26",
+    "Sind die Voraussetzungen für den nächsten Schritt auch auf alternativen Wegen erfüllt?",
     "Die lokale Prüfung umfasst kurze Genehmigungsabläufe ohne Diagramme.",
   ],
 }
@@ -217,7 +235,7 @@ async function manual({ root, doc, picker, findings, openFinding }) {
     if (!status.isConnected) return
     const retry = node("button", "Erneut versuchen")
     retry.onclick = () => manual({ root, doc, picker, findings, openFinding })
-    status.replaceChildren("Handbuch konnte nicht geladen werden. ", retry)
+    status.replaceChildren("Handbuch nicht geladen. ", retry)
     return
   }
   if (!status.isConnected) return
@@ -383,7 +401,7 @@ async function render() {
     })
   } catch {
     if (hash === location.hash)
-      view.replaceChildren("Ergebnisse konnten nicht geladen werden. Bitte erneut versuchen.")
+      view.replaceChildren("Ergebnisse nicht geladen. Bitte laden Sie die Seite neu.")
   }
 }
 
