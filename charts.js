@@ -45,7 +45,7 @@ const shapes = {
   process: "rect",
   connector: "f-circ",
 }
-const escapeLabel = (text) => text.replace(/[&<>"|{}#\n\r]/gu, (c) => "#" + c.codePointAt(0) + ";")
+const escapeLabel = (text) => text.replace(/[&<"|{}#\n\r]/gu, (c) => "#" + c.codePointAt(0) + ";")
 const nodeLabel = (n) => n.text ?? n.labels?.join(" · ") ?? ""
 
 const raised = (marker) => marker.replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d])
