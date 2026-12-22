@@ -21,7 +21,28 @@ let model = "qwen/qwen3.5-27b"
 const section = (text) => text?.split(" · ")[0]
 const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 4 }) + " USD"
 
+const EDITION_KEY = "exposition-review.edition"
+function defaultEdition(documents) {
+  try {
+    const saved = localStorage.getItem(EDITION_KEY)
+    if (documents.some((d) => d.id === saved)) return saved
+  } catch {
+    // Storage is optional.
+  }
+  return documents.reduce((latest, d) => (d.date > latest.date ? d : latest)).id
+}
+
+function comparisonPair(documents, doc) {
+  const family = (id) => id.replace(/-[^-]+$/, "")
+  const revisions = documents
+    .filter((d) => family(d.id) === family(doc.id))
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const start = Math.max(0, revisions.indexOf(doc) - 1)
+  return revisions.slice(start, start + 2)
+}
+
 const state = {
+  allEditions: false,
   edition: "",
   chapter: "",
   status: "finding",
@@ -229,7 +250,7 @@ export function check({
   if (page === "comparison" && Object.hasOwn(metrics, edition)) state.status = edition
   if (!edition && data.documents.some((d) => d.id === context.edition) && state.edition !== context.edition)
     Object.assign(state, { edition: context.edition, chapter: "", focus: "", filter: "" })
-  state.edition ||= data.documents[0].id
+  state.edition ||= defaultEdition(data.documents)
   const root = node("div")
   root.className = "checks " + page
   view.append(root)
@@ -247,7 +268,14 @@ export function check({
   }
   function draw(message = "") {
     const { edition, includeModel, useSaved } = state
-    context.edition = edition
+    if (context.edition !== edition || !root.childElementCount) {
+      context.edition = edition
+      try {
+        localStorage.setItem(EDITION_KEY, edition)
+      } catch {
+        // The current URL still retains the selection.
+      }
+    }
     const doc = data.documents.find((d) => d.id === edition)
     const outline = flatten(doc.outline)
     const index = new Map(outline.map(([id], i) => [id, i]))
@@ -273,7 +301,7 @@ export function check({
       data.documents.map((d) => [d.id, d.id]),
       edition,
       (v) => {
-        change({ edition: v, chapter: "", focus: "", filter: "" })
+        change({ edition: v, chapter: "", rule: "", focus: "", filter: "" })
       },
     )
     const mode = node("div")
@@ -307,13 +335,13 @@ export function check({
     const controls = node("div")
     controls.className = "checkFilters"
     root.replaceChildren()
-    root.append(bar)
-    root.append(controls)
+    root.append(controls, bar)
     if (message) root.append(node("p", message))
     if (page === "comparison") {
       syncRoute()
       const metric = status || "checked"
       controls.append(
+        picker,
         chapters,
         select(
           "Ergebnis",
@@ -322,7 +350,13 @@ export function check({
           (status) => change({ status, focus: "" }),
         ),
       )
-      const sets = data.documents.map((d) => filterChecks(d, prepared(d).rows, { chapter }))
+      const pair = comparisonPair(data.documents, doc)
+      if (pair.length < data.documents.length)
+        bar.append(
+          button("Alle Fassungen", () => change({ allEditions: !state.allEditions }), state.allEditions),
+        )
+      const documents = state.allEditions ? data.documents : pair
+      const sets = documents.map((d) => filterChecks(d, prepared(d).rows, { chapter }))
       const matrix = []
       for (const area of data.dimensions) {
         for (const code of new Set(
@@ -335,9 +369,16 @@ export function check({
             const tasks = rows.filter((r) => r.rule === code)
             const count = comparisonCount(tasks, metric)
             if (count === null) return "–"
-            const d = data.documents[i].id
+            const d = documents[i].id
             const link = node("a", metric === "checked" ? count + " / " + tasks.length : count)
-            link.href = route("check", { ...state, edition: d, rule: code, status: metric, group: "rule" })
+            link.href = route("check", {
+              ...state,
+              edition: d,
+              rule: code,
+              status: metric,
+              group: "",
+              filter: "",
+            })
             link.ariaLabel = [d, code, metrics[metric], link.textContent].join(" · ")
             return link
           })
@@ -346,7 +387,7 @@ export function check({
       }
       root.append(
         matrix.length
-          ? table(["Unterdimension", "Regel", ...data.documents.map((d) => d.id)], matrix)
+          ? table(["Unterdimension", "Regel", ...documents.map((d) => d.id)], matrix, edition)
           : node("p", "Keine passenden Prüfungen."),
       )
       return
@@ -425,12 +466,7 @@ export function check({
           draw("Import abgelehnt. Prüfen Sie Datei, Fassung und Regelstand.")
         }
       }
-      controls.append(
-        picker,
-        button("JSON exportieren", download),
-        button("JSON importieren", () => file.click()),
-        file,
-      )
+      controls.append(picker)
       const filters = node(
         "div",
         button("Alle · " + current.length, () => change({ filter: "" }), !state.filter),
@@ -442,16 +478,7 @@ export function check({
           filters.append(button(label + " · " + n, () => change({ filter: key }), state.filter === key))
       }
       const done = current.filter((e) => e.rating !== "open").length
-      root.append(
-        node(
-          "p",
-          done +
-            " von " +
-            current.length +
-            " bearbeitet · Export umfasst alle Ergebnisse und Einstufungen dieser Fassung.",
-        ),
-        filters,
-      )
+      root.append(node("p", done + " von " + current.length + " bearbeitet"), filters)
       const entries = current.filter((x) => !state.filter || state.filter === x.rating)
       if (entries.length)
         root.append(
@@ -475,6 +502,17 @@ export function check({
           ),
         )
       else root.append(node("p", "Keine passenden Verdachtsfälle."))
+      const transfer = node(
+        "div",
+        button("JSON exportieren", download),
+        button("JSON importieren", () => file.click()),
+        file,
+      )
+      transfer.className = "actions"
+      root.append(
+        transfer,
+        node("small", "Der Export umfasst alle Ergebnisse und Einstufungen dieser Fassung."),
+      )
       return
     }
 
@@ -519,7 +557,8 @@ export function check({
       const label = (metrics[key] ?? "Alle") + " · " + n
       const choice = button(label, () => change({ status: key, focus: "" }), status === key)
       choice.value = key
-      summary.append(choice)
+      if (key === "finding") summary.prepend(choice)
+      else summary.append(choice)
     }
     root.append(summary)
     if (total) {
@@ -528,7 +567,11 @@ export function check({
       root.append(progress)
     }
     if (!visible.length) {
-      if (!total) {
+      if (total) {
+        const link = node("a", "Prüfprotokoll öffnen →")
+        link.href = route("protocol", { ...state, filter: "" })
+        root.append(node("p", "Alle Mangelverdachtsfälle dieser Auswahl bearbeitet. ", link))
+      } else {
         if (rule && requests.length) root.append(ruleButton(ruleInfo(scope, rule)))
         root.append(
           node(

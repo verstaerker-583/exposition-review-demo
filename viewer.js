@@ -21,7 +21,7 @@ function select(label, options, value, change) {
   return node("label", label, input)
 }
 
-function table(headers, rows) {
+function table(headers, rows, current) {
   const container = node(
     "div",
     node(
@@ -42,6 +42,10 @@ function table(headers, rows) {
       ),
     ),
   )
+  if (current) {
+    const column = headers.indexOf(current)
+    for (const row of container.querySelector("table").rows) row.cells[column].className = "selectedEdition"
+  }
   container.className = "scroll"
   return container
 }

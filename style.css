@@ -525,6 +525,11 @@ td textarea {
 .manual figcaption {
   font-weight: 600;
 }
+.comparison .selectedEdition {
+  background: #e1f3ee;
+  color: #005747;
+  font-weight: 700;
+}
 .comparison table {
   white-space: normal;
 }
