@@ -7,6 +7,7 @@ export function expandDocument(document) {
       .replace(/ +/g, " ")
       .trim()
   function block(b) {
+    if (b.type === "heading") return { type: "paragraph", text: b.text }
     if (b.type === "formLine") return { type: "paragraph", ...(b.role && { role: b.role }), text: label(b) }
     if (b.type === "table") {
       const { uppercaseMarks = [], ...table } = b

@@ -1,5 +1,5 @@
 import { flatten } from "./review.js"
-import { check, sourceAnchor } from "./check.js"
+import { check, sectionLabel, sourceAnchor } from "./check.js"
 const view = document.querySelector("#view")
 const title = document.querySelector("h1")
 
@@ -322,14 +322,16 @@ async function manual({ root, doc, picker, findings, openFinding }) {
   const nodes = new Map()
   function sections(items, depth) {
     for (const s of items) {
-      const title = node("h" + Math.min(depth, 6), s.id + " " + s.title)
+      const first = s.blocks[0]
+      const heading = first?.type === "heading" ? first : null
+      const title = node("h" + Math.min(depth, 6), heading?.text ?? sectionLabel(s.id, s.title))
       title.id = address(s.id)
       nodes.set(title.id, title)
-      article.append(title)
+      if (!heading) article.append(title)
       for (const [i, b] of s.blocks.entries()) {
         const part = node("div")
         part.id = address(s.id, i + 1)
-        part.prepend(block(b, part))
+        part.prepend(b === heading ? title : block(b, part))
         nodes.set(part.id, part)
         article.append(part)
       }

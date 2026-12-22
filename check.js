@@ -32,6 +32,11 @@ const state = {
   filter: "",
   focus: "",
 }
+const numbered = (id) => /^[A-Z0-9](?:\.|$)/.test(id)
+export function sectionLabel(id, title) {
+  return numbered(id) ? id + " " + title : title
+}
+
 export function sourceAnchor(edition, location) {
   const [id, part] = location.split(" · ")
   const block = /^Block ([0-9]+)$/.exec(part)?.[1]
@@ -164,6 +169,12 @@ export function check({
     const doc = data.documents.find((d) => d.id === edition)
     const outline = flatten(doc.outline)
     const index = new Map(outline.map(([id], i) => [id, i]))
+    function locationLabel(value) {
+      return value
+        .split(" · ")
+        .map((id) => (numbered(id) ? id : (outline[index.get(id)]?.[1] ?? id)))
+        .join(" · ")
+    }
     if (!index.has(state.chapter)) state.chapter = ""
     const { chapter, status } = state
     function syncRoute() {
@@ -209,7 +220,7 @@ export function check({
     }
     const chapters = select(
       "Kapitel",
-      [["", "Alle"], ...outline.map(([id, title]) => [id, id + " " + title])],
+      [["", "Alle"], ...outline.map(([id, title]) => [id, sectionLabel(id, title)])],
       chapter,
       (chapter) => change({ chapter, focus: "" }),
     )
@@ -285,7 +296,7 @@ export function check({
       field.rows = 2
       field.value = entry.comment
       field.placeholder = "Kommentar (optional)"
-      field.setAttribute("aria-label", "Kommentar zu " + entry.finding.location)
+      field.setAttribute("aria-label", "Kommentar zu " + locationLabel(entry.finding.location))
       field.oninput = () => edit(entry, { comment: field.value })
       return field
     }
@@ -378,7 +389,10 @@ export function check({
             ["Fundstelle", "Regel", "Einstufung", "Kommentar"],
             entries.map((entry) => {
               const f = entry.finding
-              const a = node("a", f.location + (f.target ? " → " + f.target : ""))
+              const a = node(
+                "a",
+                locationLabel(f.location) + (f.target ? " → " + locationLabel(f.target) : ""),
+              )
               a.href = "#check"
               a.onclick = () => openFinding(entry)
               const choice = select("Einstufung", Object.entries(ratings), entry.rating, (rating) => {
@@ -509,7 +523,10 @@ export function check({
           const title = outline[index.get(id)]?.[1]
           if (title)
             container.append(
-              node(id === source.section ? "h3" : "h4", (id === source.section ? "" : id + " ") + title),
+              node(
+                id === source.section ? "h3" : "h4",
+                id === source.section ? title : sectionLabel(id, title),
+              ),
             )
         }
         const line = text.slice(offset, offset + length)
@@ -549,9 +566,11 @@ export function check({
       const target = r.target
         ?.split(" · ")
         .filter((t) => index.has(t))
+        .map(locationLabel)
         .join(", ")
       const title =
-        section(r.location) + (target ? (r.scope === "contradictions" ? " ↔ " : " → ") + target : "")
+        locationLabel(section(r.location)) +
+        (target ? (r.scope === "contradictions" ? " ↔ " : " → ") + target : "")
       const box = node("details", node("summary", title + " · ", badge))
       if (byId.has(r.id)) box.firstChild.append(" · " + ratings[byId.get(r.id).rating])
       box.dataset.path = r.id
@@ -569,7 +588,7 @@ export function check({
           excerpts.open = r.resultClass === "finding"
           for (const s of quotes) {
             const where = s.location ?? s.section
-            const link = node("a", where)
+            const link = node("a", locationLabel(where))
             link.href = "#" + sourceAnchor(edition, where)
             link.title = "Im Handbuch öffnen"
             link.onclick = () => {
@@ -578,7 +597,7 @@ export function check({
             excerpts.append(node("small", link), quote(s))
           }
           box.append(excerpts)
-        } else box.append(node("small", r.location))
+        } else box.append(node("small", locationLabel(r.location)))
         if (group !== "rule") box.append(details(ruleInfo(scope, r.rule)))
         if (byId.has(r.id)) evaluate(r, box)
       }
@@ -597,7 +616,7 @@ export function check({
     if (group === "rule") {
       function nest(parent, chapters) {
         for (const c of chapters) {
-          const b = branch(parent, c.id + " " + c.title)
+          const b = branch(parent, sectionLabel(c.id, c.title))
           b.append(...c.own.map(entry))
           nest(b, c.nested)
         }
@@ -620,7 +639,7 @@ export function check({
     } else if (group === "chapter") {
       for (const [id, title] of outline) {
         const list = visible.filter((r) => section(r.location) === id)
-        if (list.length) branch(root, id + " " + title).append(...list.map(entry))
+        if (list.length) branch(root, sectionLabel(id, title)).append(...list.map(entry))
       }
     } else root.append(...visible.map(entry))
     if (boxes.has(state.focus)) reveal(state.focus)
