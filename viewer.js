@@ -438,7 +438,8 @@ function results() {
 let validation
 async function render() {
   const hash = location.hash
-  const [route, ...selection] = hash.slice(1).split("/")
+  const [path, query] = hash.slice(1).split("?")
+  const [route, ...selection] = path.split("/")
   const page = ["manual", "comparison", "protocol"].includes(route) ? route : "check"
   if (page === "manual" && selection[0] && view.firstChild?.dataset?.manual === selection[0]) {
     jump()
@@ -472,6 +473,7 @@ async function render() {
       table,
       page,
       selection,
+      query,
     })
   } catch {
     if (hash === location.hash)

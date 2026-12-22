@@ -676,7 +676,7 @@ export function publicReview({ dimensions, rules, documents }) {
         const records = []
         for (const rule of rules) {
           const pass = byRule[rule]?.firstPass
-          if (pass?.model !== "qwen/qwen3.5-27b") continue
+          if (RULE_MODES[rule] === "local" || pass?.model !== "qwen/qwen3.5-27b") continue
           for (const { id, location, target, resultClass, reason, valid, verdict } of pass.items)
             records.push({
               id,
@@ -696,27 +696,30 @@ export function publicReview({ dimensions, rules, documents }) {
   }
 }
 
-export function prepareChecks(
-  doc,
-  includeModel = false,
-  session = new Map(),
-  useSaved = true,
-  imported = null,
-) {
+export function prepareChecks(doc, includeModel = false, session = new Map(), imported = null) {
   const saved = imported ?? new Map(doc.reviews.flatMap((s) => s.records).map((r) => [r.id, r]))
   const rows = [],
     requests = [],
     plans = unpackPlans(doc.checks)
   for (const plan of plans) {
     const tasks = plan.tasks.filter((t) => includeModel || RULE_MODES[t.rule] === "local")
-    const byId = new Map(tasks.map((t) => [t.id, t]))
-    for (const row of automaticResults({ ...plan, tasks }, [], null, true)) {
-      const task = byId.get(row.id)
-      const result = row.direct
-        ? { ...row, model: "JavaScript" }
-        : (session.get(row.id) ?? (useSaved ? saved.get(row.id) : undefined))
-      if (!row.direct) requests.push({ plan, task, pending: !result })
-      rows.push({ ...(result ?? row), doc: doc.id, scope: plan.subdimension, pending: !result })
+    const unresolved = tasks.filter((t) => !session.has(t.id) && !saved.has(t.id))
+    const defaults = new Map(
+      automaticResults({ ...plan, tasks: unresolved }, [], null, true).map((r) => [r.id, r]),
+    )
+    for (const task of tasks) {
+      const direct = !!task.verdict
+      const result = session.get(task.id) ?? saved.get(task.id)
+      const pending = !direct && !result
+      if (!direct) requests.push({ plan, task, pending })
+      rows.push({
+        ...(result ?? defaults.get(task.id)),
+        direct,
+        ...(direct && { model: "JavaScript" }),
+        doc: doc.id,
+        scope: plan.subdimension,
+        pending,
+      })
     }
   }
   return { plans, rows, requests }
@@ -795,8 +798,8 @@ export function checkTree(doc, dimensions, rows, filters = {}) {
 
 const RATINGS = {
   open: "Offen",
-  confirmed: "Mangel bestätigt",
-  dismissed: "Kein Mangel",
+  confirmed: "Bestätigt",
+  dismissed: "Verworfen",
   ignored: "Ausgeblendet",
 }
 export const flatten = (items) => items.flatMap((item) => [item, ...flatten(item[2])])
@@ -926,6 +929,7 @@ export function readProtocol(data, doc, input) {
     if (base.model === "local") {
       if (r.model !== "local" || r.pending || r.resultClass !== base.resultClass || r.reason !== base.reason)
         throw Error()
+      imported.set(r.id, { ...base, checkedAt: r.checkedAt })
     } else if (r.pending) {
       if (r.resultClass !== null || r.model !== null || r.reason) throw Error()
     } else {
@@ -941,7 +945,7 @@ export function readProtocol(data, doc, input) {
     }
   }
   if (expected.size) throw Error()
-  const active = prepareChecks(doc, true, new Map(), true, imported)
+  const active = prepareChecks(doc, true, new Map(), imported)
   const { byId } = reviewEntries(data, doc, active.plans, active.rows, [])
   const records = [],
     seen = new Set()
