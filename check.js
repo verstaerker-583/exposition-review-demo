@@ -51,7 +51,7 @@ const state = {
   useSaved: true,
   filter: "",
 }
-const labels = {
+const resultLabels = {
   finding: "Auffällig",
   clear: "Unauffällig",
   technical: "Nicht prüfbar",
@@ -196,7 +196,7 @@ export function markFindings(manual, nodes, data, node) {
       const target = nodes.get(sourceAnchor(doc.id, where)) ?? nodes.get(sourceAnchor(doc.id, section(where)))
       if (!target || marked.has(target)) continue
       marked.add(target)
-      const link = node("a", f.rule + " · Auffällig")
+      const link = node("a", f.rule + " · " + resultLabels.finding)
       link.href = "#check"
       link.onclick = () => openFinding(entry)
       link.className = "marker"
@@ -217,7 +217,7 @@ export function check({
   page,
   selection,
 }) {
-  const metrics = { ...labels, pending: "Ausstehend", checked: "Durchgeführt" }
+  const metrics = { ...resultLabels, pending: "Ausstehend", checked: "Durchgeführt" }
   function route(page, { edition, rule, status, includeModel, useSaved, chapter, group, filter }) {
     return [
       "#" + page,
@@ -668,7 +668,7 @@ export function check({
       return box
     }
     function entry(r) {
-      const badge = node("span", r.pending ? metrics.pending : labels[r.resultClass])
+      const badge = node("span", r.pending ? metrics.pending : resultLabels[r.resultClass])
       badge.className = r.pending ? "pending" : "status " + r.resultClass
       const target = r.target
         ?.split(" · ")
