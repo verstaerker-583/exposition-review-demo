@@ -1,5 +1,5 @@
 import {prepareChecks,checkTree,ruleInfo,filterChecks,comparisonCount,responseFormat,modelResult,
-  flatten,ratings,reviewEntries,readProtocol,protocolResults,applicationVersion,workList} from "./review.js?v=heads2"
+  flatten,ratings,reviewEntries,readProtocol,protocolResults,applicationVersion,workList} from "./review.js?v=tables3"
 
 export const session=new Map()
 const endpoint="https://openrouter.ai/api/v1/"

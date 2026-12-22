@@ -227,6 +227,7 @@ function passages(sections) {
               heads.forEach((h,i)=>emit(rowText(h),prefix+"K"+(i+1)))
             }
             part.rows.forEach((row, i) => {
+              if(part.deletedRows?.includes(i+1))return
               const group = part.subheaders?.findLast(h=>h.before<=i+1)
               if(group?.before===i+1)emit(rowText(group.cells),prefix+"Z"+(i+1))
               const columns = part.columns ?? part.headerRows?.flat() ?? (pdfPage && i ? part.rows[0] : [])

@@ -1,5 +1,5 @@
-import {flatten} from "./review.js?v=heads2"
-import {check,sourceAnchor} from "./check.js?v=heads2"
+import {flatten} from "./review.js?v=tables3"
+import {check,sourceAnchor} from "./check.js?v=tables3"
 const view = document.querySelector("#view")
 const title = document.querySelector("h1")
 
@@ -94,6 +94,9 @@ function htmlBlock(b,linked=text=>[text??""]){
       if(label)td.scope="row"
       return td
     })))
+    for(const n of b.deletedRows??[])for(const td of rows[n-1].cells){
+      if(td.textContent)td.replaceChildren(node("del",...td.childNodes))
+    }
     const cells=rows.map(row=>Array.from(row.cells))
     for(const [r,c,n] of b.rowSpans??[]){
       const extra=b.subheaders?.filter(h=>h.before>r&&h.before<r+n).length??0
@@ -263,7 +266,7 @@ async function manual({root,doc,picker,findings,openFinding}){
 let reviewData
 async function load(name) {
   if(name==='review' && reviewData)return reviewData
-  const response = await fetch(name + ".v1.json?v=heads2",{cache:"no-cache"})
+  const response = await fetch(name + ".v1.json?v=tables3",{cache:"no-cache"})
   if (!response.ok) throw new Error(name)
   const data = await response.json()
   if (data.version !== 1) throw new Error(name)
