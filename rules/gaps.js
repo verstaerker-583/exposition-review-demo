@@ -111,7 +111,7 @@ function announcedUnits(document, lines) {
         const units = diagram ? rest.filter((c) => c.block.type === "flowchart") : rest.slice(0, 1)
         if (!diagram && next?.type !== "list") continue
         const items = diagram
-          ? units.map((c) => c.block.title)
+          ? units.map((c) => c.block.title ?? s.title)
           : next.items.map((x) => (typeof x === "string" ? x : x.text))
         if (
           images.length ||

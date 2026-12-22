@@ -276,15 +276,15 @@ async function manual(requested) {
       .split(reference)
       .map((part, i) => (i % 2 ? manualLink(part, address(part)) : part))
   }
-  function block(b, part, noteId, blockId) {
+  function block(b, part, noteId, blockId, heading) {
     let count = 0
     function notes(items = []) {
-      return items.map(({ marker, text }) => {
+      return items.map(({ marker, text, anchor }) => {
         const body = node("p", node("sup", marker), node("span", ...linked(text)))
         body.id = blockId + "/note" + ++count
         body.className = "footnote"
         body.tabIndex = -1
-        return { marker, text, body }
+        return { marker, text, body, anchor }
       })
     }
     const group = notes(b.footnotes)
@@ -305,13 +305,15 @@ async function manual(requested) {
       const own = notes(cell?.footnotes)
       const candidates = own.length ? own : markers
       const note =
-        candidates.find(
-          ({ marker }) =>
-            text.endsWith(marker) && (!/^\d/.test(marker) || text === marker || text.endsWith(" " + marker)),
+        candidates.find(({ marker, anchor }) =>
+          anchor
+            ? text.includes(anchor)
+            : text.endsWith(marker) &&
+              (!/^\d/.test(marker) || text === marker || text.endsWith(" " + marker)),
         ) ?? own.find((n) => text.includes(n.marker))
-      if (!note) return linked(text)
-      const { marker, body } = note
-      const at = text.lastIndexOf(marker)
+      if (!note) return heading ? [text] : linked(text)
+      const { marker, body, anchor = marker } = note
+      const at = text.lastIndexOf(anchor)
       const link = manualLink(marker, body.id)
       link.title = note.text
       link.setAttribute("aria-label", "Fußnote " + marker)
@@ -321,11 +323,12 @@ async function manual(requested) {
         ...annotated(box ? before.slice(0, -1).trimEnd() : before),
         ...(box ? [" " + box + " "] : []),
         node("sup", link),
-        ...linked(text.slice(at + marker.length)),
+        ...(heading ? [text.slice(at + anchor.length)] : linked(text.slice(at + anchor.length))),
         ...own.map((n) => n.body),
       ]
     }
-    const content = htmlBlock(b, annotated)
+    if (heading) heading.replaceChildren(...annotated(b.text))
+    const content = heading ?? htmlBlock(b, annotated)
     if (content) {
       if (b.footnoteList)
         Array.from(content.children).forEach((item, i) => {
@@ -339,7 +342,7 @@ async function manual(requested) {
       const list = node(
         "ul",
         ...b.entries.map(({ number, title, target }) =>
-          node("li", manualLink(number + " · " + title, address(target))),
+          node("li", manualLink([number, title].filter(Boolean).join(" · "), address(target))),
         ),
       )
       list.className = "toc"
@@ -363,7 +366,7 @@ async function manual(requested) {
       let number = 0
       for (const b of s.blocks) {
         const part = node("div")
-        part.prepend(b === heading ? title : block(b, part, noteId, address(s.id, number + 1)))
+        part.prepend(block(b, part, noteId, address(s.id, number + 1), b === heading ? title : null))
         let targets = [part]
         if (["address", "signature", "assignment"].includes(b.type) && !b.singleParagraph)
           targets = part.firstChild.children
@@ -387,7 +390,12 @@ async function manual(requested) {
     const label = link.type === "return" ? "Zurück zu " : "Weiter zu "
     from
       .querySelector("figure")
-      .append(manualLink(label + target.querySelector("figcaption").textContent, target.id))
+      .append(
+        manualLink(
+          label + (target.querySelector("figcaption")?.textContent ?? link.toChart.split(":")[0]),
+          target.id,
+        ),
+      )
   }
   root.append(article)
   root.dataset.manual = selected.id

@@ -29,8 +29,6 @@ export function expandDocument(document) {
     if (typeof b === "string") return { type: "paragraph", text: b }
     if (b.type === "referenceIndex" && typeof b.entries[0] === "string")
       return { ...b, entries: b.entries.map((reference) => ({ reference })) }
-    if (b.type === "tableOfContents" && Array.isArray(b.entries?.[0]))
-      return { ...b, entries: b.entries.map(([number, title, page]) => ({ number, title, page })) }
     if (b.type === "referenceIndex" && Array.isArray(b.entries?.[0]))
       return { ...b, entries: b.entries.map(([reference, pages]) => ({ reference, pages })) }
     return b
@@ -80,12 +78,12 @@ export function diagramEvidence(document) {
         if (page.role || page.reviewStatus) continue
         for (const block of page.blocks) {
           if (block.type !== "flowchart" || block.role || block.reviewStatus !== "sourceVerified") continue
-          const { note, ...chart } = block
+          const { note, type, title = section.title, ...chart } = block
           const address =
             page.pdfPage == null
               ? { chartId: section.id + ":" + (page.blocks.indexOf(block) + 1) }
               : { pdfPage: page.pdfPage }
-          charts.push({ section: section.id, ...address, ...chart })
+          charts.push({ section: section.id, ...address, type, title, ...chart })
         }
       }
       collect(section.children ?? [])

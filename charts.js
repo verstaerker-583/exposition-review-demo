@@ -170,7 +170,8 @@ export function diagram(chart, node, noteId) {
   }
   const separator = chart.directed === false ? " – " : " → "
   const steps = node("ul")
-  const figure = node("figure", node("figcaption", chart.title, ...linksFor(chart)), steps)
+  const figure = node("figure", steps)
+  if (chart.title) steps.before(node("figcaption", chart.title, ...linksFor(chart)))
   if (chart.lane) steps.before(node("p", chart.lane))
   const lanes = new Map((chart.lanes ?? []).map((lane) => [lane.text ?? lane, lane]))
   const names = new Map(
