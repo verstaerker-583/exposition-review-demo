@@ -198,10 +198,10 @@ function htmlBlock(b, linked = (text) => [text ?? ""]) {
 }
 
 const manuals = new Map()
-let editions
-async function load(name) {
-  const response = await fetch(name + ".json", { cache: "no-cache" })
-  if (!response.ok) throw Error(name)
+let catalog
+async function load(url) {
+  const response = await fetch(url, { cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer" })
+  if (!response.ok) throw Error("HTTP " + response.status)
   return response.json()
 }
 const anchor = (edition, id, block) => ["manual", edition, id, block].filter(Boolean).join("/")
@@ -225,7 +225,8 @@ async function manual(requested) {
   root.append(status)
   let selected
   try {
-    editions ??= await load("manuals")
+    catalog ??= await load("manuals.json")
+    const editions = Object.keys(catalog)
     if (!status.isConnected) return
     const id = requested || context.edition || editions[0]
     const picker = select(
@@ -243,7 +244,9 @@ async function manual(requested) {
       status.textContent = "Fassung nicht verfügbar."
       return
     }
-    selected = manuals.get(id) ?? (await load("manual-" + id))
+    const url = new URL(catalog[id], document.baseURI)
+    if (!["http:", "https:"].includes(url.protocol)) throw Error()
+    selected = manuals.get(id) ?? (await load(url))
     if (selected.id !== id || !Array.isArray(selected.sections)) throw Error()
     manuals.set(id, selected)
   } catch {
@@ -399,7 +402,7 @@ async function manual(requested) {
 
 let pending
 function results() {
-  return (pending ??= Promise.all([import("./check.js"), load("review")])
+  return (pending ??= Promise.all([import("./check.js"), load("review.json")])
     .then(([ui, data]) => {
       if (!Array.isArray(data.documents) || !data.rules) throw Error()
       return [ui, { ...data, runs: [] }]
@@ -432,7 +435,7 @@ async function render() {
   view.replaceChildren("Ergebnisse werden geladen …")
   try {
     const [{ check }, data] = await results()
-    validation ??= await load("validation")
+    validation ??= await load("validation.json")
     if (!Array.isArray(validation.runs)) throw Error()
     if (hash !== location.hash) return
     view.replaceChildren()
