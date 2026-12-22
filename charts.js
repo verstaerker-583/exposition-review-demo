@@ -45,8 +45,15 @@ const shapes = {
   process: "rect",
   connector: "f-circ",
 }
-const escapeLabel = (text) => text.replace(/[&<"|{}#\n\r]/gu, (c) => "#" + c.codePointAt(0) + ";")
-const nodeLabel = (n) => n.text ?? n.labels?.join(" · ") ?? ""
+// Escape list markers through Mermaid's quoted strings and Markdown parser.
+const escapeLabel = (text) =>
+  text
+    .replace(/^- /gmu, "\\\\\\\\- ")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll('"', "&quot;")
+    .replace(/\r?\n/gu, "<br/>")
+const nodeLabel = (n) => n.text ?? n.labels?.join("\n") ?? ""
 
 const raised = (marker) => marker.replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d])
 function withRefs(text, item) {
