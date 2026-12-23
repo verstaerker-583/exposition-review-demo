@@ -1,23 +1,21 @@
 import { blockLocation, cellText, passages } from "./shared.js"
 
-export const DESCRIPTIONS = {
-  S01: [
-    "Abweichende Schreibweisen",
-    "Weichen Schreibweisen von den festgelegten Formen ab?",
-    "Geprüft werden festgelegte Schreibweisen und eindeutige Abkürzungen mit Punkt aus dem Abkürzungsverzeichnis. Zitate in Anführungszeichen, freie Formulierungen und Grammatik sind ausgenommen.",
-  ],
-  S03: [
-    "Unerklärte Abkürzungen",
-    "Sind die verwendeten Abkürzungen im Handbuch erklärt?",
-    "Geprüft werden Kürzel aus drei bis sechs Großbuchstaben. Als Belege dienen Verzeichnisse, Definitionen und Erläuterungen im Text. Auch übereinstimmende Langformen in mehreren Definitionszeilen zählen als Erklärung. Bei Mehrdeutigkeit bewertet die KI ausgewählte Textstellen. Namen, Kennungen und reine Verweise werden im Kontext unterschieden. Ausnahmen gelten nur für die aufgeführten Wortverbindungen.",
-  ],
-}
-
 export const RULES = {
-  S01: "Abweichende Fachbegriffe und Schreibweisen. Prüfe gelistete Varianten und die im Handbuch festgelegten Abkürzungen.",
-  S03: "Nicht erklärte Abkürzungen. Prüfe, ob das Handbuch die verwendeten Kürzel erläutert.",
+  S01: {
+    name: "Abweichende Schreibweisen",
+    question: "Weichen Schreibweisen von den festgelegten Formen ab?",
+    explanation:
+      "Geprüft werden festgelegte Schreibweisen und eindeutige Abkürzungen mit Punkt aus dem Abkürzungsverzeichnis. Zitate in Anführungszeichen, freie Formulierungen und Grammatik sind ausgenommen.",
+    mode: "local",
+  },
+  S03: {
+    name: "Unerklärte Abkürzungen",
+    question: "Sind die verwendeten Abkürzungen im Handbuch erklärt?",
+    explanation:
+      "Geprüft werden Kürzel aus drei bis sechs Großbuchstaben. Als Belege dienen Verzeichnisse, Definitionen und Erläuterungen im Text. Auch übereinstimmende Langformen in mehreren Definitionszeilen zählen als Erklärung. Bei Mehrdeutigkeit bewertet die KI ausgewählte Textstellen. Namen, Kennungen und reine Verweise werden im Kontext unterschieden. Ausnahmen gelten nur für die aufgeführten Wortverbindungen.",
+    mode: "mixed",
+  },
 }
-export const MODES = { S01: "local", S03: "mixed" }
 
 // Only complete phrases are exempt. Keep the validation snapshot separate.
 export const POSITIVE = [

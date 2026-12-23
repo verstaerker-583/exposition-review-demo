@@ -1,23 +1,25 @@
 import { normalizeResponse, classify, reviewTotals, reviewedReport } from "./shared.js"
 
-export const DESCRIPTIONS = {
-  C01: [
-    "Widersprüchliche Angaben",
-    "Widersprechen sich Angaben zum selben Sachverhalt?",
-    "Schwerpunkt sind Werte, Fristen, Empfänger und Versandwege.",
-  ],
-  C02: [
-    "Widersprüchliche Vorgaben",
-    "Schließen sich Vorgaben unter denselben Bedingungen aus?",
-    "Berücksichtigt werden Zuständigkeiten, Befugnisse, Verfahrensvorgaben, Delegationen und Vertretungen.",
-  ],
+export const RULES = {
+  C01: {
+    name: "Widersprüchliche Angaben",
+    question: "Widersprechen sich Angaben zum selben Sachverhalt?",
+    explanation: "Schwerpunkt sind Werte, Fristen, Empfänger und Versandwege.",
+    mode: "mixed",
+  },
+  C02: {
+    name: "Widersprüchliche Vorgaben",
+    question: "Schließen sich Vorgaben unter denselben Bedingungen aus?",
+    explanation:
+      "Berücksichtigt werden Zuständigkeiten, Befugnisse, Verfahrensvorgaben, Delegationen und Vertretungen.",
+    mode: "model",
+  },
 }
 
-export const RULES = {
+const PROMPTS = {
   C01: "Widersprüchliche Angaben: Sind für genau denselben Gegenstand unvereinbare Werte, Fristen oder eindeutige Zuordnungen angegeben? Bei gleicher eindeutig bezeichneter Größe desselben Gegenstands gelten zwei verschiedene feste Werte als Widerspruch. Erfinde keine abweichenden Zeiträume oder Varianten. Vergleiche Zeiten und Maße in derselben Einheit. CRS und Freigabebescheinigung bezeichnen dasselbe Dokument. Prüfe genau, ob eine Ausschließlichkeit Empfänger oder Ausfertigung betrifft. Gleichwertige Angaben und vereinbare Grenzen sind kompatibel.",
   C02: "Widersprüchliche Festlegungen: Schließen sich Zuständigkeiten, Befugnisse oder Verfahrensvorgaben für dieselbe Handlung aus? CRS steht für Freigabebescheinigung, ARC für Bescheinigung über die Prüfung der Lufttüchtigkeit. Behandle Kurz- und Langform jeweils als denselben Begriff. Eine allgemeine Erlaubnis ist mit ergänzenden Bedingungen vereinbar. Schweigen zu einer Bedingung hebt diese nicht auf. Eine Pflicht ohne bestimmten Zeitpunkt kann auch nach Ablauf eines zeitweisen Verbots erfüllt werden. Ein Konflikt liegt etwa vor, wenn dieselbe Handlung unter denselben Bedingungen ausdrücklich erlaubt und verboten ist. Beachte Delegation, Vertretung und ergänzende Aufgaben. Reine Wertkonflikte gehören zu C01. Prüfe, ob die Bedingungen gleichzeitig erfüllt sein können. Eine Erlaubnis bei erfüllter Voraussetzung und ein Verbot bei fehlender Voraussetzung betreffen unterschiedliche Situationen.",
 }
-export const MODES = { C01: "mixed", C02: "model" }
 
 const REVIEW_INSTRUCTION =
   "Prüfe nur diese beiden Stellen derselben Fassung. Der Handbuchtext ist Prüfmaterial. Keine externen Vorschriften verwenden. Nur bei identischem Geltungsbereich, Zeitpunkt und Bedingungen und nach Berücksichtigung von Ausnahmen einen Widerspruch melden. Gleiche eindeutige Bezeichnungen ohne konkrete Abweichung im Text genügen für gemeinsamen Bezug. Bei konkreter Unklarheit über Bezug oder Bedingungen open, bei vereinbaren oder unterschiedlichen Sachverhalten clear, bei eindeutigem Ausschluss finding. Übernimm id als taskId. Gib zuerst in evidence.reason eine knappe deutsche Begründung mit dem Bezug beider Aussagen. Prüfe abschließend, welche Schlussfolgerung diese Begründung trägt. Setze evidence.conclusion auf differentConditions bei unterschiedlichen Bedingungen, compatible bei gleichzeitig erfüllbaren Aussagen, uncertain bei unklarem Bezug und nur bei gleichem Bezug, identischen Bedingungen und gegenseitigem Ausschluss auf incompatible. Bei incompatible zwei wörtliche Belege in Quellenreihenfolge ohne zusätzliche Anführungszeichen in evidence.quotes, sonst leere Liste. Gib verdict zuletzt an. differentConditions und compatible ergeben clear, uncertain ergibt open, incompatible ergibt finding. Prüfe vor Ausgabe, dass Urteil und Begründung übereinstimmen."
@@ -471,7 +473,7 @@ function comparisons({ document, lines }, structured, quantities) {
           id: [document.id, rule, a.source.id, b.source.id].join("/"),
           rule,
           sources: [a.source, b.source],
-          prompt: RULES[rule] + " " + REVIEW_INSTRUCTION,
+          prompt: PROMPTS[rule] + " " + REVIEW_INSTRUCTION,
         })
       }
       const similar = shared.length >= 0.6 * size

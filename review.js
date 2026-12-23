@@ -11,8 +11,6 @@ import {
 } from "./rules/shared.js"
 import {
   RULES as CONTRADICTIONS,
-  DESCRIPTIONS as CONTRADICTIONS_DESCRIPTIONS,
-  MODES as CONTRADICTION_MODES,
   CONCLUSIONS,
   comparisons,
   structuredFields,
@@ -22,8 +20,6 @@ import {
 } from "./rules/contradictions.js"
 import {
   RULES as LINKS,
-  DESCRIPTIONS as LINKS_DESCRIPTIONS,
-  MODES as LINK_MODES,
   linkTasks,
   missingTarget,
   LINK_REASON,
@@ -37,26 +33,11 @@ import {
   linkReports as collectLinks,
   assessLinks as assessTargets,
 } from "./rules/missing-links.js"
-import {
-  RULES as GAPS,
-  DESCRIPTIONS as GAPS_DESCRIPTIONS,
-  MODES as GAP_MODES,
-  GAP_CONCLUSIONS,
-  gapTasks,
-  quantitativeResult,
-} from "./rules/gaps.js"
-import {
-  RULES as DISCONTINUITIES,
-  DESCRIPTIONS as DISCONTINUITIES_DESCRIPTIONS,
-  MODES as DISCONTINUITY_MODES,
-  transitionTasks,
-  transitionResult,
-} from "./rules/discontinuities.js"
+import { RULES as GAPS, GAP_CONCLUSIONS, gapTasks, quantitativeResult } from "./rules/gaps.js"
+import { RULES as DISCONTINUITIES, transitionTasks, transitionResult } from "./rules/discontinuities.js"
 
 import {
   RULES as LANGUAGE,
-  DESCRIPTIONS as LANGUAGE_DESCRIPTIONS,
-  MODES as LANGUAGE_MODES,
   POSITIVE,
   languageTasks,
   termFields,
@@ -86,21 +67,15 @@ const DIMENSIONS = [
   ...(id === "language" && { positive: { S03: POSITIVE } }),
 }))
 
-const RULES = { ...GAPS, ...DISCONTINUITIES, ...LANGUAGE, ...LINKS, ...CONTRADICTIONS }
-export const capabilities = {
-  ...LANGUAGE_DESCRIPTIONS,
-  ...CONTRADICTIONS_DESCRIPTIONS,
-  ...LINKS_DESCRIPTIONS,
-  ...GAPS_DESCRIPTIONS,
-  ...DISCONTINUITIES_DESCRIPTIONS,
-}
-export const RULE_MODES = Object.freeze({
-  ...CONTRADICTION_MODES,
-  ...LINK_MODES,
-  ...GAP_MODES,
-  ...DISCONTINUITY_MODES,
-  ...LANGUAGE_MODES,
-})
+export const ruleDefinitions = { ...GAPS, ...DISCONTINUITIES, ...LANGUAGE, ...LINKS, ...CONTRADICTIONS }
+
+// The published dataset and protocol keep a plain text description per rule.
+export const rules = Object.fromEntries(
+  Object.entries(ruleDefinitions).map(([code, { name, question, explanation }]) => [
+    code,
+    name + ": " + question + " " + explanation,
+  ]),
+)
 
 export function expandCivil(data) {
   if (data.documentType) return { ...data, documents: data.documents.map(expandDocument) }
@@ -729,7 +704,7 @@ export function buildResults({
       }),
     }
   })
-  return { dimensions: DIMENSIONS, rules: RULES, documents }
+  return { dimensions: DIMENSIONS, rules, documents }
 }
 
 // Export only reproducible local inputs and approved model decisions.
@@ -748,7 +723,7 @@ export function publicReview({ dimensions, rules, documents }) {
         const records = []
         for (const rule of rules) {
           const pass = byRule[rule]?.firstPass
-          if (RULE_MODES[rule] === "local" || pass?.model !== "qwen/qwen3.5-27b") continue
+          if (ruleDefinitions[rule]?.mode === "local" || pass?.model !== "qwen/qwen3.5-27b") continue
           for (const { id, location, target, resultClass, reason, valid, verdict } of pass.items)
             records.push({
               id,
@@ -770,7 +745,9 @@ export function publicReview({ dimensions, rules, documents }) {
 
 export function ruleEnabled(code, includeModel, disabled) {
   return (
-    Object.hasOwn(RULE_MODES, code) && !disabled.has(code) && (includeModel || RULE_MODES[code] === "local")
+    Object.hasOwn(ruleDefinitions, code) &&
+    !disabled.has(code) &&
+    (includeModel || ruleDefinitions[code].mode === "local")
   )
 }
 
@@ -835,7 +812,7 @@ export function ruleInfo(rows, code) {
   const all = rows.filter((r) => r.rule === code)
   return {
     code,
-    mode: RULE_MODES[code],
+    mode: ruleDefinitions[code].mode,
     pending: all.filter((r) => r.pending).length,
     local: all.filter((r) => r.direct).length,
     total: all.length,
@@ -930,10 +907,10 @@ export function reviewEntries(data, doc, plans, rows, records) {
   // Wording may vary. Prefer an exact match and never guess between prior decisions.
   const stored = new Map()
   const evidence = new Map()
-  const key = (finding) => JSON.stringify({ ...finding, reason: undefined })
+  const key = (finding, reason) => JSON.stringify({ ...finding, description: undefined, reason })
   for (const entry of records) {
     const f = entry.finding
-    stored.set(JSON.stringify(f), entry)
+    stored.set(key(f, f.reason), entry)
     const id = key(f)
     evidence.set(id, evidence.has(id) ? null : entry)
   }
@@ -952,7 +929,7 @@ export function reviewEntries(data, doc, plans, rows, records) {
       model: r.direct ? "local" : r.model,
       sources: sources(r).map((s) => ({ location: s.location ?? s.section, text: s.quote || s.text })),
     }
-    const entry = stored.get(JSON.stringify(finding)) ?? evidence.get(key(finding))
+    const entry = stored.get(key(finding, finding.reason)) ?? evidence.get(key(finding))
     if (!entry) return { finding, rating: "open", comment: "", updated: null }
     entry.finding = finding
     return entry
@@ -1075,7 +1052,7 @@ export function readProtocol(data, doc, input) {
         date: f.date,
         rule: f.rule,
         revision: f.revision,
-        description: f.description,
+        description: active ? data.rules[f.rule] : f.description,
         location: f.location,
         target: f.target,
         resultClass: f.resultClass,
@@ -1124,4 +1101,4 @@ export function workList(doc, rows, { chapter, rule, status, group }, { byId, or
 }
 
 // Keep the public module interface stable.
-export { DIMENSIONS as dimensions, RULES as rules, RULE_MODES as ruleModes, RATINGS as ratings }
+export { DIMENSIONS as dimensions, RATINGS as ratings }

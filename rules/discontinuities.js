@@ -8,24 +8,21 @@ import {
   classify,
 } from "./shared.js"
 
-export const DESCRIPTIONS = {
-  H03: [
-    "Unterbrochene Prozesspfade",
-    "Sind alle Prozessschritte erreichbar und alle erforderlichen Übergänge vorhanden?",
-    "Geprüft werden kurze, verifizierte Flussdiagramme auf offene Anschlüsse, Schleifen ohne Ausgang, fehlende Entscheidungszweige und vorgeschriebene Rückwege.",
-  ],
-  H04: [
-    "Unklare Prozessübergänge",
-    "Sind die Voraussetzungen für den nächsten Schritt auf allen vorgesehenen Wegen erfüllt?",
-    "Die lokale Prüfung umfasst kurze, textlich beschriebene Genehmigungsabläufe.",
-  ],
-}
-
 export const RULES = {
-  H03: "Unterbrochene Prozesspfade. Prüfe Erreichbarkeit, Ausgänge und offene Anschlüsse in bestätigten Prozessdiagrammen.",
-  H04: "Nicht nachvollziehbare Prozessübergänge. Prüfe ausdrücklich vorausgesetzte Zustände und alternative Wege anhand der Handbuchbelege.",
+  H03: {
+    name: "Unterbrochene Prozesspfade",
+    question: "Sind alle Prozessschritte erreichbar und alle erforderlichen Übergänge vorhanden?",
+    explanation:
+      "Geprüft werden kurze, verifizierte Flussdiagramme auf offene Anschlüsse, Schleifen ohne Ausgang, fehlende Entscheidungszweige und vorgeschriebene Rückwege.",
+    mode: "local",
+  },
+  H04: {
+    name: "Unklare Prozessübergänge",
+    question: "Sind die Voraussetzungen für den nächsten Schritt auf allen vorgesehenen Wegen erfüllt?",
+    explanation: "Die lokale Prüfung umfasst kurze, textlich beschriebene Genehmigungsabläufe.",
+    mode: "mixed",
+  },
 }
-export const MODES = { H03: "local", H04: "mixed" }
 
 // H03: retain page-local identities, including both ends of a repeated step.
 function processPaths({ document, lines: context }, tasks) {

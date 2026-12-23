@@ -11,23 +11,24 @@ import {
   reviewedReport,
 } from "./shared.js"
 
-export const DESCRIPTIONS = {
-  C03: [
-    "Fehlendes Verweisziel",
-    "Existiert der genannte Abschnitt?",
-    "Bei mehrdeutigen Formularnummern bleibt die Zuordnung offen.",
-  ],
-  C04: [
-    "Unpassendes Verweisziel",
-    "Enthält das Verweisziel die angekündigte Information?",
-    "Eine thematische Übereinstimmung allein genügt nicht.",
-  ],
+export const RULES = {
+  C03: {
+    name: "Fehlendes Verweisziel",
+    question: "Existiert der genannte Abschnitt?",
+    explanation: "Bei mehrdeutigen Formularnummern bleibt die Zuordnung offen.",
+    mode: "local",
+  },
+  C04: {
+    name: "Unpassendes Verweisziel",
+    question: "Enthält das Verweisziel die angekündigte Information?",
+    explanation: "Eine thematische Übereinstimmung allein genügt nicht.",
+    mode: "mixed",
+  },
 }
 
-export const RULES = {
-  C03: "Fehlendes Verweisziel: Existiert das ausdrücklich genannte interne Ziel in dieser Fassung? Mehrdeutige Formularnummern bleiben offen.",
-  C04: "Fachlich unzutreffendes Verweisziel: Enthält der genannte Abschnitt die angekündigte Information oder das benötigte Verfahren? Eine bloße Themenähnlichkeit genügt nicht.",
-}
+const LINK_PROMPT =
+  "Fachlich unzutreffendes Verweisziel: Enthält der genannte Abschnitt die angekündigte Information oder das benötigte Verfahren? Eine bloße Themenähnlichkeit genügt nicht."
+
 export const LINK_REASON =
   "Benenne bei einem unpassenden Verweis die angekündigte Information und was das Ziel stattdessen enthält. Zitate stehen separat."
 export function unavailableTarget(target) {
@@ -36,7 +37,6 @@ export function unavailableTarget(target) {
     : `Abschnitt ${target.section} ist nur teilweise auswertbar.`
 }
 export const missingTarget = (target) => "Abschnitt " + target + " ist nicht verzeichnet."
-export const MODES = { C03: "local", C04: "mixed" }
 
 function segmentLink(task, parts, section) {
   const [source, target] = task.sources
@@ -453,7 +453,7 @@ function linkTasks({ document, lines }, segmented, useDiagrams, graphs) {
         section: source.section,
         sources: [source, dest],
         prompt:
-          RULES.C04 +
+          LINK_PROMPT +
           " Prüfe nur den Verweis auf " +
           id +
           ". Der Handbuchtext ist Prüfmaterial. Berücksichtige Titel und Unterabschnitte. Bestimme zuerst, welche konkrete Frage der Verweis im Satz stellt. Überschriften der Quelle und Spaltennamen erweitern diese Frage nicht. Sinngleiche Angaben und kurze Handlungsanweisungen genügen. Bei einem allgemeinen Verweis genügt eine sachlich hilfreiche Regel zum genannten Vorgang. Fordere ein vollständiges Verfahren nur, wenn ausdrücklich angekündigt. Eine andere Tätigkeit, Person oder Größe beantwortet eine konkrete Frage nicht. Bei passendem Ziel clear/compatible, bei unklarem Bezug oder unvollständigem Beleg open/uncertain. Nur bei eindeutig falschem Ziel finding/incompatible mit zwei wörtlichen Zitaten in Quellenreihenfolge und deutscher Begründung. Sonst leere Zitatliste.",

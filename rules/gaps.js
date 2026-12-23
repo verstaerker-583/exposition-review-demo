@@ -1,23 +1,21 @@
 import { blockLocation, passageId, cellText, imagePages, diagramEvidence } from "./shared.js"
 
-export const DESCRIPTIONS = {
-  H01: [
-    "Unvollständige Listen, Tabellen und Diagramme",
-    "Sind die angekündigten Inhalte vollständig vorhanden?",
-    "Geprüft werden die Anzahl der Listeneinträge und Diagramme sowie die Belegung der angekündigten Tabellenfelder. Untergliederungen und verknüpfte Fortsetzungen werden berücksichtigt. Auch „N/Z“ zählt als Eintrag.",
-  ],
-  H02: [
-    "Fehlende Zahlen- und Grenzwerte",
-    "Fehlen erforderliche Zahlenwerte oder bleiben Grenzwerte ohne Zuordnung?",
-    "Geprüft werden kurze Fallunterscheidungen, die als vollständig angekündigt sind. Zuständigkeiten sind ausgenommen.",
-  ],
-}
-
 export const RULES = {
-  H01: "Unvollständige angekündigte Inhalte. Prüfe die angekündigte Anzahl von Listeneinträgen oder Diagrammen und die Belegung ausdrücklich angekündigter Tabellenfelder.",
-  H02: "Fehlende quantitative Festlegungen. Prüfe ausdrücklich benötigte Zahlenwerte und unzugeordnete Grenzwerte in ausdrücklich vollständigen Fallunterscheidungen.",
+  H01: {
+    name: "Unvollständige Listen, Tabellen und Diagramme",
+    question: "Sind die angekündigten Inhalte vollständig vorhanden?",
+    explanation:
+      "Geprüft werden die Anzahl der Listeneinträge und Diagramme sowie die Belegung der angekündigten Tabellenfelder. Untergliederungen und verknüpfte Fortsetzungen werden berücksichtigt. Auch „N/Z“ zählt als Eintrag.",
+    mode: "local",
+  },
+  H02: {
+    name: "Fehlende Zahlen- und Grenzwerte",
+    question: "Fehlen erforderliche Zahlenwerte oder bleiben Grenzwerte ohne Zuordnung?",
+    explanation:
+      "Geprüft werden kurze Fallunterscheidungen, die als vollständig angekündigt sind. Zuständigkeiten sind ausgenommen.",
+    mode: "mixed",
+  },
 }
-export const MODES = { H01: "local", H02: "mixed" }
 
 export const GAP_CONCLUSIONS = { compatible: "clear", uncertain: "open", missing: "finding" }
 

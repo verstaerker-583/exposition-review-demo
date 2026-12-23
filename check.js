@@ -1,6 +1,5 @@
 import {
-  RULE_MODES,
-  capabilities,
+  ruleDefinitions,
   prepareChecks,
   automaticResults,
   ruleEnabled,
@@ -222,7 +221,7 @@ export function check({
   function draw(message = "") {
     if (!ruleEnabled(state.rule, true, disabled)) state.rule = ""
     const rule = page === "check" ? state.rule : ""
-    if (rule && RULE_MODES[rule] !== "local") state.includeModel = true
+    if (rule && ruleDefinitions[rule]?.mode !== "local") state.includeModel = true
     const { edition, includeModel } = state
     if (!rule && !includeModel && state.status === "pending") Object.assign(state, resultSelection("finding"))
     context.edition = edition
@@ -254,8 +253,7 @@ export function check({
         if (group !== area.group) root.append(node("h2", (group = area.group)))
         root.append(node("h3", area.label))
         for (const code of codes) {
-          const [name, question, note] = capabilities[code]
-          const mode = RULE_MODES[code]
+          const { name, question, explanation, mode } = ruleDefinitions[code]
           const box = node("input")
           box.type = "checkbox"
           box.value = code
@@ -282,7 +280,7 @@ export function check({
           root.append(
             node("h4", box, link, node("small", methods[mode])),
             node("p", question),
-            node("p", node("em", note)),
+            node("p", node("em", explanation)),
           )
           const positive = area.positive?.[code]
           if (positive?.length) {
@@ -382,7 +380,7 @@ export function check({
             link.ariaLabel = [d, code, metrics[status], link.textContent].join(" · ")
             return link
           })
-          matrix.push([area.label, code + " · " + capabilities[code][0], ...cells])
+          matrix.push([area.label, code + " · " + ruleDefinitions[code].name, ...cells])
         }
       }
       root.append(
@@ -537,7 +535,7 @@ export function check({
     }
     const { group } = state
     const { scope, counts, visible, total, ids, next } = workList(doc, rows, state, entriesForDoc)
-    const retryRule = RULE_MODES[rule] === "local" && status === "finding" && !total
+    const retryRule = ruleDefinitions[rule]?.mode === "local" && status === "finding" && !total
     const tasks = retryRule ? scope : visible
     const taskIds = new Set(tasks.map((r) => r.id))
     const requests = jobs.filter((j) => taskIds.has(j.task.id))
@@ -689,13 +687,13 @@ export function check({
       modelsByRule.get(rule).add(model)
     }
     function details(code) {
-      const [, question, note] = capabilities[code]
+      const { question, explanation, mode } = ruleDefinitions[code]
       const box = node("details", node("summary", "Prüfdetails · " + code), node("p", question))
       box.className = "ruleText"
-      const method = methods[RULE_MODES[code]]
+      const method = methods[mode]
       const models = modelsByRule.get(code) ?? []
       box.append(node("small", [method, ...models].join(" · ")))
-      box.append(node("p", node("em", note)))
+      box.append(node("p", node("em", explanation)))
       if (!rule) {
         const link = node("a", "Nur diese Regel")
         link.href = ruleLink(code)
@@ -724,7 +722,7 @@ export function check({
       boxes.set(r.id, box)
       box.ontoggle = () => {
         if (!box.open || box.children.length > 1) return
-        box.append(node("h3", capabilities[r.rule][0]))
+        box.append(node("h3", ruleDefinitions[r.rule].name))
         const quotes = sources(r)
         if (r.reason) box.append(node("p", r.reason))
         if (quotes.length) {
@@ -772,7 +770,7 @@ export function check({
           for (const item of area.rules) {
             const b = branch(
               sub,
-              item.code + " · " + capabilities[item.code][0] + " (" + item.rows.length + ")",
+              item.code + " · " + ruleDefinitions[item.code].name + " (" + item.rows.length + ")",
             )
             b.dataset.path = item.code
             b.append(details(item.code))
