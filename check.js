@@ -183,7 +183,9 @@ export function catalog({ context, view, node, table, lists }) {
     const codes = rulesFor(area.id)
     if (!codes.length) continue
     if (group !== area.group) root.append(node("h2", (group = area.group)))
-    root.append(node("h3", area.label))
+    const items = node("ul")
+    items.setAttribute("role", "list")
+    root.append(node("h3", area.label), items)
     for (const code of codes) {
       const { name, question, explanation, mode } = ruleDefinitions[code]
       const box = node("input")
@@ -214,14 +216,18 @@ export function catalog({ context, view, node, table, lists }) {
           if (!warning.isConnected) root.prepend(warning)
         }
       }
-      root.append(
-        node("h4", box, link, node("small", methods[mode])),
+      const item = node(
+        "li",
+        box,
+        node("strong", link),
+        node("small", methods[mode]),
         node("p", question),
         node("p", node("em", explanation)),
       )
+      items.append(item)
       const list = lists[code]
       if (list?.rows.length) {
-        root.append(
+        item.append(
           node("details", node("summary", list.title + " · " + code), table(list.headers, list.rows)),
         )
       }
