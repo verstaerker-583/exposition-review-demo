@@ -1,3 +1,4 @@
+import { complete, defaultModel, fetchModels, requestBody } from "./openrouter.js"
 import {
   ruleDefinitions,
   dimensions,
@@ -21,9 +22,7 @@ import {
 
 export { loadLanguageLists } from "./review.js"
 export const session = new Map()
-const OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/"
-const REQUEST_OPTIONS = { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" }
-let model = "qwen/qwen3.5-27b"
+let model = defaultModel
 const section = (text) => text?.split(" · ")[0]
 const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 4 }) + " USD"
 
@@ -850,10 +849,7 @@ export function check({
         stop,
       )
       try {
-        const response = await fetch(OPENROUTER_ENDPOINT + "models", {
-          ...REQUEST_OPTIONS,
-          signal: abort.signal,
-        })
+        const response = await fetchModels(abort.signal)
         if (!response.ok) throw Error()
         const models = (await response.json()).data.filter(
           (m) =>
@@ -916,24 +912,13 @@ export function check({
           progress.textContent = "KI-Anfrage " + (i + 1) + " von " + requests.length
           let choice, failure
           try {
-            const response = await fetch(OPENROUTER_ENDPOINT + "chat/completions", {
-              ...REQUEST_OPTIONS,
-              method: "POST",
-              signal: AbortSignal.any([abort.signal, AbortSignal.timeout(90000)]),
-              headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-              body: JSON.stringify({
-                model,
-                temperature: 0,
-                max_tokens: 512,
-                reasoning: { enabled: false },
-                response_format: responseFormat(task),
-                provider: { data_collection: "deny", require_parameters: true },
-                messages: [{ role: "user", content: JSON.stringify(task) }],
-              }),
-            })
-            if (!response.ok) throw Error()
-            const payload = await response.json().catch(() => null)
-            choice = payload?.choices?.[0]
+            const response = await complete(
+              requestBody(model, task, responseFormat(task)),
+              token,
+              abort.signal,
+            )
+            if (response.error || (response.model && response.model !== model)) throw Error()
+            choice = response.choice
           } catch {
             failure = "request"
           }

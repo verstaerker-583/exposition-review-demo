@@ -584,11 +584,11 @@ export function automaticResults(plan, responses, pass, live = false, failure = 
 }
 
 // Share repeated CAE excerpts and instructions across results and reruns.
-export function browserPlans(document) {
-  return packPlans(prepareDocument(document))
+export function browserPlans(document, terminology) {
+  return packPlans(prepareDocument(document), terminology)
 }
 
-function packPlans(input) {
+function packPlans(input, terminology) {
   const values = [],
     index = new Map()
   function ref(value) {
@@ -599,7 +599,7 @@ function packPlans(input) {
   const plans = []
   for (const scope of DIMENSIONS) {
     if (scope.dimension === "compliance") continue
-    const plan = planFor(input, scope, { structured: true })
+    const plan = planFor(input, scope, { structured: true, terminology })
     if (!plan.tasks.length) continue
     for (const task of plan.tasks) {
       if (task.fork === undefined) delete task.fork
