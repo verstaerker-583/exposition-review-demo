@@ -57,6 +57,11 @@ const metrics = {
   "": "Alle",
 }
 const capabilities = {
+  S01: [
+    "Abweichende Fachbegriffe und Schreibweisen",
+    "Kommt eine gelistete Schreibvariante vor oder weicht eine Abkürzung von der festgelegten Form mit Punkt ab?",
+    "Geprüft werden Wörter aus dem Variantenkatalog und eindeutige Kurzformen aus Abkürzungstabellen. In Anführungszeichen gesetzte Zitate, freie Formulierungen und Grammatik sind ausgenommen.",
+  ],
   C01: [
     "Widersprüchliche Angaben",
     "Widersprechen sich Werte, Fristen oder Zuordnungen für denselben Sachverhalt?",

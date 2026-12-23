@@ -18,7 +18,6 @@ export function expandDocument(document) {
     if (b.type === "formLine") return { type: "paragraph", ...(b.role && { role: b.role }), text: label(b) }
     if (b.type === "table") {
       const { uppercaseMarks = [], ...table } = b
-      delete table.tableRole
       function value(cell, i) {
         if (typeof cell === "boolean") return cell ? (uppercaseMarks.includes(i + 1) ? "X" : "x") : "-"
         if (cell?.type === "formLine") return label(cell) || null

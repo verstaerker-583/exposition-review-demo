@@ -46,6 +46,8 @@ import {
   transitionResult,
 } from "./rules/discontinuities.js"
 
+import { RULES as LANGUAGE, MODES as LANGUAGE_MODES, languageTasks } from "./rules/language.js"
+
 export { expandDocument, normalizeResponse, linkIndex, linkKey }
 export { diagramEvidence } from "./rules/shared.js"
 
@@ -60,12 +62,13 @@ const DIMENSIONS = [
   ["compliance", "Compliance", "conformity", "Vorschriftenkonformität", "statement"],
 ].map(([dimension, group, id, label, mode]) => ({ dimension, group, id, label, ...(mode && { mode }) }))
 
-const RULES = { ...GAPS, ...DISCONTINUITIES, ...LINKS, ...CONTRADICTIONS }
+const RULES = { ...GAPS, ...DISCONTINUITIES, ...LANGUAGE, ...LINKS, ...CONTRADICTIONS }
 export const RULE_MODES = Object.freeze({
   ...CONTRADICTION_MODES,
   ...LINK_MODES,
   ...GAP_MODES,
   ...DISCONTINUITY_MODES,
+  ...LANGUAGE_MODES,
 })
 
 export function expandCivil(data) {
@@ -231,6 +234,10 @@ function planFor(
       if (split) return splitLinks(plan)
       break
     }
+    case "language":
+      plan.rules = ["S01"]
+      plan.tasks = languageTasks(input)
+      break
     case "gaps":
       plan.rules = ["H01", "H02"]
       plan.tasks = gapTasks(input)
@@ -412,7 +419,7 @@ export function evaluateResponses({ plan, responses }) {
     ]),
   )
   const report = { documentId, dimension, subdimension, rules, coverage: summarize(tasks), findings, byRule }
-  if (subdimension === "gaps" || subdimension === "discontinuities") {
+  if (["gaps", "discontinuities", "language"].includes(subdimension)) {
     const rows = gapDetails
     const counts = (list) =>
       Object.fromEntries(
