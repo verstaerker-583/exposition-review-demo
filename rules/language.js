@@ -720,9 +720,81 @@ export function abbreviationResult(task, response) {
 }
 
 // Compare like-language evidence only. Similar word forms are search keys, not findings.
+function snippet(text, m) {
+  return text.slice(Math.max(0, m.index - 145), m.index + m[0].length + 145)
+}
+
+// Look for substitutions in parallel passages without a static terminology list.
+function contextTerms(language) {
+  const german = language === "de"
+  const known = new Set(),
+    byForm = new Map(),
+    hits = []
+  function scan(text, visit) {
+    const pattern = german
+      ? /(?<![\p{L}-])[A-ZÄÖÜ][a-zäöüß]{10,}(?![\p{L}-])/gu
+      : /(?=\b([a-z]{4,}\s+[a-z]{4,}\s+[a-z]{4,})\b)/giu
+    for (const match of text.matchAll(pattern)) {
+      const term = german ? match[0] : match[1]
+      const key = term.toLowerCase().replace(/\s+/gu, " ")
+      const words = key.split(" ")
+      const forms = german
+        ? ["+" + key.slice(0, 7), "-" + key.slice(-7)]
+        : words.flatMap((w, i) => (w.length >= 5 ? [words.with(i, "*").join(" ")] : []))
+      visit({ 0: term, index: match.index }, key, forms)
+    }
+  }
+  function context(text, term) {
+    const words =
+      text
+        .toLowerCase()
+        .replace(term.toLowerCase(), "")
+        .match(/\p{L}{5,}/gu) ?? []
+    return new Set(german ? words.map((w) => w.replace(/(?:es|en|er|em|e|s)$/u, "")) : words)
+  }
+  function reference(text, section, location) {
+    scan(text, (m, key, forms) => {
+      known.add(key)
+      const ref = { term: m[0], section, location, text: snippet(text, m) }
+      for (const form of forms) {
+        if (!byForm.has(form)) byForm.set(form, [])
+        byForm.get(form).push({ key, ref })
+      }
+    })
+  }
+  function passage(line, text) {
+    scan(text, (m, key, forms) => {
+      if (known.has(key) || SPELLINGS.has(key)) return
+      const candidates = forms.flatMap((f) => byForm.get(f) ?? [])
+      if (!candidates.length) return
+      const sample = snippet(text, m),
+        words = context(sample, m[0])
+      const relevant = new Set()
+      for (const { key: other, ref } of candidates) {
+        if (sample.toLowerCase().includes(other) || ref.text.toLowerCase().includes(key)) continue
+        // Exclude short ending changes, including inflections and truncations.
+        if (german) {
+          let i = 0
+          while (i < key.length && key[i] === other[i]) i++
+          if (Math.min(key.length, other.length) - i < 4) continue
+        }
+        const otherWords = context(ref.text, ref.term)
+        const shared = [...otherWords].filter((w) => words.has(w)).length
+        // At least two context words and two thirds of each passage.
+        if (shared >= 2 && 3 * shared >= 2 * Math.max(words.size, otherWords.size)) relevant.add(ref)
+      }
+      const parts = [...relevant]
+      if (new Set(parts.map((p) => p.term.toLowerCase())).size === 1)
+        hits.push({ line, m, key: german ? key.replace(/s$/u, "") : key, context: parts })
+    })
+  }
+  return { reference, passage, hits }
+}
+
 export function termTasks({ source, document, lines }, { basis, language }) {
   if (!["de", "en"].includes(language) || !Array.isArray(basis?.documents))
     throw TypeError("S02 benötigt eine Sprache und Prüfgrundlage.")
+  const context = contextTerms(language)
   const refs = new Map(),
     families = new Map(),
     manual = new Set(),
@@ -739,9 +811,6 @@ export function termTasks({ source, document, lines }, { basis, language }) {
         accept(m, key, key.replace(/(?:ing|ed) /u, " "))
       }
     }
-  }
-  function snippet(text, m) {
-    return text.slice(Math.max(0, m.index - 145), m.index + m[0].length + 145)
   }
   // Keep the provision identifier separate from the displayed paragraph path.
   const provisions = new Map()
@@ -762,12 +831,13 @@ export function termTasks({ source, document, lines }, { basis, language }) {
           )
         )
           return
+        context.reference(item, d.id, location)
+        if (provision) provisions.set(location, provision)
         terms(item, (m, key, family) => {
           if (!refs.has(key)) refs.set(key, [])
           const group = refs.get(key)
           if (!group.some((p) => p.location === location && p.text === snippet(item, m)))
             group.push({ term: m[0], section: d.id, location, text: snippet(item, m) })
-          if (provision) provisions.set(location, provision)
           if (!families.has(family)) families.set(family, new Set())
           families.get(family).add(key)
         })
@@ -806,6 +876,7 @@ export function termTasks({ source, document, lines }, { basis, language }) {
     const text = line.text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"/gu, (m) =>
       " ".repeat(m.length),
     )
+    context.passage(line, text)
     terms(text, (m, key, family) => {
       if (SPELLINGS.has(m[0].toLowerCase())) return
       manual.add(key)
@@ -814,26 +885,29 @@ export function termTasks({ source, document, lines }, { basis, language }) {
   }
   const tasks = [],
     seen = new Set()
-  for (const { line, m, key, family } of hits) {
+  for (const { line, m, key, family, context: matches } of [...hits, ...context.hits]) {
     const text = snippet(line.text, m)
     const aliases = []
     for (const [code] of text.matchAll(/(?<!\p{L})[A-ZÄÖÜ]{2,6}(?!\p{L})/gu)) {
       const list = definitions.get(code)
       if (list?.length === 1 && !aliases.includes(list[0])) aliases.push(list[0])
     }
-    const anchors = stems(text)
-    for (const row of aliases) for (const word of stems(row.text)) anchors.add(word)
-    const alternatives = [...families.get(family)].filter((t) => manual.has(t))
-    if (alternatives.length !== 1) continue
-    const samples = refs.get(alternatives[0])
-    const relevant = samples.filter((p) => language === "en" || overlaps(anchors, p.text))
+    let relevant = matches
+    if (!relevant) {
+      const anchors = stems(text)
+      for (const row of aliases) for (const word of stems(row.text)) anchors.add(word)
+      const alternatives = [...families.get(family)].filter((t) => manual.has(t))
+      if (alternatives.length !== 1) continue
+      const samples = refs.get(alternatives[0])
+      relevant = samples.filter((p) => language === "en" || overlaps(anchors, p.text))
+    }
     if (!relevant.length) continue
     const id = [source.id, "S02", line.section, line.location, key].join("/")
     if (seen.has(id)) continue
     seen.add(id)
     let term = m[0]
     let selected = relevant
-    if (language === "en") {
+    if (!matches && language === "en") {
       const tail = line.text.slice(m.index + term.length).match(/^ +[a-z]{5,}\b/iu)?.[0]
       if (tail) {
         const longer = relevant.flatMap((p) => {
