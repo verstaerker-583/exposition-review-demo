@@ -1,5 +1,18 @@
 import { normalizeResponse, classify, reviewTotals, reviewedReport } from "./shared.js"
 
+export const DESCRIPTIONS = {
+  C01: [
+    "Widersprüchliche Angaben",
+    "Widersprechen sich Angaben zum selben Sachverhalt?",
+    "Schwerpunkt sind Werte, Fristen, Empfänger und Versandwege.",
+  ],
+  C02: [
+    "Widersprüchliche Vorgaben",
+    "Schließen sich Vorgaben unter denselben Bedingungen aus?",
+    "Berücksichtigt werden Zuständigkeiten, Befugnisse, Verfahrensvorgaben, Delegationen und Vertretungen.",
+  ],
+}
+
 export const RULES = {
   C01: "Widersprüchliche Angaben: Sind für genau denselben Gegenstand unvereinbare Werte, Fristen oder eindeutige Zuordnungen angegeben? Bei gleicher eindeutig bezeichneter Größe desselben Gegenstands gelten zwei verschiedene feste Werte als Widerspruch. Erfinde keine abweichenden Zeiträume oder Varianten. Vergleiche Zeiten und Maße in derselben Einheit. CRS und Freigabebescheinigung bezeichnen dasselbe Dokument. Prüfe genau, ob eine Ausschließlichkeit Empfänger oder Ausfertigung betrifft. Gleichwertige Angaben und vereinbare Grenzen sind kompatibel.",
   C02: "Widersprüchliche Festlegungen: Schließen sich Zuständigkeiten, Befugnisse oder Verfahrensvorgaben für dieselbe Handlung aus? CRS steht für Freigabebescheinigung, ARC für Bescheinigung über die Prüfung der Lufttüchtigkeit. Behandle Kurz- und Langform jeweils als denselben Begriff. Eine allgemeine Erlaubnis ist mit ergänzenden Bedingungen vereinbar. Schweigen zu einer Bedingung hebt diese nicht auf. Eine Pflicht ohne bestimmten Zeitpunkt kann auch nach Ablauf eines zeitweisen Verbots erfüllt werden. Ein Konflikt liegt etwa vor, wenn dieselbe Handlung unter denselben Bedingungen ausdrücklich erlaubt und verboten ist. Beachte Delegation, Vertretung und ergänzende Aufgaben. Reine Wertkonflikte gehören zu C01. Prüfe, ob die Bedingungen gleichzeitig erfüllt sein können. Eine Erlaubnis bei erfüllter Voraussetzung und ein Verbot bei fehlender Voraussetzung betreffen unterschiedliche Situationen.",

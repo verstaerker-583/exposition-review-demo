@@ -1,5 +1,6 @@
 import {
   RULE_MODES,
+  capabilities,
   prepareChecks,
   automaticResults,
   ruleEnabled,
@@ -56,59 +57,6 @@ const metrics = {
   clear: "Unauffällig",
   "": "Alle",
 }
-const capabilities = {
-  S01: [
-    "Abweichende Schreibweisen",
-    "Weichen Schreibweisen von den festgelegten Formen ab?",
-    "Geprüft werden bekannte Schreibvarianten und eindeutige Abkürzungen mit Punkt aus den Abkürzungstabellen. Zitate in Anführungszeichen, freie Formulierungen und Grammatik sind ausgenommen.",
-  ],
-  S03: [
-    "Unerklärte Abkürzungen",
-    "Sind die verwendeten Abkürzungen im Handbuch erklärt?",
-    "Geprüft werden Kürzel aus drei bis sechs Großbuchstaben. Als Belege dienen Verzeichnisse, Definitionen und Erläuterungen im Text. Bei Mehrdeutigkeit bewertet die KI ausgewählte Textstellen. Namen, Kennungen und reine Verweise werden im Kontext unterschieden. Die Positivliste gilt nur für die genannten Wortverbindungen. Andere Verwendungen desselben Kürzels bleiben prüfbar.",
-  ],
-  C01: [
-    "Widersprüchliche Angaben",
-    "Widersprechen sich Angaben zum selben Sachverhalt?",
-    "Schwerpunkt sind Werte, Fristen, Empfänger und Versandwege.",
-  ],
-  C02: [
-    "Widersprüchliche Vorgaben",
-    "Schließen sich Vorgaben unter denselben Bedingungen aus?",
-    "Berücksichtigt werden Zuständigkeiten, Befugnisse, Verfahrensvorgaben, Delegationen und Vertretungen.",
-  ],
-  C03: [
-    "Fehlendes Verweisziel",
-    "Existiert der genannte Abschnitt?",
-    "Bei mehrdeutigen Formularnummern bleibt die Zuordnung offen.",
-  ],
-  C04: [
-    "Unpassendes Verweisziel",
-    "Enthält das Verweisziel die angekündigte Information?",
-    "Eine thematische Übereinstimmung allein genügt nicht.",
-  ],
-  H01: [
-    "Unvollständige Listen, Tabellen und Diagramme",
-    "Sind die angekündigten Inhalte vollständig vorhanden?",
-    "Geprüft werden die Anzahl der Listeneinträge und Diagramme sowie die Belegung der angekündigten Tabellenfelder. Untergliederungen und verknüpfte Fortsetzungen werden berücksichtigt. Auch „N/Z“ zählt als Eintrag.",
-  ],
-  H02: [
-    "Fehlende Zahlen- und Grenzwerte",
-    "Fehlen erforderliche Zahlenwerte oder bleiben Grenzwerte ohne Zuordnung?",
-    "Geprüft werden kurze, ausdrücklich vollständige Fallunterscheidungen. Zuständigkeiten sind ausgenommen.",
-  ],
-  H03: [
-    "Unterbrochene Prozesspfade",
-    "Sind alle Prozessschritte erreichbar und alle erforderlichen Übergänge vorhanden?",
-    "Geprüft werden kurze, bestätigte Diagramme auf offene Anschlüsse, Schleifen ohne Ausgang, fehlende Entscheidungszweige und vorgeschriebene Rückwege.",
-  ],
-  H04: [
-    "Unklare Prozessübergänge",
-    "Sind die Voraussetzungen für den nächsten Schritt auf allen vorgesehenen Wegen erfüllt?",
-    "Die lokale Prüfung umfasst kurze, textlich beschriebene Genehmigungsabläufe.",
-  ],
-}
-
 function sourceAnchor(edition, location) {
   const [id, part] = location.split(" · ")
   const block = /^Block ([0-9]+)$/.exec(part)?.[1]
@@ -341,7 +289,7 @@ export function check({
             const list = node("ul")
             for (const { term, phrases } of positive)
               list.append(node("li", node("strong", term), " · ", phrases.join(", ")))
-            root.append(node("details", node("summary", "Positivliste · " + code), list))
+            root.append(node("details", node("summary", "Ausnahmen · " + code), list))
           }
         }
       }
@@ -475,7 +423,7 @@ export function check({
         file.value = ""
         const input = JSON.parse(await selected.text())
         if (input?.edition === edition && input.basis !== doc.basis)
-          return draw("Das Protokoll basiert auf einem anderen Prüfstand.")
+          return draw("Das Protokoll gehört zu einem anderen Prüfstand.")
         const { records, imported } = readProtocol(data, doc, input)
         if (!file.isConnected || state.edition !== edition) return
         const live = [...session.keys()].filter((id) => id.startsWith(edition + "/"))
@@ -495,7 +443,7 @@ export function check({
         })
         draw()
       } catch {
-        draw("Datei, Fassung oder Regelstand nicht kompatibel.")
+        draw("Die Datei passt nicht zu dieser Fassung oder zum aktuellen Regelstand.")
       }
     }
     const load = button(page === "protocol" ? "Laden" : "Ergebnisse laden", () => file.click())
@@ -901,7 +849,7 @@ export function check({
           price.textContent = p
             ? "Geschätzt " +
               money((size / 3) * p.prompt + requests.length * (512 * p.completion + Number(p.request ?? 0))) +
-              " bei ca. 3 Zeichen je Eingabetoken und 512 Ausgabetoken pro Anfrage. Kosten können abweichen."
+              ". Kosten können abweichen."
             : "Modell auswählen"
         }
         price.before(

@@ -11,6 +11,7 @@ import {
 } from "./rules/shared.js"
 import {
   RULES as CONTRADICTIONS,
+  DESCRIPTIONS as CONTRADICTIONS_DESCRIPTIONS,
   MODES as CONTRADICTION_MODES,
   CONCLUSIONS,
   comparisons,
@@ -21,9 +22,12 @@ import {
 } from "./rules/contradictions.js"
 import {
   RULES as LINKS,
+  DESCRIPTIONS as LINKS_DESCRIPTIONS,
   MODES as LINK_MODES,
   linkTasks,
   missingTarget,
+  LINK_REASON,
+  unavailableTarget,
   splitLinks,
   relationFields,
   checkRelation,
@@ -35,6 +39,7 @@ import {
 } from "./rules/missing-links.js"
 import {
   RULES as GAPS,
+  DESCRIPTIONS as GAPS_DESCRIPTIONS,
   MODES as GAP_MODES,
   GAP_CONCLUSIONS,
   gapTasks,
@@ -42,6 +47,7 @@ import {
 } from "./rules/gaps.js"
 import {
   RULES as DISCONTINUITIES,
+  DESCRIPTIONS as DISCONTINUITIES_DESCRIPTIONS,
   MODES as DISCONTINUITY_MODES,
   transitionTasks,
   transitionResult,
@@ -49,6 +55,7 @@ import {
 
 import {
   RULES as LANGUAGE,
+  DESCRIPTIONS as LANGUAGE_DESCRIPTIONS,
   MODES as LANGUAGE_MODES,
   POSITIVE,
   languageTasks,
@@ -80,6 +87,13 @@ const DIMENSIONS = [
 }))
 
 const RULES = { ...GAPS, ...DISCONTINUITIES, ...LANGUAGE, ...LINKS, ...CONTRADICTIONS }
+export const capabilities = {
+  ...LANGUAGE_DESCRIPTIONS,
+  ...CONTRADICTIONS_DESCRIPTIONS,
+  ...LINKS_DESCRIPTIONS,
+  ...GAPS_DESCRIPTIONS,
+  ...DISCONTINUITIES_DESCRIPTIONS,
+}
 export const RULE_MODES = Object.freeze({
   ...CONTRADICTION_MODES,
   ...LINK_MODES,
@@ -178,7 +192,10 @@ export function responseFormat(task) {
   const reason = fields.reason ?? fields.evidence?.properties.reason
   if (reason)
     reason.description =
-      "Begründe das Ergebnis auf Deutsch in ein bis zwei kurzen Sätzen. Nenne den konkreten Sachverhalt und die entscheidenden Belege. Nenne relevante Einschränkungen. Keine internen Kennungen, Wiederholungen oder Empfehlungen."
+      "Begründe das Ergebnis auf Deutsch in ein bis zwei vollständigen Sätzen mit insgesamt höchstens 300 Zeichen. Nur Klartext mit Satzschluss, ohne interne Kennungen, Wiederholungen oder Empfehlungen. " +
+      (task.rule === "C04"
+        ? LINK_REASON
+        : "Nenne Sachverhalt, entscheidende Belege und relevante Einschränkungen.")
   return {
     type: "json_schema",
     json_schema: {
@@ -507,9 +524,13 @@ function completed(row, task, failure) {
   let reason = row.reason
   if (failure === "request") reason = "Die Modellanfrage ist fehlgeschlagen."
   else if (failure === "invalid") reason = "Die Modellantwort war ungültig oder unvollständig."
-  else if (resultClass === "failed") reason ??= "Die Prüfung lieferte keine verwertbare Entscheidung."
+  else if (resultClass === "failed") reason ??= "Kein eindeutiges Prüfergebnis."
   else if (row.status === "open" && task.rule === "C03") reason = missingTarget(task.target)
-  else if (resultClass === "technical") reason ??= "Die Prüfgrundlage ist nicht vollständig auswertbar."
+  else if (resultClass === "technical")
+    reason ??=
+      task.rule === "C04"
+        ? unavailableTarget(task.sources[1])
+        : "Prüfgrundlage unvollständig oder nicht lesbar."
   return { ...row, resultClass, ...(reason && { reason }) }
 }
 

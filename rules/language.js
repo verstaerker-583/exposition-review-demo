@@ -1,5 +1,18 @@
 import { blockLocation, cellText, passages } from "./shared.js"
 
+export const DESCRIPTIONS = {
+  S01: [
+    "Abweichende Schreibweisen",
+    "Weichen Schreibweisen von den festgelegten Formen ab?",
+    "Geprüft werden festgelegte Schreibweisen und eindeutige Abkürzungen mit Punkt aus dem Abkürzungsverzeichnis. Zitate in Anführungszeichen, freie Formulierungen und Grammatik sind ausgenommen.",
+  ],
+  S03: [
+    "Unerklärte Abkürzungen",
+    "Sind die verwendeten Abkürzungen im Handbuch erklärt?",
+    "Geprüft werden Kürzel aus drei bis sechs Großbuchstaben. Als Belege dienen Verzeichnisse, Definitionen und Erläuterungen im Text. Bei Mehrdeutigkeit bewertet die KI ausgewählte Textstellen. Namen, Kennungen und reine Verweise werden im Kontext unterschieden. Ausnahmen gelten nur für die aufgeführten Wortverbindungen.",
+  ],
+}
+
 export const RULES = {
   S01: "Abweichende Fachbegriffe und Schreibweisen. Prüfe gelistete Varianten und die im Handbuch festgelegten Abkürzungen.",
   S03: "Nicht erklärte Abkürzungen. Prüfe, ob das Handbuch die verwendeten Kürzel erläutert.",
@@ -121,22 +134,30 @@ export function languageTasks({ source, document, lines }, exclusions, context =
       const word = hit[0],
         key = word.toLowerCase()
       let preferred = SPELLINGS.get(key),
-        basis = ""
+        entry = null
       if (preferred && /^[a-z]/u.test(preferred) && /^[A-Z]/u.test(word))
         preferred = preferred[0].toUpperCase() + preferred.slice(1)
       if (!preferred) {
         // Only dotted short forms explicitly defined in this edition.
         const [stem, ...suffix] = word.split("-")
-        const entry = forms.get(stem.toLowerCase())
+        entry = forms.get(stem.toLowerCase())
         if (!entry?.form?.endsWith(".") || !/^[A-Z]/u.test(stem)) continue
         if (suffix.length && stem === entry.form.slice(0, -1)) continue
         if (word + "." === entry.form && clean[hit.index + word.length] === ".") continue
         preferred = suffix.length ? [entry.form.slice(0, -1), ...suffix].join("-") : entry.form
-        basis = " laut Abkürzungsverzeichnis " + entry.location
       }
       const n = sections.get(section) + 1
       sections.set(section, n)
-      finish(section, n, location, text, "finding", "„" + word + "“ statt „" + preferred + "“" + basis + ".")
+      finish(
+        section,
+        n,
+        location,
+        text,
+        "finding",
+        entry
+          ? `Im Text „${word}“, nach dem Abkürzungsverzeichnis „${preferred}“ (${entry.location}).`
+          : `Im Text „${word}“, vorgesehene Schreibweise „${preferred}“.`,
+      )
     }
   }
   for (const [section, count] of sections)
@@ -147,7 +168,7 @@ export function languageTasks({ source, document, lines }, exclusions, context =
         section,
         titles.get(section) ?? section,
         "clear",
-        "Im Abschnitt wurde keine gelistete Abweichung gefunden.",
+        "Keine abweichende Schreibweise gefunden.",
       )
   function finish(section, n, location, text, status, reason) {
     const rule = "S01"
@@ -646,7 +667,7 @@ export function abbreviationResult(task, response) {
       status: clear ? "clear" : "open",
       reason: clear
         ? "Für die geprüfte Verwendung von „" + task.term + "“ ist keine zusätzliche Erklärung erforderlich."
-        : "Der Erklärungsbedarf für „" + task.term + "“ bleibt bei der vorliegenden Auswahl unklar.",
+        : "Ob „" + task.term + "“ hier erklärt werden muss, bleibt unklar.",
       sources: task.sources,
     }
   }
@@ -655,7 +676,7 @@ export function abbreviationResult(task, response) {
   const reason = {
     clear: "„" + task.term + "“ ist durch die zugeordnete Textstelle erklärt.",
     finding: "Für „" + task.term + "“ wurde in den geprüften Textstellen keine passende Erklärung gefunden.",
-    open: "Die Erklärung für „" + task.term + "“ bleibt bei der vorliegenden Belegauswahl unklar.",
+    open: `Die Prüfung konnte „${task.term}“ keine eindeutige Erklärung zuordnen.`,
   }[status]
   return {
     rule: task.rule,
@@ -692,9 +713,18 @@ export function termTasks({ source, document, lines }, { basis, language }) {
   function snippet(text, m) {
     return text.slice(Math.max(0, m.index - 145), m.index + m[0].length + 145)
   }
+  // Keep the provision identifier separate from the displayed paragraph path.
+  const provisions = new Map()
+  function citations(text) {
+    return [
+      ...text.matchAll(
+        /(?<![\p{L}\d.])(?:(?:AMC|GM)\d*\s+)?(?:[A-Z]+|\d+)\.[A-Z]\.\d+[a-z]?(?![\p{L}\d]|\.\d)/giu,
+      ),
+    ].map(([id]) => id.toUpperCase().replace(/\s+/gu, " "))
+  }
   for (const d of basis.documents) {
     if ((d.language ?? basis.language) !== language) continue
-    function visit(item, location) {
+    function visit(item, location, provision) {
       if (typeof item === "string") {
         if (
           /(?:shall (?:not )?be (?:called|termed|used)|must (?:not )?be (?:called|termed|used)|ist (?:nicht )?zu (?:verwenden|bezeichnen)|wird .{0,80}nicht verwendet)/iu.test(
@@ -707,6 +737,7 @@ export function termTasks({ source, document, lines }, { basis, language }) {
           const group = refs.get(key)
           if (!group.some((p) => p.location === location && p.text === snippet(item, m)))
             group.push({ term: m[0], section: d.id, location, text: snippet(item, m) })
+          if (provision) provisions.set(location, provision)
           if (!families.has(family)) families.set(family, new Set())
           families.get(family).add(key)
         })
@@ -716,12 +747,13 @@ export function termTasks({ source, document, lines }, { basis, language }) {
           typeof item[0] === "string" &&
           /^(?:\([a-z0-9]+\)|[a-z0-9]+[.)])$/iu.test(item[0])
         )
-          visit(item[1], location + " " + item[0])
-        else for (const child of item) visit(child, location)
+          visit(item[1], location + " " + item[0], provision)
+        else for (const child of item) visit(child, location, provision)
       } else if (item && typeof item === "object") {
         const here = item.id ? d.id + " · " + item.id : location
+        if (item.id) provision = citations(String(item.id))[0] ?? provision
         for (const key of ["title", "content", "children", "text", "blocks", "rows", "items", "definition"])
-          if (item[key]) visit(item[key], here)
+          if (item[key]) visit(item[key], here, provision)
       }
     }
     visit(d.sections, d.id)
@@ -799,6 +831,11 @@ export function termTasks({ source, document, lines }, { basis, language }) {
           selected = matches
         }
       }
+    }
+    const cited = new Set(citations(text))
+    if (cited.size && selected.length > 1) {
+      const direct = (p) => cited.has(provisions.get(p.location))
+      selected = [...selected.filter(direct), ...selected.filter((p) => !direct(p))]
     }
     const parts = selected.slice(0, 4).map((p, i) => ({ ...p, number: i + 1 }))
     const glossary = subject

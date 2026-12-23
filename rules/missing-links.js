@@ -11,9 +11,29 @@ import {
   reviewedReport,
 } from "./shared.js"
 
+export const DESCRIPTIONS = {
+  C03: [
+    "Fehlendes Verweisziel",
+    "Existiert der genannte Abschnitt?",
+    "Bei mehrdeutigen Formularnummern bleibt die Zuordnung offen.",
+  ],
+  C04: [
+    "Unpassendes Verweisziel",
+    "Enthält das Verweisziel die angekündigte Information?",
+    "Eine thematische Übereinstimmung allein genügt nicht.",
+  ],
+}
+
 export const RULES = {
   C03: "Fehlendes Verweisziel: Existiert das ausdrücklich genannte interne Ziel in dieser Fassung? Mehrdeutige Formularnummern bleiben offen.",
   C04: "Fachlich unzutreffendes Verweisziel: Enthält der genannte Abschnitt die angekündigte Information oder das benötigte Verfahren? Eine bloße Themenähnlichkeit genügt nicht.",
+}
+export const LINK_REASON =
+  "Benenne bei einem unpassenden Verweis die angekündigte Information und was das Ziel stattdessen enthält. Zitate stehen separat."
+export function unavailableTarget(target) {
+  return !target.text && !target.diagrams
+    ? `Für Abschnitt ${target.section} liegt kein auswertbarer Inhalt vor.`
+    : `Abschnitt ${target.section} ist nur teilweise auswertbar.`
 }
 export const missingTarget = (target) => "Abschnitt " + target + " ist nicht verzeichnet."
 export const MODES = { C03: "local", C04: "mixed" }
