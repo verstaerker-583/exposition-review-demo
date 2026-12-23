@@ -6,6 +6,7 @@ import {
   checkTree,
   filterChecks,
   comparisonCount,
+  resultMetrics,
   responseFormat,
   modelResult,
   flatten,
@@ -268,17 +269,26 @@ export function check({
     if (!rule && !includeModel && state.status === "pending") Object.assign(state, resultSelection("finding"))
     context.edition = edition
     const doc = data.documents.find((d) => d.id === edition)
-    function ruleLink(code, chapter = state.chapter, editionId = edition, result = "finding") {
+    function ruleLink(code, result = "finding", editionId = edition) {
       return route("check", {
         edition: editionId,
-        chapter,
+        chapter: state.chapter,
         rule: code,
         ...resultSelection(result),
         includeModel,
       })
     }
+    function rowsByRule(d, rows) {
+      const byRule = new Map()
+      for (const row of filterChecks(d, rows, { chapter: state.chapter })) {
+        if (!byRule.has(row.rule)) byRule.set(row.rule, [])
+        byRule.get(row.rule).push(row)
+      }
+      return byRule
+    }
     const codesFor = (area) => doc.reviews.find((r) => r.subdimension === area.id)?.rules ?? []
     if (page === "catalog") {
+      const byRule = rowsByRule(doc, prepareChecks(doc, true, session, bookFor(doc).imported).rows)
       let group
       for (const area of data.dimensions) {
         const codes = codesFor(area)
@@ -294,7 +304,8 @@ export function check({
           box.checked = !disabled.has(code)
           box.setAttribute("aria-label", code + " · " + name)
           const link = node("a", code + " · " + name)
-          const url = ruleLink(code)
+          const counts = resultMetrics(byRule.get(code) ?? [])
+          const url = ruleLink(code, counts.finding ? "finding" : counts.pending ? "pending" : "")
           if (box.checked) link.href = url
           box.onchange = () => {
             if (box.checked) {
@@ -392,14 +403,7 @@ export function check({
         ),
       )
       const documents = data.documents
-      const sets = documents.map((d) => {
-        const byRule = new Map()
-        for (const row of filterChecks(d, prepared(d).rows, { chapter })) {
-          if (!byRule.has(row.rule)) byRule.set(row.rule, [])
-          byRule.get(row.rule).push(row)
-        }
-        return byRule
-      })
+      const sets = documents.map((d) => rowsByRule(d, prepared(d).rows))
       const matrix = []
       for (const area of data.dimensions) {
         for (const code of codesFor(area)) {
@@ -409,7 +413,7 @@ export function check({
             if (count === null) return "–"
             const d = documents[i].id
             const link = node("a", count)
-            link.href = ruleLink(code, chapter, d, status)
+            link.href = ruleLink(code, status, d)
             link.ariaLabel = [d, code, metrics[status], link.textContent].join(" · ")
             return link
           })
@@ -728,7 +732,7 @@ export function check({
       box.append(node("p", node("em", note)))
       if (!rule) {
         const link = node("a", "Nur diese Regel")
-        link.href = ruleLink(code, chapter)
+        link.href = ruleLink(code)
         box.append(link)
       }
       return box
