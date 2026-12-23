@@ -46,7 +46,12 @@ import {
   transitionResult,
 } from "./rules/discontinuities.js"
 
-import { RULES as LANGUAGE, MODES as LANGUAGE_MODES, languageTasks } from "./rules/language.js"
+import {
+  RULES as LANGUAGE,
+  MODES as LANGUAGE_MODES,
+  languageTasks,
+  abbreviationResult,
+} from "./rules/language.js"
 
 export { expandDocument, normalizeResponse, linkIndex, linkKey }
 export { diagramEvidence } from "./rules/shared.js"
@@ -141,7 +146,7 @@ export function responseFormat(task) {
           proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] },
           implicit: { type: "boolean" },
         }
-      : task.rule === "H02" && task.parts
+      : ["H02", "S03"].includes(task.rule) && task.parts
         ? { proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] } }
         : task.relations
           ? relationFields(task)
@@ -238,7 +243,7 @@ function planFor(
     case "language":
       plan.rules = abbreviations ? ["S01", "S03"] : ["S01"]
       if (abbreviations) plan.exclusions = []
-      plan.tasks = languageTasks(input, plan.exclusions)
+      plan.tasks = languageTasks(input, plan.exclusions, abbreviations === "context")
       break
     case "gaps":
       plan.rules = ["H01", "H02"]
@@ -282,8 +287,9 @@ export function evaluateResponses({ plan, responses }) {
     const response = normalizeResponse(value)
     const { taskId, verdict, evidence } = response
     const task = pending.get(taskId)
-    if (task?.rule === "H04" || (task?.rule === "H02" && task.parts)) {
-      const row = task.rule === "H04" ? transitionResult(task, response) : quantitativeResult(task, response)
+    if (task?.rule === "H04" || (["H02", "S03"].includes(task?.rule) && task.parts)) {
+      const evaluate = { H04: transitionResult, H02: quantitativeResult, S03: abbreviationResult }[task.rule]
+      const row = evaluate(task, response)
       pending.delete(taskId)
       gapDetails.push({ ...row, resultClass: classify(row.status, task) })
       if (
