@@ -162,8 +162,8 @@ function bookFor(doc) {
   return book
 }
 
-function prepared(doc, includeModel = state.includeModel) {
-  return prepareChecks(doc, includeModel, session, bookFor(doc).imported, disabled)
+function prepared(doc) {
+  return prepareChecks(doc, state.includeModel, session, bookFor(doc).imported, disabled)
 }
 function openFinding(entry) {
   Object.assign(state, {
@@ -229,7 +229,6 @@ export function check({
   const [edition] = selection
   const known = (id) => data.documents.some((d) => d.id === id)
   if (known(edition) || query !== undefined) {
-    const previous = state.edition && !state.rule ? { status: state.status, group: state.group } : null
     const params = new URLSearchParams(query)
     const result = params.get("result")
     const group = params.get("group")
@@ -244,8 +243,6 @@ export function check({
       focus: params.get("case") ? edition + "/" + params.get("case") : "",
     })
     if (["chapter", "rule", "none"].includes(group)) state.group = group === "none" ? "" : group
-    if (state.rule)
-      state.beforeRule = history.state ?? previous ?? { status: state.status, group: state.group }
   }
   if (!edition && known(context.edition) && state.edition !== context.edition)
     Object.assign(state, { edition: context.edition, chapter: "", rule: "", focus: "", filter: "" })
@@ -267,19 +264,19 @@ export function check({
   }
   function draw(message = "") {
     if (!ruleEnabled(state.rule, true, disabled)) state.rule = ""
-    const { edition } = state
     const rule = page === "check" ? state.rule : ""
-    const includeModel = rule ? RULE_MODES[rule] !== "local" : state.includeModel
+    if (rule && RULE_MODES[rule] !== "local") state.includeModel = true
+    const { edition, includeModel } = state
     if (!rule && !includeModel && state.status === "pending") Object.assign(state, resultSelection("finding"))
     context.edition = edition
     const doc = data.documents.find((d) => d.id === edition)
-    function ruleLink(code, chapter = "", editionId = edition, result = "finding") {
+    function ruleLink(code, chapter = state.chapter, editionId = edition, result = "finding") {
       return route("check", {
         edition: editionId,
         chapter,
         rule: code,
         ...resultSelection(result),
-        includeModel: state.includeModel,
+        includeModel,
       })
     }
     const codesFor = (area) => doc.reviews.find((r) => r.subdimension === area.id)?.rules ?? []
@@ -336,7 +333,7 @@ export function check({
     const { chapter, status } = state
     function syncRoute() {
       const hash = route(page, state)
-      if (rule || location.hash !== hash) history.replaceState(rule ? state.beforeRule : null, "", hash)
+      if (location.hash !== hash) history.replaceState(null, "", hash)
     }
     const book = bookFor(doc)
     const save = (records, imported) => {
@@ -356,7 +353,7 @@ export function check({
     if (!rule) {
       const mode = node(
         "div",
-        button("Lokal", () => change({ includeModel: false }), !includeModel),
+        button("Lokal", () => change({ includeModel: false, rule: "", focus: "" }), !includeModel),
         button("Lokal + KI", () => change({ includeModel: true }), includeModel),
       )
       mode.className = "mode"
@@ -428,7 +425,7 @@ export function check({
       )
       return
     }
-    const { plans, rows, requests: jobs } = prepared(doc, includeModel)
+    const { plans, rows, requests: jobs } = prepared(doc)
     const entriesForDoc = reviewEntries(data, doc, plans, rows, book.records)
     const { sources, current, byId } = entriesForDoc
     const focused = byId.get(state.focus)
@@ -568,9 +565,9 @@ export function check({
       return
     }
     const { group } = state
-    const { scope, selected, counts, visible, total, ids, next } = workList(doc, rows, state, entriesForDoc)
-    const retryRule = rule && !includeModel && status === "finding" && !selected.length
-    const tasks = retryRule ? scope : selected
+    const { scope, counts, visible, total, ids, next } = workList(doc, rows, state, entriesForDoc)
+    const retryRule = RULE_MODES[rule] === "local" && status === "finding" && !total
+    const tasks = retryRule ? scope : visible
     const taskIds = new Set(tasks.map((r) => r.id))
     const requests = jobs.filter((j) => taskIds.has(j.task.id))
     const localCount = tasks.length - requests.length
@@ -591,7 +588,7 @@ export function check({
     const summary = node("div")
     summary.className = "actions metrics"
     if (rule) {
-      const reset = button("Regel " + rule, () => change({ ...state.beforeRule, rule: "", focus: "" }), true)
+      const reset = button("Regel " + rule, () => change({ rule: "", focus: "" }), true)
       reset.className = "ruleFilter"
       reset.title = "Regelfilter entfernen"
       summary.append(reset)

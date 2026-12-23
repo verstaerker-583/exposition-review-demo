@@ -862,11 +862,18 @@ export function reviewEntries(data, doc, plans, rows, records) {
     index.get(section(a.location)) - index.get(section(b.location)) ||
     a.location.localeCompare(b.location, "de", { numeric: true })
   const findings = rows.filter((r) => r.resultClass === "finding").sort(order)
+  // Only model wording may vary. Prefer an exact match and never guess between prior decisions.
   const stored = new Map()
+  const evidence = new Map()
+  const key = (finding) => JSON.stringify({ ...finding, reason: undefined })
   for (const entry of records) {
     const f = entry.finding
     f.reason = storedReason(f.reason)
     stored.set(JSON.stringify(f), entry)
+    if (f.model !== "local") {
+      const id = key(f)
+      evidence.set(id, evidence.has(id) ? null : entry)
+    }
   }
   const current = findings.map((r) => {
     const finding = {
@@ -883,8 +890,10 @@ export function reviewEntries(data, doc, plans, rows, records) {
       model: r.direct ? "local" : r.model,
       sources: sources(r).map((s) => ({ location: s.location ?? s.section, text: s.quote || s.text })),
     }
-    const signature = JSON.stringify(finding)
-    return stored.get(signature) ?? { finding, rating: "open", comment: "", updated: null }
+    const entry = stored.get(JSON.stringify(finding)) ?? (!r.direct && evidence.get(key(finding)))
+    if (!entry) return { finding, rating: "open", comment: "", updated: null }
+    entry.finding = finding
+    return entry
   })
   const byId = new Map(current.map((x) => [x.finding.id, x]))
   return { current, byId, latest, sources, order }
@@ -973,6 +982,8 @@ export function readProtocol(data, doc, input) {
   if (expected.size) throw Error()
   const active = prepareChecks(doc, true, new Map(), imported)
   const { byId } = reviewEntries(data, doc, active.plans, active.rows, [])
+  // An explicitly open decision takes precedence over an archived rating for the same task.
+  const archived = new Set(input.previous.map((entry) => entry.finding.id))
   const records = [],
     seen = new Set()
   for (const [active, list] of [
@@ -1023,7 +1034,7 @@ export function readProtocol(data, doc, input) {
         if (JSON.stringify(byId.get(f.id)?.finding) !== key) throw Error()
         byId.delete(f.id)
       }
-      if (row.updated || row.rating !== "open" || row.comment)
+      if (row.updated || row.rating !== "open" || row.comment || (active && archived.has(f.id)))
         records.push({
           finding: normalized,
           rating: row.rating,
@@ -1039,8 +1050,7 @@ export function readProtocol(data, doc, input) {
 // Human decisions change the queue, never the machine totals.
 export function workList(doc, rows, { chapter, rule, status, group }, { byId, order }) {
   const scope = filterChecks(doc, rows, { chapter, rule })
-  const selected = scope.filter((r) => matchesResult(r, status))
-  const matches = [...selected].sort(order)
+  const matches = scope.filter((r) => matchesResult(r, status)).sort(order)
   const work = matches.filter((r) => byId.has(r.id))
   const open = work.filter((r) => byId.get(r.id).rating === "open")
   const visible = group ? matches : matches.filter((r) => !byId.has(r.id) || byId.get(r.id).rating === "open")
@@ -1049,7 +1059,7 @@ export function workList(doc, rows, { chapter, rule, status, group }, { byId, or
     const i = ids.indexOf(id)
     return ids.length === 1 && i === 0 ? undefined : (ids[i + 1] ?? ids[0])
   }
-  return { scope, selected, counts: resultMetrics(scope), visible, total: work.length, ids, next }
+  return { scope, counts: resultMetrics(scope), visible, total: work.length, ids, next }
 }
 
 // Keep the public module interface stable.
