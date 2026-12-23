@@ -11,15 +11,16 @@ import {
 export const RULES = {
   H03: {
     name: "Unterbrochene Prozesspfade",
-    question: "Sind alle Prozessschritte erreichbar und alle erforderlichen Übergänge vorhanden?",
+    question: "Sind alle Prozessschritte erreichbar und die Übergänge vollständig?",
     explanation:
-      "Geprüft werden kurze, verifizierte Flussdiagramme auf offene Anschlüsse, Schleifen ohne Ausgang, fehlende Entscheidungszweige und vorgeschriebene Rückwege.",
+      "Geprüft werden kurze, verifizierte Flussdiagramme auf offene Anschlüsse, fehlende Entscheidungszweige, Schleifen ohne Ausgang und fehlende Rückwege.",
     mode: "local",
   },
   H04: {
     name: "Unklare Prozessübergänge",
-    question: "Sind die Voraussetzungen für den nächsten Schritt auf allen vorgesehenen Wegen erfüllt?",
-    explanation: "Die lokale Prüfung umfasst kurze, textlich beschriebene Genehmigungsabläufe.",
+    question:
+      "Sind die Voraussetzungen für den nächsten Prozessschritt auf allen vorgesehenen Wegen erfüllt?",
+    explanation: "Geprüft werden lokal kurze, im Text beschriebene Genehmigungsabläufe.",
     mode: "mixed",
   },
 }

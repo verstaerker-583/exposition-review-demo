@@ -38,7 +38,6 @@ import { RULES as DISCONTINUITIES, transitionTasks, transitionResult } from "./r
 
 import {
   RULES as LANGUAGE,
-  POSITIVE,
   languageTasks,
   termFields,
   termTasks,
@@ -47,6 +46,7 @@ import {
 } from "./rules/language.js"
 
 export { expandDocument, normalizeResponse, linkIndex, linkKey }
+export { loadLanguageLists } from "./rules/language.js"
 export { diagramEvidence } from "./rules/shared.js"
 
 const DIMENSIONS = [
@@ -64,7 +64,6 @@ const DIMENSIONS = [
   id,
   label,
   ...(mode && { mode }),
-  ...(id === "language" && { positive: { S03: POSITIVE } }),
 }))
 
 export const ruleDefinitions = { ...GAPS, ...DISCONTINUITIES, ...LANGUAGE, ...LINKS, ...CONTRADICTIONS }
@@ -219,7 +218,7 @@ function planFor(
     diagramSegments = false,
     diagramRelations = false,
     abbreviations = "screened",
-    positive = POSITIVE,
+    positive,
     terminology,
   },
 ) {

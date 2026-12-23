@@ -207,10 +207,10 @@ function htmlBlock(b, linked = (text) => [text ?? ""]) {
 
 const manuals = new Map()
 let catalog
-async function load(url) {
+async function load(url, format = "json") {
   const response = await fetch(url, { cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer" })
   if (!response.ok) throw Error("HTTP " + response.status)
-  return response.json()
+  return response[format]()
 }
 const anchor = (edition, id, block) => ["manual", edition, id, block].filter(Boolean).join("/")
 function manualLink(label, id) {
@@ -428,13 +428,18 @@ async function manual(requested) {
 
 let pending
 function results() {
-  return (pending ??= Promise.all([import("./check.js"), load("review.json")])
-    .then(([ui, data]) => {
+  return (pending ??= Promise.all([
+    import("./check.js"),
+    load("review.json"),
+    load("spellings.csv", "text"),
+    load("exceptions.csv", "text"),
+  ])
+    .then(([ui, data, words, phrases]) => {
       if (!Array.isArray(data.documents) || !data.rules) throw Error()
       data.documents.sort((a, b) => b.date.localeCompare(a.date))
       data.latest = data.documents[0].id
       data.documents.sort((a, b) => compareManuals(a.id, b.id))
-      return [ui, { ...data, runs: [] }]
+      return [ui, { ...data, lists: ui.loadLanguageLists(words, phrases), runs: [] }]
     })
     .catch((error) => {
       pending = undefined

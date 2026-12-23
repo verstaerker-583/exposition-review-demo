@@ -17,6 +17,7 @@ import {
   workList,
 } from "./review.js"
 
+export { loadLanguageLists } from "./review.js"
 export const session = new Map()
 const OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/"
 const REQUEST_OPTIONS = { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" }
@@ -282,12 +283,11 @@ export function check({
             node("p", question),
             node("p", node("em", explanation)),
           )
-          const positive = area.positive?.[code]
-          if (positive?.length) {
-            const list = node("ul")
-            for (const { term, phrases } of positive)
-              list.append(node("li", node("strong", term), " · ", phrases.join(", ")))
-            root.append(node("details", node("summary", "Ausnahmen · " + code), list))
+          const list = data.lists[code]
+          if (list?.rows.length) {
+            root.append(
+              node("details", node("summary", list.title + " · " + code), table(list.headers, list.rows)),
+            )
           }
         }
       }

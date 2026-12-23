@@ -15,13 +15,15 @@ export const RULES = {
   C03: {
     name: "Fehlendes Verweisziel",
     question: "Existiert der genannte Abschnitt?",
-    explanation: "Bei mehrdeutigen Formularnummern bleibt die Zuordnung offen.",
+    explanation:
+      "Geprüft werden interne Verweise auf Abschnitte des Handbuchs. Mehrdeutige Formularnummern lassen sich nicht immer eindeutig zuordnen.",
     mode: "local",
   },
   C04: {
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
-    explanation: "Eine thematische Übereinstimmung allein genügt nicht.",
+    explanation:
+      "Geprüft wird die inhaltliche Übereinstimmung von Verweis und Verweisziel. Eine thematische Übereinstimmung allein genügt nicht.",
     mode: "mixed",
   },
 }

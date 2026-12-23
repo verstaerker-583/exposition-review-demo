@@ -3,60 +3,75 @@ import { blockLocation, cellText, passages } from "./shared.js"
 export const RULES = {
   S01: {
     name: "Abweichende Schreibweisen",
-    question: "Weichen Schreibweisen von den festgelegten Formen ab?",
+    question: "Sind Fachbegriffe und Abkürzungen korrekt geschrieben?",
     explanation:
-      "Geprüft werden festgelegte Schreibweisen und eindeutige Abkürzungen mit Punkt aus dem Abkürzungsverzeichnis. Zitate in Anführungszeichen, freie Formulierungen und Grammatik sind ausgenommen.",
+      "Geprüft werden ausgewählte Fachbegriffe anhand einer hinterlegten Wortliste und Abkürzungen mit Punkt anhand des Abkürzungsverzeichnisses. Ausgenommen sind Zitate in Anführungszeichen, freie Formulierungen und Grammatik.",
     mode: "local",
   },
   S03: {
     name: "Unerklärte Abkürzungen",
     question: "Sind die verwendeten Abkürzungen im Handbuch erklärt?",
     explanation:
-      "Geprüft werden Kürzel aus drei bis sechs Großbuchstaben. Als Belege dienen Verzeichnisse, Definitionen und Erläuterungen im Text. Auch übereinstimmende Langformen in mehreren Definitionszeilen zählen als Erklärung. Bei Mehrdeutigkeit bewertet die KI ausgewählte Textstellen. Namen, Kennungen und reine Verweise werden im Kontext unterschieden. Ausnahmen gelten nur für die aufgeführten Wortverbindungen.",
+      "Geprüft werden Kürzel aus drei bis sechs Großbuchstaben anhand von Verzeichnissen, Definitionen und Erläuterungen im Text. Übersetzte Langformen werden berücksichtigt. Bei Mehrdeutigkeit bewertet die KI ausgewählte Textstellen.",
     mode: "mixed",
   },
 }
 
-// Only complete phrases are exempt. Keep the validation snapshot separate.
-export const POSITIVE = [
-  { term: "EDV", phrases: ["in der EDV", "EDV-System", "EDV-Systeme", "EDV-Systemen"] },
-  {
-    term: "PDF",
-    phrases: ["PDF-Datei", "PDF-Dateien", "PDF file", "PDF files", "PDF document", "PDF documents"],
-  },
-  {
-    term: "USB",
-    phrases: [
-      "USB-Stick",
-      "USB-Sticks",
-      "USB stick",
-      "USB sticks",
-      "USB drive",
-      "USB drives",
-      "USB flash drive",
-      "USB flash drives",
-    ],
-  },
-]
+let spellings, exceptions
 
-// Exact lexical variants only. A shared spelling does not imply a shared meaning.
-const SPELLINGS = new Map(
-  Object.entries({
-    lesebetätigung: "Lesebestätigung",
-    genehmgungsumfang: "Genehmigungsumfang",
-    instandhaltunsgbetriebes: "Instandhaltungsbetriebes",
-    freigabebescheinigng: "Freigabebescheinigung",
-    "cao-vertag": "CAO-Vertrag",
-    lufttüchtigkeitszegnis: "Lufttüchtigkeitszeugnis",
-    betriebstätte: "Betriebsstätte",
-    segeflugzeugen: "Segelflugzeugen",
-    motroseglern: "Motorseglern",
-    stichprobeprüfung: "Stichprobenprüfung",
-    oganisation: "organisation",
-    ammendments: "amendments",
-    occurences: "occurrences",
-  }),
-)
+function csv(text, first, second) {
+  const [headers, ...rows] = text
+    .trim()
+    .split(/\r?\n/u)
+    .map((line) =>
+      line.split(";").map((cell) =>
+        cell
+          .trim()
+          .replace(/^"([^"]*)"$/u, "$1")
+          .trim(),
+      ),
+    )
+  if (
+    headers.length < 2 ||
+    headers[0] !== first ||
+    headers.slice(1).some((label, i) => label !== second(i)) ||
+    rows.some((row) => row.length !== headers.length || !row[0] || !row.slice(1).some(Boolean))
+  )
+    throw Error("Ungültige CSV-Tabelle · " + first)
+  return { headers, rows }
+}
+
+export function loadLanguageLists(words, phrases) {
+  const S01 = csv(words, "Korrekt", (i) => "Abweichend " + (i + 1))
+  const S03 = csv(phrases, "Abkürzung", (i) => (i === 0 ? "Wortverbindung" : null))
+  const seen = new Set(),
+    variants = new Map(),
+    groups = new Map()
+  for (const [correct, ...alternatives] of S01.rows) {
+    for (const word of [correct, ...alternatives.filter(Boolean)]) {
+      const key = word.toLowerCase()
+      if (!/^[\p{L}\p{M}\p{N}_]+(?:-[\p{L}\p{M}\p{N}_]+)*$/u.test(word) || seen.has(key))
+        throw Error("Ungültiger oder doppelter Eintrag in spellings.csv · " + word)
+      seen.add(key)
+      if (word !== correct) variants.set(key, correct)
+    }
+  }
+  for (const [term, phrase] of S03.rows) {
+    const list = groups.get(term) ?? []
+    if (
+      !/^[A-Z]{3,6}$/u.test(term) ||
+      !phrase.split(/[ -]/u).includes(term) ||
+      phrase === term ||
+      list.includes(phrase)
+    )
+      throw Error("Ungültiger oder doppelter Eintrag in exceptions.csv · " + phrase)
+    list.push(phrase)
+    groups.set(term, list)
+  }
+  spellings = variants
+  exceptions = Array.from(groups, ([term, phrases]) => ({ term, phrases }))
+  return { S01: { title: "Schreibweisen", ...S01 }, S03: { title: "Ausnahmen", ...S03 } }
+}
 
 function collect(document, lines) {
   const sources = [...lines],
@@ -119,7 +134,12 @@ function collect(document, lines) {
   return { sources, forms, titles }
 }
 
-export function languageTasks({ source, document, lines }, exclusions, context = false, positive = []) {
+export function languageTasks(
+  { source, document, lines },
+  exclusions,
+  context = false,
+  positive = exceptions,
+) {
   const { sources, forms, titles } = collect(document, lines)
   const tasks = [],
     sections = new Map()
@@ -131,7 +151,7 @@ export function languageTasks({ source, document, lines }, exclusions, context =
     for (const hit of clean.matchAll(/[\p{L}\p{M}\p{N}_]+(?:-[\p{L}\p{M}\p{N}_]+)*/gu)) {
       const word = hit[0],
         key = word.toLowerCase()
-      let preferred = SPELLINGS.get(key),
+      let preferred = spellings.get(key),
         entry = null
       if (preferred && /^[a-z]/u.test(preferred) && /^[A-Z]/u.test(word))
         preferred = preferred[0].toUpperCase() + preferred.slice(1)
@@ -762,7 +782,7 @@ function contextTerms(language) {
   }
   function passage(line, text) {
     scan(text, (m, key, forms) => {
-      if (known.has(key) || SPELLINGS.has(key)) return
+      if (known.has(key) || spellings.has(key)) return
       const candidates = forms.flatMap((f) => byForm.get(f) ?? [])
       if (!candidates.length) return
       const sample = snippet(text, m),
@@ -876,7 +896,7 @@ export function termTasks({ source, document, lines }, { basis, language }) {
     )
     context.passage(line, text)
     terms(text, (m, key, family) => {
-      if (SPELLINGS.has(m[0].toLowerCase())) return
+      if (spellings.has(m[0].toLowerCase())) return
       manual.add(key)
       if (!refs.has(key) && families.has(family)) hits.push({ line, m, key, family })
     })

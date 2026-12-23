@@ -3,15 +3,15 @@ import { normalizeResponse, classify, reviewTotals, reviewedReport } from "./sha
 export const RULES = {
   C01: {
     name: "Widersprüchliche Angaben",
-    question: "Widersprechen sich Angaben zum selben Sachverhalt?",
-    explanation: "Schwerpunkt sind Werte, Fristen, Empfänger und Versandwege.",
+    question: "Stimmen die Angaben zum selben Sachverhalt überein?",
+    explanation: "Geprüft werden insbesondere Werte, Fristen, Empfänger und Versandwege.",
     mode: "mixed",
   },
   C02: {
     name: "Widersprüchliche Vorgaben",
-    question: "Schließen sich Vorgaben unter denselben Bedingungen aus?",
+    question: "Sind Vorgaben unter denselben Bedingungen miteinander vereinbar?",
     explanation:
-      "Berücksichtigt werden Zuständigkeiten, Befugnisse, Verfahrensvorgaben, Delegationen und Vertretungen.",
+      "Geprüft werden Zuständigkeiten, Befugnisse und Verfahrensvorgaben einschließlich Delegationen und Vertretungen.",
     mode: "model",
   },
 }
