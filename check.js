@@ -10,14 +10,16 @@ import {
   checkTree,
   filterChecks,
   comparisonCount,
-  resultMetrics,
+  defaultResult,
+  rowsByRule,
+  rowsBySection,
   responseFormat,
   modelResult,
   flatten,
   ratings,
   reviewEntries,
   readProtocol,
-  protocolResults,
+  createProtocol,
   workList,
 } from "./review.js"
 
@@ -154,8 +156,7 @@ export function markFindings(manual, nodes, data, node) {
   const doc = data.documents.find((d) => d.id === manual.id)
   if (!doc || manual.versionDate !== doc.date) return
   if (JSON.stringify(manualOutline(manual.sections)) !== JSON.stringify(doc.outline)) return
-  const { plans, rows } = prepared(doc)
-  const { current } = reviewEntries(data, doc, plans, rows, [])
+  const { current } = reviewEntries(data, doc, prepared(doc).rows)
   for (const entry of current) {
     const f = entry.finding
     const marked = new Set()
@@ -299,14 +300,7 @@ export function check({
         includeModel,
       })
     }
-    function rowsByRule(d, rows) {
-      const byRule = new Map()
-      for (const row of filterChecks(d, rows, { chapter: state.chapter })) {
-        if (!byRule.has(row.rule)) byRule.set(row.rule, [])
-        byRule.get(row.rule).push(row)
-      }
-      return byRule
-    }
+    const preparedDoc = prepared(doc)
     const outline = flatten(doc.outline)
     const index = new Map(outline.map(([id], i) => [id, i]))
     function locationLabel(value) {
@@ -318,8 +312,8 @@ export function check({
     if (!index.has(state.chapter)) state.chapter = ""
     if (rule && params.get("result") === "auto") {
       params.delete("result")
-      const counts = resultMetrics(rowsByRule(doc, prepared(doc).rows).get(rule) ?? [])
-      Object.assign(state, resultSelection(counts.finding ? "finding" : counts.pending ? "pending" : ""))
+      const matches = filterChecks(doc, preparedDoc.rows, { chapter: state.chapter, rule })
+      Object.assign(state, resultSelection(defaultResult(matches)))
     }
     const { chapter, status } = state
     function syncRoute() {
@@ -385,7 +379,9 @@ export function check({
         ),
       )
       const documents = data.documents
-      const sets = documents.map((d) => rowsByRule(d, prepared(d).rows))
+      const sets = documents.map((d) =>
+        rowsByRule(filterChecks(d, d === doc ? preparedDoc.rows : prepared(d).rows, { chapter })),
+      )
       const matrix = []
       for (const area of dimensions) {
         for (const code of rulesFor(area.id)) {
@@ -409,8 +405,8 @@ export function check({
       )
       return
     }
-    const { plans, rows, requests: jobs } = prepared(doc)
-    const entriesForDoc = reviewEntries(data, doc, plans, rows, book.records)
+    const { plans, rows, requests: jobs } = preparedDoc
+    const entriesForDoc = reviewEntries(data, doc, rows, book.records)
     const { sources, current, byId } = entriesForDoc
     const focused = byId.get(state.focus)
     if (page === "check" && focused && focused.rating !== "open" && !state.group) state.group = "chapter"
@@ -474,27 +470,15 @@ export function check({
     }
     if (page === "protocol") {
       syncRoute()
-      function report() {
-        const all = prepareChecks(doc, true, session, book.imported)
-        const { current, latest } = reviewEntries(data, doc, all.plans, all.rows, book.records)
-        return {
-          basis: doc.basis,
-          clientId,
-          exportedAt: new Date().toISOString(),
-          edition,
-          date: doc.date,
-          results: protocolResults(all.rows, latest),
-          records: current,
-          previous: book.records.filter((x) => !current.includes(x)),
-        }
-      }
       function download() {
-        const data = report()
-        const time = new Date(data.exportedAt)
+        const report = createProtocol(data, doc, session, book, clientId)
+        const time = new Date(report.exportedAt)
         const local = new Date(time.getTime() - time.getTimezoneOffset() * 60000)
         const stamp = local.toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "-")
         const a = node("a")
-        a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }))
+        a.href = URL.createObjectURL(
+          new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
+        )
         a.download = "Prüfprotokoll_" + edition + "_" + stamp + ".json"
         a.click()
         setTimeout(() => URL.revokeObjectURL(a.href), 10000)
@@ -553,12 +537,18 @@ export function check({
       return
     }
     const { group } = state
-    const { scope, counts, visible, total, ids, next } = workList(doc, rows, state, entriesForDoc)
-    const retryRule = ruleDefinitions[rule]?.mode === "local" && status === "finding" && !total
-    const tasks = retryRule ? scope : visible
-    const taskIds = new Set(tasks.map((r) => r.id))
+    const {
+      scope,
+      counts,
+      visible,
+      total,
+      ids,
+      next,
+      selected: taskIds,
+      modelsByRule,
+    } = workList(doc, rows, state, entriesForDoc)
     const requests = jobs.filter((j) => taskIds.has(j.task.id))
-    const localCount = tasks.length - requests.length
+    const localCount = taskIds.size - requests.length
     controls.append(
       picker,
       chapters,
@@ -588,9 +578,9 @@ export function check({
       choice.value = key
       summary.append(choice)
     }
-    if (tasks.length) {
+    if (taskIds.size) {
       const label = status === "" ? "Alle prüfen" : status === "pending" ? "Prüfen" : "Erneut prüfen"
-      const title = label + " · " + tasks.length
+      const title = label + " · " + taskIds.size
       const action = button(title, () => {
         if (requests.length) return prepare()
         runLocal()
@@ -699,12 +689,6 @@ export function check({
       return container
     }
 
-    const modelsByRule = new Map()
-    for (const { rule, direct, model } of scope) {
-      if (direct || !model) continue
-      if (!modelsByRule.has(rule)) modelsByRule.set(rule, new Set())
-      modelsByRule.get(rule).add(model)
-    }
     function details(code) {
       const { question, explanation, mode } = ruleDefinitions[code]
       const box = node("details", node("summary", "Prüfdetails · " + code), node("p", question))
@@ -798,9 +782,10 @@ export function check({
         }
       }
     } else if (group === "chapter") {
+      const sections = rowsBySection(visible)
       for (const [id, title] of outline) {
-        const list = visible.filter((r) => section(r.location) === id)
-        if (list.length) branch(root, sectionLabel(id, title)).append(...list.map(entry))
+        const list = sections.get(id)
+        if (list) branch(root, sectionLabel(id, title)).append(...list.map(entry))
       }
     } else root.append(...visible.map(entry))
     if (boxes.has(state.focus)) reveal(state.focus)

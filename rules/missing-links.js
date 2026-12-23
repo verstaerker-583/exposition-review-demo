@@ -1,4 +1,4 @@
-import { diagramEvidence, chartKey } from "./shared.js"
+import { diagramEvidence } from "./shared.js"
 
 export const RULES = {
   C03: {
@@ -40,25 +40,21 @@ export function linkTasks({ document, lines }) {
     if (targets.has(id)) return targets.get(id)
     const section = index.get(id)
     const parts = lines.filter((p) => p.section === id || p.section.startsWith(id + "."))
-    const pages = section.content?.map((p) => p.pdfPage).filter((n) => n != null) ?? []
-    const location = id + (pages.length ? " · PDF " + [...new Set(pages)].join(", ") : "")
     const text = parts.map((p) => p.text).join("\n")
     const result = {
       section: id,
       title: section.title,
-      location,
+      location: id,
       text: text.slice(0, 6000),
       incomplete: text.length > 6000 || !text || !!section.reviewStatus || !!section.role,
     }
     // Keep graph topology separate from quotations.
     const charts = evidence.charts.filter((c) => c.section === id)
     if (charts.length) {
-      const pages = new Set(charts.map((c) => chartKey(c)))
+      const ids = new Set(charts.map((c) => c.chartId))
       result.diagrams = {
         charts,
-        connections: evidence.connections.filter(
-          (e) => pages.has(e.fromChart ?? e.fromPage) && pages.has(e.toChart ?? e.toPage),
-        ),
+        connections: evidence.connections.filter((e) => ids.has(e.fromChart) && ids.has(e.toChart)),
       }
     }
     targets.set(id, result)

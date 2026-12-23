@@ -1,12 +1,4 @@
-import {
-  diagramEvidence,
-  chartKey,
-  chartLocation,
-  cellText,
-  passages,
-  imagePages,
-  classify,
-} from "./shared.js"
+import { diagramEvidence, cellText, passages, classify } from "./shared.js"
 
 export const RULES = {
   H03: {
@@ -25,7 +17,7 @@ export const RULES = {
   },
 }
 
-// H03: retain page-local identities, including both ends of a repeated step.
+// H03: retain chart-local identities, including both ends of a repeated step.
 function processPaths({ document, lines: context }, tasks) {
   const { charts, connections } = diagramEvidence(document)
   const shortcuts = []
@@ -34,33 +26,32 @@ function processPaths({ document, lines: context }, tasks) {
   function scan(sections, excluded = false) {
     for (const s of sections) {
       const skip = excluded || s.role || s.reviewStatus
-      for (const p of s.content ?? [])
-        for (const b of p.blocks)
-          if (
-            b.type === "flowchart" &&
-            b.kind === "process" &&
-            (skip || p.role || p.reviewStatus || b.role || b.reviewStatus !== "sourceVerified")
-          )
-            unavailable.add(s.id)
+      for (const b of s.blocks ?? [])
+        if (
+          b.type === "flowchart" &&
+          b.kind === "process" &&
+          (skip || b.role || b.reviewStatus !== "sourceVerified")
+        )
+          unavailable.add(s.id)
       scan(s.children ?? [], skip)
     }
   }
   scan(document.sections)
   for (const section of new Set([...processes.map((c) => c.section), ...unavailable])) {
-    const pages = processes.filter((c) => c.section === section)
+    const parts = processes.filter((c) => c.section === section)
     const nodes = new Map(),
-      key = (page, id) => page + ":" + id
+      key = (chart, id) => chart + ":" + id
     const id = document.id + "/H03/" + section
     let broken = unavailable.has(section)
-    for (const c of pages)
+    for (const c of parts)
       for (const n of c.nodes) {
-        const k = key(chartKey(c), n.id)
+        const k = key(c.chartId, n.id)
         if (nodes.has(k)) broken = true
         nodes.set(k, {
           ...n,
           key: k,
           section,
-          location: section + chartLocation(chartKey(c)) + " · " + n.id,
+          location: section + " · Block " + c.chartId.split(":").at(-1) + " · " + n.id,
           text: n.text || n.labels?.join(" / ") || c.title,
           prev: [],
           next: [],
@@ -76,11 +67,11 @@ function processPaths({ document, lines: context }, tasks) {
       u.next.push({ to: v, label })
       v.prev.push(u)
     }
-    for (const c of pages)
-      for (const e of c.edges) edge(key(chartKey(c), e.from), key(chartKey(c), e.to), e.label)
+    for (const c of parts)
+      for (const e of c.edges) edge(key(c.chartId, e.from), key(c.chartId, e.to), e.label)
     for (const e of document.flowchartConnections ?? []) {
-      const a = key(e.fromChart ?? e.fromPage, e.fromNode),
-        b = key(e.toChart ?? e.toPage, e.toNode)
+      const a = key(e.fromChart, e.fromNode),
+        b = key(e.toChart, e.toNode)
       if (!nodes.has(a) && !nodes.has(b)) continue
       if (!connections.includes(e) || !["sameStep", "next", "return"].includes(e.type)) broken = true
       else edge(a, b)
@@ -99,7 +90,7 @@ function processPaths({ document, lines: context }, tasks) {
         assessment: {
           rule: "H03",
           status,
-          title: section + " · " + (pages[0]?.title ?? "Prozessdiagramm"),
+          title: section + " · " + (parts[0]?.title ?? "Prozessdiagramm"),
           reason,
           sources,
         },
@@ -194,19 +185,21 @@ function processPaths({ document, lines: context }, tasks) {
               "Der ausdrücklich verlangte Schritt ist vom Einstieg nicht erreichbar. An der Entscheidung fehlt der negative Weg.",
           }
         }
+        const [edge, other] = step.next.filter((e) => !auxiliary(e.to))
+        const target = edge?.to
         if (
           negative.length === 1 &&
           negative[0].to === step &&
-          steps(step).length === 1 &&
-          open.includes(steps(step)[0]) &&
-          steps(step)[0].type === "connector" &&
-          /\b(?:zurück|rücksprung|wiederhol|erneut)/.test(normalize(steps(step)[0].text)) &&
+          !other &&
+          open.includes(target) &&
+          target?.type === "connector" &&
+          /\b(?:zurück|rücksprung|wiederhol|erneut)/.test(normalize(edge.label || target.text)) &&
           /\b(?:entscheidung|prüfung)\b.{0,55}\b(?:wiederhol|erneut|nochmals)/.test(txt) &&
           !/\b(?:seite|s\.)\s*\d/.test(txt)
         ) {
           breach = {
             line,
-            refs: [choice, step, steps(step)[0]],
+            refs: [choice, step, target],
             reason: "Der vorgeschriebene Rückweg zur Entscheidung endet an einem offenen Anschluss.",
           }
         }
@@ -299,20 +292,15 @@ function transitionTasks(input) {
   function enrich(sections) {
     return sections.map((s) => ({
       ...s,
-      content: (s.content ?? [])
-        .filter((p) => !p.role && !p.reviewStatus)
-        .map((p) => ({
-          ...p,
-          blocks: p.blocks.map((b) =>
-            b.type === "table" ? { ...b, rows: b.rows.map((row) => row.map(nested)) } : b,
-          ),
-        })),
+      blocks: (s.blocks ?? []).map((b) =>
+        b.type === "table" ? { ...b, rows: b.rows.map((row) => row.map(nested)) } : b,
+      ),
       children: enrich(s.children ?? []),
     }))
   }
   const lines = passages(enrich(document.sections))
   const inaccessible =
-    imagePages(document).length > 0 ||
+    !!document.source?.imageReview?.length ||
     /"role":|"reviewStatus":|\[field\]|"type":"flowchart"/.test(JSON.stringify(document.sections))
   function select({ id, source, via = [], fork }, focus) {
     const section = source.section

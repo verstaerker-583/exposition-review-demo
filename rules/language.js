@@ -73,61 +73,51 @@ function collect(document, lines) {
     function add(text, location) {
       if (typeof text === "string" && text.trim()) sources.push({ section, location, text })
     }
-    if (s.title !== s.content?.[0]?.blocks[0]?.text) add(s.title, section)
+    if (s.title !== s.blocks?.[0]?.text) add(s.title, section)
     for (const note of s.footnotes ?? []) add(note.text, section + " · Fußnote " + note.marker)
-    for (const page of s.content ?? []) {
-      if (page.role || page.reviewStatus) continue
-      page.blocks.forEach((b, i) => {
-        if (b.role || (b.reviewStatus && b.reviewStatus !== "sourceVerified")) return
-        const base = blockLocation(section, page.pdfPage, page.blockNumbers?.[i] ?? i + 1)
-        if (b.tableRole === "abbreviations")
-          b.rows.forEach((row, j) => {
-            if (b.deletedRows?.includes(j + 1)) return
-            const form = cellText(row[0]).trim()
-            if (!/^[A-Za-z]{2,8}\.?$/u.test(form) || !row.slice(1).some(cellText)) return
-            const key = form.replace(/\.$/u, "").toLowerCase()
-            const prior = forms.get(key)
-            forms.set(
-              key,
-              prior && prior.form !== form
-                ? { form: null }
-                : { form, location: base + " · Zeile " + (j + 1) },
-            )
+    ;(s.blocks ?? []).forEach((b, i) => {
+      if (b.role || (b.reviewStatus && b.reviewStatus !== "sourceVerified")) return
+      const base = blockLocation(section, i + 1)
+      if (b.tableRole === "abbreviations")
+        b.rows.forEach((row, j) => {
+          if (b.deletedRows?.includes(j + 1)) return
+          const form = cellText(row[0]).trim()
+          if (!/^[A-Za-z]{2,8}\.?$/u.test(form) || !row.slice(1).some(cellText)) return
+          const key = form.replace(/\.$/u, "").toLowerCase()
+          const prior = forms.get(key)
+          forms.set(
+            key,
+            prior && prior.form !== form ? { form: null } : { form, location: base + " · Zeile " + (j + 1) },
+          )
+        })
+      if (b.type === "table") {
+        b.rows.forEach((row, j) => {
+          if (b.deletedRows?.includes(j + 1)) return
+          row.forEach((cell, k) => {
+            if (!cell?.blocks) return
+            const nested = passages([{ id: section, blocks: cell.blocks }])
+            for (const line of nested) add(line.text, base + " · Zeile " + (j + 1) + " · Spalte " + (k + 1))
           })
-        if (b.type === "table") {
-          b.rows.forEach((row, j) => {
-            if (b.deletedRows?.includes(j + 1)) return
-            row.forEach((cell, k) => {
-              if (!cell?.blocks) return
-              const nested = passages([{ id: section, content: [{ blocks: cell.blocks }] }])
-              for (const line of nested) add(line.text, base + " · Zeile " + (j + 1) + " · Spalte " + (k + 1))
-            })
-          })
-          add(b.caption, base)
-          b.columns?.forEach((c, j) => add(cellText(c), base + " · Spalte " + (j + 1)))
-        }
-        if (b.type === "tableOfContents")
-          b.entries.forEach((e, j) => add(e.title, base + " · Eintrag " + (j + 1)))
-        if (b.type !== "flowchart" || b.reviewStatus !== "sourceVerified") return
-        add(b.title, base)
-        b.nodes.forEach((n) => add(n.text, base + " · Knoten " + n.id))
-        b.edges?.forEach((e) => add(e.label, base + " · " + e.from + " → " + e.to))
-        b.groups?.forEach((g) => add(g.label, base))
-        b.annotations?.forEach((a, j) => add(a, base + " · Anmerkung " + (j + 1)))
-      })
-    }
+        })
+        add(b.caption, base)
+        b.columns?.forEach((c, j) => add(cellText(c), base + " · Spalte " + (j + 1)))
+      }
+      if (b.type === "tableOfContents")
+        b.entries.forEach((e, j) => add(e.title, base + " · Eintrag " + (j + 1)))
+      if (b.type !== "flowchart" || b.reviewStatus !== "sourceVerified") return
+      add(b.title, base)
+      b.nodes.forEach((n) => add(n.text, base + " · Knoten " + n.id))
+      b.edges?.forEach((e) => add(e.label, base + " · " + e.from + " → " + e.to))
+      b.groups?.forEach((g) => add(g.label, base))
+      b.annotations?.forEach((a, j) => add(a, base + " · Anmerkung " + (j + 1)))
+    })
     s.children?.forEach(visit)
   }
   document.sections.forEach(visit)
   return { sources, forms, titles }
 }
 
-export function languageTasks(
-  { source, document, lines },
-  exclusions,
-  context = false,
-  positive = exceptions,
-) {
+export function languageTasks({ source, document, lines }, exclusions) {
   const { sources, forms, titles } = collect(document, lines)
   const tasks = [],
     sections = new Map()
@@ -186,16 +176,7 @@ export function languageTasks(
       assessment: { rule, status, reason, sources: [{ section, location, text }] },
     })
   }
-  if (exclusions)
-    tasks.push(
-      ...abbreviationTasks(
-        source,
-        sources,
-        exclusions,
-        context ? titles : null,
-        context === "screened" ? positive : null,
-      ),
-    )
+  tasks.push(...abbreviationTasks(source, sources, exclusions, titles))
   return tasks
 }
 
@@ -235,33 +216,30 @@ function terminology(document, sources) {
   }
   function visit(s) {
     if (s.reviewStatus) return
-    for (const page of s.content ?? [{ blocks: s.blocks ?? [] }]) {
-      if (page.role || page.reviewStatus) continue
-      page.blocks.forEach((b, i) => {
-        if (b.role || b.reviewStatus) return
-        const base = blockLocation(s.id, page.pdfPage, page.blockNumbers?.[i] ?? i + 1)
-        const entry = b.type === "definition" ? b : b.sourceDefinition
-        if (entry) {
-          const index = entry.index ?? i
-          const location = blockLocation(s.id, page.pdfPage, page.blockNumbers?.[index] ?? index + 1)
-          glossary(entry.term.trim(), entry.definition.map(cellText).join(" "), s.id, location)
-        }
-        if (
-          b.tableRole === "effectiveList" &&
-          /^[A-Z]{3,6}$/u.test(s.id) &&
-          initials((s.title ?? "").replace(/\b(?:of|the|der|des)\b/giu, "")) === s.id &&
-          b.rows.some((row, j) => !b.deletedRows?.includes(j + 1) && cellText(row[0]) === s.id)
-        )
-          record(s.id, s.title, s.id, base)
-        if (["abbreviations", "definitions"].includes(b.tableRole))
-          b.rows.forEach((row, j) => {
-            if (b.deletedRows?.includes(j + 1)) return
-            const location = base + " · Zeile " + (j + 1)
-            definitionRows.add(location)
-            glossary(cellText(row[0]).trim(), row.slice(1).map(cellText).join(" "), s.id, location)
-          })
-      })
-    }
+    ;(s.blocks ?? []).forEach((b, i) => {
+      if (b.role || b.reviewStatus) return
+      const base = blockLocation(s.id, i + 1)
+      const entry = b.type === "definition" ? b : b.sourceDefinition
+      if (entry) {
+        const index = entry.index ?? i
+        const location = blockLocation(s.id, index + 1)
+        glossary(entry.term.trim(), entry.definition.map(cellText).join(" "), s.id, location)
+      }
+      if (
+        b.tableRole === "effectiveList" &&
+        /^[A-Z]{3,6}$/u.test(s.id) &&
+        initials((s.title ?? "").replace(/\b(?:of|the|der|des)\b/giu, "")) === s.id &&
+        b.rows.some((row, j) => !b.deletedRows?.includes(j + 1) && cellText(row[0]) === s.id)
+      )
+        record(s.id, s.title, s.id, base)
+      if (["abbreviations", "definitions"].includes(b.tableRole))
+        b.rows.forEach((row, j) => {
+          if (b.deletedRows?.includes(j + 1)) return
+          const location = base + " · Zeile " + (j + 1)
+          definitionRows.add(location)
+          glossary(cellText(row[0]).trim(), row.slice(1).map(cellText).join(" "), s.id, location)
+        })
+    })
     s.children?.forEach(visit)
   }
   document.sections.forEach(visit)
@@ -388,8 +366,8 @@ function contextReason(term, left, right, column, company) {
 }
 
 // Screen only otherwise unexplained uses. A single operational use keeps the finding.
-function explanationScope(term, occurrences, titles, positive) {
-  const phrases = positive.find((entry) => entry.term === term)?.phrases ?? []
+function explanationScope(term, occurrences, titles) {
+  const phrases = exceptions.find((entry) => entry.term === term)?.phrases ?? []
   const normalized = (s) => s.replace(/[‐‑]/gu, "-").replace(/\s+/gu, " ")
   let listed = false
   for (const { use, left, right } of occurrences) {
@@ -432,7 +410,7 @@ function explanationScope(term, occurrences, titles, positive) {
 }
 
 // One decision per short form and edition, never across editions.
-function abbreviationTasks(document, sources, exclusions, titles, positive) {
+function abbreviationTasks(document, sources, exclusions, titles) {
   const occurrences = new Map()
   const { definitions, ambiguous, references } = terminology(document, sources)
   const uses = new Map(),
@@ -475,10 +453,9 @@ function abbreviationTasks(document, sources, exclusions, titles, positive) {
           if (!skipped.has(term)) skipped.set(term, { rule: "S03", term, reason, sources: [use] })
           continue
         }
-        if (positive) {
-          if (!occurrences.has(term)) occurrences.set(term, [])
-          occurrences.get(term).push({ use, left, right })
-        }
+
+        if (!occurrences.has(term)) occurrences.set(term, [])
+        occurrences.get(term).push({ use, left, right })
         if (!uses.has(term) || uses.get(term).ref) uses.set(term, { use, ref })
       }
     }
@@ -497,7 +474,7 @@ function abbreviationTasks(document, sources, exclusions, titles, positive) {
       })
       continue
     }
-    if (!evidence && titles) {
+    if (!evidence) {
       const task = contextTask(document.id, term, use, ambiguous.get(term) ?? [], titles, sources)
       if (task) {
         tasks.push(task)
@@ -513,8 +490,7 @@ function abbreviationTasks(document, sources, exclusions, titles, positive) {
       })
       continue
     }
-    const scope =
-      !evidence && positive ? explanationScope(term, occurrences.get(term), titles, positive) : null
+    const scope = !evidence ? explanationScope(term, occurrences.get(term), titles) : null
     const selected = scope?.use ?? use
     const status = evidence || scope?.reason ? "clear" : "finding"
     const reason = evidence

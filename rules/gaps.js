@@ -1,4 +1,4 @@
-import { blockLocation, passageId, cellText, imagePages, diagramEvidence } from "./shared.js"
+import { blockLocation, passageId, cellText, diagramEvidence } from "./shared.js"
 
 export const RULES = {
   H01: {
@@ -24,7 +24,7 @@ const continuation = (block) => /\bFortsetzung\b/i.test(block.title)
 function ambiguousDiagrams(document, units) {
   const { connections } = diagramEvidence(document)
   const seen = new Set()
-  for (const [i, { block, page }] of units.entries()) {
+  for (const [i, { block, chartId }] of units.entries()) {
     const content = [block.nodes, block.edges ?? []].map((parts) =>
       parts.map((p) => JSON.stringify(p)).sort(),
     )
@@ -37,8 +37,8 @@ function ambiguousDiagrams(document, units) {
       !connections.some(
         (link) =>
           (link.type === "sameStep" || link.type === "next") &&
-          (link.fromChart ?? link.fromPage) === units[i - 1].page &&
-          (link.toChart ?? link.toPage) === page,
+          link.fromChart === units[i - 1].chartId &&
+          link.toChart === chartId,
       )
     )
       return true
@@ -68,26 +68,16 @@ function announcedUnits(document, lines) {
   const cite = (section, location, quote) => ({ section, location, quote })
   function visit(s) {
     if (s.role || s.reviewStatus) return
-    const cells = (s.content ?? []).flatMap((page) =>
-      page.blocks.map((block, i) => ({
-        block,
-        page: page.pdfPage ?? s.id + ":" + (i + 1),
-        location: blockLocation(s.id, page.pdfPage, page.blockNumbers?.[i] ?? i + 1),
-        source: index.get(passageId(s.id, page.pdfPage, page.blockNumbers?.[i] ?? i + 1, 1)),
-        unsafe:
-          page.role ||
-          page.reviewStatus ||
-          block.role ||
-          (block.reviewStatus && !(block.type === "flowchart" && block.reviewStatus === "sourceVerified")),
-      })),
-    )
-    const marked = (document.source?.imageReview ?? []).filter((g) => g.section === s.id)
-    const images = [
-      ...new Set([
-        ...marked.flatMap((g) => g.pages ?? [g.section]),
-        ...(s.content ?? []).map((p) => p.pdfPage).filter((p) => imagePages(document).includes(p)),
-      ]),
-    ]
+    const cells = (s.blocks ?? []).map((block, i) => ({
+      block,
+      chartId: s.id + ":" + (i + 1),
+      location: blockLocation(s.id, i + 1),
+      source: index.get(passageId(s.id, i + 1, 1)),
+      unsafe:
+        block.role ||
+        (block.reviewStatus && !(block.type === "flowchart" && block.reviewStatus === "sourceVerified")),
+    }))
+    const images = document.source?.imageReview?.some((g) => g.section === s.id)
     for (const [i, cell] of cells.entries()) {
       if (!cell.source || cell.block.type !== "paragraph" || cell.unsafe) continue
       const { source } = cell,
@@ -109,14 +99,10 @@ function announcedUnits(document, lines) {
       }
       const rest = cells.slice(i + 1),
         next = rest[0]?.block
-      if (images.length && /nachfolgend\w* .*?(?:Beispiel|Formblätter)/i.test(text)) {
+      if (images && /nachfolgend\w* .*?(?:Beispiel|Formblätter)/i.test(text)) {
         finish(
           "technical",
-          images.includes(s.id)
-            ? "Die angekündigten Beispiele sind nur als Bild erfasst und nicht maschinell prüfbar."
-            : "Die angekündigten Beispiele sind nur als Bild erfasst. Inhalt auf PDF-Seite " +
-                images.join(", ") +
-                " nicht maschinell prüfbar.",
+          "Die angekündigten Beispiele sind nur als Bild erfasst und nicht maschinell prüfbar.",
         )
         continue
       }
@@ -152,7 +138,7 @@ function announcedUnits(document, lines) {
           ? units.map((c) => c.block.title ?? s.title)
           : next.items.map((x) => (typeof x === "string" ? x : x.text))
         if (
-          images.length ||
+          images ||
           rest.some(
             (c) => c.unsafe || (c.block.type === "flowchart" && c.block.reviewStatus !== "sourceVerified"),
           ) ||
@@ -166,10 +152,7 @@ function announcedUnits(document, lines) {
           !items.length ||
           items.some((x) => !x?.trim()) ||
           (!diagram &&
-            (next.start > 1 ||
-              next.items.some((x) => x.children?.length) ||
-              rest[1]?.block.type === "list")) ||
-          (diagram && new Set(units.map((c) => c.page)).size !== units.length)
+            (next.start > 1 || next.items.some((x) => x.children?.length) || rest[1]?.block.type === "list"))
         ) {
           finish("notice", "Die Grenzen oder Gliederung der angekündigten Einheit sind nicht eindeutig.")
           continue
@@ -233,7 +216,7 @@ function announcedUnits(document, lines) {
         if (
           tableCell.unsafe ||
           rest[0].unsafe ||
-          images.length ||
+          images ||
           /"role":|"reviewStatus":|\[field\]/.test(JSON.stringify(rows))
         ) {
           finish("technical", "Die Tabelle enthält nicht auswertbare Felder oder Bildteile.")
@@ -291,7 +274,7 @@ function quantitativeRow(task, status, reason, proof) {
 function quantitativeTasks(document, lines) {
   const tasks = []
   const inaccessible =
-    imagePages(document).length > 0 ||
+    !!document.source?.imageReview?.length ||
     /"reviewStatus":|"role":|"type":"flowchart"|\[field\]/.test(JSON.stringify(document.sections))
   const quantity =
     /(?:festgelegt|vorgegeben|definiert|vorgeschrieben|vereinbart|maßgeblich)\p{L}*\s+((?:\p{L}+\s+)?\p{L}*(?:frist|intervall(?:s|es)?|(?:grenz|schwellen|höchst|mindest)wert(?:es|s)?|obergrenze|untergrenze|toleranz|dauer|abstand(?:es|s)?))\b/iu

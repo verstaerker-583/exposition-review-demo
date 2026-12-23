@@ -199,7 +199,7 @@ export function generateTasks({ document, subdimension, ...options }) {
   )
 }
 
-function planFor(input, scope, { regulations, abbreviations = "screened", positive, terminology }) {
+function planFor(input, scope, { regulations, terminology }) {
   if (
     !scope ||
     ((regulations !== undefined || scope.dimension === "compliance") &&
@@ -227,14 +227,8 @@ function planFor(input, scope, { regulations, abbreviations = "screened", positi
       plan.tasks = linkTasks(input)
       break
     case "language":
-      if (!abbreviations) plan.rules = ["S01"]
-      if (abbreviations) plan.exclusions = []
-      plan.tasks = languageTasks(
-        input,
-        plan.exclusions,
-        ["context", "screened"].includes(abbreviations) ? abbreviations : false,
-        positive,
-      )
+      plan.exclusions = []
+      plan.tasks = languageTasks(input, plan.exclusions)
       if (terminology) {
         plan.rules.splice(1, 0, "S02")
         plan.tasks.push(...termTasks(input, terminology))
@@ -525,14 +519,31 @@ export function unpackPlans({ values, plans }) {
   }))
 }
 
-export function excerptsFor(plan, id, stored) {
-  const task = plan.tasks.find((t) => t.id === id)
-  if (!task) return stored ?? []
-  if (task.rule === "C03") {
-    const related = plan.tasks.find((t) => t.id === id.replace("/C03/", "/C04/"))
-    if (related) return related.sources
+// Plans are immutable. Session results, imports and decisions remain live.
+const indexes = new WeakMap()
+function planIndex(checks) {
+  if (!indexes.has(checks)) {
+    const plans = unpackPlans(checks)
+    const tasks = new Map()
+    for (const plan of plans) for (const task of plan.tasks) tasks.set(task.id, { task, plan })
+    indexes.set(checks, { plans, tasks })
   }
-  return plan.quantities?.[id]?.sources ?? task.sources ?? stored ?? task.assessment?.sources ?? [task.source]
+  return indexes.get(checks)
+}
+function excerpts(tasks, r) {
+  const { task, plan } = tasks.get(r.id)
+  const related = task.rule === "C03" ? tasks.get(r.id.replace("/C03/", "/C04/")) : null
+  const sources = related?.task.sources ??
+    plan.quantities?.[r.id]?.sources ??
+    task.sources ??
+    r.sources ??
+    task.assessment?.sources ?? [task.source]
+  const list = sources.filter((s) => s && (s.text || s.quote))
+  if (["H02", "S03"].includes(r.rule) && r.target && !list.some((s) => s.location === r.target)) {
+    const proof = task.parts?.find((p) => p.location === r.target)
+    if (proof) list.push(proof)
+  }
+  return list
 }
 
 export function ruleEnabled(code, includeModel, disabled) {
@@ -553,7 +564,7 @@ export function prepareChecks(
   const saved = imported ?? new Map(doc.records.map((r) => [r.id, r]))
   const rows = [],
     requests = [],
-    plans = unpackPlans(doc.checks)
+    plans = planIndex(doc.checks).plans
   for (const plan of plans) {
     const tasks = plan.tasks.filter((t) => ruleEnabled(t.rule, includeModel, disabled))
     const unresolved = tasks.filter((t) => !session.has(t.id) && (t.verdict || !saved.has(t.id)))
@@ -602,7 +613,20 @@ export function outline(sections) {
   return sections.map((s) => [s.id, s.title, outline(s.children ?? [])])
 }
 
+function groupRows(rows, key) {
+  const groups = new Map()
+  for (const row of rows) {
+    const id = key(row)
+    if (!groups.has(id)) groups.set(id, [])
+    groups.get(id).push(row)
+  }
+  return groups
+}
+export const rowsByRule = (rows) => groupRows(rows, (r) => r.rule)
+export const rowsBySection = (rows) => groupRows(rows, (r) => r.location.split(" · ")[0])
+
 export function checkTree(doc, visible) {
+  const byRule = rowsByRule(visible)
   function chapters(items, bySection) {
     return items.flatMap(([id, title, children]) => {
       const nested = chapters(children, bySection),
@@ -617,14 +641,9 @@ export function checkTree(doc, visible) {
     for (const [j, d] of DIMENSIONS.filter((x) => x.group === name).entries()) {
       const rules = []
       for (const code of rulesFor(d.id)) {
-        const matches = visible.filter((r) => r.rule === code)
-        if (!matches.length) continue
-        const bySection = new Map()
-        for (const row of matches) {
-          const id = row.location.split(" · ")[0]
-          if (!bySection.has(id)) bySection.set(id, [])
-          bySection.get(id).push(row)
-        }
+        const matches = byRule.get(code)
+        if (!matches) continue
+        const bySection = rowsBySection(matches)
         rules.push({ code, count: matches.length, chapters: chapters(doc.outline, bySection) })
       }
       if (rules.length)
@@ -652,25 +671,25 @@ export function resultMetrics(rows) {
   return counts
 }
 
+export function defaultResult(rows) {
+  const counts = resultMetrics(rows)
+  return counts.finding ? "finding" : counts.pending ? "pending" : ""
+}
 export function comparisonCount(rows, metric) {
   const counts = resultMetrics(rows)
   if (!rows.length || (metric && metric !== "pending" && counts.pending === rows.length)) return null
   return counts[metric]
 }
 
-export function reviewEntries(data, doc, plans, rows, records) {
-  const edition = doc.id
-  const sources = (r) => {
-    const plan = plans.find((p) => p.subdimension === r.scope)
-    const list = excerptsFor(plan, r.id, r.sources).filter((s) => s && (s.text || s.quote))
-    if (["H02", "S03"].includes(r.rule) && r.target && !list.some((s) => s.location === r.target)) {
-      const proof = plan.tasks.find((t) => t.id === r.id)?.parts?.find((p) => p.location === r.target)
-      if (proof) return [...list, proof]
-    }
-    return list
-  }
+function revisionsFor(data) {
   const runs = new Map(data.runs.map((r) => [r.rule, r]))
-  const latest = (code) => runs.get(code)
+  return (code) => runs.get(code)
+}
+export function reviewEntries(data, doc, rows, records = []) {
+  const edition = doc.id
+  const { tasks } = planIndex(doc.checks)
+  const sources = (r) => excerpts(tasks, r)
+  const latest = revisionsFor(data)
   const index = new Map(flatten(doc.outline).map(([id], i) => [id, i]))
   const section = (text) => text.split(" · ")[0]
   const order = (a, b) =>
@@ -728,6 +747,22 @@ export function protocolResults(rows, latest) {
   }))
 }
 
+export function createProtocol(data, doc, session, { records, imported }, clientId) {
+  const { rows } = prepareChecks(doc, true, session, imported)
+  const { current, latest } = reviewEntries(data, doc, rows, records)
+  const active = new Set(current)
+  return {
+    basis: doc.basis,
+    clientId,
+    exportedAt: new Date().toISOString(),
+    edition: doc.id,
+    date: doc.date,
+    results: protocolResults(rows, latest),
+    records: current,
+    previous: records.filter((entry) => !active.has(entry)),
+  }
+}
+
 const timestamp = (x) => x === null || (typeof x === "string" && Number.isFinite(Date.parse(x)))
 const identifier = (x) => typeof x === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x)
 
@@ -746,8 +781,9 @@ export function readProtocol(data, doc, input) {
     !timestamp(input.exportedAt)
   )
     throw Error()
-  const { plans, rows } = prepareChecks(doc, true)
-  const { latest } = reviewEntries(data, doc, plans, rows, [])
+  const { rows } = prepareChecks(doc, true)
+  const { tasks } = planIndex(doc.checks)
+  const latest = revisionsFor(data)
   const expected = new Map(protocolResults(rows, latest).map((r) => [r.id, r]))
   const revisions = new Map()
   const imported = new Map()
@@ -757,10 +793,7 @@ export function readProtocol(data, doc, input) {
       ["H02", "S03"].includes(base?.rule) &&
       base.model !== "local" &&
       !r.pending &&
-      plans
-        .flatMap((p) => p.tasks)
-        .find((t) => t.id === r.id)
-        ?.parts?.some((p) => p.location === r.target)
+      tasks.get(r.id)?.task.parts?.some((p) => p.location === r.target)
     if (
       !base ||
       typeof r.revision !== "string" ||
@@ -792,7 +825,7 @@ export function readProtocol(data, doc, input) {
   }
   if (expected.size) throw Error()
   const active = prepareChecks(doc, true, new Map(), imported)
-  const { byId } = reviewEntries(data, doc, active.plans, active.rows, [])
+  const { byId } = reviewEntries(data, doc, active.rows)
   // An explicitly open decision takes precedence over an archived rating for the same task.
   const archived = new Set(input.previous.map((entry) => entry.finding.id))
   const records = [],
@@ -876,7 +909,24 @@ export function workList(doc, rows, { chapter, rule, status, group }, { byId, or
     const i = ids.indexOf(id)
     return ids.length === 1 && i === 0 ? undefined : (ids[i + 1] ?? ids[0])
   }
-  return { scope, counts: resultMetrics(scope), visible, total: work.length, ids, next }
+  const retryRule = ruleDefinitions[rule]?.mode === "local" && status === "finding" && !work.length
+  const selected = new Set((retryRule ? scope : visible).map((r) => r.id))
+  const modelsByRule = new Map()
+  for (const { rule, direct, model } of scope) {
+    if (direct || !model) continue
+    if (!modelsByRule.has(rule)) modelsByRule.set(rule, new Set())
+    modelsByRule.get(rule).add(model)
+  }
+  return {
+    scope,
+    counts: resultMetrics(scope),
+    visible,
+    total: work.length,
+    ids,
+    next,
+    selected,
+    modelsByRule,
+  }
 }
 
 // Keep the public module interface stable.
