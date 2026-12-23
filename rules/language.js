@@ -155,7 +155,31 @@ export function languageTasks({ source, document, lines }, exclusions) {
 
 // Retain structured definitions before expandDocument flattens them into paragraphs.
 function terminology(document, sources) {
-  const definitions = new Map()
+  const definitions = new Map(),
+    references = new Map()
+  function glossary(label, meaning, section, location) {
+    if (!/\p{L}{2}/u.test(meaning) || label === meaning.trim()) return
+    const text = label + " | " + meaning
+    const key = label.replace(/^(?:[A-ZÄÖÜ]\.){2,}[A-ZÄÖÜ]?$/u, (m) => m.replaceAll(".", ""))
+    record(key, text, section, location)
+    const optional = key.match(/^\(([A-Z]+)\)([A-Z]+)$/u)
+    if (optional) {
+      record(optional[1] + optional[2], text, section, location)
+      record(optional[2], text, section, location)
+    }
+    const prefix = key.match(/^([A-ZÄÖÜ]{3,6})-/u)?.[1]
+    if (prefix && initials(meaning.match(/^\s*\(([^)]+)\)/u)?.[1] ?? "") === prefix)
+      record(prefix, text, section, location)
+    const ref = key.match(/^([A-Z]{3,6}) (?:[A-Z]+ )?\d[\d.-]*$/u)
+    if (ref) references.set(key, { section, location, text })
+  }
+  function initials(text) {
+    return text
+      .match(/\p{L}+/gu)
+      ?.map((w) => w[0])
+      .join("")
+      .toUpperCase()
+  }
   function record(term, text, section, location) {
     if (!term || !/\p{L}{2}/u.test(text) || text.trim() === term) return
     const entries = definitions.get(term) ?? []
@@ -169,11 +193,18 @@ function terminology(document, sources) {
       page.blocks.forEach((b, i) => {
         if (b.role || b.reviewStatus) return
         const base = blockLocation(s.id, page.pdfPage, page.blockNumbers?.[i] ?? i + 1)
-        if (b.type === "definition") record(b.term.trim(), b.definition.map(cellText).join(" "), s.id, base)
-        if (b.tableRole === "abbreviations")
+        if (b.type === "definition") glossary(b.term.trim(), b.definition.map(cellText).join(" "), s.id, base)
+        if (
+          b.tableRole === "effectiveList" &&
+          /^[A-Z]{3,6}$/u.test(s.id) &&
+          initials((s.title ?? "").replace(/\b(?:of|the|der|des)\b/giu, "")) === s.id &&
+          b.rows.some((row, j) => !b.deletedRows?.includes(j + 1) && cellText(row[0]) === s.id)
+        )
+          record(s.id, s.title, s.id, base)
+        if (["abbreviations", "definitions"].includes(b.tableRole))
           b.rows.forEach((row, j) => {
             if (!b.deletedRows?.includes(j + 1))
-              record(
+              glossary(
                 cellText(row[0]).trim(),
                 row.slice(1).map(cellText).join(" "),
                 s.id,
@@ -186,7 +217,7 @@ function terminology(document, sources) {
   }
   document.sections.forEach(visit)
   const ambiguous = new Map()
-  function explain(term, phrase, source, before) {
+  function explain(term, phrase, source, before, explicit = true) {
     const words = phrase.trim().split(/[\s-]+/u)
     const last = words.at(-1)
     const initials = (before ? words.slice(-term.length) : words)
@@ -202,13 +233,23 @@ function terminology(document, sources) {
     }
     const compound = matches(last) || (phrase.includes("-") && matches(compact))
     if (initials === term || compound) record(term, source.text, source.section, source.location)
-    else if (/\p{Ll}{2}/u.test(phrase) && !ambiguous.has(term)) ambiguous.set(term, source)
+    else if (explicit && /\p{Ll}{2}/u.test(phrase) && !ambiguous.has(term)) ambiguous.set(term, source)
   }
   for (const source of sources) {
     const { text } = source
-    for (const hit of text.matchAll(/\(([A-ZÄÖÜ]{3,6})\)|\[([A-ZÄÖÜ]{3,6})\]/gu)) {
+    // A comma or trailing acronym alone is insufficient without matching initials.
+    for (const hit of text.matchAll(/(?:,\s*|\s+)([A-ZÄÖÜ]{3,6})(?=,|\))/gu)) {
+      const phrase = text
+        .slice(0, hit.index)
+        .split(/[^\p{L} -]/u)
+        .at(-1)
+        .trim()
+      if (initials(phrase)?.endsWith(hit[1]) && /\p{Ll}/u.test(phrase))
+        record(hit[1], text, source.section, source.location)
+    }
+    for (const hit of text.matchAll(/\(([A-ZÄÖÜ]{3,6})s?((?:\/[A-ZÄÖÜ]{2,6}s?)*)\)|\[([A-ZÄÖÜ]{3,6})\]/gu)) {
       explain(
-        hit[1] ?? hit[2],
+        hit[1] ?? hit[3],
         text
           .slice(0, hit.index)
           .trim()
@@ -216,6 +257,7 @@ function terminology(document, sources) {
           .at(-1),
         source,
         true,
+        !hit[2],
       )
     }
     for (const [, term, meaning] of text.matchAll(
@@ -223,38 +265,96 @@ function terminology(document, sources) {
     ))
       explain(term, meaning, source, false)
   }
-  return { definitions, ambiguous }
+  return { definitions, ambiguous, references }
+}
+
+// Determine scope per occurrence. A later use in prose can still require a definition.
+function contextReason(term, left, right, column, company) {
+  if (term === company && /^(?:contract|vertrag|reference)$/iu.test(column))
+    return "Firmenkennung im zugehörigen Vertrag oder Verweis."
+  if (
+    /^(?:software|product|produkt|anwendung)\s*:?\s*$/iu.test(left.trim()) ||
+    /^\s+(?:software|application|Anwendung)\b/iu.test(right)
+  )
+    return "Ausdrückliche Software- oder Produktbezeichnung."
+  if (
+    /^(?:company|facility|operator\/owner\b.*|firma|unternehmen|hersteller|name|revised by|bearbeiter|contact|kontakt)$/iu.test(
+      column,
+    ) ||
+    /^\s+(?:\p{Lu}[\p{L}.-]+ ){0,2}(?:GmbH|AG|Ltd|Inc)\b/u.test(right)
+  )
+    return "Firmen- oder Namensangabe."
+  if (/^(?::\s+\p{Lu}\p{Ll}+\s+\p{Lu}\p{Ll}+)/u.test(right) && !left.trim()) return "Kürzel mit Namensangabe."
+  if (
+    /^(?:AC Types?|Aircraft Types?|Baumuster|Muster|Type|Kennzeichen|Registration)$/iu.test(column) ||
+    (/^[-‐‑]\s*[A-Z]?\d{2,}/u.test(right) &&
+      (/(?:\b\p{Lu}[\p{L}-]+ |^|,\s*)$/u.test(left) ||
+        /(?:S\/N|model|type|Muster|Kennzeichen|numbered|Nummer)\s*:?\s*$/iu.test(left) ||
+        /(?:addition of|Aufnahme von)\s+$/iu.test(left)))
+  )
+    return "Muster- oder Kennzeichenangabe."
+  if (
+    /\b(?:Teil|Part|Subpart|Abschnitt|Section|Kapitel|Chapter)[ -]$/iu.test(left) ||
+    /^\s+Form(?:ular)?\s+(?:One\b|\d)/iu.test(right) ||
+    /^\s+(?:[A-Z]{2,3} )?\d{3,5}(?:[-:]\d+|[-‐‑]\p{L}+|\b(?=[.,;)]|$))/u.test(right) ||
+    (/^\s+\d{3,5}/u.test(right) && /\b[A-Z]{2,3} $/u.test(left))
+  )
+    return "Regelwerks-, Norm- oder Formularverweis."
+  return null
 }
 
 // Opt-in trial. One decision per short form and edition, never across editions.
 function abbreviationTasks(document, sources, exclusions) {
-  const { definitions, ambiguous } = terminology(document, sources)
-  const uses = new Map()
+  const { definitions, ambiguous, references } = terminology(document, sources)
+  const uses = new Map(),
+    skipped = new Map()
   const mixed = new Set()
   for (const { text } of sources)
     for (const [word] of text.matchAll(/(?<![\p{L}\p{N}])[A-Za-zÄÖÜäöü][a-zäöü]{2,5}(?![\p{L}\p{N}])/gu))
       mixed.add(word.toUpperCase())
-  for (const { section, location, text } of sources) {
+  for (const { section, location, text, context } of sources) {
     const clean = text.replace(
       /https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"|\b[A-Z]{1,2}-[A-Z]{3,5}\b|\b[A-ZÄÖÜ]{2,}(?:\s+[A-ZÄÖÜ]{2,}){2,}\b/gu,
       " ",
     )
-    for (const part of clean.split("|")) {
+    const columns = context?.split("|") ?? []
+    const parts = clean.split("|")
+    const company =
+      parts[columns.findIndex((c) => /^(?:company|firma|unternehmen)$/iu.test(c.trim()))]?.trim()
+    for (const [i, part] of parts.entries()) {
       if (!/\p{Ll}{2}/u.test(part)) continue
-      for (const [term] of part.matchAll(/(?<![\p{L}\p{N}_.])[A-ZÄÖÜ]{3,6}(?![\p{L}\p{N}_]|\.[\p{L}\d])/gu)) {
+      for (const match of part.matchAll(/(?<![\p{L}\p{N}_.])[A-ZÄÖÜ]{3,6}(?![\p{L}\p{N}_]|\.[\p{L}\d])/gu)) {
+        const term = match[0]
         if (
           /^M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/u.test(term) ||
           term === document.organization?.code?.toUpperCase()
         )
           continue
-        if (!uses.has(term)) uses.set(term, { section, location, text })
+        const left = part.slice(0, match.index),
+          right = part.slice(match.index + term.length)
+        const use = { section, location, text }
+        const suffix = right.match(/^ (?:[A-Z]+ )?\d+(?:[.-]\d+)*\b/u)?.[0]
+        const ref = suffix && references.get(term + suffix)
+        const reason = contextReason(
+          term,
+          left,
+          right,
+          parts.length === columns.length ? columns[i]?.trim() : "",
+          company,
+        )
+        if (reason && !ref) {
+          if (!skipped.has(term)) skipped.set(term, { rule: "S03", term, reason, sources: [use] })
+          continue
+        }
+        if (!uses.has(term) || uses.get(term).ref) uses.set(term, { use, ref })
       }
     }
   }
   const rule = "S03",
     tasks = []
-  for (const [term, use] of uses) {
-    const evidence = definitions.get(term)?.[0]
+  for (const [term, entry] of skipped) if (!uses.has(term)) exclusions.push(entry)
+  for (const [term, { use, ref }] of uses) {
+    const evidence = definitions.get(term)?.[0] ?? ref
     if (!evidence && mixed.has(term)) {
       exclusions.push({
         rule,
@@ -278,7 +378,7 @@ function abbreviationTasks(document, sources, exclusions) {
       ? "„" + term + "“ ist im Handbuch erläutert."
       : "„" +
         term +
-        "“ wird verwendet. In den geprüften Definitionen, Abkürzungstabellen und Klammerzusätzen fehlt eine zugehörige Erklärung."
+        "“ wird verwendet. In den geprüften Verzeichnissen und Textstellen wurde keine zugehörige Erklärung erkannt."
     tasks.push({
       id: [document.id, rule, use.section, term].join("/"),
       rule,
