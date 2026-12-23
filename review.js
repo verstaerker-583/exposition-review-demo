@@ -61,7 +61,7 @@ const DIMENSIONS = [
 ].map(([dimension, group, id, label, mode]) => ({ dimension, group, id, label, ...(mode && { mode }) }))
 
 const RULES = { ...GAPS, ...DISCONTINUITIES, ...LINKS, ...CONTRADICTIONS }
-const RULE_MODES = Object.freeze({
+export const RULE_MODES = Object.freeze({
   ...CONTRADICTION_MODES,
   ...LINK_MODES,
   ...GAP_MODES,
@@ -696,13 +696,21 @@ export function publicReview({ dimensions, rules, documents }) {
   }
 }
 
-export function prepareChecks(doc, includeModel = false, session = new Map(), imported = null) {
+export function prepareChecks(
+  doc,
+  includeModel = false,
+  session = new Map(),
+  imported = null,
+  disabled = new Set(),
+) {
   const saved = imported ?? new Map(doc.reviews.flatMap((s) => s.records).map((r) => [r.id, r]))
   const rows = [],
     requests = [],
     plans = unpackPlans(doc.checks)
   for (const plan of plans) {
-    const tasks = plan.tasks.filter((t) => includeModel || RULE_MODES[t.rule] === "local")
+    const tasks = plan.tasks.filter(
+      (t) => !disabled.has(t.rule) && (includeModel || RULE_MODES[t.rule] === "local"),
+    )
     const unresolved = tasks.filter((t) => !session.has(t.id) && !saved.has(t.id))
     const defaults = new Map(
       automaticResults({ ...plan, tasks: unresolved }, [], null, true).map((r) => [r.id, r]),

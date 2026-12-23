@@ -1,5 +1,9 @@
 import { diagram, stopCharts } from "./charts.js"
 const context = {}
+function compareManuals(a, b) {
+  const name = (id) => id.replace(/-[^-]+$/, "")
+  return name(a).localeCompare(name(b), "de")
+}
 function sectionLabel(id, title, short = false) {
   if (!/^[A-Z0-9]$|\d|\./u.test(id)) return title
   return short ? id : id + " " + title
@@ -235,7 +239,7 @@ async function manual(requested) {
     const id = requested || context.edition || editions[0]
     const picker = select(
       "Fassung",
-      editions.map((key) => [key, key]),
+      editions.sort(compareManuals).map((key) => [key, key]),
       id,
       (key) => {
         location.hash = "manual/" + key
@@ -427,6 +431,7 @@ function results() {
   return (pending ??= Promise.all([import("./check.js"), load("review.json")])
     .then(([ui, data]) => {
       if (!Array.isArray(data.documents) || !data.rules) throw Error()
+      data.documents.sort((a, b) => compareManuals(a.id, b.id) || b.date.localeCompare(a.date))
       return [ui, { ...data, runs: [] }]
     })
     .catch((error) => {
@@ -440,7 +445,7 @@ async function render() {
   const hash = location.hash
   const [path, query] = hash.slice(1).split("?")
   const [route, ...selection] = path.split("/")
-  const page = ["manual", "comparison", "protocol"].includes(route) ? route : "check"
+  const page = ["manual", "comparison", "protocol", "catalog"].includes(route) ? route : "check"
   if (page === "manual" && selection[0] && view.firstChild?.dataset?.manual === selection[0]) {
     jump()
     return
@@ -448,6 +453,7 @@ async function render() {
   stopCharts()
   title.textContent = {
     manual: "Handbuch",
+    catalog: "Regelkatalog",
     check: "Prüfen",
     comparison: "Vergleichen",
     protocol: "Prüfprotokoll",

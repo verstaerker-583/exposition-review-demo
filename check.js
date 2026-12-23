@@ -1,4 +1,5 @@
 import {
+  RULE_MODES,
   prepareChecks,
   automaticResults,
   matchesResult,
@@ -23,26 +24,17 @@ let model = "qwen/qwen3.5-27b"
 const section = (text) => text?.split(" · ")[0]
 const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 4 }) + " USD"
 
-const EDITION_KEY = "exposition-review.edition"
-function defaultEdition(documents) {
-  const latest = documents.reduce((latest, d) => (d.date > latest.date ? d : latest)).id
-  if (new URLSearchParams(location.search).has("start")) {
-    history.replaceState(null, "", location.pathname)
-    return latest
-  }
-  try {
-    const saved = localStorage.getItem(EDITION_KEY)
-    if (documents.some((d) => d.id === saved)) return saved
-  } catch {
-    // Storage is optional.
-  }
-  return latest
+const RULE_KEY = "exposition-review.disabledRules"
+const disabled = new Set()
+const restart = new URLSearchParams(location.search).has("start")
+if (restart) history.replaceState(null, "", location.pathname)
+try {
+  if (restart) localStorage.removeItem(RULE_KEY)
+  else for (const code of JSON.parse(localStorage.getItem(RULE_KEY) ?? "[]")) disabled.add(code)
+} catch {
+  // Selection works in memory when storage is unavailable.
 }
-
-function compareEditions(a, b) {
-  const manual = (id) => id.replace(/-[^-]+$/, "")
-  return manual(a.id).localeCompare(manual(b.id), "de") || b.date.localeCompare(a.date)
-}
+const methods = { local: "Lokal", mixed: "Lokal + KI", model: "KI" }
 
 const overview = (status) => ["", "clear", "pending"].includes(status)
 function resultSelection(status) {
@@ -68,46 +60,41 @@ const metrics = {
 const capabilities = {
   C01: [
     "Widersprüchliche Angaben",
-    "48",
     "Widersprechen sich Werte, Fristen oder Zuordnungen für denselben Sachverhalt?",
     "Schwerpunkt sind Empfänger, Versandwege und Fristen.",
   ],
   C02: [
     "Widersprüchliche Vorgaben",
-    "45",
     "Schließen sich Zuständigkeiten, Befugnisse oder Verfahrensvorgaben unter denselben Bedingungen aus?",
+    "Berücksichtigt werden auch Delegationen, Vertretungen und ergänzende Bedingungen. Unterschiedliche Vorgaben für unterschiedliche Voraussetzungen sind miteinander vereinbar.",
   ],
   C03: [
     "Fehlendes Verweisziel",
-    "08",
     "Gibt es den genannten Abschnitt in dieser Fassung?",
     "Bei mehrdeutigen Formularnummern bleibt das Ziel offen.",
   ],
   C04: [
     "Unpassendes Verweisziel",
-    "51",
     "Enthält der Zielabschnitt die angekündigte Information oder das benötigte Verfahren?",
+    "Maßgeblich ist die im Ausgangstext angekündigte Information. Eine bloße thematische Übereinstimmung genügt nicht.",
   ],
   H01: [
     "Unvollständige Angaben",
-    "18",
     "Stimmt die Zahl der angekündigten Listeneinträge und Diagramme? Sind die angekündigten Tabellenfelder ausgefüllt?",
+    "Maßgeblich sind die ausdrücklichen Ankündigungen im Handbuch. Untergliederungen von Listen und verknüpfte Fortsetzungen von Diagrammen werden berücksichtigt.",
   ],
   H02: [
     "Fehlende Zahlenwerte",
-    "20",
     "Fehlen erforderliche Zahlenwerte oder bleibt ein Grenzwert ohne Zuordnung?",
     "Geprüft werden kurze, ausdrücklich vollständige Fallunterscheidungen. Zuständigkeiten sind ausgenommen.",
   ],
   H03: [
     "Unterbrochene Prozesspfade",
-    "23",
     "Sind alle Schritte im bestätigten Diagramm erreichbar? Fehlen Ausgänge oder bleiben Anschlüsse offen?",
     "Geprüft werden kurze Diagramme mit Schleifen, fehlendem Nein-Zweig oder vorgeschriebenem Rückweg.",
   ],
   H04: [
     "Unklare Prozessübergänge",
-    "26",
     "Sind die Voraussetzungen für den nächsten Schritt auch auf alternativen Wegen erfüllt?",
     "Die lokale Prüfung umfasst kurze Genehmigungsabläufe ohne Diagramme.",
   ],
@@ -178,7 +165,7 @@ function bookFor(doc) {
 }
 
 function prepared(doc) {
-  return prepareChecks(doc, state.includeModel, session, bookFor(doc).imported)
+  return prepareChecks(doc, state.includeModel, session, bookFor(doc).imported, disabled)
 }
 function openFinding(entry) {
   Object.assign(state, {
@@ -264,7 +251,7 @@ export function check({
     Object.assign(state, resultSelection(edition))
   if (!edition && known(context.edition) && state.edition !== context.edition)
     Object.assign(state, { edition: context.edition, chapter: "", rule: "", focus: "", filter: "" })
-  state.edition ||= defaultEdition(data.documents)
+  state.edition ||= data.documents.reduce((latest, d) => (d.date > latest.date ? d : latest)).id
   const root = node("div")
   root.className = "checks " + page
   view.append(root)
@@ -282,15 +269,54 @@ export function check({
   }
   function draw(message = "") {
     const { edition, includeModel } = state
-    if (context.edition !== edition || !root.childElementCount) {
-      context.edition = edition
-      try {
-        localStorage.setItem(EDITION_KEY, edition)
-      } catch {
-        // The current URL still retains the selection.
-      }
-    }
+    context.edition = edition
     const doc = data.documents.find((d) => d.id === edition)
+    if (page === "catalog") {
+      let group
+      for (const area of data.dimensions) {
+        const codes = doc.reviews.find((r) => r.subdimension === area.id)?.rules
+        if (!codes?.length) continue
+        if (group !== area.group) root.append(node("h2", (group = area.group)))
+        root.append(node("h3", area.label))
+        for (const code of codes) {
+          const [name, question, note] = capabilities[code]
+          const mode = RULE_MODES[code]
+          const box = node("input")
+          box.type = "checkbox"
+          box.value = code
+          box.checked = !disabled.has(code)
+          box.setAttribute("aria-label", code + " · " + name)
+          const link = node("a", code + " · " + name)
+          const url = route("check", {
+            edition,
+            rule: code,
+            ...resultSelection(""),
+            includeModel: includeModel || mode !== "local",
+          })
+          if (box.checked) link.href = url
+          box.onchange = () => {
+            if (box.checked) {
+              disabled.delete(code)
+              link.href = url
+            } else {
+              disabled.add(code)
+              link.removeAttribute("href")
+            }
+            try {
+              localStorage.setItem(RULE_KEY, JSON.stringify([...disabled]))
+            } catch {
+              if (!warning.isConnected) root.prepend(warning)
+            }
+          }
+          root.append(
+            node("h4", box, link, node("small", methods[mode])),
+            node("p", question),
+            node("p", node("em", note)),
+          )
+        }
+      }
+      return
+    }
     const outline = flatten(doc.outline)
     const index = new Map(outline.map(([id], i) => [id, i]))
     function locationLabel(value) {
@@ -344,7 +370,11 @@ export function check({
     controls.className = "checkFilters"
     root.replaceChildren()
     root.append(controls, bar)
-    if (message) root.append(node("p", message))
+    if (message) {
+      const error = node("p", message)
+      error.setAttribute("role", "alert")
+      root.append(error)
+    }
     if (page === "comparison") {
       state.rule = state.focus = ""
       syncRoute()
@@ -357,7 +387,7 @@ export function check({
           (status) => change(resultSelection(status)),
         ),
       )
-      const documents = [...data.documents].sort(compareEditions)
+      const documents = data.documents
       const sets = documents.map((d) => filterChecks(d, prepared(d).rows, { chapter }))
       const matrix = []
       for (const area of data.dimensions) {
@@ -395,7 +425,7 @@ export function check({
     }
     const { plans, rows, requests: jobs } = prepared(doc)
     const entriesForDoc = reviewEntries(data, doc, plans, rows, book.records)
-    const { sources, latest, current, byId } = entriesForDoc
+    const { sources, current, byId } = entriesForDoc
     const focused = byId.get(state.focus)
     if (page === "check" && focused && focused.rating !== "open" && !state.group) state.group = "chapter"
     const { group } = state
@@ -443,7 +473,7 @@ export function check({
           chapter: "",
           includeModel: input.results.some((r) => r.model && r.model !== "local"),
         })
-        draw("Protokoll importiert.")
+        draw()
       } catch {
         draw("Import abgelehnt. Datei, Fassung oder Regelstand unpassend.")
       }
@@ -528,7 +558,13 @@ export function check({
       return
     }
 
-    if (state.rule && !rows.some((r) => r.rule === state.rule)) state.rule = ""
+    if (
+      state.rule &&
+      (!Object.hasOwn(RULE_MODES, state.rule) ||
+        disabled.has(state.rule) ||
+        (!includeModel && RULE_MODES[state.rule] !== "local"))
+    )
+      state.rule = ""
     syncRoute()
     const { rule } = state
     const scope = filterChecks(doc, rows, { chapter, rule })
@@ -550,15 +586,15 @@ export function check({
         (group) => change({ group, focus: "" }),
       ),
     )
-    if (rule) {
-      const reset = button("Regel " + rule + " ×", () => change({ rule: "", focus: "" }))
-      reset.className = "ruleFilter"
-      reset.title = "Regelfilter entfernen"
-      controls.append(reset)
-    }
     const { counts, visible, total, ids, next } = workList(doc, scope, { status, group }, entriesForDoc)
     const summary = node("div")
     summary.className = "actions metrics"
+    if (rule) {
+      const reset = button("Regel " + rule, () => change({ rule: "", focus: "" }))
+      reset.className = "ruleFilter secondary"
+      reset.title = "Regelfilter entfernen"
+      summary.append(reset)
+    }
     for (const [key, name] of Object.entries(metrics)) {
       if (!counts[key] && key !== status) continue
       const label = name + " · " + counts[key]
@@ -672,13 +708,13 @@ export function check({
 
     function details(item) {
       const { code } = item
-      const [, batch, question, note] = capabilities[code]
+      const [, question, note] = capabilities[code]
       const box = node("details", node("summary", "Prüfdetails · " + code), node("p", question))
       box.className = "ruleText"
-      const method = { local: "Lokal", mixed: "Lokal + KI", model: "KI" }[item.mode]
+      const method = methods[item.mode]
       const models = new Set(scope.filter((r) => r.rule === code && !r.direct && r.model).map((r) => r.model))
       box.append(node("small", [method, ...models].join(" · ")))
-      if (note && latest(code)?.batch === batch) box.append(node("p", note))
+      box.append(node("p", node("em", note)))
       if (!rule) {
         const link = node("a", "Nur diese Regel")
         link.href = route("check", { ...state, rule: code, focus: "" })
@@ -787,7 +823,7 @@ export function check({
       }
       if (!remote.length) {
         runLocal()
-        draw(direct.length + " lokal geprüft.")
+        draw()
         return
       }
       const dialog = node(
@@ -910,7 +946,7 @@ export function check({
           for (const result of results) session.set(result.id, result)
           dialog.close()
           if (status === "pending") Object.assign(state, resultSelection(""))
-          draw("Modellprüfung abgeschlossen. Ergebnisse gelten für diese Sitzung.")
+          draw()
         } catch {
           if (!dialog.isConnected || !dialog.open || abort.signal.aborted) return
           const job = remote[results.length]

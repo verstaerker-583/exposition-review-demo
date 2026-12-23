@@ -103,7 +103,7 @@ label {
   gap: 4px;
 }
 select,
-input,
+input:not([type="checkbox"]),
 textarea {
   font:
     16px system-ui,
@@ -277,9 +277,9 @@ textarea {
   }
   nav {
     width: 100%;
-    justify-content: space-between;
-    gap: 4px;
-    font-size: clamp(12px, 3.55vw, 15px);
+    justify-content: center;
+    gap: 0 16px;
+    font-size: 14px;
   }
   nav a {
     padding: 10px 0;
@@ -313,6 +313,29 @@ textarea {
   .metrics button {
     flex: auto;
   }
+}
+.catalog h4 {
+  padding-inline-start: 28px;
+  margin: 1.25em 0 0;
+}
+.catalog input {
+  accent-color: var(--green);
+  width: 1.25rem;
+  height: 1.25rem;
+  vertical-align: middle;
+  margin: 0 8px 0 -28px;
+}
+.catalog a:not([href]) {
+  color: var(--muted);
+}
+.catalog p {
+  margin: 4px 0;
+  max-width: 80ch;
+}
+.catalog small {
+  display: inline;
+  white-space: nowrap;
+  margin-left: 8px;
 }
 .protocol table {
   table-layout: fixed;
