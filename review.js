@@ -164,9 +164,6 @@ export function responseFormat(task) {
         ? termFields(task)
         : ["H02", "S03"].includes(task.rule) && task.parts
           ? {
-              ...(task.relevance && {
-                need: { type: "string", enum: ["required", "optional", "uncertain"] },
-              }),
               proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] },
             }
           : task.relations
@@ -274,7 +271,7 @@ function planFor(
       plan.tasks = languageTasks(
         input,
         plan.exclusions,
-        ["context", "relevance", "screened"].includes(abbreviations) ? abbreviations : false,
+        ["context", "screened"].includes(abbreviations) ? abbreviations : false,
         positive,
       )
       if (terminology) {
@@ -898,12 +895,7 @@ export function reviewEntries(data, doc, plans, rows, records) {
     }
     return list
   }
-  const runs = new Map()
-  for (const r of data.runs) {
-    if (r.basis !== "blind" || r.mode !== "rules") continue
-    const prior = runs.get(r.rule)
-    if (!prior || Number(r.batch) > Number(prior.batch)) runs.set(r.rule, r)
-  }
+  const runs = new Map(data.runs.map((r) => [r.rule, r]))
   // A newer blind trial may use a different mode from the published checks.
   const latest = (code) =>
     doc.activeRevisions?.[code] ? { commit: doc.activeRevisions[code] } : runs.get(code)
