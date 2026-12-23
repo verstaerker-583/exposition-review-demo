@@ -66,7 +66,21 @@ const DIMENSIONS = [
   ...(mode && { mode }),
 }))
 
-export const ruleDefinitions = { ...GAPS, ...DISCONTINUITIES, ...LANGUAGE, ...LINKS, ...CONTRADICTIONS }
+const modules = {
+  contradictions: CONTRADICTIONS,
+  missingLinks: LINKS,
+  gaps: GAPS,
+  discontinuities: DISCONTINUITIES,
+  language: LANGUAGE,
+}
+export const ruleDefinitions = Object.fromEntries(
+  DIMENSIONS.flatMap(({ dimension, id }) =>
+    Object.entries(modules[id] ?? {}).map(([code, rule]) => [code, { ...rule, dimension, subdimension: id }]),
+  ),
+)
+export function rulesFor(id) {
+  return Object.keys(modules[id] ?? {})
+}
 
 // The published dataset and protocol keep a plain text description per rule.
 export const rules = Object.fromEntries(
@@ -237,12 +251,11 @@ function planFor(
     dimension,
     subdimension,
     sections: input.sections.slice(),
-    rules: [],
+    rules: rulesFor(subdimension),
     tasks: [],
   }
   switch (subdimension) {
     case "contradictions":
-      plan.rules = ["C01", "C02"]
       if (structured) plan.quantities = {}
       plan.tasks = comparisons(input, structured, plan.quantities)
       break
@@ -250,14 +263,13 @@ function planFor(
       const diagrams = diagramSegments || diagramRelations
       if ((diagrams && (segmented || split)) || (diagramSegments && diagramRelations))
         throw Error("Getrennte Verweisprotokolle erforderlich")
-      plan.rules = ["C03", "C04"]
       if (diagramRelations) plan.graphs = {}
       plan.tasks = linkTasks(input, segmented || split, diagrams, plan.graphs)
       if (split) return splitLinks(plan)
       break
     }
     case "language":
-      plan.rules = abbreviations ? ["S01", "S03"] : ["S01"]
+      if (!abbreviations) plan.rules = ["S01"]
       if (abbreviations) plan.exclusions = []
       plan.tasks = languageTasks(
         input,
@@ -271,11 +283,9 @@ function planFor(
       }
       break
     case "gaps":
-      plan.rules = ["H01", "H02"]
       plan.tasks = gapTasks(input)
       break
     case "discontinuities":
-      plan.rules = ["H03", "H04"]
       plan.tasks = transitionTasks(input)
       break
   }

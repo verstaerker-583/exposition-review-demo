@@ -19,58 +19,46 @@ export const RULES = {
 
 let spellings, exceptions
 
-function csv(text, first, second) {
-  const [headers, ...rows] = text
-    .trim()
-    .split(/\r?\n/u)
-    .map((line) =>
-      line.split(";").map((cell) =>
-        cell
-          .trim()
-          .replace(/^"([^"]*)"$/u, "$1")
-          .trim(),
-      ),
-    )
-  if (
-    headers.length < 2 ||
-    headers[0] !== first ||
-    headers.slice(1).some((label, i) => label !== second(i)) ||
-    rows.some((row) => row.length !== headers.length || !row[0] || !row.slice(1).some(Boolean))
-  )
-    throw Error("Ungültige CSV-Tabelle · " + first)
-  return { headers, rows }
-}
-
-export function loadLanguageLists(words, phrases) {
-  const S01 = csv(words, "Korrekt", (i) => "Abweichend " + (i + 1))
-  const S03 = csv(phrases, "Abkürzung", (i) => (i === 0 ? "Wortverbindung" : null))
+export function loadLanguageLists(words, groups) {
   const seen = new Set(),
     variants = new Map(),
-    groups = new Map()
-  for (const [correct, ...alternatives] of S01.rows) {
-    for (const word of [correct, ...alternatives.filter(Boolean)]) {
+    terms = new Set()
+  for (const { correct, variants: forms } of words) {
+    if (!Array.isArray(forms) || !forms.length) throw Error("Schreibvarianten fehlen")
+    for (const word of [correct, ...forms]) {
       const key = word.toLowerCase()
       if (!/^[\p{L}\p{M}\p{N}_]+(?:-[\p{L}\p{M}\p{N}_]+)*$/u.test(word) || seen.has(key))
-        throw Error("Ungültiger oder doppelter Eintrag in spellings.csv · " + word)
+        throw Error("Ungültige oder doppelte Schreibweise · " + word)
       seen.add(key)
       if (word !== correct) variants.set(key, correct)
     }
   }
-  for (const [term, phrase] of S03.rows) {
-    const list = groups.get(term) ?? []
+  for (const { term, phrases } of groups) {
     if (
       !/^[A-Z]{3,6}$/u.test(term) ||
-      !phrase.split(/[ -]/u).includes(term) ||
-      phrase === term ||
-      list.includes(phrase)
+      terms.has(term) ||
+      !Array.isArray(phrases) ||
+      !phrases.length ||
+      new Set(phrases).size !== phrases.length ||
+      phrases.some((text) => text.trim() !== text || text === term || !text.split(/[ -]/u).includes(term))
     )
-      throw Error("Ungültiger oder doppelter Eintrag in exceptions.csv · " + phrase)
-    list.push(phrase)
-    groups.set(term, list)
+      throw Error("Ungültige oder doppelte Ausnahme · " + term)
+    terms.add(term)
   }
   spellings = variants
-  exceptions = Array.from(groups, ([term, phrases]) => ({ term, phrases }))
-  return { S01: { title: "Schreibweisen", ...S01 }, S03: { title: "Ausnahmen", ...S03 } }
+  exceptions = groups
+  return {
+    S01: {
+      title: "Schreibweisen",
+      headers: ["Korrekt", "Abweichend"],
+      rows: words.map(({ correct, variants }) => [correct, variants.join(", ")]),
+    },
+    S03: {
+      title: "Ausnahmen",
+      headers: ["Abkürzung", "Wortverbindungen"],
+      rows: groups.map(({ term, phrases }) => [term, phrases.join(", ")]),
+    },
+  }
 }
 
 function collect(document, lines) {

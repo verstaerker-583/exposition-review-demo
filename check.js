@@ -1,5 +1,7 @@
 import {
   ruleDefinitions,
+  dimensions,
+  rulesFor,
   prepareChecks,
   automaticResults,
   ruleEnabled,
@@ -170,6 +172,62 @@ export function markFindings(manual, nodes, data, node) {
   }
 }
 
+export function catalog({ context, view, node, table, lists }) {
+  const root = node("div")
+  root.className = "checks catalog"
+  view.replaceChildren(root)
+  const warning = node("p", "Änderungen im Browser nicht gespeichert.")
+  warning.setAttribute("role", "alert")
+  let group
+  for (const area of dimensions) {
+    const codes = rulesFor(area.id)
+    if (!codes.length) continue
+    if (group !== area.group) root.append(node("h2", (group = area.group)))
+    root.append(node("h3", area.label))
+    for (const code of codes) {
+      const { name, question, explanation, mode } = ruleDefinitions[code]
+      const box = node("input")
+      box.type = "checkbox"
+      box.value = code
+      box.checked = !disabled.has(code)
+      box.setAttribute("aria-label", code + " · " + name)
+      const link = node("a", code + " · " + name)
+      const url = route("check", {
+        edition: context.edition || state.edition,
+        chapter: state.chapter,
+        rule: code,
+        ...resultSelection("auto"),
+        includeModel: state.includeModel,
+      })
+      if (box.checked) link.href = url
+      box.onchange = () => {
+        if (box.checked) {
+          disabled.delete(code)
+          link.href = url
+        } else {
+          disabled.add(code)
+          link.removeAttribute("href")
+        }
+        try {
+          localStorage.setItem(RULE_KEY, JSON.stringify([...disabled]))
+        } catch {
+          if (!warning.isConnected) root.prepend(warning)
+        }
+      }
+      root.append(
+        node("h4", box, link, node("small", methods[mode])),
+        node("p", question),
+        node("p", node("em", explanation)),
+      )
+      const list = lists[code]
+      if (list?.rows.length) {
+        root.append(
+          node("details", node("summary", list.title + " · " + code), table(list.headers, list.rows)),
+        )
+      }
+    }
+  }
+}
 export function check({
   context,
   sectionLabel,
@@ -184,9 +242,9 @@ export function check({
   query,
 }) {
   const [edition] = selection
+  const params = new URLSearchParams(query)
   const known = (id) => data.documents.some((d) => d.id === id)
   if (known(edition) || query !== undefined) {
-    const params = new URLSearchParams(query)
     const result = params.get("result")
     const group = params.get("group")
     const rating = params.get("rating")
@@ -244,55 +302,6 @@ export function check({
       }
       return byRule
     }
-    const codesFor = (area) => doc.reviews.find((r) => r.subdimension === area.id)?.rules ?? []
-    if (page === "catalog") {
-      const byRule = rowsByRule(doc, prepareChecks(doc, true, session, bookFor(doc).imported).rows)
-      let group
-      for (const area of data.dimensions) {
-        const codes = codesFor(area)
-        if (!codes.length) continue
-        if (group !== area.group) root.append(node("h2", (group = area.group)))
-        root.append(node("h3", area.label))
-        for (const code of codes) {
-          const { name, question, explanation, mode } = ruleDefinitions[code]
-          const box = node("input")
-          box.type = "checkbox"
-          box.value = code
-          box.checked = !disabled.has(code)
-          box.setAttribute("aria-label", code + " · " + name)
-          const link = node("a", code + " · " + name)
-          const counts = resultMetrics(byRule.get(code) ?? [])
-          const url = ruleLink(code, counts.finding ? "finding" : counts.pending ? "pending" : "")
-          if (box.checked) link.href = url
-          box.onchange = () => {
-            if (box.checked) {
-              disabled.delete(code)
-              link.href = url
-            } else {
-              disabled.add(code)
-              link.removeAttribute("href")
-            }
-            try {
-              localStorage.setItem(RULE_KEY, JSON.stringify([...disabled]))
-            } catch {
-              if (!warning.isConnected) root.prepend(warning)
-            }
-          }
-          root.append(
-            node("h4", box, link, node("small", methods[mode])),
-            node("p", question),
-            node("p", node("em", explanation)),
-          )
-          const list = data.lists[code]
-          if (list?.rows.length) {
-            root.append(
-              node("details", node("summary", list.title + " · " + code), table(list.headers, list.rows)),
-            )
-          }
-        }
-      }
-      return
-    }
     const outline = flatten(doc.outline)
     const index = new Map(outline.map(([id], i) => [id, i]))
     function locationLabel(value) {
@@ -302,6 +311,11 @@ export function check({
         .join(" · ")
     }
     if (!index.has(state.chapter)) state.chapter = ""
+    if (rule && params.get("result") === "auto") {
+      params.delete("result")
+      const counts = resultMetrics(rowsByRule(doc, prepared(doc).rows).get(rule) ?? [])
+      Object.assign(state, resultSelection(counts.finding ? "finding" : counts.pending ? "pending" : ""))
+    }
     const { chapter, status } = state
     function syncRoute() {
       const hash = route(page, state)
@@ -369,7 +383,7 @@ export function check({
       const sets = documents.map((d) => rowsByRule(d, prepared(d).rows))
       const matrix = []
       for (const area of data.dimensions) {
-        for (const code of codesFor(area)) {
+        for (const code of rulesFor(area.id)) {
           if (!sets.some((byRule) => byRule.has(code))) continue
           const cells = sets.map((byRule, i) => {
             const count = comparisonCount(byRule.get(code) ?? [], status)

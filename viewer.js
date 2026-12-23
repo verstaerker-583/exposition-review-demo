@@ -207,10 +207,10 @@ function htmlBlock(b, linked = (text) => [text ?? ""]) {
 
 const manuals = new Map()
 let catalog
-async function load(url, format = "json") {
+async function load(url) {
   const response = await fetch(url, { cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer" })
   if (!response.ok) throw Error("HTTP " + response.status)
-  return response[format]()
+  return response.json()
 }
 const anchor = (edition, id, block) => ["manual", edition, id, block].filter(Boolean).join("/")
 function manualLink(label, id) {
@@ -428,18 +428,13 @@ async function manual(requested) {
 
 let pending
 function results() {
-  return (pending ??= Promise.all([
-    import("./check.js"),
-    load("review.json"),
-    load("spellings.csv", "text"),
-    load("exceptions.csv", "text"),
-  ])
-    .then(([ui, data, words, phrases]) => {
+  return (pending ??= Promise.all([import("./check.js"), load("review.json")])
+    .then(([ui, data]) => {
       if (!Array.isArray(data.documents) || !data.rules) throw Error()
       data.documents.sort((a, b) => b.date.localeCompare(a.date))
       data.latest = data.documents[0].id
       data.documents.sort((a, b) => compareManuals(a.id, b.id))
-      return [ui, { ...data, lists: ui.loadLanguageLists(words, phrases), runs: [] }]
+      return [ui, { ...data, runs: [] }]
     })
     .catch((error) => {
       pending = undefined
@@ -470,6 +465,15 @@ async function render() {
   if (page === "manual") return manual(selection[0])
   view.replaceChildren("Ansicht wird geladen …")
   try {
+    if (page === "catalog") {
+      const [ui, words, phrases] = await Promise.all([
+        import("./check.js"),
+        load("spellings.json"),
+        load("exceptions.json"),
+      ])
+      if (hash !== location.hash) return
+      return ui.catalog({ context, view, node, table, lists: ui.loadLanguageLists(words, phrases) })
+    }
     const [{ check }, data] = await results()
     validation ??= await load("validation.json")
     if (!Array.isArray(validation.runs)) throw Error()
