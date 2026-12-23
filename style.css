@@ -112,9 +112,10 @@ textarea {
   min-width: 0;
   color: var(--ink);
   background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 9px;
+  border: 0;
+  border-bottom: 1px solid var(--muted);
+  border-radius: 0;
+  padding: 9px 2px;
 }
 select {
   contain: paint;
@@ -199,9 +200,10 @@ td {
   text-align: left;
   border-bottom: 1px solid var(--line);
 }
-thead,
-tr:hover {
-  background: var(--soft);
+@media (hover: hover) {
+  tbody tr:hover {
+    background: var(--soft);
+  }
 }
 td a {
   display: block;
@@ -391,7 +393,7 @@ textarea {
 }
 
 .manual article {
-  padding: clamp(12px, 4vw, 48px);
+  padding-block: clamp(12px, 4vw, 48px);
   line-height: 1.65;
 }
 .manual :is(h2, h3, h4, h5, h6) {
@@ -487,7 +489,6 @@ textarea {
 }
 .manual article th {
   overflow-wrap: normal;
-  background: var(--soft);
 }
 .manual figure {
   margin: 16px 0;
@@ -527,7 +528,7 @@ textarea {
   font-weight: 600;
 }
 .comparison .selectedEdition {
-  background: var(--soft);
+  color: var(--ink);
   font-weight: 700;
 }
 .comparison table {
@@ -542,12 +543,12 @@ textarea {
   }
   .comparison tr {
     display: block;
-    padding: 14px;
-    border-bottom: 3px solid var(--line);
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
   }
   .comparison td {
     display: block;
-    padding: 6px;
+    padding: 6px 0;
     border: none;
   }
   .comparison td:first-child {
@@ -560,7 +561,6 @@ textarea {
   .comparison td:nth-child(n + 3) {
     display: flex;
     justify-content: space-between;
-    border-top: 1px solid var(--line);
   }
   .comparison td:nth-child(n + 3)::before {
     content: attr(data-label);
