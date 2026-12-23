@@ -23,6 +23,10 @@ export function requestBody(model, job, format) {
   })
 }
 
+export function requestFits(body) {
+  return new TextEncoder().encode(body).length <= 16000
+}
+
 export function fileStamp(time = new Date()) {
   return new Date(time - time.getTimezoneOffset() * 60000)
     .toISOString()
@@ -32,6 +36,7 @@ export function fileStamp(time = new Date()) {
 }
 
 export async function complete(body, key, signal, log) {
+  if (!requestFits(body)) throw RangeError("Auftrag zu groß")
   const request = JSON.parse(body)
   const timestamp = new Date().toISOString()
   const entry = { timestamp, taskId: JSON.parse(request.messages[0].content).id, request }

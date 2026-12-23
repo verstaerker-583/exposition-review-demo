@@ -425,12 +425,79 @@ export function modelTasks(checks) {
   return planIndex(checks).plans.flatMap((p) => p.tasks.filter((t) => !t.verdict))
 }
 
-export function importModelResults(checks, records, model, keyFor) {
-  const tasks = indexById(modelTasks(checks))
+function matchesEvidence(task, base, row) {
+  if (row.location === base.location && row.target === base.target) return true
+  if (row.pending || task.verdict || !task.parts || typeof row.target !== "string") return false
+  if (task.rule === "H04") {
+    const locations = new Set([task.source, ...task.parts, ...(task.via ?? [])].map((p) => p.location))
+    if (row.location !== (task.fork && task.via.length ? task.via[0] : task.source).location) return false
+    locations.delete(row.location)
+    let rest = row.target
+    while (rest) {
+      if (locations.has(rest)) return true
+      const match = [...locations]
+        .filter((l) => rest.startsWith(l + " · "))
+        .sort((a, b) => b.length - a.length)[0]
+      if (!match || rest.length === match.length + 3) return false
+      locations.delete(match)
+      rest = rest.slice(match.length + 3)
+    }
+    return true
+  }
+  return (
+    ["H02", "S03"].includes(task.rule) &&
+    row.location === base.location &&
+    task.parts.some((p) => p.location === row.target)
+  )
+}
+
+const isModel = (model) =>
+  typeof model === "string" && !["local", "JavaScript"].includes(model) && /^\S+$/.test(model)
+export function importModelResults(checks, records, keyFor) {
+  const { tasks } = planIndex(checks)
   if (indexById(records).size !== records.length) throw Error("Duplicate model result")
-  return records.filter(({ id, rule, model: used, key }) => {
-    const task = tasks.get(id)
-    return task && task.rule === rule && used === model && !!key && key === keyFor(task)
+  return records.filter((row) => {
+    const { id, rule, model, key, valid, verdict, resultClass, reason, timestamp, evaluation } = row
+    const pair = tasks.get(id)
+    if (!pair || pair.task.verdict) return false
+    const { task, plan } = pair
+    if (typeof key !== "string" || !isModel(model) || !/^[a-f0-9]{64}$/.test(key) || task.rule !== rule)
+      throw Error("Invalid model result: " + id)
+    if (key !== keyFor(task, model) || evaluation !== ruleDefinitions[rule].evaluation) return false
+    const [base] = automaticResults({ ...plan, tasks: [task] })
+    if (
+      Object.keys(row).some(
+        (k) =>
+          ![
+            "id",
+            "rule",
+            "location",
+            "target",
+            "resultClass",
+            "reason",
+            "valid",
+            "verdict",
+            "model",
+            "key",
+            "timestamp",
+            "evaluation",
+          ].includes(k),
+      ) ||
+      typeof valid !== "boolean" ||
+      !(
+        ["clear", "finding", "notice", "technical", "open"].includes(verdict) ||
+        (!valid && (verdict === null || verdict === "unknown"))
+      ) ||
+      resultClass !== (valid ? classify(verdict, task) : "failed") ||
+      (reason !== undefined && typeof reason !== "string") ||
+      (timestamp !== undefined &&
+        (typeof timestamp !== "string" ||
+          !Number.isFinite(Date.parse(timestamp)) ||
+          new Date(timestamp).toISOString() !== timestamp)) ||
+      !matchesEvidence(task, base, row)
+    )
+      throw Error("Invalid model result: " + id)
+    return true
   })
 }
 
@@ -450,6 +517,7 @@ export function modelRecord(
     model,
     key,
     ...(timestamp && { timestamp }),
+    ...(ruleDefinitions[rule].evaluation && { evaluation: ruleDefinitions[rule].evaluation }),
   }
 }
 
@@ -864,7 +932,7 @@ export function readProtocol(data, doc, input) {
     !timestamp(input.exportedAt)
   )
     throw Error()
-  const { rows } = prepareChecks(doc, true)
+  const { rows } = prepareChecks(doc, true, new Map(), new Map())
   const { tasks } = planIndex(doc.checks)
   const latest = revisionsFor(data)
   const expected = indexById(protocolResults(rows, latest))
@@ -872,16 +940,11 @@ export function readProtocol(data, doc, input) {
   const imported = new Map()
   for (const r of input.results) {
     const base = expected.get(r.id)
-    const proof =
-      ["H02", "S03"].includes(base?.rule) &&
-      base.model !== "local" &&
-      !r.pending &&
-      tasks.get(r.id)?.task.parts?.some((p) => p.location === r.target)
     if (
       !base ||
       typeof r.revision !== "string" ||
-      ["rule", "location"].some((k) => r[k] !== base[k]) ||
-      (r.target !== base.target && !proof) ||
+      r.rule !== base.rule ||
+      !matchesEvidence(tasks.get(r.id).task, base, r) ||
       typeof r.reason !== "string" ||
       !timestamp(r.checkedAt) ||
       typeof r.pending !== "boolean"
@@ -895,12 +958,7 @@ export function readProtocol(data, doc, input) {
     } else if (r.pending) {
       if (r.resultClass !== null || r.model !== null || r.reason) throw Error()
     } else {
-      if (
-        typeof r.model !== "string" ||
-        !r.model ||
-        r.model === "local" ||
-        !["finding", "clear", "technical", "failed"].includes(r.resultClass)
-      )
+      if (!isModel(r.model) || !["finding", "clear", "technical", "failed"].includes(r.resultClass))
         throw Error()
       const { id, rule, location, target, model, checkedAt, resultClass, reason } = r
       imported.set(id, { id, rule, location, target, model, checkedAt, resultClass, reason })

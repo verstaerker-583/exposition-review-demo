@@ -1,4 +1,12 @@
-import { fileStamp, complete, MAX_TOKENS, defaultModel, fetchModels, requestBody } from "./openrouter.js"
+import {
+  requestFits,
+  fileStamp,
+  complete,
+  MAX_TOKENS,
+  defaultModel,
+  fetchModels,
+  requestBody,
+} from "./openrouter.js"
 import {
   ruleDefinitions,
   importModelResults,
@@ -37,19 +45,19 @@ async function digest(text) {
   return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, "0")).join("")
 }
 export async function loadReview(doc, records, bases) {
-  const ids = new Set(records.map((r) => r.id))
+  const ids = new Map(records.map((r) => [r.id, r.model]))
   const keys = new Map(
     await Promise.all(
       modelTasks(doc.checks)
         .filter((t) => ids.has(t.id))
-        .map(async (t) => [t.id, await digest(requestBody(defaultModel, t, responseFormat(t)))]),
+        .map(async (t) => [t.id, await digest(requestBody(ids.get(t.id), t, responseFormat(t)))]),
     ),
   )
   const actual = await digest(reviewBasis(doc.checks))
   return {
     ...doc,
     basis: bases[actual] ?? actual,
-    records: importModelResults(doc.checks, records, defaultModel, (t) => keys.get(t.id)),
+    records: importModelResults(doc.checks, records, (t) => keys.get(t.id)),
   }
 }
 function download(name, data) {
@@ -910,10 +918,16 @@ export function check({
           (n, j) => n + JSON.stringify(j.task).length + JSON.stringify(responseFormat(j.task)).length,
           0,
         )
+        const bodyFor = (id, task) => requestBody(id, task, responseFormat(task))
         function estimate(id) {
           model = id
           const p = models.find((m) => m.id === id)?.pricing
           start.disabled = !p
+          if (p && requests.some(({ task }) => !requestFits(bodyFor(id, task)))) {
+            start.disabled = true
+            price.textContent = "Mindestens ein Prüfauftrag ist zu groß."
+            return
+          }
           start.classList.toggle("paid", !!p && (+p.prompt > 0 || +p.completion > 0 || +p.request > 0))
           price.textContent = p
             ? "Geschätzt " +
