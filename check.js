@@ -290,7 +290,7 @@ export function check({
           const url = route("check", {
             edition,
             rule: code,
-            ...resultSelection(""),
+            ...resultSelection("finding"),
             includeModel: includeModel || mode !== "local",
           })
           if (box.checked) link.href = url
@@ -590,8 +590,8 @@ export function check({
     const summary = node("div")
     summary.className = "actions metrics"
     if (rule) {
-      const reset = button("Regel " + rule, () => change({ rule: "", focus: "" }))
-      reset.className = "ruleFilter secondary"
+      const reset = button("Regel " + rule, () => change({ rule: "", focus: "" }), true)
+      reset.className = "ruleFilter"
       reset.title = "Regelfilter entfernen"
       summary.append(reset)
     }
@@ -717,11 +717,12 @@ export function check({
       box.append(node("p", node("em", note)))
       if (!rule) {
         const link = node("a", "Nur diese Regel")
-        link.href = route("check", { ...state, rule: code, focus: "" })
+        link.href = route("check", { ...state, rule: code, ...resultSelection("finding") })
         box.append(link)
       }
       return box
     }
+    const expandFindings = Boolean(rule) && status === "finding"
     function entry(r) {
       const badge = node("span", r.pending ? metrics.pending : metrics[r.resultClass])
       badge.className = r.pending ? "pending" : "status " + r.resultClass
@@ -737,7 +738,8 @@ export function check({
       if (rating && rating !== "open") box.firstChild.append(" · " + ratings[rating])
       box.dataset.path = r.id
       box.className = "case"
-      if (!group) box.name = "worklist"
+      if (expandFindings) box.open = true
+      else if (!group) box.name = "worklist"
       boxes.set(r.id, box)
       box.ontoggle = () => {
         if (!box.open || box.children.length > 1) return
@@ -776,6 +778,7 @@ export function check({
     function branch(parent, title) {
       const box = node("details", node("summary", title))
       box.className = "branch"
+      box.open = expandFindings
       parent.append(box)
       return box
     }
@@ -809,7 +812,7 @@ export function check({
       }
     } else root.append(...visible.map(entry))
     if (boxes.has(state.focus)) reveal(state.focus)
-    else if (!group && status === "finding" && ids.length) boxes.get(ids[0]).open = true
+    else if (!rule && !group && status === "finding" && ids.length) boxes.get(ids[0]).open = true
     else if (!group && (status === "technical" || status === "failed")) boxes.get(visible[0].id).open = true
     async function prepare(remote, direct, code) {
       function runLocal() {
