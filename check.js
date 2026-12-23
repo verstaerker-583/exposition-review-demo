@@ -161,8 +161,8 @@ function bookFor(doc) {
   return book
 }
 
-function prepared(doc) {
-  return prepareChecks(doc, state.includeModel, session, bookFor(doc).imported, disabled)
+function prepared(doc, includeModel = state.includeModel) {
+  return prepareChecks(doc, includeModel, session, bookFor(doc).imported, disabled)
 }
 function openFinding(entry) {
   Object.assign(state, {
@@ -263,9 +263,10 @@ export function check({
   }
   function draw(message = "") {
     if (!ruleEnabled(state.rule, true, disabled)) state.rule = ""
-    const requiresModel = page === "check" && state.rule && RULE_MODES[state.rule] !== "local"
-    if (requiresModel) state.includeModel = true
-    const { edition, includeModel } = state
+    const { edition } = state
+    const rule = page === "check" ? state.rule : ""
+    const includeModel = rule ? RULE_MODES[rule] !== "local" : state.includeModel
+    if (!rule && !includeModel && state.status === "pending") Object.assign(state, resultSelection("finding"))
     context.edition = edition
     const doc = data.documents.find((d) => d.id === edition)
     function ruleLink(code, chapter = "", editionId = edition, result = "finding") {
@@ -274,7 +275,7 @@ export function check({
         chapter,
         rule: code,
         ...resultSelection(result),
-        includeModel: includeModel || RULE_MODES[code] !== "local",
+        includeModel: state.includeModel,
       })
     }
     const codesFor = (area) => doc.reviews.find((r) => r.subdimension === area.id)?.rules ?? []
@@ -346,24 +347,17 @@ export function check({
         change({ edition: v, chapter: "", rule: "", focus: "", filter: "" })
       },
     )
-    const mode = node("div")
-    mode.className = "mode"
-    const localMode = button(
-      "Lokal",
-      () =>
-        change({
-          includeModel: false,
-          ...(status === "pending" && resultSelection("finding")),
-        }),
-      !includeModel,
-    )
-    localMode.disabled = Boolean(requiresModel)
-    mode.append(
-      localMode,
-      button("Lokal + KI", () => change({ includeModel: true }), includeModel),
-    )
-    const bar = node("div", mode)
+    const bar = node("div")
     bar.className = "row"
+    if (!rule) {
+      const mode = node(
+        "div",
+        button("Lokal", () => change({ includeModel: false }), !includeModel),
+        button("Lokal + KI", () => change({ includeModel: true }), includeModel),
+      )
+      mode.className = "mode"
+      bar.append(mode)
+    }
     const chapters = select(
       "Kapitel",
       [["", "Alle"], ...outline.map(([id, title]) => [id, sectionLabel(id, title)])],
@@ -430,7 +424,7 @@ export function check({
       )
       return
     }
-    const { plans, rows, requests: jobs } = prepared(doc)
+    const { plans, rows, requests: jobs } = prepared(doc, includeModel)
     const entriesForDoc = reviewEntries(data, doc, plans, rows, book.records)
     const { sources, current, byId } = entriesForDoc
     const focused = byId.get(state.focus)
@@ -569,7 +563,7 @@ export function check({
       root.append(empty())
       return
     }
-    const { rule, group } = state
+    const { group } = state
     const { scope, selected, counts, visible, total, ids, next } = workList(doc, rows, state, entriesForDoc)
     const taskIds = new Set(selected.map((r) => r.id))
     const requests = jobs.filter((j) => taskIds.has(j.task.id))
