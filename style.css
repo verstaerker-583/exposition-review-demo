@@ -29,8 +29,7 @@ body {
   overflow-wrap: anywhere;
 }
 .wrap {
-  width: min(1120px, 94%);
-  margin: auto;
+  margin-inline: min(3%, 1.5rem);
 }
 header {
   border-bottom: 1px solid var(--line);
@@ -169,7 +168,6 @@ button.run {
 .checkFilters {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: fit-content(32rem);
   justify-content: start;
   align-items: end;
   gap: 10px;
@@ -263,7 +261,6 @@ td a {
   padding: 5px;
 }
 .checks dialog {
-  width: min(94vw, 560px);
   border: 0;
   border-radius: 4px;
   padding: 24px;
@@ -360,7 +357,6 @@ textarea {
 }
 .catalog p {
   margin: 4px 0;
-  max-width: 80ch;
 }
 .catalog small {
   display: inline;
@@ -433,7 +429,6 @@ textarea {
 }
 .manual article dd {
   margin-inline-start: 1em;
-  max-width: 80ch;
 }
 .manual article p.citation {
   font-size: 0.9em;
@@ -500,9 +495,6 @@ textarea {
 }
 .manual article p:has(> b:only-child) {
   margin: 1.25em 0 0.25em;
-}
-.manual article :is(ul, ol, p) {
-  max-width: 82ch;
 }
 .manual article :is(td, th) {
   border: 1px solid var(--line);
