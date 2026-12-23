@@ -226,30 +226,27 @@ export function check({
     }
     return "#" + page + (page === "comparison" ? "" : "/" + edition) + (params.size ? "?" + params : "")
   }
-  const [edition, legacyRule, legacyStatus, mode, , legacyChapter, legacyGroup, legacyRating] = selection
+  const [edition] = selection
   const known = (id) => data.documents.some((d) => d.id === id)
   if (known(edition) || query !== undefined) {
     const params = new URLSearchParams(query)
-    const result = params.get("result") ?? legacyStatus
-    const group = params.get("group") ?? legacyGroup
-    const rating = params.get("rating") ?? legacyRating
+    const result = params.get("result")
+    const group = params.get("group")
+    const rating = params.get("rating")
     Object.assign(state, {
-      ...resultSelection(
-        result === "all" || result === "" ? "" : Object.hasOwn(metrics, result) ? result : "finding",
-      ),
+      ...resultSelection(result === "all" ? "" : Object.hasOwn(metrics, result) ? result : "finding"),
       edition: known(edition) ? edition : state.edition,
-      includeModel: params.get("model") === "1" || mode === "both",
-      chapter: params.get("chapter") ?? legacyChapter ?? "",
-      rule: params.get("rule") ?? legacyRule ?? "",
+      includeModel: params.get("model") === "1",
+      chapter: params.get("chapter") ?? "",
+      rule: params.get("rule") ?? "",
       filter: Object.hasOwn(ratings, rating) ? rating : "",
       focus: params.get("case") ? edition + "/" + params.get("case") : "",
     })
-    if (["chapter", "rule", "none", ""].includes(group)) state.group = group === "none" ? "" : group
-  } else if (page === "comparison" && Object.hasOwn(metrics, edition))
-    Object.assign(state, resultSelection(edition))
+    if (["chapter", "rule", "none"].includes(group)) state.group = group === "none" ? "" : group
+  }
   if (!edition && known(context.edition) && state.edition !== context.edition)
     Object.assign(state, { edition: context.edition, chapter: "", rule: "", focus: "", filter: "" })
-  state.edition ||= data.documents.reduce((latest, d) => (d.date > latest.date ? d : latest)).id
+  state.edition ||= data.latest
   const root = node("div")
   root.className = "checks " + page
   view.append(root)
@@ -693,7 +690,7 @@ export function check({
         }
         const line = text.slice(offset, offset + length)
         offset += length + 1
-        if (tag === "p") part = { type: "paragraph", text: line }
+        if (tag === "p") container.append(htmlBlock(line))
         else if (tag === "li") {
           part ??= { type: "list", items: [] }
           part.items.push(line)
@@ -751,12 +748,7 @@ export function check({
       box.ontoggle = () => {
         if (!box.open || box.children.length > 1) return
         box.append(node("h3", capabilities[r.rule][0]))
-        // Preserve the original evidence used to match saved ratings.
-        const reason = r.reason?.replace(
-          / (?:Bitte die (?:Prüfung wiederholen|Formularnummer prüfen)|Verbindung und Zugang prüfen)\.$/u,
-          "",
-        )
-        if (reason) box.append(node("p", reason))
+        if (r.reason) box.append(node("p", r.reason))
         const quotes = sources(r)
         if (quotes.length) {
           const excerpts = node("details", node("summary", "Textstellen"))

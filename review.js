@@ -454,13 +454,11 @@ export function linkReports(manuals, regulations, linkResponses, reviews) {
 function completed(row, task, failure) {
   const resultClass = classify(row.status, task, { failure })
   let reason = row.reason
-  if (failure === "request") reason = "Die Modellanfrage ist fehlgeschlagen. Verbindung und Zugang prüfen."
-  else if (failure === "invalid")
-    reason = "Die Modellantwort war ungültig oder unvollständig. Bitte die Prüfung wiederholen."
+  if (failure === "request") reason = "Die Modellanfrage ist fehlgeschlagen."
+  else if (failure === "invalid") reason = "Die Modellantwort war ungültig oder unvollständig."
   else if (resultClass === "failed") reason ??= "Die Prüfung lieferte keine verwertbare Entscheidung."
   else if (row.status === "open" && task.rule === "C03")
-    reason =
-      "Das Verweisziel " + task.target + " fehlt im Abschnittsverzeichnis. Bitte die Formularnummer prüfen."
+    reason = "Das Verweisziel " + task.target + " fehlt im Abschnittsverzeichnis."
   else if (resultClass === "technical") reason ??= "Die Prüfgrundlage ist nicht vollständig auswertbar."
   return { ...row, resultClass, ...(reason && { reason }) }
 }
@@ -702,6 +700,18 @@ export function ruleEnabled(code, includeModel, disabled) {
   )
 }
 
+// Older results and protocol entries include these suffixes in the evidence.
+function storedReason(reason) {
+  if (typeof reason !== "string") return reason
+  return reason
+    .replace(/^(Die Modellanfrage ist fehlgeschlagen\.) Verbindung und Zugang prüfen\.$/u, "$1")
+    .replace(/^(Die Modellantwort war ungültig oder unvollständig\.) Bitte die Prüfung wiederholen\.$/u, "$1")
+    .replace(
+      /^(Das Verweisziel .+ fehlt im Abschnittsverzeichnis\.) Bitte die Formularnummer prüfen\.$/u,
+      "$1",
+    )
+}
+
 export function prepareChecks(
   doc,
   includeModel = false,
@@ -726,6 +736,7 @@ export function prepareChecks(
       if (!direct) requests.push({ plan, task, pending })
       rows.push({
         ...(result ?? defaults.get(task.id)),
+        ...(result?.reason && { reason: storedReason(result.reason) }),
         direct,
         ...(direct && { model: "JavaScript" }),
         doc: doc.id,
@@ -851,7 +862,12 @@ export function reviewEntries(data, doc, plans, rows, records) {
     index.get(section(a.location)) - index.get(section(b.location)) ||
     a.location.localeCompare(b.location, "de", { numeric: true })
   const findings = rows.filter((r) => r.resultClass === "finding").sort(order)
-  const stored = new Map(records.map((e) => [JSON.stringify(e.finding), e]))
+  const stored = new Map()
+  for (const entry of records) {
+    const f = entry.finding
+    f.reason = storedReason(f.reason)
+    stored.set(JSON.stringify(f), entry)
+  }
   const current = findings.map((r) => {
     const finding = {
       id: r.id,
@@ -932,7 +948,12 @@ export function readProtocol(data, doc, input) {
       throw Error()
     expected.delete(r.id)
     if (base.model === "local") {
-      if (r.model !== "local" || r.pending || r.resultClass !== base.resultClass || r.reason !== base.reason)
+      if (
+        r.model !== "local" ||
+        r.pending ||
+        r.resultClass !== base.resultClass ||
+        storedReason(r.reason) !== base.reason
+      )
         throw Error()
       imported.set(r.id, { ...base, checkedAt: r.checkedAt })
     } else if (r.pending) {
@@ -991,7 +1012,7 @@ export function readProtocol(data, doc, input) {
         location: f.location,
         target: f.target,
         resultClass: f.resultClass,
-        reason: f.reason,
+        reason: storedReason(f.reason),
         model: f.model,
         sources: f.sources.map(({ location, text }) => ({ location, text })),
       }
