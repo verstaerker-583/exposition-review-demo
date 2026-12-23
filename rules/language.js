@@ -2,8 +2,9 @@ import { blockLocation, cellText, passages } from "./shared.js"
 
 export const RULES = {
   S01: "Abweichende Fachbegriffe und Schreibweisen. Prüfe gelistete Varianten und die im Handbuch festgelegten Abkürzungen.",
+  S03: "Nicht erklärte Abkürzungen. Prüfe, ob das Handbuch die verwendeten Kürzel erläutert.",
 }
-export const MODES = { S01: "local" }
+export const MODES = { S01: "local", S03: "mixed" }
 
 // Exact lexical variants only. A shared spelling does not imply a shared meaning.
 const SPELLINGS = new Map(
@@ -193,7 +194,12 @@ function terminology(document, sources) {
       page.blocks.forEach((b, i) => {
         if (b.role || b.reviewStatus) return
         const base = blockLocation(s.id, page.pdfPage, page.blockNumbers?.[i] ?? i + 1)
-        if (b.type === "definition") glossary(b.term.trim(), b.definition.map(cellText).join(" "), s.id, base)
+        const entry = b.type === "definition" ? b : b.sourceDefinition
+        if (entry) {
+          const index = entry.index ?? i
+          const location = blockLocation(s.id, page.pdfPage, page.blockNumbers?.[index] ?? index + 1)
+          glossary(entry.term.trim(), entry.definition.map(cellText).join(" "), s.id, location)
+        }
         if (
           b.tableRole === "effectiveList" &&
           /^[A-Z]{3,6}$/u.test(s.id) &&
@@ -306,7 +312,7 @@ function contextReason(term, left, right, column, company) {
   return null
 }
 
-// Opt-in trial. One decision per short form and edition, never across editions.
+// One decision per short form and edition, never across editions.
 function abbreviationTasks(document, sources, exclusions, titles) {
   const { definitions, ambiguous, references } = terminology(document, sources)
   const uses = new Map(),
@@ -391,6 +397,7 @@ function abbreviationTasks(document, sources, exclusions, titles) {
         "“ wird verwendet. In den geprüften Verzeichnissen und Textstellen wurde keine zugehörige Erklärung erkannt."
     tasks.push({
       id: [document.id, rule, use.section, term].join("/"),
+      term,
       rule,
       section: use.section,
       verdict: status,

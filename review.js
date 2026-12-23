@@ -203,7 +203,7 @@ function planFor(
     split = false,
     diagramSegments = false,
     diagramRelations = false,
-    abbreviations = false,
+    abbreviations = "context",
   },
 ) {
   if (
@@ -754,6 +754,7 @@ export function prepareChecks(
         ...(result?.reason && { reason: storedReason(result.reason) }),
         direct,
         ...(direct && { model: "JavaScript" }),
+        ...(task.term && { term: task.term }),
         doc: doc.id,
         scope: plan.subdimension,
         pending,
@@ -858,7 +859,7 @@ export function reviewEntries(data, doc, plans, rows, records) {
   const sources = (r) => {
     const plan = plans.find((p) => p.subdimension === r.scope)
     const list = excerptsFor(plan, r.id, r.sources).filter((s) => s && (s.text || s.quote))
-    if (r.rule === "H02" && r.target && !list.some((s) => s.location === r.target)) {
+    if (["H02", "S03"].includes(r.rule) && r.target && !list.some((s) => s.location === r.target)) {
       const proof = plan.tasks.find((t) => t.id === r.id)?.parts?.find((p) => p.location === r.target)
       if (proof) return [...list, proof]
     }
@@ -954,7 +955,7 @@ export function readProtocol(data, doc, input) {
   for (const r of input.results) {
     const base = expected.get(r.id)
     const proof =
-      base?.rule === "H02" &&
+      ["H02", "S03"].includes(base?.rule) &&
       base.model !== "local" &&
       !r.pending &&
       plans

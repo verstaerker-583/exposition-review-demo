@@ -62,6 +62,11 @@ const capabilities = {
     "Kommt eine gelistete Schreibvariante vor oder weicht eine Abkürzung von der festgelegten Form mit Punkt ab?",
     "Geprüft werden Wörter aus dem Variantenkatalog und eindeutige Kurzformen aus Abkürzungstabellen. In Anführungszeichen gesetzte Zitate, freie Formulierungen und Grammatik sind ausgenommen.",
   ],
+  S03: [
+    "Nicht erklärte Abkürzungen",
+    "Erklärt das Handbuch die verwendeten Abkürzungen?",
+    "Geprüft werden Kürzel aus drei bis sechs Großbuchstaben je Fassung. Als Belege dienen Verzeichnisse, Definitionen und Erklärungen im Text. Bei mehrdeutigen Zuordnungen bewertet das Modell ausgewählte Textstellen. Namen, Kennungen und reine Verweise werden nach ihrem Kontext abgegrenzt.",
+  ],
   C01: [
     "Widersprüchliche Angaben",
     "Widersprechen sich Werte, Fristen oder Zuordnungen für denselben Sachverhalt?",
@@ -750,6 +755,7 @@ export function check({
         .map(locationLabel)
         .join(", ")
       const title =
+        (r.term ? r.term + " · " : "") +
         locationLabel(section(r.location)) +
         (target ? (r.scope === "contradictions" ? " ↔ " : " → ") + target : "")
       const box = node("details", node("summary", title + " · ", badge))

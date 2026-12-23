@@ -33,14 +33,20 @@ export function expandDocument(document) {
     return b
   }
   function expandBlocks(blocks) {
-    return blocks.flatMap((b) => {
+    return blocks.flatMap((b, index) => {
       if (b.type === "definition") {
         const lines = [...b.definition]
         const term = b.term + (b.suffix ?? "")
         if (b.inline) lines[0] = term + " " + lines[0]
         else lines.unshift(b.emphasis ? { type: "paragraph", text: term, emphasis: b.emphasis } : term)
         if (b.list) lines.push(b.list)
-        return lines.map(block)
+        // Keep the glossary link when an already expanded edition enters a second review.
+        const paragraphs = lines.map(block)
+        paragraphs[0] = {
+          ...paragraphs[0],
+          sourceDefinition: { term: b.term, definition: b.definition, index },
+        }
+        return paragraphs
       }
       if (!["address", "signature", "assignment"].includes(b.type)) return block(b)
       const lines = b.lines.map((line) => ({
