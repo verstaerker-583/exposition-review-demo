@@ -13,7 +13,10 @@ function wait(ms, signal) {
   })
 }
 
-export async function runJobs(jobs, { send, save, signal, capacity = () => 10, interval = 0 }) {
+const MAX_CONCURRENCY = 10
+const MAX_WAIT_MS = 120000
+
+export async function runJobs(jobs, { send, save, signal, capacity = () => MAX_CONCURRENCY, interval = 0 }) {
   const active = new Set()
   let width = 2,
     successes = 0,
@@ -29,15 +32,15 @@ export async function runJobs(jobs, { send, save, signal, capacity = () => 10, i
       width = Math.max(1, Math.floor(width / 2))
       successes = 0
       spacing = Math.max(250, Math.min(30000, spacing * 2))
-      const delay = (reply.waitMs ?? 1000 * 2 ** attempt) + Math.random() * 250
-      if (attempt >= 2 || delay > 120000) throw Error("Anbieter vorübergehend nicht verfügbar")
-      next = Math.max(next, Date.now() + delay)
+      const delay = reply.waitMs ?? 1000 * 2 ** attempt
+      if (attempt >= 2 || delay > MAX_WAIT_MS) throw Error("Anbieter vorübergehend nicht verfügbar")
+      next = Math.max(next, Date.now() + delay + Math.random() * 250)
       return true
     }
     if (reply.error) throw Error("HTTP " + reply.error)
     const valid = save(job, reply)
     if (reply.waitMs && (queue.length || offset < jobs.length)) {
-      if (reply.waitMs > 120000) throw Error("Anfragelimit erreicht")
+      if (reply.waitMs > MAX_WAIT_MS) throw Error("Anfragelimit erreicht")
       next = Math.max(next, Date.now() + reply.waitMs)
     }
     if (!valid) {
@@ -46,7 +49,7 @@ export async function runJobs(jobs, { send, save, signal, capacity = () => 10, i
     } else {
       failures = 0
       if (++successes >= width * 2) {
-        width = Math.min(10, width + 1)
+        width = Math.min(MAX_CONCURRENCY, width + 1)
         spacing = Math.max(interval, Math.floor(spacing / 2))
         successes = 0
       }

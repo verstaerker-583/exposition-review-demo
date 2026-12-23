@@ -19,6 +19,7 @@ import {
 import {
   RULES as LINKS,
   linkTasks,
+  validateLinkAnswer,
   missingTarget,
   LINK_REASON,
   unavailableTarget,
@@ -327,8 +328,7 @@ export function evaluateResponses({ plan, responses }) {
     }
     if (!task || !["clear", "finding", "open"].includes(verdict))
       throw new Error("Unbekannte, doppelte oder ungültige Antwort")
-    if (task.rule === "C04" && verdict === "finding" && task.sources[1].incomplete)
-      throw Error("Unvollständiges Verweisziel")
+    if (task.rule === "C04") validateLinkAnswer(task, response)
     if (task.sources && (subdimension === "gaps" || verdict === "finding" || evidence !== undefined)) {
       if (
         typeof evidence?.conclusion !== "string" ||
@@ -530,14 +530,9 @@ export function exportModelResults({ documents }, session = new Map()) {
   }
 }
 
-export function readAnswer(task, reply) {
+function readAnswer(task, reply) {
   const answer = normalizeResponse(JSON.parse(reply.content))
   if (reply.finish !== "stop" || answer.taskId !== task.id) throw Error()
-  if (
-    task.rule === "C04" &&
-    (!answer.evidence || Object.keys(answer).length !== 3 || Object.keys(answer.evidence).length !== 3)
-  )
-    throw Error()
   const reason = answer.evidence?.reason ?? answer.reason
   if (reason !== undefined && (typeof reason !== "string" || reason.length > 300)) throw Error()
   return answer

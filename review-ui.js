@@ -1,6 +1,7 @@
 import { runJobs } from "./model-client.js"
 import {
   requestFits,
+  requestInterval,
   fileStamp,
   complete,
   MAX_TOKENS,
@@ -887,7 +888,14 @@ export function check({
       root.append(dialog)
       dialog.showModal()
       const abort = new AbortController()
-      const stop = button("Schließen", () => dialog.close())
+      const cancel = () => abort.abort()
+      for (const event of ["hashchange", "pagehide", "popstate"])
+        window.addEventListener(event, cancel, { signal: abort.signal })
+      dialog.oncancel = cancel
+      const stop = button("Schließen", () => {
+        cancel()
+        dialog.close()
+      })
       stop.className = "neutral"
       let updated = false
       dialog.onclose = () => {
@@ -985,10 +993,11 @@ export function check({
         try {
           await runJobs(requests, {
             signal: abort.signal,
-            interval: model.endsWith(":free") ? 3000 : 0,
+            interval: requestInterval(model),
             async send({ task }) {
               const body = bodyFor(model, task)
               const hash = await digest(body)
+              if (!dialog.isConnected || !dialog.open) cancel()
               abort.signal.throwIfAborted()
               const reply = await complete(body, token, abort.signal, (line) => log.lines.push(line))
               return { ...reply, key: hash }

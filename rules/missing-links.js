@@ -22,6 +22,12 @@ const LINK_PROMPT =
 
 export const LINK_REASON =
   "Benenne bei einem unpassenden Verweis die angekündigte Information und was das Ziel stattdessen enthält. Zitate stehen separat."
+export function validateLinkAnswer(task, answer) {
+  if (answer.verdict === "finding" && task.sources[1].incomplete) throw Error("Unvollständiges Verweisziel")
+  if (!answer.evidence || Object.keys(answer).length !== 3 || Object.keys(answer.evidence).length !== 3)
+    throw Error("Ungültige Verweisantwort")
+}
+
 export function unavailableTarget(target) {
   return !target.text && !target.diagrams
     ? `Für Abschnitt ${target.section} liegt kein auswertbarer Inhalt vor.`

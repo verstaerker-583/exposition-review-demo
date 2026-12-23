@@ -3,6 +3,8 @@ export const defaultModel = "qwen/qwen3.5-27b"
 const endpoint = "https://openrouter.ai/api/v1/"
 const options = { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" }
 
+export const requestInterval = (model) => (model.endsWith(":free") ? 3000 : 0)
+
 export function fetchModels(signal) {
   return fetch(endpoint + "models", {
     ...options,
@@ -96,7 +98,6 @@ export async function complete(body, key, signal, log) {
     if (model !== request.model) throw Error("Unerwartetes Antwortmodell")
     const choice = choices?.[0]
     return {
-      durationMs: Math.round(performance.now() - start),
       ...control,
       taskId: entry.taskId,
       id,
@@ -112,6 +113,6 @@ export async function complete(body, key, signal, log) {
     throw error
   } finally {
     entry.durationMs = Math.round(performance.now() - start)
-    log(JSON.stringify(entry, (_, v) => (typeof v === "string" ? redact(v) : v)) + "\n", timestamp)
+    log(JSON.stringify(entry, (_, v) => (typeof v === "string" ? redact(v) : v)) + "\n", entry.durationMs)
   }
 }
