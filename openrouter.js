@@ -23,16 +23,44 @@ export function requestBody(model, job, format) {
   })
 }
 
-export async function complete(body, key, signal) {
-  const timeout = AbortSignal.timeout(90000)
-  const response = await fetch(endpoint + "chat/completions", {
-    ...options,
-    method: "POST",
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-    body,
-  })
-  if (!response.ok) return { error: response.status }
-  const { id, usage, model, provider, choices } = await response.json()
-  return { id, usage, model, provider, choice: choices?.[0] }
+export function fileStamp(time = new Date()) {
+  return new Date(time - time.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 19)
+    .replace("T", "_")
+    .replace(/[-:]/g, "")
+}
+
+export async function complete(body, key, signal, log) {
+  const request = JSON.parse(body)
+  const timestamp = new Date().toISOString()
+  const entry = { timestamp, taskId: JSON.parse(request.messages[0].content).id, request }
+  const start = performance.now()
+  const redact = (text) => text.replaceAll(key, "[redacted]")
+  try {
+    const timeout = AbortSignal.timeout(90000)
+    const response = await fetch(endpoint + "chat/completions", {
+      ...options,
+      method: "POST",
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body,
+    })
+    entry.status = response.status
+    entry.response = redact(await response.text())
+    try {
+      entry.response = JSON.parse(entry.response)
+    } catch (e) {
+      if (response.ok) throw e
+    }
+    if (!response.ok) return { error: response.status, timestamp }
+    const { id, usage, model, provider, choices } = entry.response
+    return { id, usage, model, provider, choice: choices?.[0], timestamp }
+  } catch (error) {
+    entry.error = error.name
+    throw error
+  } finally {
+    entry.durationMs = Math.round(performance.now() - start)
+    log(JSON.stringify(entry, (_, v) => (typeof v === "string" ? redact(v) : v)) + "\n", timestamp)
+  }
 }

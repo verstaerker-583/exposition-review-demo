@@ -1,6 +1,10 @@
-import { complete, MAX_TOKENS, defaultModel, fetchModels, requestBody } from "./openrouter.js"
+import { fileStamp, complete, MAX_TOKENS, defaultModel, fetchModels, requestBody } from "./openrouter.js"
 import {
   ruleDefinitions,
+  importModelResults,
+  exportModelResults,
+  modelTasks,
+  reviewBasis,
   sectionId,
   locationParts,
   outline as manualOutline,
@@ -25,8 +29,40 @@ import {
   workList,
 } from "./review.js"
 
-export { loadLanguageLists, planDocument, reviewBasis } from "./review.js"
+export { loadLanguageLists, planDocument } from "./review.js"
 export const session = new Map()
+const logs = []
+async function digest(text) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, "0")).join("")
+}
+export async function loadReview(doc, records, bases) {
+  const ids = new Set(records.map((r) => r.id))
+  const keys = new Map(
+    await Promise.all(
+      modelTasks(doc.checks)
+        .filter((t) => ids.has(t.id))
+        .map(async (t) => [t.id, await digest(requestBody(defaultModel, t, responseFormat(t)))]),
+    ),
+  )
+  const actual = await digest(reviewBasis(doc.checks))
+  return {
+    ...doc,
+    basis: bases[actual] ?? actual,
+    records: importModelResults(doc.checks, records, defaultModel, (t) => keys.get(t.id)),
+  }
+}
+function download(name, data) {
+  const a = document.createElement("a")
+  a.href = URL.createObjectURL(
+    new Blob([typeof data === "string" ? data : JSON.stringify(data, null, 2)], {
+      type: name.endsWith(".jsonl") ? "application/x-ndjson" : "application/json",
+    }),
+  )
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+}
 let model = defaultModel
 const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 4 }) + " USD"
 
@@ -243,6 +279,7 @@ export function catalog({ context, view, node, table, lists }) {
   }
 }
 export function check({
+  allResults,
   context,
   sectionLabel,
   htmlBlock,
@@ -482,18 +519,12 @@ export function check({
     }
     if (page === "protocol") {
       syncRoute()
-      function download() {
+      function saveProtocol() {
         const report = createProtocol(data, doc, session, book, clientId)
-        const time = new Date(report.exportedAt)
-        const local = new Date(time.getTime() - time.getTimezoneOffset() * 60000)
-        const stamp = local.toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "-")
-        const a = node("a")
-        a.href = URL.createObjectURL(
-          new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
+        download(
+          "review-protocol_" + edition + "_" + fileStamp(new Date(report.exportedAt)) + ".json",
+          report,
         )
-        a.download = "Prüfprotokoll_" + edition + "_" + stamp + ".json"
-        a.click()
-        setTimeout(() => URL.revokeObjectURL(a.href), 10000)
       }
       controls.append(picker)
       const filters = node(
@@ -533,12 +564,33 @@ export function check({
         root.append(
           empty(state.filter ? "Keine Auffälligkeiten mit dieser Einstufung." : "Keine Auffälligkeiten."),
         )
-      const transfer = node("div", load, button("Speichern", download), file)
+      const transfer = node("div", load, button("Speichern", saveProtocol), file)
       transfer.className = "actions"
       root.append(
         transfer,
         node("small", "Gespeichert werden alle Ergebnisse, Einstufungen und Kommentare dieser Fassung."),
       )
+      const exports = node(
+        "div",
+        button("KI-Ergebnisse aller Fassungen exportieren", async () => {
+          try {
+            download(
+              "model-results_" + fileStamp() + ".json",
+              exportModelResults(await allResults(), session),
+            )
+          } catch {
+            exports.append(node("small", "KI-Ergebnisse nicht vollständig verfügbar."))
+          }
+        }),
+      )
+      exports.className = "actions"
+      for (const log of logs)
+        exports.append(
+          button("KI-Log " + log.stamp, () =>
+            download("model-log_" + log.stamp + ".jsonl", log.lines.join("")),
+          ),
+        )
+      root.append(exports)
       return
     }
 
@@ -907,15 +959,18 @@ export function check({
         const progress = node("p")
         dialog.append(progress)
         runLocal()
+        const log = { stamp: fileStamp(), lines: [] }
+        logs.push(log)
         for (const [i, { task, plan }] of requests.entries()) {
           progress.textContent = "KI-Anfrage " + (i + 1) + " von " + requests.length
-          let choice, failure
+          const body = requestBody(model, task, responseFormat(task))
+          const hash = await digest(body)
+          let choice, failure, timestamp
           try {
-            const response = await complete(
-              requestBody(model, task, responseFormat(task)),
-              token,
-              abort.signal,
-            )
+            const response = await complete(body, token, abort.signal, (line, time) => {
+              timestamp = time
+              log.lines.push(line)
+            })
             if (response.error || (response.model && response.model !== model)) throw Error()
             choice = response.choice
           } catch {
@@ -926,7 +981,9 @@ export function check({
             ...modelResult(plan, task, choice, failure),
             scope: plan.subdimension,
             model,
-            checkedAt: new Date().toISOString(),
+            key: hash,
+            timestamp,
+            checkedAt: timestamp,
           })
           updated = true
           if (failure) {

@@ -421,6 +421,49 @@ function completed(row, task, failure) {
   return { ...row, resultClass, ...(reason && { reason }) }
 }
 
+export function modelTasks(checks) {
+  return planIndex(checks).plans.flatMap((p) => p.tasks.filter((t) => !t.verdict))
+}
+
+export function importModelResults(checks, records, model, keyFor) {
+  const tasks = indexById(modelTasks(checks))
+  if (indexById(records).size !== records.length) throw Error("Duplicate model result")
+  return records.filter(({ id, rule, model: used, key }) => {
+    const task = tasks.get(id)
+    return task && task.rule === rule && used === model && !!key && key === keyFor(task)
+  })
+}
+
+export function modelRecord(
+  { id, rule, location, target, resultClass, reason, valid, status },
+  { model, key, timestamp },
+) {
+  return {
+    id,
+    rule,
+    location,
+    target,
+    resultClass,
+    ...(reason && { reason }),
+    valid,
+    verdict: status,
+    model,
+    key,
+    ...(timestamp && { timestamp }),
+  }
+}
+
+export function exportModelResults({ documents }, session = new Map()) {
+  return {
+    documents: documents.map(({ id, records }) => {
+      const latest = indexById(records)
+      for (const row of session.values())
+        if (row.key && row.id.startsWith(id + "/")) latest.set(row.id, modelRecord(row, row))
+      return { id, records: [...latest.values()] }
+    }),
+  }
+}
+
 export function modelResult(plan, task, choice, failure) {
   const one = { ...plan, tasks: [task] }
   if (!failure) {
@@ -607,6 +650,7 @@ export function prepareChecks(
         ...(defaults.get(task.id) ?? result),
         direct,
         ...(direct && { model: "JavaScript" }),
+        ...(result?.timestamp && { checkedAt: result.timestamp }),
         ...(direct && result && { checkedAt: result.checkedAt }),
         ...(task.term && { term: task.term }),
         doc: doc.id,

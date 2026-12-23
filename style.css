@@ -34,6 +34,7 @@ body {
 header {
   border-bottom: 1px solid var(--line);
 }
+.identity,
 header .wrap,
 .brand,
 nav,
@@ -48,6 +49,9 @@ nav,
 header .wrap,
 .row {
   justify-content: space-between;
+}
+time {
+  color: var(--muted);
 }
 .brand {
   font-size: 19px;

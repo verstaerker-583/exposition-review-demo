@@ -1,4 +1,4 @@
-import { diagram, stopCharts } from "./charts.js"
+import { diagram, stopCharts } from "./flowcharts.js"
 const context = {}
 function compareManuals(a, b) {
   const name = (id) => id.replace(/-[^-]+$/, "")
@@ -434,7 +434,11 @@ async function manual(requested) {
 
 let tools, saved, versions
 function reviewTools() {
-  return (tools ??= Promise.all([import("./check.js"), load("spellings.json"), load("exceptions.json")])
+  return (tools ??= Promise.all([
+    import("./review-ui.js"),
+    load("spelling-variants.json"),
+    load("abbreviation-exceptions.json"),
+  ])
     .then(([ui, words, phrases]) => ({ ui, lists: ui.loadLanguageLists(words, phrases) }))
     .catch((error) => {
       tools = undefined
@@ -446,22 +450,18 @@ const reviews = new Map()
 async function results(requested, compare = false) {
   const { ui } = await reviewTools()
   catalog ??= await load("manuals.json")
-  saved ??= await load("review.json").catch(() => ({ documents: [] }))
+  saved ??= await load("model-results.json").catch(() => null)
   const editions = Object.keys(catalog)
   const latest = editions[0]
   const selected = [requested, context.edition, latest].find((id) => editions.includes(id))
   editions.sort(compareManuals)
   const documents = await Promise.all(
     (compare ? editions : [selected]).map(async (id) => {
-      const { fingerprint, records } = saved.documents.find((d) => d.id === id) ?? {}
+      const { records = [] } = saved?.documents.find((d) => d.id === id) ?? {}
       if (reviews.has(id)) return reviews.get(id)
       const doc = ui.planDocument(await loadManual(id))
-      const bytes = new TextEncoder().encode(ui.reviewBasis(doc.checks))
-      const hash = await crypto.subtle.digest("SHA-256", bytes)
-      const actual = Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, "0")).join("")
-      const match = actual === fingerprint
-      const review = { ...doc, basis: versions.bases[actual] ?? actual, records: match ? records : [] }
-      reviews.set(id, review)
+      const review = await ui.loadReview(doc, records, versions.bases)
+      if (saved) reviews.set(id, review)
       return review
     }),
   )
@@ -499,6 +499,11 @@ async function render() {
     if (hash !== location.hash) return
     view.replaceChildren()
     check({
+      allResults: async () => {
+        const [, all] = await results(null, true)
+        if (!saved) throw Error()
+        return all
+      },
       context,
       sectionLabel,
       htmlBlock,

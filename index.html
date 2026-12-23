@@ -5,15 +5,18 @@
   <title>Exposition Review · CAE</title>
   <header>
     <div class="wrap">
-      <a class="brand" href="index.html?start" aria-label="Exposition Review – Neustart"
-        ><img
-          src="https://t60.com/media/site/b2442427db-1796834744/t60-symbol.png"
-          alt="T60"
-          width="48"
-          height="48"
-          referrerpolicy="no-referrer"
-        />Exposition Review</a
-      >
+      <div class="identity">
+        <a class="brand" href="index.html?start" aria-label="Exposition Review – Neustart"
+          ><img
+            src="https://t60.com/media/site/b2442427db-1796834744/t60-symbol.png"
+            alt="T60"
+            width="48"
+            height="48"
+            referrerpolicy="no-referrer"
+          />Exposition Review</a
+        >
+        <small><time datetime="2026-12-23T22:00:37.550Z" title="Build"></time></small>
+      </div>
       <nav aria-label="Ansicht">
         <a href="#check">Prüfen</a>
         <a href="#protocol">Prüfprotokoll</a>
@@ -28,6 +31,11 @@
     <div id="view">Ansicht wird geladen …</div>
   </main>
   <script>
+    const build = document.querySelector("time")
+    build.textContent = new Date(build.dateTime).toLocaleString("de-DE", {
+      dateStyle: "short",
+      timeStyle: "medium",
+    })
     document.querySelector(".brand").search = "?start=" + Date.now()
     async function start() {
       const response = await fetch("assets.json", { cache: "no-cache" })
@@ -40,7 +48,7 @@
       map.type = "importmap"
       map.textContent = JSON.stringify({ imports })
       document.head.append(style, map)
-      const viewer = await import("./viewer.js")
+      const viewer = await import("./manual-viewer.js")
       viewer.start(versions)
     }
     start().catch(() => {
