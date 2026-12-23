@@ -120,9 +120,11 @@ select {
   contain: paint;
 }
 select,
+.ruleText > a,
 button {
   min-height: 42px;
 }
+.ruleText > a,
 button {
   border: 1px solid transparent;
   padding: 8px 12px;
@@ -138,10 +140,12 @@ button[aria-pressed="true"] {
   background: var(--green);
   color: white;
 }
+.ruleText > a,
 button[aria-pressed="false"] {
   background: var(--soft);
   color: var(--ink);
 }
+.ruleText > a:hover,
 button:hover {
   border-color: currentColor;
 }
@@ -256,6 +260,11 @@ td a {
 .ruleText {
   margin: 8px 0 14px;
 }
+.ruleText > a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
 .ruleText p {
   margin: 6px 0;
 }
@@ -300,6 +309,7 @@ textarea {
   .checkFilters > :nth-child(3):last-child {
     grid-column: 1/-1;
   }
+  .ruleText > a,
   button {
     padding: 7px 9px;
   }
