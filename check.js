@@ -1,6 +1,7 @@
 import {
   RULE_MODES,
   prepareChecks,
+  automaticResults,
   ruleEnabled,
   checkTree,
   filterChecks,
@@ -228,6 +229,7 @@ export function check({
   const [edition] = selection
   const known = (id) => data.documents.some((d) => d.id === id)
   if (known(edition) || query !== undefined) {
+    const previous = state.edition && !state.rule ? { status: state.status, group: state.group } : null
     const params = new URLSearchParams(query)
     const result = params.get("result")
     const group = params.get("group")
@@ -242,6 +244,8 @@ export function check({
       focus: params.get("case") ? edition + "/" + params.get("case") : "",
     })
     if (["chapter", "rule", "none"].includes(group)) state.group = group === "none" ? "" : group
+    if (state.rule)
+      state.beforeRule = history.state ?? previous ?? { status: state.status, group: state.group }
   }
   if (!edition && known(context.edition) && state.edition !== context.edition)
     Object.assign(state, { edition: context.edition, chapter: "", rule: "", focus: "", filter: "" })
@@ -332,7 +336,7 @@ export function check({
     const { chapter, status } = state
     function syncRoute() {
       const hash = route(page, state)
-      if (location.hash !== hash) history.replaceState(null, "", hash)
+      if (rule || location.hash !== hash) history.replaceState(rule ? state.beforeRule : null, "", hash)
     }
     const book = bookFor(doc)
     const save = (records, imported) => {
@@ -565,8 +569,11 @@ export function check({
     }
     const { group } = state
     const { scope, selected, counts, visible, total, ids, next } = workList(doc, rows, state, entriesForDoc)
-    const taskIds = new Set(selected.map((r) => r.id))
+    const retryRule = rule && !includeModel && status === "finding" && !selected.length
+    const tasks = retryRule ? scope : selected
+    const taskIds = new Set(tasks.map((r) => r.id))
     const requests = jobs.filter((j) => taskIds.has(j.task.id))
+    const localCount = tasks.length - requests.length
     controls.append(
       picker,
       chapters,
@@ -584,7 +591,7 @@ export function check({
     const summary = node("div")
     summary.className = "actions metrics"
     if (rule) {
-      const reset = button("Regel " + rule, () => change({ rule: "", focus: "" }), true)
+      const reset = button("Regel " + rule, () => change({ ...state.beforeRule, rule: "", focus: "" }), true)
       reset.className = "ruleFilter"
       reset.title = "Regelfilter entfernen"
       summary.append(reset)
@@ -596,9 +603,24 @@ export function check({
       choice.value = key
       summary.append(choice)
     }
-    if (requests.length) {
-      const label = status === "" ? "Alle prüfen" : status === "pending" ? "Prüfen" : "Erneut prüfen"
-      const action = button(label + " · " + requests.length, prepare)
+    if (tasks.length) {
+      const label = retryRule
+        ? "Regel erneut prüfen"
+        : status === ""
+          ? "Alle prüfen"
+          : status === "pending"
+            ? "Prüfen"
+            : "Erneut prüfen"
+      const title = label + " · " + tasks.length
+      const action = button(title, () => {
+        if (requests.length) return prepare()
+        runLocal()
+        action.textContent = "Geprüft · " + localCount
+        setTimeout(() => {
+          action.textContent = title
+        }, 1500)
+      })
+      action.setAttribute("aria-live", "polite")
       action.className = "run"
       summary.append(action)
     }
@@ -801,11 +823,25 @@ export function check({
     } else root.append(...visible.map(entry))
     if (boxes.has(state.focus)) reveal(state.focus)
     else if (!group) boxes.get(visible[0].id).open = true
+    function runLocal() {
+      if (!localCount) return
+      const checkedAt = new Date().toISOString()
+      for (const plan of plans) {
+        const tasks = plan.tasks.filter((t) => t.verdict && taskIds.has(t.id))
+        for (const row of automaticResults({ ...plan, tasks }, [], null, true))
+          session.set(row.id, { ...row, checkedAt })
+      }
+    }
     async function prepare() {
       const dialog = node(
         "dialog",
         node("h2", [doc.id, rule].filter(Boolean).join(" · ") + " prüfen"),
-        node("p", requests.length + (requests.length === 1 ? " Modellanfrage" : " Modellanfragen")),
+        node(
+          "p",
+          (localCount ? localCount + " lokal · " : "") +
+            requests.length +
+            (requests.length === 1 ? " Modellanfrage" : " Modellanfragen"),
+        ),
       )
       root.append(dialog)
       dialog.showModal()
@@ -885,6 +921,7 @@ export function check({
         stop.textContent = "Abbrechen"
         const progress = node("p")
         dialog.append(progress)
+        runLocal()
         for (const [i, { task, plan }] of requests.entries()) {
           progress.textContent = i + 1 + " / " + requests.length
           let choice, failure
@@ -925,7 +962,7 @@ export function check({
             return
           }
         }
-        if (status === "pending") Object.assign(state, resultSelection(""))
+        if (status === "pending") state.status = ""
         dialog.close()
       }
     }
