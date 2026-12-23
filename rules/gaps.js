@@ -165,14 +165,6 @@ function announcedUnits(document, lines) {
         }
         for (const [j, name] of items.entries())
           refs.push(cite(s.id, diagram ? units[j].location : units[0].location + " · Punkt " + (j + 1), name))
-        const reason =
-          "Angekündigte Anzahl (" +
-          match[2] +
-          ") · " +
-          expected +
-          ". Vorhanden sind " +
-          items.length +
-          (diagram ? " geprüfte Diagrammblöcke." : " Einträge auf der obersten Listenebene.")
         const ambiguous =
           items.length > expected ||
           items.some((x) => /^(?:siehe|vgl\.)|\bweitere siehe\b/i.test(x)) ||
@@ -184,15 +176,27 @@ function announcedUnits(document, lines) {
             (s.children?.length ||
               rest.some((c) => !diagram && c.block !== next) ||
               (!diagram && (next.style !== "ordered" || items.some((x) => /\b(?:und|sowie)\b|;/.test(x))))))
-        finish(
-          ambiguous ? "notice" : items.length === expected ? "clear" : "finding",
-          reason +
-            (ambiguous
-              ? " Bitte Zusammenfassung, Wiederholung oder Fortsetzung prüfen."
-              : diagram && units.some((c) => continuation(c.block))
+        if (ambiguous || items.length !== expected) {
+          finish(
+            ambiguous ? "notice" : "finding",
+            "Angekündigt sind " +
+              expected +
+              ", erfasst sind " +
+              items.length +
+              (diagram ? " Diagrammblöcke." : " Haupteinträge.") +
+              (ambiguous ? " Die Zuordnung ist unklar." : ""),
+          )
+        } else if (diagram) {
+          finish(
+            "clear",
+            "Wie angekündigt sind " +
+              expected +
+              " Diagramme vorhanden." +
+              (units.some((c) => continuation(c.block))
                 ? " Die Fortsetzungen sind mit dem jeweils vorherigen Diagramm verknüpft."
-                : " Geprüft wurde nur die Anzahl."),
-        )
+                : ""),
+          )
+        } else finish("clear", "Die Liste enthält wie angekündigt " + expected + " Haupteinträge.")
         continue
       }
       if (table) {
@@ -255,15 +259,7 @@ function announcedUnits(document, lines) {
           finish("notice", "Zuordnung oder Ausnahme für " + names + " in den markierten Zeilen klären.")
         else if (blanks.length)
           finish("finding", "Für jede Zeile angekündigt, aber nicht durchgehend ausgefüllt: " + names + ".")
-        else
-          finish(
-            "clear",
-            "In allen " +
-              rows.length +
-              " Zeilen belegt: " +
-              names +
-              ". Gefüllte Felder einschließlich N/Z wurden nur auf Vorhandensein geprüft.",
-          )
+        else finish("clear", "In allen " + rows.length + " Zeilen ist „" + names + "“ ausgefüllt.")
         continue
       }
     }
@@ -407,10 +403,10 @@ function quantitativeTasks(document, lines) {
     )
       finish(
         "clear",
-        "Zeitgrenze ausdrücklich angegeben („" +
+        "Die Zeitgrenze ist angegeben („" +
           (/nicht $/i.test(text.slice(0, limits[0].index)) ? "nicht " : "") +
           limits[0][0] +
-          "“). Nur das Vorliegen der Grenze wurde geprüft.",
+          "“).",
       )
   }
   return tasks

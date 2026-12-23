@@ -211,17 +211,17 @@ function processPaths({ document, lines: context }, tasks) {
     else if (trapped.length || orphan.length || open.length || single.length) {
       const issues = [],
         refs = new Set()
-      function add(group, question) {
+      function add(group, describe) {
         if (!group.length) return
-        issues.push(group.map((n) => n.key).join(", ") + " · " + question)
+        for (const n of group) issues.push(describe("„" + n.text + "“"))
         for (const n of group) for (const v of [...n.prev.flatMap((p) => p.prev), ...n.prev, n]) refs.add(v)
       }
-      add(trapped, "Ist die Wiederholung ohne Ausgang beabsichtigt?")
-      add(orphan, "Über welchen Einstieg wird der Schritt erreicht?")
-      add(open, "Endet der Vorgang hier oder wo wird er fortgesetzt?")
-      add(single, "Ist der einzige dargestellte Entscheidungsweg ausreichend?")
+      add(trapped, (step) => "Für die Wiederholung bei " + step + " ist kein Ausgang erkennbar.")
+      add(orphan, (step) => "Für " + step + " ist kein Einstieg erkennbar.")
+      add(open, (step) => "Nach " + step + " ist weder ein Prozessende noch eine Fortsetzung erkennbar.")
+      add(single, (step) => "Bei " + step + " ist nur ein Entscheidungsweg dargestellt.")
       record("notice", issues.join(" "), [...refs])
-    } else record("clear", "Keine strukturelle Unterbrechung im geprüften Prozessgraphen.", entry)
+    } else record("clear", "Im geprüften Diagramm ist keine Unterbrechung erkennbar.", entry)
     // Only compare an unlabeled, direct bypass with a path to the same decision.
     for (const fork of seen)
       if (fork.type === "junction" && fork.next.length > 1) {
@@ -372,7 +372,7 @@ function transitionTasks(input) {
           rule: "H04",
           status: "clear",
           title: section + " · " + match[0],
-          reason: "Die zeitliche Voraussetzung ist ausdrücklich genannt. Geprüft wurde nur dieser Anschluss.",
+          reason: "Die zeitliche Voraussetzung für den Übergang ist angegeben.",
           sources: [{ section, location, quote: text }],
         },
       })

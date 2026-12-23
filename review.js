@@ -23,6 +23,7 @@ import {
   RULES as LINKS,
   MODES as LINK_MODES,
   linkTasks,
+  missingTarget,
   splitLinks,
   relationFields,
   checkRelation,
@@ -51,6 +52,9 @@ import {
   MODES as LANGUAGE_MODES,
   POSITIVE,
   languageTasks,
+  TERM_MEANINGS,
+  termTasks,
+  termResult,
   abbreviationResult,
 } from "./rules/language.js"
 
@@ -154,10 +158,11 @@ export function responseFormat(task) {
           proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] },
           implicit: { type: "boolean" },
         }
-      : ["H02", "S03"].includes(task.rule) && task.parts
+      : ["H02", "S02", "S03"].includes(task.rule) && task.parts
         ? {
             ...(task.relevance && { need: { type: "string", enum: ["required", "optional", "uncertain"] } }),
             proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] },
+            ...(task.rule === "S02" && { meaning: { type: "string", enum: TERM_MEANINGS } }),
           }
         : task.relations
           ? relationFields(task)
@@ -170,6 +175,10 @@ export function responseFormat(task) {
                   reason: { type: "string" },
                 }
               : { evidence, verdict }
+  const reason = fields.reason ?? fields.evidence?.properties.reason
+  if (reason)
+    reason.description =
+      "Begründe das Ergebnis auf Deutsch in ein bis zwei kurzen Sätzen. Nenne den konkreten Sachverhalt und die entscheidenden Belege. Nenne relevante Einschränkungen. Keine internen Kennungen, Wiederholungen oder Empfehlungen."
   return {
     type: "json_schema",
     json_schema: {
@@ -216,6 +225,7 @@ function planFor(
     diagramRelations = false,
     abbreviations = "screened",
     positive = POSITIVE,
+    terminology,
   },
 ) {
   if (
@@ -261,6 +271,10 @@ function planFor(
         ["context", "relevance", "screened"].includes(abbreviations) ? abbreviations : false,
         positive,
       )
+      if (terminology) {
+        plan.rules.splice(1, 0, "S02")
+        plan.tasks.push(...termTasks(input, terminology))
+      }
       break
     case "gaps":
       plan.rules = ["H01", "H02"]
@@ -297,15 +311,20 @@ export function evaluateResponses({ plan, responses }) {
         section: task.section,
         location: task.source.location,
         quote: task.source.text,
-        reason: "Das interne Verweisziel " + task.target + " fehlt im Abschnittsverzeichnis dieser Fassung.",
+        reason: missingTarget(task.target),
       })
   }
   for (const value of responses) {
     const response = normalizeResponse(value)
     const { taskId, verdict, evidence } = response
     const task = pending.get(taskId)
-    if (task?.rule === "H04" || (["H02", "S03"].includes(task?.rule) && task.parts)) {
-      const evaluate = { H04: transitionResult, H02: quantitativeResult, S03: abbreviationResult }[task.rule]
+    if (task?.rule === "H04" || (["H02", "S02", "S03"].includes(task?.rule) && task.parts)) {
+      const evaluate = {
+        H04: transitionResult,
+        H02: quantitativeResult,
+        S02: termResult,
+        S03: abbreviationResult,
+      }[task.rule]
       const row = evaluate(task, response)
       pending.delete(taskId)
       gapDetails.push({ ...row, resultClass: classify(row.status, task) })
@@ -489,8 +508,7 @@ function completed(row, task, failure) {
   if (failure === "request") reason = "Die Modellanfrage ist fehlgeschlagen."
   else if (failure === "invalid") reason = "Die Modellantwort war ungültig oder unvollständig."
   else if (resultClass === "failed") reason ??= "Die Prüfung lieferte keine verwertbare Entscheidung."
-  else if (row.status === "open" && task.rule === "C03")
-    reason = "Das Verweisziel " + task.target + " fehlt im Abschnittsverzeichnis."
+  else if (row.status === "open" && task.rule === "C03") reason = missingTarget(task.target)
   else if (resultClass === "technical") reason ??= "Die Prüfgrundlage ist nicht vollständig auswertbar."
   return { ...row, resultClass, ...(reason && { reason }) }
 }
@@ -732,18 +750,6 @@ export function ruleEnabled(code, includeModel, disabled) {
   )
 }
 
-// Older results and protocol entries include these suffixes in the evidence.
-function storedReason(reason) {
-  if (typeof reason !== "string") return reason
-  return reason
-    .replace(/^(Die Modellanfrage ist fehlgeschlagen\.) Verbindung und Zugang prüfen\.$/u, "$1")
-    .replace(/^(Die Modellantwort war ungültig oder unvollständig\.) Bitte die Prüfung wiederholen\.$/u, "$1")
-    .replace(
-      /^(Das Verweisziel .+ fehlt im Abschnittsverzeichnis\.) Bitte die Formularnummer prüfen\.$/u,
-      "$1",
-    )
-}
-
 export function prepareChecks(
   doc,
   includeModel = false,
@@ -757,7 +763,7 @@ export function prepareChecks(
     plans = unpackPlans(doc.checks)
   for (const plan of plans) {
     const tasks = plan.tasks.filter((t) => ruleEnabled(t.rule, includeModel, disabled))
-    const unresolved = tasks.filter((t) => !session.has(t.id) && !saved.has(t.id))
+    const unresolved = tasks.filter((t) => !session.has(t.id) && (t.verdict || !saved.has(t.id)))
     const defaults = new Map(
       automaticResults({ ...plan, tasks: unresolved }, [], null, true).map((r) => [r.id, r]),
     )
@@ -767,10 +773,10 @@ export function prepareChecks(
       const pending = !direct && !result
       if (!direct) requests.push({ plan, task, pending })
       rows.push({
-        ...(result ?? defaults.get(task.id)),
-        ...(result?.reason && { reason: storedReason(result.reason) }),
+        ...(defaults.get(task.id) ?? result),
         direct,
         ...(direct && { model: "JavaScript" }),
+        ...(direct && result && { checkedAt: result.checkedAt }),
         ...(task.term && { term: task.term }),
         doc: doc.id,
         scope: plan.subdimension,
@@ -897,18 +903,15 @@ export function reviewEntries(data, doc, plans, rows, records) {
     index.get(section(a.location)) - index.get(section(b.location)) ||
     a.location.localeCompare(b.location, "de", { numeric: true })
   const findings = rows.filter((r) => r.resultClass === "finding").sort(order)
-  // Only model wording may vary. Prefer an exact match and never guess between prior decisions.
+  // Wording may vary. Prefer an exact match and never guess between prior decisions.
   const stored = new Map()
   const evidence = new Map()
   const key = (finding) => JSON.stringify({ ...finding, reason: undefined })
   for (const entry of records) {
     const f = entry.finding
-    f.reason = storedReason(f.reason)
     stored.set(JSON.stringify(f), entry)
-    if (f.model !== "local") {
-      const id = key(f)
-      evidence.set(id, evidence.has(id) ? null : entry)
-    }
+    const id = key(f)
+    evidence.set(id, evidence.has(id) ? null : entry)
   }
   const current = findings.map((r) => {
     const finding = {
@@ -925,7 +928,7 @@ export function reviewEntries(data, doc, plans, rows, records) {
       model: r.direct ? "local" : r.model,
       sources: sources(r).map((s) => ({ location: s.location ?? s.section, text: s.quote || s.text })),
     }
-    const entry = stored.get(JSON.stringify(finding)) ?? (!r.direct && evidence.get(key(finding)))
+    const entry = stored.get(JSON.stringify(finding)) ?? evidence.get(key(finding))
     if (!entry) return { finding, rating: "open", comment: "", updated: null }
     entry.finding = finding
     return entry
@@ -992,14 +995,8 @@ export function readProtocol(data, doc, input) {
       throw Error()
     expected.delete(r.id)
     if (base.model === "local") {
-      if (
-        r.model !== "local" ||
-        r.pending ||
-        r.resultClass !== base.resultClass ||
-        storedReason(r.reason) !== base.reason
-      )
-        throw Error()
-      imported.set(r.id, { ...base, checkedAt: r.checkedAt })
+      if (r.model !== "local" || r.pending || r.resultClass !== base.resultClass) throw Error()
+      imported.set(r.id, { ...base, checkedAt: r.checkedAt, reason: r.reason })
     } else if (r.pending) {
       if (r.resultClass !== null || r.model !== null || r.reason) throw Error()
     } else {
@@ -1058,9 +1055,14 @@ export function readProtocol(data, doc, input) {
         location: f.location,
         target: f.target,
         resultClass: f.resultClass,
-        reason: storedReason(f.reason),
+        reason: f.reason,
         model: f.model,
         sources: f.sources.map(({ location, text }) => ({ location, text })),
+      }
+      if (active && f.model === "local") {
+        const result = imported.get(f.id)
+        if (!result || result.reason !== f.reason) throw Error()
+        normalized.reason = byId.get(f.id)?.finding.reason
       }
       const key = JSON.stringify(normalized)
       if (seen.has(key)) throw Error()

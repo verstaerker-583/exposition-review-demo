@@ -15,6 +15,7 @@ export const RULES = {
   C03: "Fehlendes Verweisziel: Existiert das ausdrücklich genannte interne Ziel in dieser Fassung? Mehrdeutige Formularnummern bleiben offen.",
   C04: "Fachlich unzutreffendes Verweisziel: Enthält der genannte Abschnitt die angekündigte Information oder das benötigte Verfahren? Eine bloße Themenähnlichkeit genügt nicht.",
 }
+export const missingTarget = (target) => "Abschnitt " + target + " ist nicht verzeichnet."
 export const MODES = { C03: "local", C04: "mixed" }
 
 function segmentLink(task, parts, section) {

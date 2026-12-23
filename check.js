@@ -109,68 +109,6 @@ const capabilities = {
   ],
 }
 
-// Preserve the original wording in stored checks and exported protocols.
-function resultText({ rule, direct, reason, resultClass, term, target }, sources) {
-  if (!direct) return reason
-  if (rule === "C03" && target && resultClass === "finding")
-    return "Abschnitt " + target + " ist nicht verzeichnet."
-  if (rule === "H01" && resultClass === "clear")
-    return reason
-      .replace(
-        /^In allen (\d+) Zeilen belegt: (.+)\. Gefüllte Felder einschließlich N\/Z wurden nur auf Vorhandensein geprüft\.$/u,
-        "In allen $1 Zeilen ist „$2“ ausgefüllt.",
-      )
-      .replace(
-        /^Angekündigte Anzahl \([^)]+\) · (\d+)\. Vorhanden sind \1 Einträge auf der obersten Listenebene\. Geprüft wurde nur die Anzahl\.$/u,
-        "Die Liste enthält wie angekündigt $1 Haupteinträge.",
-      )
-      .replace(
-        /^Angekündigte Anzahl \([^)]+\) · (\d+)\. Vorhanden sind \1 geprüfte Diagrammblöcke\.( Geprüft wurde nur die Anzahl\.)?/u,
-        "Wie angekündigt sind $1 Diagramme vorhanden.",
-      )
-  if (rule === "H02")
-    return reason.replace(
-      /^Zeitgrenze ausdrücklich angegeben (.+)\. Nur das Vorliegen der Grenze wurde geprüft\.$/u,
-      "Die Zeitgrenze ist angegeben $1.",
-    )
-  if (rule === "H03") {
-    const open = reason.match(/^([^ ]+) · Endet der Vorgang hier oder wo wird er fortgesetzt\?$/u)
-    if (open) {
-      const location = open[1].replace(":", " · Block ").replace(":", " · ")
-      const step = sources.find((s) => s.location === location)?.quote
-      if (step) return "Nach „" + step + "“ ist weder ein Prozessende noch eine Fortsetzung erkennbar."
-    }
-    if (reason === "Keine strukturelle Unterbrechung im geprüften Prozessgraphen.")
-      return "Im geprüften Diagramm ist keine Unterbrechung erkennbar."
-  }
-  if (
-    rule === "H04" &&
-    reason === "Die zeitliche Voraussetzung ist ausdrücklich genannt. Geprüft wurde nur dieser Anschluss."
-  )
-    return "Die zeitliche Voraussetzung für den Übergang ist angegeben."
-  if (rule === "S01" && resultClass === "clear")
-    return "Im Abschnitt wurde keine gelistete Abweichung gefunden."
-  if (rule === "S01")
-    return reason
-      .replace(/^(„[^“]+“) weicht von („[^“]+“) ab\. Grundlage ist der Variantenkatalog\.$/u, "$1 statt $2.")
-      .replace(/^(„[^“]+“) weicht von („[^“]+“) ab\. Grundlage ist der Eintrag im /u, "$1 statt $2 laut ")
-  if (rule === "S03" && term && reason.endsWith("keine zugehörige Erklärung erkannt."))
-    return (
-      "Für „" + term + "“ wurde in den geprüften Verzeichnissen und Textstellen keine Erklärung gefunden."
-    )
-  return reason
-}
-
-function browserResponseFormat(task) {
-  const format = responseFormat(task)
-  const fields = format.json_schema.schema.properties
-  const reason = fields.reason ?? fields.evidence?.properties.reason
-  if (reason)
-    reason.description =
-      "Begründe das Ergebnis auf Deutsch in ein bis zwei kurzen Sätzen. Nenne den konkreten Sachverhalt und die entscheidenden Belege. Nenne relevante Einschränkungen. Keine internen Kennungen, Wiederholungen oder Empfehlungen."
-  return format
-}
-
 function sourceAnchor(edition, location) {
   const [id, part] = location.split(" · ")
   const block = /^Block ([0-9]+)$/.exec(part)?.[1]
@@ -833,7 +771,7 @@ export function check({
         if (!box.open || box.children.length > 1) return
         box.append(node("h3", capabilities[r.rule][0]))
         const quotes = sources(r)
-        if (r.reason) box.append(node("p", resultText(r, quotes)))
+        if (r.reason) box.append(node("p", r.reason))
         if (quotes.length) {
           const excerpts = node("details", node("summary", "Textstellen"))
           excerpts.open = r.resultClass === "finding"
@@ -1010,7 +948,7 @@ export function check({
                 temperature: 0,
                 max_tokens: 512,
                 reasoning: { enabled: false },
-                response_format: browserResponseFormat(task),
+                response_format: responseFormat(task),
                 provider: { data_collection: "deny", require_parameters: true },
                 messages: [{ role: "user", content: JSON.stringify(task) }],
               }),
