@@ -127,16 +127,18 @@ button {
   border: 1px solid transparent;
   padding: 8px 12px;
   border-radius: 4px;
-  background: var(--green);
-  color: white;
+  background: #ffd54f;
+  color: black;
   cursor: pointer;
   font:
     500 14px system-ui,
     sans-serif;
 }
-button[aria-pressed="false"],
-button:disabled,
-button.secondary {
+button[aria-pressed="true"] {
+  background: var(--green);
+  color: white;
+}
+button[aria-pressed="false"] {
   background: var(--soft);
   color: var(--ink);
 }
@@ -144,6 +146,7 @@ button:hover {
   border-color: currentColor;
 }
 button:disabled {
+  background: var(--soft);
   color: var(--muted);
   cursor: default;
 }

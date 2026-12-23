@@ -479,7 +479,6 @@ export function check({
       }
     }
     const load = button(page === "protocol" ? "Laden" : "Ergebnisse laden", () => file.click())
-    load.className = "secondary"
     if (page === "check") bar.append(load, file)
     function progress(open, total) {
       const p = node("p", open + " von " + total + " offen")
