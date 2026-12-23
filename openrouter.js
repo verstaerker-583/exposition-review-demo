@@ -60,6 +60,7 @@ export async function complete(body, key, signal, log) {
     }
     if (!response.ok) return { taskId: entry.taskId, model: request.model, error: response.status, timestamp }
     const { id, usage, model, provider, choices } = entry.response
+    if (model !== request.model) throw Error("Unerwartetes Antwortmodell")
     const choice = choices?.[0]
     return {
       taskId: entry.taskId,

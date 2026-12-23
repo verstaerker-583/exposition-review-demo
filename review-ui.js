@@ -986,7 +986,6 @@ export function check({
               timestamp = time
               log.lines.push(line)
             })
-            if (reply.model && reply.model !== model) reply.error = true
           } catch {
             reply = { error: true }
           }

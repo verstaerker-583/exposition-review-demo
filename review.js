@@ -519,12 +519,14 @@ export function modelRecord(
 
 export function exportModelResults({ documents }, session = new Map()) {
   return {
-    documents: documents.map(({ id, records }) => {
-      const latest = indexById(records)
-      for (const row of session.values())
-        if (row.key && row.id.startsWith(id + "/")) latest.set(row.id, modelRecord(row, row))
-      return { id, records: [...latest.values()] }
-    }),
+    documents: documents
+      .toSorted((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }))
+      .map(({ id, records }) => {
+        const latest = indexById(records)
+        for (const row of session.values())
+          if (row.key && row.id.startsWith(id + "/")) latest.set(row.id, modelRecord(row, row))
+        return { id, records: [...latest.values()] }
+      }),
   }
 }
 
