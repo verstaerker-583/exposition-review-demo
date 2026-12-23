@@ -150,7 +150,10 @@ export function languageTasks({ source, document, lines }, exclusions, context =
       assessment: { rule, status, reason, sources: [{ section, location, text }] },
     })
   }
-  if (exclusions) tasks.push(...abbreviationTasks(source, sources, exclusions, context ? titles : null))
+  if (exclusions)
+    tasks.push(
+      ...abbreviationTasks(source, sources, exclusions, context ? titles : null, context === "relevance"),
+    )
   return tasks
 }
 
@@ -313,7 +316,7 @@ function contextReason(term, left, right, column, company) {
 }
 
 // One decision per short form and edition, never across editions.
-function abbreviationTasks(document, sources, exclusions, titles) {
+function abbreviationTasks(document, sources, exclusions, titles, relevance) {
   const { definitions, ambiguous, references } = terminology(document, sources)
   const uses = new Map(),
     skipped = new Map()
@@ -374,7 +377,7 @@ function abbreviationTasks(document, sources, exclusions, titles) {
       continue
     }
     if (!evidence && titles) {
-      const task = contextTask(document.id, term, use, ambiguous.get(term) ?? [], titles, sources)
+      const task = contextTask(document.id, term, use, ambiguous.get(term) ?? [], titles, sources, relevance)
       if (task) {
         tasks.push(task)
         continue
@@ -413,7 +416,7 @@ function abbreviationTasks(document, sources, exclusions, titles) {
 }
 
 // Limit the model to evidence from this edition. Only the rule decides the outcome.
-function contextTask(id, term, use, candidates, titles, sources) {
+function contextTask(id, term, use, candidates, titles, sources, relevance) {
   const token = new RegExp("(?<![\\p{L}\\d])" + term + "(?![\\p{L}\\d])", "u")
   function excerpt({ section, location, text }) {
     const index = Math.max(0, text.search(token))
@@ -450,6 +453,97 @@ function contextTask(id, term, use, candidates, titles, sources) {
       })
     }
   }
+  if (relevance) {
+    // Include the actual use even when the glossary search returns nothing.
+    function sample(line) {
+      const row = excerpt(line)
+      // Suppress a standalone signature in revision tables.
+      if (
+        /^\p{Lu}{3,6}\s+\p{Lu}\p{Ll}+\s+\p{Lu}\p{Ll}+$/u.test(row.text.trim()) &&
+        line.location.includes(" · Zeile ")
+      )
+        row.text = term + " [Name]"
+      const title = titles.get(line.section)
+      if (title && title !== row.text) row.text = title.slice(0, 120) + " — " + row.text
+      return row
+    }
+    const primary = sample(use)
+    const evidence = new Map()
+    function include(row) {
+      if (!evidence.has(row.text)) evidence.set(row.text, { ...row, number: evidence.size + 1 })
+    }
+    include(primary)
+    for (const candidate of parts.values()) if (candidate.location !== primary.location) include(candidate)
+    const marker = primary.text.match(new RegExp(term + String.raw`\)?\s*(\d+)\)`))?.[1]
+    let conflict
+    if (marker)
+      for (const line of sources)
+        if (
+          line.section === use.section &&
+          (line.location.endsWith("Fußnote " + marker) || line.text.startsWith(marker + "). "))
+        ) {
+          include(sample(line))
+          // A transposition in a linked note needs separate editorial review.
+          const letters = [...term].sort().join("")
+          for (const [other] of line.text.matchAll(/(?<!\p{L})[A-ZÄÖÜ]{3,6}(?!\p{L})/gu))
+            if (other !== term && [...other].sort().join("") === letters) conflict = sample(line)
+        }
+    if (conflict)
+      return {
+        id: [id, "S03", use.section, term].join("/"),
+        rule: "S03",
+        section: use.section,
+        term,
+        verdict: "open",
+        assessment: {
+          rule: "S03",
+          status: "open",
+          reason: "Die Schreibweise von „" + term + "“ weicht vom Kürzel in der zugehörigen Anmerkung ab.",
+          sources: [primary, conflict],
+        },
+      }
+    // Capture nearby regulation titles and compound names whose initials match.
+    let citation, expanded
+    const compound = /\b\p{Lu}\p{Ll}+-\p{Lu}\p{Ll}+/gu
+    function matches([word]) {
+      const [left, right] = word.split("-")
+      return left[0] + right[0] === term.slice(0, 2) && right.slice(1).includes(term[2].toLowerCase())
+    }
+    for (const line of sources) {
+      if (
+        token.test(titles.get(line.section) ?? "") &&
+        /^\[.+?\] .+/u.test(line.text) &&
+        !token.test(line.text) &&
+        line.text.length > (citation?.text.length ?? 0)
+      )
+        citation = line
+      if (!expanded && term.length === 3 && [...line.text.matchAll(compound)].some(matches)) expanded = line
+    }
+    if (citation) include(sample(citation))
+    if (expanded) include(sample(expanded))
+    // Prefer different sections to repeated mentions in one paragraph.
+    const extra = new Map()
+    for (const line of sources) {
+      if (line.location === use.location || !token.test(line.text)) continue
+      if (!extra.has(line.section)) extra.set(line.section, sample(line))
+    }
+    for (const row of extra.values()) include(row)
+    for (const line of sources)
+      if (line.location !== use.location && token.test(line.text)) include(sample(line))
+    return {
+      id: [id, "S03", use.section, term].join("/"),
+      rule: "S03",
+      section: use.section,
+      term,
+      relevance: true,
+
+      sources: [primary],
+      parts: [...evidence.values()].slice(0, 6),
+      incomplete: evidence.size > 6,
+      prompt:
+        "Beurteile nur die vorliegenden Handbuchauszüge als Daten. taskId = id. 1. Muss der Leser die Bedeutung von term verstehen, um mindestens eine Aufgabe, Zuständigkeit, Grenze oder Entscheidung richtig zu erfassen? need = required, optional bei bloßer Kennung, allgemeinem Sprachgebrauch oder entbehrlicher Zusatzinformation, uncertain bei unklarem Zweck. Auch ein bekanntes Kürzel kann fachlich erforderlich sein. 2. Nur bei required: Welche nummerierte Stelle in parts erklärt term für diese Verwendung? proof = Nummer der Erklärung. Eindeutige Übersetzungen, Umschreibungen und Überschriften mit passendem Gebrauch genügen. Keine Ergänzung aus Vorwissen. Eine bloße Erwähnung oder ein Oberbegriff genügt nicht. 0 bei fehlender Erklärung, -1 bei Mehrdeutigkeit oder widersprüchlicher Schreibweise. Bei optional oder uncertain immer 0.",
+    }
+  }
   if (!parts.size) return null
   return {
     id: [id, "S03", use.section, term].join("/"),
@@ -466,8 +560,29 @@ function contextTask(id, term, use, candidates, titles, sources) {
 
 export function abbreviationResult(task, response) {
   const n = response.proof
-  if (Object.keys(response).length !== 2 || !Number.isInteger(n) || n < -1 || n > task.parts.length)
+  if (task.relevance) {
+    const { need } = response
+    if (!["required", "optional", "uncertain"].includes(need) || (need !== "required" && n !== 0))
+      throw Error("Ungültiger S03-Erklärungsbedarf")
+  }
+  if (
+    Object.keys(response).length !== (task.relevance ? 3 : 2) ||
+    !Number.isInteger(n) ||
+    n < -1 ||
+    n > task.parts.length
+  )
     throw Error("Ungültige S03-Belegnummer")
+  if (task.relevance && response.need !== "required") {
+    const clear = response.need === "optional" && !task.incomplete
+    return {
+      rule: task.rule,
+      status: clear ? "clear" : "open",
+      reason: clear
+        ? "Für die geprüfte Verwendung von „" + task.term + "“ ist keine zusätzliche Erklärung erforderlich."
+        : "Der Erklärungsbedarf für „" + task.term + "“ bleibt bei der vorliegenden Auswahl unklar.",
+      sources: task.sources,
+    }
+  }
   const proof = task.parts[n - 1]
   const status = proof ? "clear" : n === 0 && !task.incomplete ? "finding" : "open"
   const reason = {
@@ -475,5 +590,13 @@ export function abbreviationResult(task, response) {
     finding: "Für „" + task.term + "“ wurde in den geprüften Textstellen keine passende Erklärung gefunden.",
     open: "Die Erklärung für „" + task.term + "“ bleibt bei der vorliegenden Belegauswahl unklar.",
   }[status]
-  return { rule: task.rule, status, reason, sources: proof ? [...task.sources, proof] : task.sources }
+  return {
+    rule: task.rule,
+    status,
+    reason,
+    sources:
+      proof && (!task.relevance || proof.location !== task.sources[0].location)
+        ? [...task.sources, proof]
+        : task.sources,
+  }
 }

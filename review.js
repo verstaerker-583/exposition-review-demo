@@ -147,7 +147,10 @@ export function responseFormat(task) {
           implicit: { type: "boolean" },
         }
       : ["H02", "S03"].includes(task.rule) && task.parts
-        ? { proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] } }
+        ? {
+            ...(task.relevance && { need: { type: "string", enum: ["required", "optional", "uncertain"] } }),
+            proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] },
+          }
         : task.relations
           ? relationFields(task)
           : task.mode
@@ -243,7 +246,11 @@ function planFor(
     case "language":
       plan.rules = abbreviations ? ["S01", "S03"] : ["S01"]
       if (abbreviations) plan.exclusions = []
-      plan.tasks = languageTasks(input, plan.exclusions, abbreviations === "context")
+      plan.tasks = languageTasks(
+        input,
+        plan.exclusions,
+        ["context", "relevance"].includes(abbreviations) ? abbreviations : false,
+      )
       break
     case "gaps":
       plan.rules = ["H01", "H02"]
