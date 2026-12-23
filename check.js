@@ -81,7 +81,6 @@ const clientId = (() => {
 const books = new Map()
 function bookFor(doc) {
   if (books.has(doc.id)) return books.get(doc.id)
-  // Keep the storage key stable for existing comments and ratings.
   const key = "exposition-review.v1." + doc.id
   let raw = null,
     records = [],
@@ -91,10 +90,17 @@ function bookFor(doc) {
     raw = localStorage.getItem(key)
     if (raw) {
       const value = JSON.parse(raw)
-      records = Array.isArray(value) ? value : value.records
-      if (value.basis === doc.basis && value.imported) imported = new Map(value.imported)
+      if (value.basis === doc.basis) {
+        records = value.records
+        if (value.imported) imported = new Map(value.imported)
+      }
     }
-    if (!Array.isArray(records) || records.some((r) => !r?.finding?.id || !Object.hasOwn(ratings, r.rating)))
+    if (
+      !Array.isArray(records) ||
+      records.some(
+        (r) => !r?.finding?.id || !Array.isArray(r.finding.sources) || !Object.hasOwn(ratings, r.rating),
+      )
+    )
       throw Error()
   } catch {
     blocked = true
@@ -413,7 +419,11 @@ export function check({
     if (page === "check" && focused && focused.rating !== "open" && !state.group) state.group = "chapter"
     function edit(entry, values) {
       Object.assign(entry, values, { clientId, updated: new Date().toISOString() })
-      save(book.records.includes(entry) ? book.records : [...book.records, entry])
+      save(
+        book.records.includes(entry)
+          ? book.records
+          : [...book.records.filter((r) => r.finding.id !== entry.finding.id), entry],
+      )
     }
     function comment(entry) {
       const field = node("textarea")
@@ -459,7 +469,7 @@ export function check({
         })
         draw()
       } catch {
-        draw("Prüfprotokoll nicht lesbar oder unvollständig.")
+        draw("Prüfprotokoll unvollständig oder Format nicht unterstützt.")
       }
     }
     const load = button(page === "protocol" ? "Laden" : "Ergebnisse laden", () => file.click())

@@ -701,6 +701,21 @@ function revisionsFor(data) {
   const runs = new Map(data.runs.map((r) => [r.rule, r]))
   return (code) => runs.get(code)
 }
+// A technical revision or wording change leaves the evidence unchanged.
+function evidenceKey({ id, edition, date, rule, location, target, resultClass, model, sources }) {
+  return JSON.stringify([
+    id,
+    edition,
+    date,
+    rule,
+    location,
+    target,
+    resultClass,
+    model,
+    sources.map((s) => [s.location, s.text]),
+  ])
+}
+
 export function reviewEntries(data, doc, rows, records = []) {
   const edition = doc.id
   const { tasks } = planIndex(doc.checks)
@@ -711,17 +726,10 @@ export function reviewEntries(data, doc, rows, records = []) {
     index.get(sectionId(a.location)) - index.get(sectionId(b.location)) ||
     a.location.localeCompare(b.location, "de", { numeric: true })
   const findings = rows.filter((r) => r.resultClass === "finding").sort(order)
-  // Wording may vary. Prefer an exact match and never guess between prior decisions.
   const stored = new Map()
-  const evidence = new Map()
-  const key = (finding, reason) =>
-    JSON.stringify({ ...finding, description: undefined, revision: undefined, reason })
   for (const entry of records) {
-    const f = entry.finding
-    const exact = key(f, f.reason)
-    if (!stored.has(exact)) stored.set(exact, entry)
-    const id = key(f)
-    evidence.set(id, evidence.has(id) ? null : entry)
+    const key = evidenceKey(entry.finding)
+    if (!stored.has(key)) stored.set(key, entry)
   }
   const current = findings.map((r) => {
     const finding = {
@@ -738,7 +746,7 @@ export function reviewEntries(data, doc, rows, records = []) {
       model: r.direct ? "local" : r.model,
       sources: sources(r).map((s) => ({ location: s.location ?? s.section, text: s.quote || s.text })),
     }
-    const entry = stored.get(key(finding, finding.reason)) ?? evidence.get(key(finding))
+    const entry = stored.get(evidenceKey(finding))
     if (!entry) return { finding, rating: "open", comment: "", updated: null }
     entry.finding = finding
     return entry
@@ -747,7 +755,7 @@ export function reviewEntries(data, doc, rows, records = []) {
   return { current, byId, latest, sources, order }
 }
 
-export function protocolResults(rows, latest) {
+function protocolResults(rows, latest) {
   return rows.map((r) => ({
     id: r.id,
     rule: r.rule,
@@ -765,7 +773,6 @@ export function protocolResults(rows, latest) {
 export function createProtocol(data, doc, session, { records, imported }, clientId) {
   const { rows } = prepareChecks(doc, true, session, imported)
   const { current, latest } = reviewEntries(data, doc, rows, records)
-  const active = new Set(current)
   return {
     basis: doc.basis,
     clientId,
@@ -774,7 +781,6 @@ export function createProtocol(data, doc, session, { records, imported }, client
     date: doc.date,
     results: protocolResults(rows, latest),
     records: current,
-    previous: records.filter((entry) => !active.has(entry)),
   }
 }
 
@@ -789,7 +795,9 @@ export function readProtocol(data, doc, input) {
     input.edition !== edition ||
     input.date !== doc.date ||
     !Array.isArray(input.records) ||
-    !Array.isArray(input.previous) ||
+    Object.keys(input).some(
+      (key) => !["basis", "clientId", "exportedAt", "edition", "date", "results", "records"].includes(key),
+    ) ||
     !Array.isArray(input.results) ||
     !identifier(input.clientId) ||
     !input.exportedAt ||
@@ -841,73 +849,26 @@ export function readProtocol(data, doc, input) {
   if (expected.size) throw Error()
   const active = prepareChecks(doc, true, new Map(), imported)
   const { byId } = reviewEntries(data, doc, active.rows)
-  // An explicitly open decision takes precedence over an archived rating for the same task.
-  const archived = new Set(input.previous.map((entry) => entry.finding.id))
-  const records = [],
-    seen = new Set()
-  for (const [active, list] of [
-    [true, input.records],
-    [false, input.previous],
-  ])
-    for (const row of list) {
-      const f = row.finding
-      if (
-        !f ||
-        f.edition !== edition ||
-        f.date !== doc.date ||
-        typeof f.id !== "string" ||
-        !f.id.startsWith(edition + "/") ||
-        typeof f.rule !== "string" ||
-        !Object.hasOwn(rules, f.rule) ||
-        !f.id.startsWith(edition + "/" + f.rule + "/") ||
-        f.resultClass !== "finding" ||
-        typeof f.location !== "string" ||
-        !["target", "reason", "revision", "description", "model"].every((k) => typeof f[k] === "string") ||
-        !Array.isArray(f.sources) ||
-        !f.sources.every((s) => typeof s.text === "string" && typeof s.location === "string") ||
-        typeof row.comment !== "string" ||
-        !Object.hasOwn(RATINGS, row.rating) ||
-        typeof row.rating !== "string" ||
-        !timestamp(row.updated) ||
-        (row.clientId != null && !identifier(row.clientId))
-      )
-        throw Error()
-      if (active && revisions.get(f.id) !== f.revision) throw Error()
-      const normalized = {
-        id: f.id,
-        edition,
-        date: f.date,
-        rule: f.rule,
-        revision: active ? byId.get(f.id)?.finding.revision : f.revision,
-        description: active ? rules[f.rule] : f.description,
-        location: f.location,
-        target: f.target,
-        resultClass: f.resultClass,
-        reason: f.reason,
-        model: f.model,
-        sources: f.sources.map(({ location, text }) => ({ location, text })),
-      }
-      if (active && f.model === "local") {
-        const result = imported.get(f.id)
-        if (!result || result.reason !== f.reason) throw Error()
-        normalized.reason = byId.get(f.id)?.finding.reason
-      }
-      const key = JSON.stringify(normalized)
-      if (seen.has(key)) throw Error()
-      seen.add(key)
-      if (active) {
-        if (JSON.stringify(byId.get(f.id)?.finding) !== key) throw Error()
-        byId.delete(f.id)
-      }
-      if (row.updated || row.rating !== "open" || row.comment || (active && archived.has(f.id)))
-        records.push({
-          finding: normalized,
-          rating: row.rating,
-          comment: row.comment,
-          updated: row.updated,
-          clientId: row.clientId ?? null,
-        })
-    }
+  const records = []
+  for (const { finding, rating, comment, updated, clientId } of input.records) {
+    const entry = byId.get(finding.id)
+    if (
+      !entry ||
+      revisions.get(finding.id) !== finding.revision ||
+      typeof finding.description !== "string" ||
+      finding.reason !== imported.get(finding.id)?.reason ||
+      evidenceKey(finding) !== evidenceKey(entry.finding) ||
+      typeof comment !== "string" ||
+      typeof rating !== "string" ||
+      !Object.hasOwn(RATINGS, rating) ||
+      !timestamp(updated) ||
+      (clientId != null && !identifier(clientId))
+    )
+      throw Error()
+    byId.delete(finding.id)
+    if (updated || rating !== "open" || comment)
+      records.push({ ...entry, rating, comment, updated, clientId })
+  }
   if (byId.size) throw Error()
   return { records, imported }
 }
