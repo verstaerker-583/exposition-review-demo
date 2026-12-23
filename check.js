@@ -165,13 +165,28 @@ function bookFor(doc) {
 function prepared(doc) {
   return prepareChecks(doc, state.includeModel, session, bookFor(doc).imported, disabled)
 }
-function openFinding(entry) {
-  Object.assign(state, {
-    edition: entry.finding.edition,
+function route(page, { edition, rule, status, includeModel, chapter, group, filter, focus }) {
+  const params = new URLSearchParams()
+  if (includeModel) params.set("model", "1")
+  if (page === "protocol") {
+    if (filter) params.set("rating", filter)
+  } else {
+    if (status !== "finding") params.set("result", status || "all")
+    if (chapter) params.set("chapter", chapter)
+    if (page === "check") {
+      if (rule) params.set("rule", rule)
+      if (group !== resultSelection(status).group) params.set("group", group || "none")
+      if (focus) params.set("case", focus.slice(edition.length + 1))
+    }
+  }
+  return "#" + page + (page === "comparison" ? "" : "/" + edition) + (params.size ? "?" + params : "")
+}
+function findingLink({ edition, id }) {
+  return route("check", {
+    edition,
     ...resultSelection("finding"),
-    focus: entry.finding.id,
-    chapter: "",
-    rule: "",
+    focus: id,
+    includeModel: state.includeModel,
   })
 }
 export function markFindings(manual, nodes, data, node) {
@@ -189,8 +204,7 @@ export function markFindings(manual, nodes, data, node) {
       if (!target || marked.has(target)) continue
       marked.add(target)
       const link = node("a", f.rule + " · " + metrics.finding)
-      link.href = "#check"
-      link.onclick = () => openFinding(entry)
+      link.href = findingLink(f)
       link.className = "marker"
       target.append(link)
     }
@@ -210,22 +224,6 @@ export function check({
   selection,
   query,
 }) {
-  function route(page, { edition, rule, status, includeModel, chapter, group, filter, focus }) {
-    const params = new URLSearchParams()
-    if (includeModel) params.set("model", "1")
-    if (page === "protocol") {
-      if (filter) params.set("rating", filter)
-    } else {
-      if (status !== "finding") params.set("result", status || "all")
-      if (chapter) params.set("chapter", chapter)
-      if (page === "check") {
-        if (rule) params.set("rule", rule)
-        if (group !== resultSelection(status).group) params.set("group", group || "none")
-        if (focus) params.set("case", focus.slice(edition.length + 1))
-      }
-    }
-    return "#" + page + (page === "comparison" ? "" : "/" + edition) + (params.size ? "?" + params : "")
-  }
   const [edition] = selection
   const known = (id) => data.documents.some((d) => d.id === id)
   if (known(edition) || query !== undefined) {
@@ -537,8 +535,7 @@ export function check({
                 "a",
                 locationLabel(f.location) + (f.target ? " → " + locationLabel(f.target) : ""),
               )
-              a.href = "#check"
-              a.onclick = () => openFinding(entry)
+              a.href = findingLink(f)
               const choice = select("Einstufung", Object.entries(ratings), entry.rating, (rating) => {
                 edit(entry, { rating })
                 draw()
@@ -618,7 +615,7 @@ export function check({
         }, 1500)
       })
       action.setAttribute("aria-live", "polite")
-      action.className = "run"
+      action.className = requests.length ? "run paid" : "run"
       summary.append(action)
     }
     root.append(summary)
@@ -844,6 +841,7 @@ export function check({
       dialog.showModal()
       const abort = new AbortController()
       const stop = button("Schließen", () => dialog.close())
+      stop.className = "neutral"
       let updated = false
       dialog.onclose = () => {
         abort.abort()
@@ -883,6 +881,7 @@ export function check({
           model = id
           const p = models.find((m) => m.id === id)?.pricing
           start.disabled = !p
+          start.classList.toggle("paid", !!p && (+p.prompt > 0 || +p.completion > 0 || +p.request > 0))
           price.textContent = p
             ? "Geschätzt " +
               money((size / 3) * p.prompt + requests.length * (512 * p.completion + Number(p.request ?? 0))) +

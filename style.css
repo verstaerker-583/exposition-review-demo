@@ -136,11 +136,15 @@ button {
     500 14px system-ui,
     sans-serif;
 }
+button.paid {
+  background: #ff8a30;
+}
 button[aria-pressed="true"] {
   background: var(--green);
   color: white;
 }
 .ruleText > a,
+button.neutral,
 button[aria-pressed="false"] {
   background: var(--soft);
   color: var(--ink);
