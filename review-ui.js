@@ -31,6 +31,8 @@ import {
   rowsBySection,
   responseFormat,
   modelResult,
+  resultBasis,
+  usableModelResult,
   flatten,
   ratings,
   reviewEntries,
@@ -52,8 +54,13 @@ export async function loadReview(doc, records, bases) {
   const keys = new Map(
     await Promise.all(
       records.map(async ({ id, model }) => {
-        const task = tasks.get(id)?.task
-        return [id, task && !task.verdict ? await digest(bodyFor(model, task)) : null]
+        const { task, plan } = tasks.get(id) ?? {}
+        return [
+          id,
+          task && !task.verdict
+            ? await digest(resultBasis(bodyFor(model, task), plan.quantities?.[id]))
+            : null,
+        ]
       }),
     ),
   )
@@ -994,9 +1001,9 @@ export function check({
           await runJobs(requests, {
             signal: abort.signal,
             interval: requestInterval(model),
-            async send({ task }) {
+            async send({ task, plan }) {
               const body = bodyFor(model, task)
-              const hash = await digest(body)
+              const hash = await digest(resultBasis(body, plan.quantities?.[task.id]))
               if (!dialog.isConnected || !dialog.open) cancel()
               abort.signal.throwIfAborted()
               const reply = await complete(body, token, abort.signal, (line) => log.lines.push(line))
@@ -1015,7 +1022,7 @@ export function check({
               updated = true
               done++
               showProgress()
-              return result.valid
+              return usableModelResult(result)
             },
           })
         } catch {

@@ -449,6 +449,9 @@ function matchesEvidence(task, base, row) {
 
 const isModel = (model) =>
   typeof model === "string" && !["local", "JavaScript"].includes(model) && /^\S+$/.test(model)
+export const resultBasis = (body, quantity) => (quantity ? JSON.stringify([body, quantity]) : body)
+export const usableModelResult = (result) => result.resultClass !== "failed"
+
 export function importModelResults(checks, records, keyFor) {
   const tasks = taskIndex(checks)
   if (indexById(records).size !== records.length) throw Error("Duplicate model result")
@@ -459,7 +462,8 @@ export function importModelResults(checks, records, keyFor) {
     const { task, plan } = pair
     if (typeof key !== "string" || !isModel(model) || !/^[a-f0-9]{64}$/.test(key) || task.rule !== rule)
       throw Error("Invalid model result: " + id)
-    if (key !== keyFor(task, model) || evaluation !== ruleDefinitions[rule].evaluation) return false
+    if (key !== keyFor(task, model, plan.quantities?.[id]) || evaluation !== ruleDefinitions[rule].evaluation)
+      return false
     const [base] = automaticResults({ ...plan, tasks: [task] })
     if (
       Object.keys(row).some(

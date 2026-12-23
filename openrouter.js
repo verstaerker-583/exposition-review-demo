@@ -113,6 +113,6 @@ export async function complete(body, key, signal, log) {
     throw error
   } finally {
     entry.durationMs = Math.round(performance.now() - start)
-    log(JSON.stringify(entry, (_, v) => (typeof v === "string" ? redact(v) : v)) + "\n", entry.durationMs)
+    log(JSON.stringify(entry, (_, v) => (typeof v === "string" ? redact(v) : v)) + "\n")
   }
 }
