@@ -1,7 +1,6 @@
 import {
   RULE_MODES,
   prepareChecks,
-  automaticResults,
   ruleEnabled,
   checkTree,
   filterChecks,
@@ -574,7 +573,6 @@ export function check({
     const { scope, selected, counts, visible, total, ids, next } = workList(doc, rows, state, entriesForDoc)
     const taskIds = new Set(selected.map((r) => r.id))
     const requests = jobs.filter((j) => taskIds.has(j.task.id))
-    const local = selected.filter((r) => r.direct)
     controls.append(
       picker,
       chapters,
@@ -604,9 +602,9 @@ export function check({
       choice.value = key
       summary.append(choice)
     }
-    if (selected.length) {
+    if (requests.length) {
       const label = status === "" ? "Alle prüfen" : status === "pending" ? "Prüfen" : "Erneut prüfen"
-      const action = button(label + " · " + selected.length, () => prepare(requests, local, rule))
+      const action = button(label + " · " + requests.length, prepare)
       action.className = "run"
       summary.append(action)
     }
@@ -725,7 +723,6 @@ export function check({
       }
       return box
     }
-    const expandFindings = Boolean(rule) && status === "finding"
     function entry(r) {
       const badge = node("span", r.pending ? metrics.pending : metrics[r.resultClass])
       badge.className = r.pending ? "pending" : "status " + r.resultClass
@@ -742,8 +739,7 @@ export function check({
       if (rating && rating !== "open") box.firstChild.append(" · " + ratings[rating])
       box.dataset.path = r.id
       box.className = "case"
-      if (expandFindings) box.open = true
-      else if (!group) box.name = "worklist"
+      if (!group) box.name = "worklist"
       boxes.set(r.id, box)
       box.ontoggle = () => {
         if (!box.open || box.children.length > 1) return
@@ -777,7 +773,6 @@ export function check({
     function branch(parent, title) {
       const box = node("details", node("summary", title))
       box.className = "branch"
-      box.open = expandFindings
       parent.append(box)
       return box
     }
@@ -811,40 +806,22 @@ export function check({
       }
     } else root.append(...visible.map(entry))
     if (boxes.has(state.focus)) reveal(state.focus)
-    else if (!rule && !group && status === "finding" && ids.length) boxes.get(ids[0]).open = true
-    else if (!group && (status === "technical" || status === "failed")) boxes.get(visible[0].id).open = true
-    async function prepare(remote, direct, code) {
-      function runLocal() {
-        const ids = new Set(direct.map((r) => r.id))
-        const checkedAt = new Date().toISOString()
-        for (const plan of plans) {
-          const tasks = plan.tasks.filter((t) => ids.has(t.id))
-          for (const row of automaticResults({ ...plan, tasks }, [], null, true))
-            session.set(row.id, { ...row, checkedAt })
-        }
-      }
-      if (!remote.length) {
-        runLocal()
-        draw()
-        return
-      }
+    else if (!group) boxes.get(visible[0].id).open = true
+    async function prepare() {
       const dialog = node(
         "dialog",
-        node("h2", [doc.id, code].filter(Boolean).join(" · ") + " prüfen"),
-        node(
-          "p",
-          (direct.length ? direct.length + " lokal · " : "") +
-            remote.length +
-            (remote.length === 1 ? " Modellanfrage" : " Modellanfragen"),
-        ),
+        node("h2", [doc.id, rule].filter(Boolean).join(" · ") + " prüfen"),
+        node("p", requests.length + (requests.length === 1 ? " Modellanfrage" : " Modellanfragen")),
       )
       root.append(dialog)
       dialog.showModal()
       const abort = new AbortController()
       const stop = button("Schließen", () => dialog.close())
+      let updated = false
       dialog.onclose = () => {
         abort.abort()
         dialog.remove()
+        if (updated && root.isConnected) draw(dialog.returnValue)
       }
       const price = node("p", "Preise werden geladen …")
       const key = node("input")
@@ -871,7 +848,7 @@ export function check({
               (p) => p != null && Number.isFinite(+p) && +p >= 0,
             ),
         )
-        const size = remote.reduce(
+        const size = requests.reduce(
           (n, j) => n + JSON.stringify(j.task).length + JSON.stringify(responseFormat(j.task)).length,
           0,
         )
@@ -881,7 +858,7 @@ export function check({
           start.disabled = !p
           price.textContent = p
             ? "Geschätzt " +
-              money((size / 3) * p.prompt + remote.length * (512 * p.completion + Number(p.request ?? 0))) +
+              money((size / 3) * p.prompt + requests.length * (512 * p.completion + Number(p.request ?? 0))) +
               " bei ca. 3 Zeichen je Eingabetoken und 512 Ausgabetoken pro Anfrage. Kosten können abweichen."
             : "Modell auswählen"
         }
@@ -914,12 +891,10 @@ export function check({
         stop.textContent = "Abbrechen"
         const progress = node("p")
         dialog.append(progress)
-        const results = []
-        runLocal()
-        try {
-          for (const { task, plan } of remote) {
-            if (!dialog.isConnected || !dialog.open) return
-            progress.textContent = results.length + 1 + " / " + remote.length
+        for (const [i, { task, plan }] of requests.entries()) {
+          progress.textContent = i + 1 + " / " + requests.length
+          let choice, failure
+          try {
             const response = await fetch(OPENROUTER_ENDPOINT + "chat/completions", {
               ...REQUEST_OPTIONS,
               method: "POST",
@@ -937,34 +912,27 @@ export function check({
             })
             if (!response.ok) throw Error()
             const payload = await response.json().catch(() => null)
-            results.push({
-              ...modelResult(plan, task, payload?.choices?.[0]),
-              scope: plan.subdimension,
-              model,
-              checkedAt: new Date().toISOString(),
-            })
+            choice = payload?.choices?.[0]
+          } catch {
+            failure = "request"
           }
           if (!dialog.isConnected || !dialog.open) return
-          for (const result of results) session.set(result.id, result)
-          dialog.close()
-          if (status === "pending") Object.assign(state, resultSelection(""))
-          draw()
-        } catch {
-          if (!dialog.isConnected || !dialog.open || abort.signal.aborted) return
-          const job = remote[results.length]
-          if (!job) throw Error("Fehler bei der Ergebnisanzeige")
-          results.push({
-            ...modelResult(job.plan, job.task, null, "request"),
-            scope: job.plan.subdimension,
+          session.set(task.id, {
+            ...modelResult(plan, task, choice, failure),
+            scope: plan.subdimension,
             model,
             checkedAt: new Date().toISOString(),
           })
-          for (const result of results) session.set(result.id, result)
-          dialog.close()
-          draw(
-            "Prüfung fehlgeschlagen. Keine weiteren Anfragen. Gesendete Anfragen können Kosten verursachen.",
-          )
+          updated = true
+          if (failure) {
+            dialog.close(
+              "Prüfung fehlgeschlagen. Keine weiteren Anfragen. Gesendete Anfragen können Kosten verursachen.",
+            )
+            return
+          }
         }
+        if (status === "pending") Object.assign(state, resultSelection(""))
+        dialog.close()
       }
     }
   }
