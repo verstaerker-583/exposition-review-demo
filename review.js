@@ -207,6 +207,7 @@ function planFor(
     diagramSegments = false,
     diagramRelations = false,
     abbreviations = "context",
+    positive = [],
   },
 ) {
   if (
@@ -249,7 +250,8 @@ function planFor(
       plan.tasks = languageTasks(
         input,
         plan.exclusions,
-        ["context", "relevance"].includes(abbreviations) ? abbreviations : false,
+        ["context", "relevance", "screened"].includes(abbreviations) ? abbreviations : false,
+        positive,
       )
       break
     case "gaps":

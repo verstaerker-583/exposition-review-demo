@@ -86,7 +86,7 @@ function collect(document, lines) {
   return { sources, forms, titles }
 }
 
-export function languageTasks({ source, document, lines }, exclusions, context = false) {
+export function languageTasks({ source, document, lines }, exclusions, context = false, positive = []) {
   const { sources, forms, titles } = collect(document, lines)
   const tasks = [],
     sections = new Map()
@@ -152,7 +152,14 @@ export function languageTasks({ source, document, lines }, exclusions, context =
   }
   if (exclusions)
     tasks.push(
-      ...abbreviationTasks(source, sources, exclusions, context ? titles : null, context === "relevance"),
+      ...abbreviationTasks(
+        source,
+        sources,
+        exclusions,
+        context ? titles : null,
+        context === "relevance",
+        context === "screened" ? positive : null,
+      ),
     )
   return tasks
 }
@@ -315,8 +322,53 @@ function contextReason(term, left, right, column, company) {
   return null
 }
 
+// Screen only otherwise unexplained uses. A single operational use keeps the finding.
+function explanationScope(term, occurrences, titles, positive) {
+  const phrases = positive.find((entry) => entry.term === term)?.phrases ?? []
+  const normalized = (s) => s.replace(/[‐‑]/gu, "-").replace(/\s+/gu, " ")
+  let listed = false
+  for (const { use, left, right } of occurrences) {
+    if (/\b(?:form|formular)\s+$/iu.test(left) && /^[- ]\d+(?:[.-]\d+)*(?![\p{L}\d])/u.test(right)) continue
+    const history = /\b(?:revisionsstand|änderungsverzeichnis|revision history|change log)\b/iu.test(
+      titles.get(use.section) ?? "",
+    )
+    if (
+      history &&
+      ((!left.trim() &&
+        /^\s+\p{Lu}\p{Ll}+\s+\p{Lu}\p{Ll}+\s*$/u.test(right) &&
+        use.location.includes(" · Zeile ")) ||
+        (/(?:editorial changes by|redaktionelle Überarbeitung durch)\s+$/iu.test(left) &&
+          /^\s*(?:[.]|$)/u.test(right)))
+    )
+      continue
+    const before = normalized(left),
+      after = normalized(right)
+    const covered = phrases.some((phrase) => {
+      const i = phrase.indexOf(term)
+      if (i < 0) return false
+      const prefix = phrase.slice(0, i),
+        suffix = phrase.slice(i + term.length)
+      return (
+        !!(prefix || suffix) &&
+        before.endsWith(prefix) &&
+        after.startsWith(suffix) &&
+        !/[\p{L}\p{N}_-]/u.test(before[before.length - prefix.length - 1] ?? "") &&
+        !/[\p{L}\p{N}_-]/u.test(after[suffix.length] ?? "")
+      )
+    })
+    if (!covered) return { use }
+    listed = true
+  }
+  return {
+    reason: listed
+      ? "„" + term + "“ wird nur in freigestellten Wortverbindungen oder als Kennung verwendet."
+      : "„" + term + "“ bezeichnet nur ein Formular oder einen Bearbeiter im Änderungsverzeichnis.",
+  }
+}
+
 // One decision per short form and edition, never across editions.
-function abbreviationTasks(document, sources, exclusions, titles, relevance) {
+function abbreviationTasks(document, sources, exclusions, titles, relevance, positive) {
+  const occurrences = new Map()
   const { definitions, ambiguous, references } = terminology(document, sources)
   const uses = new Map(),
     skipped = new Map()
@@ -358,6 +410,10 @@ function abbreviationTasks(document, sources, exclusions, titles, relevance) {
           if (!skipped.has(term)) skipped.set(term, { rule: "S03", term, reason, sources: [use] })
           continue
         }
+        if (positive) {
+          if (!occurrences.has(term)) occurrences.set(term, [])
+          occurrences.get(term).push({ use, left, right })
+        }
         if (!uses.has(term) || uses.get(term).ref) uses.set(term, { use, ref })
       }
     }
@@ -392,23 +448,27 @@ function abbreviationTasks(document, sources, exclusions, titles, relevance) {
       })
       continue
     }
-    const status = evidence ? "clear" : "finding"
+    const scope =
+      !evidence && positive ? explanationScope(term, occurrences.get(term), titles, positive) : null
+    const selected = scope?.use ?? use
+    const status = evidence || scope?.reason ? "clear" : "finding"
     const reason = evidence
       ? "„" + term + "“ ist im Handbuch erläutert."
-      : "„" +
-        term +
-        "“ wird verwendet. In den geprüften Verzeichnissen und Textstellen wurde keine zugehörige Erklärung erkannt."
+      : (scope?.reason ??
+        "„" +
+          term +
+          "“ wird verwendet. In den geprüften Verzeichnissen und Textstellen wurde keine zugehörige Erklärung erkannt.")
     tasks.push({
-      id: [document.id, rule, use.section, term].join("/"),
+      id: [document.id, rule, selected.section, term].join("/"),
       term,
       rule,
-      section: use.section,
+      section: selected.section,
       verdict: status,
       assessment: {
         rule,
         status,
         reason,
-        sources: evidence && evidence.location !== use.location ? [use, evidence] : [use],
+        sources: evidence && evidence.location !== use.location ? [use, evidence] : [selected],
       },
     })
   }
