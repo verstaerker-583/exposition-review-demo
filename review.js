@@ -177,7 +177,7 @@ function prepareDocument(source) {
   const sections = inventory(document.sections)
   if (new Set(sections).size !== sections.length || sections.some((id) => !id))
     throw new Error("Abschnittskennungen fehlen oder sind mehrdeutig")
-  return { document, sections, lines: passages(document.sections) }
+  return { source, document, sections, lines: passages(document.sections) }
 }
 
 export function generateTasks({ document, subdimension, ...options }) {
@@ -198,6 +198,7 @@ function planFor(
     split = false,
     diagramSegments = false,
     diagramRelations = false,
+    abbreviations = false,
   },
 ) {
   if (
@@ -235,8 +236,9 @@ function planFor(
       break
     }
     case "language":
-      plan.rules = ["S01"]
-      plan.tasks = languageTasks(input)
+      plan.rules = abbreviations ? ["S01", "S03"] : ["S01"]
+      if (abbreviations) plan.exclusions = []
+      plan.tasks = languageTasks(input, plan.exclusions)
       break
     case "gaps":
       plan.rules = ["H01", "H02"]
