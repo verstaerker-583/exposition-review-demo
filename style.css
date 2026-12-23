@@ -254,7 +254,6 @@ td a {
   margin: 5px;
 }
 .ruleText {
-  font-size: 14px;
   margin: 8px 0 14px;
 }
 .ruleText p {
@@ -353,12 +352,6 @@ textarea {
 .protocol th:nth-child(3) {
   width: 26%;
 }
-.protocol textarea {
-  min-width: 0;
-}
-.protocol label {
-  min-width: 0;
-}
 @media (max-width: 850px) {
   .protocol :is(table, tbody) {
     display: block;
@@ -396,6 +389,7 @@ textarea {
 }
 .manual article p {
   white-space: pre-line;
+  margin: 0.65em 0;
 }
 .manual article dfn {
   font-style: normal;
@@ -468,9 +462,6 @@ textarea {
 .manual article div:has(> :is(ul, ol)) + div > :is(ul, ol) {
   margin-top: 0.25em;
 }
-.manual article p {
-  margin: 0.65em 0;
-}
 .manual article p:has(> b:only-child) {
   margin: 1.25em 0 0.25em;
 }
@@ -513,6 +504,7 @@ textarea {
   font-weight: bold;
   text-decoration: underline;
 }
+.manual article .footnote:target,
 .manual [id*="/note-"]:target {
   outline: 2px solid currentColor;
   outline-offset: 2px;
@@ -583,10 +575,6 @@ textarea {
 .manual article .footnote > sup {
   text-align: right;
   line-height: 1.55;
-}
-.manual article .footnote:target {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
 }
 .formField {
   display: inline-block;

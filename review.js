@@ -696,6 +696,12 @@ export function publicReview({ dimensions, rules, documents }) {
   }
 }
 
+export function ruleEnabled(code, includeModel, disabled) {
+  return (
+    Object.hasOwn(RULE_MODES, code) && !disabled.has(code) && (includeModel || RULE_MODES[code] === "local")
+  )
+}
+
 export function prepareChecks(
   doc,
   includeModel = false,
@@ -708,9 +714,7 @@ export function prepareChecks(
     requests = [],
     plans = unpackPlans(doc.checks)
   for (const plan of plans) {
-    const tasks = plan.tasks.filter(
-      (t) => !disabled.has(t.rule) && (includeModel || RULE_MODES[t.rule] === "local"),
-    )
+    const tasks = plan.tasks.filter((t) => ruleEnabled(t.rule, includeModel, disabled))
     const unresolved = tasks.filter((t) => !session.has(t.id) && !saved.has(t.id))
     const defaults = new Map(
       automaticResults({ ...plan, tasks: unresolved }, [], null, true).map((r) => [r.id, r]),
@@ -1014,7 +1018,8 @@ export function readProtocol(data, doc, input) {
 // Human decisions change the queue, never the machine totals.
 export function workList(doc, rows, { chapter, rule, status, group }, { byId, order }) {
   const scope = filterChecks(doc, rows, { chapter, rule })
-  const matches = scope.filter((r) => matchesResult(r, status)).sort(order)
+  const selected = scope.filter((r) => matchesResult(r, status))
+  const matches = [...selected].sort(order)
   const work = matches.filter((r) => byId.has(r.id))
   const open = work.filter((r) => byId.get(r.id).rating === "open")
   const visible = group ? matches : matches.filter((r) => !byId.has(r.id) || byId.get(r.id).rating === "open")
@@ -1023,7 +1028,7 @@ export function workList(doc, rows, { chapter, rule, status, group }, { byId, or
     const i = ids.indexOf(id)
     return ids.length === 1 && i === 0 ? undefined : (ids[i + 1] ?? ids[0])
   }
-  return { counts: resultMetrics(scope), visible, total: work.length, ids, next }
+  return { scope, selected, counts: resultMetrics(scope), visible, total: work.length, ids, next }
 }
 
 // Keep the public module interface stable.

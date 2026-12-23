@@ -2,9 +2,8 @@ import {
   RULE_MODES,
   prepareChecks,
   automaticResults,
-  matchesResult,
+  ruleEnabled,
   checkTree,
-  ruleInfo,
   filterChecks,
   comparisonCount,
   responseFormat,
@@ -36,9 +35,8 @@ try {
 }
 const methods = { local: "Lokal", mixed: "Lokal + KI", model: "KI" }
 
-const overview = (status) => ["", "clear", "pending"].includes(status)
 function resultSelection(status) {
-  return { status, group: overview(status) ? "rule" : "", focus: "" }
+  return { status, group: ["", "clear", "pending"].includes(status) ? "rule" : "", focus: "" }
 }
 
 const state = {
@@ -268,14 +266,27 @@ export function check({
     draw()
   }
   function draw(message = "") {
+    if (!ruleEnabled(state.rule, true, disabled)) state.rule = ""
+    const requiresModel = page === "check" && state.rule && RULE_MODES[state.rule] !== "local"
+    if (requiresModel) state.includeModel = true
     const { edition, includeModel } = state
     context.edition = edition
     const doc = data.documents.find((d) => d.id === edition)
+    function ruleLink(code, chapter = "", editionId = edition, result = "finding") {
+      return route("check", {
+        edition: editionId,
+        chapter,
+        rule: code,
+        ...resultSelection(result),
+        includeModel: includeModel || RULE_MODES[code] !== "local",
+      })
+    }
+    const codesFor = (area) => doc.reviews.find((r) => r.subdimension === area.id)?.rules ?? []
     if (page === "catalog") {
       let group
       for (const area of data.dimensions) {
-        const codes = doc.reviews.find((r) => r.subdimension === area.id)?.rules
-        if (!codes?.length) continue
+        const codes = codesFor(area)
+        if (!codes.length) continue
         if (group !== area.group) root.append(node("h2", (group = area.group)))
         root.append(node("h3", area.label))
         for (const code of codes) {
@@ -287,12 +298,7 @@ export function check({
           box.checked = !disabled.has(code)
           box.setAttribute("aria-label", code + " · " + name)
           const link = node("a", code + " · " + name)
-          const url = route("check", {
-            edition,
-            rule: code,
-            ...resultSelection("finding"),
-            includeModel: includeModel || mode !== "local",
-          })
+          const url = ruleLink(code)
           if (box.checked) link.href = url
           box.onchange = () => {
             if (box.checked) {
@@ -346,18 +352,20 @@ export function check({
     )
     const mode = node("div")
     mode.className = "mode"
-    for (const enabled of [false, true])
-      mode.append(
-        button(
-          enabled ? "Lokal + KI" : "Lokal",
-          () =>
-            change({
-              includeModel: enabled,
-              ...(!enabled && status === "pending" && resultSelection("finding")),
-            }),
-          includeModel === enabled,
-        ),
-      )
+    const localMode = button(
+      "Lokal",
+      () =>
+        change({
+          includeModel: false,
+          ...(status === "pending" && resultSelection("finding")),
+        }),
+      !includeModel,
+    )
+    localMode.disabled = Boolean(requiresModel)
+    mode.append(
+      localMode,
+      button("Lokal + KI", () => change({ includeModel: true }), includeModel),
+    )
     const bar = node("div", mode)
     bar.className = "row"
     const chapters = select(
@@ -375,6 +383,13 @@ export function check({
       error.setAttribute("role", "alert")
       root.append(error)
     }
+    const noneActive = !Object.keys(data.rules).some((code) => !disabled.has(code))
+    function empty(message) {
+      if (!noneActive) return node("p", message)
+      const link = node("a", "Regelkatalog")
+      link.href = "#catalog"
+      return node("p", "Keine Regeln aktiviert. ", link)
+    }
     if (page === "comparison") {
       state.rule = state.focus = ""
       syncRoute()
@@ -388,28 +403,24 @@ export function check({
         ),
       )
       const documents = data.documents
-      const sets = documents.map((d) => filterChecks(d, prepared(d).rows, { chapter }))
+      const sets = documents.map((d) => {
+        const byRule = new Map()
+        for (const row of filterChecks(d, prepared(d).rows, { chapter })) {
+          if (!byRule.has(row.rule)) byRule.set(row.rule, [])
+          byRule.get(row.rule).push(row)
+        }
+        return byRule
+      })
       const matrix = []
       for (const area of data.dimensions) {
-        for (const code of new Set(
-          sets
-            .flat()
-            .filter((r) => r.scope === area.id)
-            .map((r) => r.rule),
-        )) {
-          const cells = sets.map((rows, i) => {
-            const tasks = rows.filter((r) => r.rule === code)
-            const count = comparisonCount(tasks, status)
+        for (const code of codesFor(area)) {
+          if (!sets.some((byRule) => byRule.has(code))) continue
+          const cells = sets.map((byRule, i) => {
+            const count = comparisonCount(byRule.get(code) ?? [], status)
             if (count === null) return "–"
             const d = documents[i].id
             const link = node("a", count)
-            link.href = route("check", {
-              ...state,
-              edition: d,
-              rule: code,
-              ...resultSelection(status),
-              filter: "",
-            })
+            link.href = ruleLink(code, chapter, d, status)
             link.ariaLabel = [d, code, metrics[status], link.textContent].join(" · ")
             return link
           })
@@ -419,7 +430,7 @@ export function check({
       root.append(
         matrix.length
           ? table(["Unterdimension", "Regel", ...documents.map((d) => d.id)], matrix, edition)
-          : node("p", "Keine passenden Prüfungen."),
+          : empty("Keine passenden Prüfungen."),
       )
       return
     }
@@ -428,7 +439,6 @@ export function check({
     const { sources, current, byId } = entriesForDoc
     const focused = byId.get(state.focus)
     if (page === "check" && focused && focused.rating !== "open" && !state.group) state.group = "chapter"
-    const { group } = state
     function edit(entry, values) {
       Object.assign(entry, values, { clientId, updated: new Date().toISOString() })
       save(book.records.includes(entry) ? book.records : [...book.records, entry])
@@ -524,7 +534,7 @@ export function check({
           filters.append(button(label + " · " + n, () => change({ filter: key }), state.filter === key))
       }
       const open = current.filter((e) => e.rating === "open").length
-      root.append(progress(open, current.length), filters)
+      if (!noneActive) root.append(progress(open, current.length), filters)
       const entries = current.filter((x) => !state.filter || state.filter === x.rating)
       if (entries.length)
         root.append(
@@ -547,7 +557,7 @@ export function check({
             }),
           ),
         )
-      else root.append(node("p", "Keine passenden Auffälligkeiten."))
+      else root.append(empty("Keine passenden Auffälligkeiten."))
       const transfer = node("div", load, button("Speichern", download), file)
       transfer.className = "actions"
       root.append(
@@ -557,17 +567,14 @@ export function check({
       return
     }
 
-    if (
-      state.rule &&
-      (!Object.hasOwn(RULE_MODES, state.rule) ||
-        disabled.has(state.rule) ||
-        (!includeModel && RULE_MODES[state.rule] !== "local"))
-    )
-      state.rule = ""
     syncRoute()
-    const { rule } = state
-    const scope = filterChecks(doc, rows, { chapter, rule })
-    const selected = scope.filter((r) => matchesResult(r, status))
+    if (noneActive) {
+      controls.append(picker)
+      root.append(empty())
+      return
+    }
+    const { rule, group } = state
+    const { scope, selected, counts, visible, total, ids, next } = workList(doc, rows, state, entriesForDoc)
     const taskIds = new Set(selected.map((r) => r.id))
     const requests = jobs.filter((j) => taskIds.has(j.task.id))
     const local = selected.filter((r) => r.direct)
@@ -585,7 +592,6 @@ export function check({
         (group) => change({ group, focus: "" }),
       ),
     )
-    const { counts, visible, total, ids, next } = workList(doc, scope, { status, group }, entriesForDoc)
     const summary = node("div")
     summary.className = "actions metrics"
     if (rule) {
@@ -608,9 +614,7 @@ export function check({
       summary.append(action)
     }
     root.append(summary)
-    if (total) {
-      root.append(progress(ids.length, total))
-    }
+    if (total) root.append(progress(ids.length, total))
     if (!visible.length) {
       if (total) {
         const link = node("a", "Prüfprotokoll öffnen →")
@@ -633,14 +637,12 @@ export function check({
     const boxes = new Map()
     function reveal(id) {
       const box = boxes.get(id)
-      if (!box) return
       state.focus = id
       for (let el = box; el; el = el.parentElement) if (el.tagName === "DETAILS") el.open = true
       box.firstChild.focus({ preventScroll: true })
       box.scrollIntoView({ block: "start" })
     }
-    function evaluate(r, box) {
-      const item = byId.get(r.id)
+    function evaluate(r, box, item) {
       const actions = node("div")
       actions.className = "actions"
       for (const [key, label] of Object.entries({
@@ -705,18 +707,23 @@ export function check({
       return container
     }
 
-    function details(item) {
-      const { code } = item
+    const modelsByRule = new Map()
+    for (const { rule, direct, model } of scope) {
+      if (direct || !model) continue
+      if (!modelsByRule.has(rule)) modelsByRule.set(rule, new Set())
+      modelsByRule.get(rule).add(model)
+    }
+    function details(code) {
       const [, question, note] = capabilities[code]
       const box = node("details", node("summary", "Prüfdetails · " + code), node("p", question))
       box.className = "ruleText"
-      const method = methods[item.mode]
-      const models = new Set(scope.filter((r) => r.rule === code && !r.direct && r.model).map((r) => r.model))
+      const method = methods[RULE_MODES[code]]
+      const models = modelsByRule.get(code) ?? []
       box.append(node("small", [method, ...models].join(" · ")))
       box.append(node("p", node("em", note)))
       if (!rule) {
         const link = node("a", "Nur diese Regel")
-        link.href = route("check", { ...state, rule: code, ...resultSelection("finding") })
+        link.href = ruleLink(code, chapter)
         box.append(link)
       }
       return box
@@ -733,7 +740,8 @@ export function check({
         locationLabel(section(r.location)) +
         (target ? (r.scope === "contradictions" ? " ↔ " : " → ") + target : "")
       const box = node("details", node("summary", title + " · ", badge))
-      const rating = byId.get(r.id)?.rating
+      const item = byId.get(r.id)
+      const rating = item?.rating
       if (rating && rating !== "open") box.firstChild.append(" · " + ratings[rating])
       box.dataset.path = r.id
       box.className = "case"
@@ -766,8 +774,8 @@ export function check({
           }
           box.append(excerpts)
         } else box.append(node("small", locationLabel(r.location)))
-        if (group !== "rule") box.append(details(ruleInfo(scope, r.rule)))
-        if (byId.has(r.id)) evaluate(r, box)
+        if (group !== "rule") box.append(details(r.rule))
+        if (item) evaluate(r, box, item)
       }
       box.firstChild.onclick = () => {
         state.focus = r.id
@@ -799,7 +807,7 @@ export function check({
               item.code + " · " + capabilities[item.code][0] + " (" + item.rows.length + ")",
             )
             b.dataset.path = item.code
-            b.append(details(item))
+            b.append(details(item.code))
             nest(b, item.chapters)
           }
         }
