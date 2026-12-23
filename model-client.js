@@ -1,0 +1,82 @@
+// One queue per run. A provider can defer the queue without retrying a completed task.
+function wait(ms, signal) {
+  return new Promise((resolve, reject) => {
+    const cancel = () => {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", cancel)
+      resolve()
+    }, ms)
+    signal?.addEventListener("abort", cancel, { once: true })
+  })
+}
+
+export async function runJobs(jobs, { send, save, signal, capacity = () => 10, interval = 0 }) {
+  const active = new Set()
+  let width = 2,
+    successes = 0,
+    failures = 0,
+    offset = 0
+  let next = 0,
+    spacing = interval,
+    stopped
+  async function process(job, attempt) {
+    const reply = await send(job)
+    if (signal?.aborted) return
+    if (reply.retry) {
+      width = Math.max(1, Math.floor(width / 2))
+      successes = 0
+      spacing = Math.max(250, Math.min(30000, spacing * 2))
+      const delay = (reply.waitMs ?? 1000 * 2 ** attempt) + Math.random() * 250
+      if (attempt >= 2 || delay > 120000) throw Error("Anbieter vorübergehend nicht verfügbar")
+      next = Math.max(next, Date.now() + delay)
+      return true
+    }
+    if (reply.error) throw Error("HTTP " + reply.error)
+    const valid = save(job, reply)
+    if (reply.waitMs && (queue.length || offset < jobs.length)) {
+      if (reply.waitMs > 120000) throw Error("Anfragelimit erreicht")
+      next = Math.max(next, Date.now() + reply.waitMs)
+    }
+    if (!valid) {
+      successes = 0
+      if (++failures >= 5) throw Error("Wiederholt ungültige Antworten")
+    } else {
+      failures = 0
+      if (++successes >= width * 2) {
+        width = Math.min(10, width + 1)
+        spacing = Math.max(interval, Math.floor(spacing / 2))
+        successes = 0
+      }
+    }
+  }
+  const queue = []
+  while (!stopped && !signal?.aborted && (active.size || queue.length || offset < jobs.length)) {
+    if ((!queue.length && offset === jobs.length) || active.size >= Math.min(width, capacity())) {
+      if (!active.size) throw Error("Budget erreicht")
+      await Promise.race(active)
+      continue
+    }
+    const delay = next - Date.now()
+    if (delay > 0) {
+      await wait(delay, signal)
+      continue
+    }
+    next = Date.now() + spacing
+    const item = queue.shift() ?? { job: jobs[offset++], attempt: 0 }
+    const work = process(item.job, item.attempt)
+      .then((retry) => {
+        if (retry && !stopped) queue.push({ ...item, attempt: item.attempt + 1 })
+      })
+      .catch((error) => {
+        stopped ??= error
+      })
+      .finally(() => active.delete(work))
+    active.add(work)
+  }
+  await Promise.all(active)
+  signal?.throwIfAborted()
+  if (stopped) throw stopped
+}

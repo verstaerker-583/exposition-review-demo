@@ -1,3 +1,4 @@
+import { runJobs } from "./model-client.js"
 import {
   requestFits,
   fileStamp,
@@ -892,7 +893,7 @@ export function check({
       dialog.onclose = () => {
         abort.abort()
         dialog.remove()
-        if (updated && root.isConnected) draw(dialog.returnValue)
+        if ((updated || dialog.returnValue) && root.isConnected) draw(dialog.returnValue)
       }
       const price = node("p", "Modellpreise werden geladen …")
       const key = node("input")
@@ -976,35 +977,45 @@ export function check({
         runLocal()
         const log = { stamp: fileStamp(), lines: [] }
         logs.push(log)
-        for (const [i, { task, plan }] of requests.entries()) {
-          progress.textContent = "KI-Anfrage " + (i + 1) + " von " + requests.length
-          const body = bodyFor(model, task)
-          const hash = await digest(body)
-          let reply, timestamp
-          try {
-            reply = await complete(body, token, abort.signal, (line, time) => {
-              timestamp = time
-              log.lines.push(line)
-            })
-          } catch {
-            reply = { error: true }
-          }
-          if (!dialog.isConnected || !dialog.open) return
-          session.set(task.id, {
-            ...modelResult(plan, task, reply),
-            scope: plan.subdimension,
-            model,
-            key: hash,
-            timestamp,
-            checkedAt: timestamp,
+        let done = 0
+        const showProgress = () => {
+          progress.textContent = done + " von " + requests.length + " Antworten verarbeitet"
+        }
+        showProgress()
+        try {
+          await runJobs(requests, {
+            signal: abort.signal,
+            interval: model.endsWith(":free") ? 3000 : 0,
+            async send({ task }) {
+              const body = bodyFor(model, task)
+              const hash = await digest(body)
+              abort.signal.throwIfAborted()
+              const reply = await complete(body, token, abort.signal, (line) => log.lines.push(line))
+              return { ...reply, key: hash }
+            },
+            save({ task, plan }, reply) {
+              const result = modelResult(plan, task, reply)
+              session.set(task.id, {
+                ...result,
+                scope: plan.subdimension,
+                model,
+                key: reply.key,
+                timestamp: reply.timestamp,
+                checkedAt: reply.timestamp,
+              })
+              updated = true
+              done++
+              showProgress()
+              return result.valid
+            },
           })
-          updated = true
-          if (reply.error) {
+        } catch {
+          if (dialog.open) {
             dialog.close(
-              "KI-Anfrage fehlgeschlagen. Prüfung gestoppt. Für gesendete Anfragen können Kosten anfallen.",
+              "KI-Prüfung gestoppt. " + done + " von " + requests.length + " Antworten verarbeitet.",
             )
-            return
           }
+          return
         }
         if (status === "pending") state.status = ""
         dialog.close()

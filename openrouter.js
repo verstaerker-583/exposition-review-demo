@@ -4,7 +4,10 @@ const endpoint = "https://openrouter.ai/api/v1/"
 const options = { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" }
 
 export function fetchModels(signal) {
-  return fetch(endpoint + "models", { ...options, signal })
+  return fetch(endpoint + "models", {
+    ...options,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+  })
 }
 
 export function requestBody(model, job, format) {
@@ -35,6 +38,34 @@ export function fileStamp(time = new Date()) {
     .replace(/[-:]/g, "")
 }
 
+// OpenRouter uses seconds for Retry-After, epoch milliseconds for Reset,
+// and durations for organization capacity limits.
+function limits({ headers, status }, error) {
+  const retryAfter = headers.get("retry-after")
+  const retry =
+    headers.get("x-should-retry") !== "false" &&
+    (status === 429 ||
+      status === 503 ||
+      (status === 402 &&
+        error?.metadata?.limit_source === "openrouter_in_flight_budget" &&
+        retryAfter !== null))
+  let waitMs
+  if (retry && retryAfter !== null && Number.isFinite(+retryAfter) && +retryAfter >= 0)
+    waitMs = +retryAfter * 1000
+  else if (retry && +headers.get("x-ratelimit-reset") > Date.now())
+    waitMs = +headers.get("x-ratelimit-reset") - Date.now()
+  for (const unit of ["requests", "tokens"]) {
+    if (headers.get("x-ratelimit-remaining-" + unit) !== "0") continue
+    const reset = headers.get("x-ratelimit-reset-" + unit) ?? ""
+    const duration = [...reset.matchAll(/([\d.]+)(ms|s|m|h)/g)].reduce(
+      (ms, [, n, u]) => ms + Number(n) * { ms: 1, s: 1000, m: 60000, h: 3600000 }[u],
+      0,
+    )
+    if (duration > 0) waitMs = Math.max(waitMs ?? 0, duration)
+  }
+  return { ...(retry && { retry }), ...(waitMs !== undefined && { waitMs }) }
+}
+
 export async function complete(body, key, signal, log) {
   if (!requestFits(body)) throw RangeError("Auftrag zu groß")
   const request = JSON.parse(body)
@@ -58,17 +89,21 @@ export async function complete(body, key, signal, log) {
     } catch (e) {
       if (response.ok) throw e
     }
-    if (!response.ok) return { taskId: entry.taskId, model: request.model, error: response.status, timestamp }
+    const control = limits(response, entry.response?.error)
+    if (!response.ok)
+      return { taskId: entry.taskId, model: request.model, error: response.status, timestamp, ...control }
     const { id, usage, model, provider, choices } = entry.response
     if (model !== request.model) throw Error("Unerwartetes Antwortmodell")
     const choice = choices?.[0]
     return {
+      durationMs: Math.round(performance.now() - start),
+      ...control,
       taskId: entry.taskId,
       id,
       usage,
       model,
       provider,
-      finish: choice?.finish_reason,
+      finish: entry.response.error || choice?.error ? "error" : choice?.finish_reason,
       content: choice?.message?.content,
       timestamp,
     }

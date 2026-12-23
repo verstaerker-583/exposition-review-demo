@@ -530,13 +530,25 @@ export function exportModelResults({ documents }, session = new Map()) {
   }
 }
 
+export function readAnswer(task, reply) {
+  const answer = normalizeResponse(JSON.parse(reply.content))
+  if (reply.finish !== "stop" || answer.taskId !== task.id) throw Error()
+  if (
+    task.rule === "C04" &&
+    (!answer.evidence || Object.keys(answer).length !== 3 || Object.keys(answer.evidence).length !== 3)
+  )
+    throw Error()
+  const reason = answer.evidence?.reason ?? answer.reason
+  if (reason !== undefined && (typeof reason !== "string" || reason.length > 300)) throw Error()
+  return answer
+}
+
 export function modelResult(plan, task, reply) {
   let failure = reply.error ? "request" : null
   const one = { ...plan, tasks: [task] }
   if (!failure) {
     try {
-      const answer = normalizeResponse(JSON.parse(reply.content))
-      if (reply.finish !== "stop" || answer.taskId !== task.id) throw Error()
+      const answer = readAnswer(task, reply)
       return { ...automaticResults(one, [answer])[0], valid: true }
     } catch {
       failure = "invalid"
