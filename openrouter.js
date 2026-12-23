@@ -58,9 +58,19 @@ export async function complete(body, key, signal, log) {
     } catch (e) {
       if (response.ok) throw e
     }
-    if (!response.ok) return { error: response.status, timestamp }
+    if (!response.ok) return { taskId: entry.taskId, model: request.model, error: response.status, timestamp }
     const { id, usage, model, provider, choices } = entry.response
-    return { id, usage, model, provider, choice: choices?.[0], timestamp }
+    const choice = choices?.[0]
+    return {
+      taskId: entry.taskId,
+      id,
+      usage,
+      model,
+      provider,
+      finish: choice?.finish_reason,
+      content: choice?.message?.content,
+      timestamp,
+    }
   } catch (error) {
     entry.error = error.name
     throw error

@@ -421,10 +421,6 @@ function completed(row, task, failure) {
   return { ...row, resultClass, ...(reason && { reason }) }
 }
 
-export function modelTasks(checks) {
-  return planIndex(checks).plans.flatMap((p) => p.tasks.filter((t) => !t.verdict))
-}
-
 function matchesEvidence(task, base, row) {
   if (row.location === base.location && row.target === base.target) return true
   if (row.pending || task.verdict || !task.parts || typeof row.target !== "string") return false
@@ -454,7 +450,7 @@ function matchesEvidence(task, base, row) {
 const isModel = (model) =>
   typeof model === "string" && !["local", "JavaScript"].includes(model) && /^\S+$/.test(model)
 export function importModelResults(checks, records, keyFor) {
-  const { tasks } = planIndex(checks)
+  const tasks = taskIndex(checks)
   if (indexById(records).size !== records.length) throw Error("Duplicate model result")
   return records.filter((row) => {
     const { id, rule, model, key, valid, verdict, resultClass, reason, timestamp, evaluation } = row
@@ -532,12 +528,13 @@ export function exportModelResults({ documents }, session = new Map()) {
   }
 }
 
-export function modelResult(plan, task, choice, failure) {
+export function modelResult(plan, task, reply) {
+  let failure = reply.error ? "request" : null
   const one = { ...plan, tasks: [task] }
   if (!failure) {
     try {
-      const answer = normalizeResponse(JSON.parse(choice?.message?.content))
-      if (choice?.finish_reason !== "stop" || answer.taskId !== task.id) throw Error()
+      const answer = normalizeResponse(JSON.parse(reply.content))
+      if (reply.finish !== "stop" || answer.taskId !== task.id) throw Error()
       return { ...automaticResults(one, [answer])[0], valid: true }
     } catch {
       failure = "invalid"
@@ -589,44 +586,29 @@ export function automaticResults(plan, responses = [], failure = null) {
   })
 }
 
-// Share repeated CAE excerpts and instructions across results and reruns.
 export function browserPlans(document) {
   const input = prepareDocument(document)
-  const values = [],
-    index = new Map()
-  function ref(value) {
-    const key = JSON.stringify(value)
-    if (!index.has(key)) index.set(key, values.push(value) - 1)
-    return index.get(key)
-  }
-  const plans = []
-  for (const scope of DIMENSIONS) {
-    if (scope.dimension === "compliance") continue
-    const plan = planFor(input, scope, {})
-    if (!plan.tasks.length) continue
-    for (const task of plan.tasks) {
-      if (task.sources) task.sources = task.sources.map(ref)
-      if (task.source) task.source = ref(task.source)
-      if (task.prompt) task.prompt = ref(task.prompt)
-    }
-    plans.push(plan)
-  }
+  const plans = DIMENSIONS.filter((s) => s.dimension !== "compliance")
+    .map((scope) => planFor(input, scope, {}))
+    .filter((p) => p.tasks.length)
   const layout = {}
   const { lines } = input
-  for (const value of values) {
-    if (value.incomplete !== false || layout[value.section]) continue
-    const parts = lines.filter(
-      (p) => p.section === value.section || p.section.startsWith(value.section + "."),
-    )
-    if (parts.map((p) => p.text).join("\n") !== value.text) continue
-    layout[value.section] = parts.map((p) => [
-      p.section,
-      p.text.length,
-      p.location.includes(" · Punkt ") ? "li" : p.location.includes(" · Zeile ") ? "tr" : "p",
-      p.id.split(":").slice(1, -1).join(":"),
-    ])
-  }
-  return { values, plans, layout }
+  for (const plan of plans)
+    for (const task of plan.tasks)
+      for (const value of task.sources ?? (task.source ? [task.source] : [])) {
+        if (value.incomplete !== false || layout[value.section]) continue
+        const parts = lines.filter(
+          (p) => p.section === value.section || p.section.startsWith(value.section + "."),
+        )
+        if (parts.map((p) => p.text).join("\n") !== value.text) continue
+        layout[value.section] = parts.map((p) => [
+          p.section,
+          p.text.length,
+          p.location.includes(" · Punkt ") ? "li" : p.location.includes(" · Zeile ") ? "tr" : "p",
+          p.id.split(":").slice(1, -1).join(":"),
+        ])
+      }
+  return { plans, layout }
 }
 
 // Protocol identity ignores editorial changes to local explanations.
@@ -645,26 +627,13 @@ export function planDocument(manual) {
   }
 }
 
-export function unpackPlans({ values, plans }) {
-  return plans.map((plan) => ({
-    ...plan,
-    tasks: plan.tasks.map((task) => ({
-      ...task,
-      ...(task.sources && { sources: task.sources.map((id) => values[id]) }),
-      ...(task.source !== undefined && { source: values[task.source] }),
-      ...(task.prompt !== undefined && { prompt: values[task.prompt] }),
-    })),
-  }))
-}
-
-// Plans are immutable. Session results, imports and decisions remain live.
+// Plans are immutable. Reuse the same task index for imports, protocols and excerpts.
 const indexes = new WeakMap()
-function planIndex(checks) {
+export function taskIndex(checks) {
   if (!indexes.has(checks)) {
-    const plans = unpackPlans(checks)
     const tasks = new Map()
-    for (const plan of plans) for (const task of plan.tasks) tasks.set(task.id, { task, plan })
-    indexes.set(checks, { plans, tasks })
+    for (const plan of checks.plans) for (const task of plan.tasks) tasks.set(task.id, { task, plan })
+    indexes.set(checks, tasks)
   }
   return indexes.get(checks)
 }
@@ -704,7 +673,7 @@ export function prepareChecks(
   const saved = imported ?? indexById(doc.records)
   const rows = [],
     requests = [],
-    plans = planIndex(doc.checks).plans
+    plans = doc.checks.plans
   for (const plan of plans) {
     const tasks = plan.tasks.filter((t) => ruleEnabled(t.rule, includeModel, disabled))
     const unresolved = tasks.filter((t) => !session.has(t.id) && (t.verdict || !saved.has(t.id)))
@@ -846,7 +815,7 @@ function evidenceKey({ id, edition, date, rule, location, target, resultClass, m
 
 export function reviewEntries(data, doc, rows, records = []) {
   const edition = doc.id
-  const { tasks } = planIndex(doc.checks)
+  const tasks = taskIndex(doc.checks)
   const sources = (r) => excerpts(tasks, r)
   const latest = revisionsFor(data)
   const index = new Map(flatten(doc.outline).map(([id], i) => [id, i]))
@@ -933,7 +902,7 @@ export function readProtocol(data, doc, input) {
   )
     throw Error()
   const { rows } = prepareChecks(doc, true, new Map(), new Map())
-  const { tasks } = planIndex(doc.checks)
+  const tasks = taskIndex(doc.checks)
   const latest = revisionsFor(data)
   const expected = indexById(protocolResults(rows, latest))
   const revisions = new Map()

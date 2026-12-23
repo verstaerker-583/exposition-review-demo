@@ -11,7 +11,7 @@ import {
   ruleDefinitions,
   importModelResults,
   exportModelResults,
-  modelTasks,
+  taskIndex,
   reviewBasis,
   sectionId,
   locationParts,
@@ -44,13 +44,15 @@ async function digest(text) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
   return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, "0")).join("")
 }
+const bodyFor = (model, task) => requestBody(model, task, responseFormat(task))
 export async function loadReview(doc, records, bases) {
-  const ids = new Map(records.map((r) => [r.id, r.model]))
+  const tasks = taskIndex(doc.checks)
   const keys = new Map(
     await Promise.all(
-      modelTasks(doc.checks)
-        .filter((t) => ids.has(t.id))
-        .map(async (t) => [t.id, await digest(requestBody(ids.get(t.id), t, responseFormat(t)))]),
+      records.map(async ({ id, model }) => {
+        const task = tasks.get(id)?.task
+        return [id, task && !task.verdict ? await digest(bodyFor(model, task)) : null]
+      }),
     ),
   )
   const actual = await digest(reviewBasis(doc.checks))
@@ -918,7 +920,6 @@ export function check({
           (n, j) => n + JSON.stringify(j.task).length + JSON.stringify(responseFormat(j.task)).length,
           0,
         )
-        const bodyFor = (id, task) => requestBody(id, task, responseFormat(task))
         function estimate(id) {
           model = id
           const p = models.find((m) => m.id === id)?.pricing
@@ -977,22 +978,21 @@ export function check({
         logs.push(log)
         for (const [i, { task, plan }] of requests.entries()) {
           progress.textContent = "KI-Anfrage " + (i + 1) + " von " + requests.length
-          const body = requestBody(model, task, responseFormat(task))
+          const body = bodyFor(model, task)
           const hash = await digest(body)
-          let choice, failure, timestamp
+          let reply, timestamp
           try {
-            const response = await complete(body, token, abort.signal, (line, time) => {
+            reply = await complete(body, token, abort.signal, (line, time) => {
               timestamp = time
               log.lines.push(line)
             })
-            if (response.error || (response.model && response.model !== model)) throw Error()
-            choice = response.choice
+            if (reply.model && reply.model !== model) reply.error = true
           } catch {
-            failure = "request"
+            reply = { error: true }
           }
           if (!dialog.isConnected || !dialog.open) return
           session.set(task.id, {
-            ...modelResult(plan, task, choice, failure),
+            ...modelResult(plan, task, reply),
             scope: plan.subdimension,
             model,
             key: hash,
@@ -1000,7 +1000,7 @@ export function check({
             checkedAt: timestamp,
           })
           updated = true
-          if (failure) {
+          if (reply.error) {
             dialog.close(
               "KI-Anfrage fehlgeschlagen. Prüfung gestoppt. Für gesendete Anfragen können Kosten anfallen.",
             )
