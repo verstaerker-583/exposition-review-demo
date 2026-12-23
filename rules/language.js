@@ -6,6 +6,28 @@ export const RULES = {
 }
 export const MODES = { S01: "local", S03: "mixed" }
 
+// Only complete phrases are exempt. Keep the validation snapshot separate.
+export const POSITIVE = [
+  { term: "EDV", phrases: ["in der EDV", "EDV-System", "EDV-Systeme", "EDV-Systemen"] },
+  {
+    term: "PDF",
+    phrases: ["PDF-Datei", "PDF-Dateien", "PDF file", "PDF files", "PDF document", "PDF documents"],
+  },
+  {
+    term: "USB",
+    phrases: [
+      "USB-Stick",
+      "USB-Sticks",
+      "USB stick",
+      "USB sticks",
+      "USB drive",
+      "USB drives",
+      "USB flash drive",
+      "USB flash drives",
+    ],
+  },
+]
+
 // Exact lexical variants only. A shared spelling does not imply a shared meaning.
 const SPELLINGS = new Map(
   Object.entries({

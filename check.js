@@ -58,55 +58,117 @@ const metrics = {
 }
 const capabilities = {
   S01: [
-    "Abweichende Fachbegriffe und Schreibweisen",
-    "Kommt eine gelistete Schreibvariante vor oder weicht eine Abkürzung von der festgelegten Form mit Punkt ab?",
-    "Geprüft werden Wörter aus dem Variantenkatalog und eindeutige Kurzformen aus Abkürzungstabellen. In Anführungszeichen gesetzte Zitate, freie Formulierungen und Grammatik sind ausgenommen.",
+    "Abweichende Schreibweisen",
+    "Weichen Schreibweisen von den festgelegten Formen ab?",
+    "Geprüft werden bekannte Schreibvarianten und eindeutige Abkürzungen mit Punkt aus den Abkürzungstabellen. Zitate in Anführungszeichen, freie Formulierungen und Grammatik sind ausgenommen.",
   ],
   S03: [
-    "Nicht erklärte Abkürzungen",
-    "Erklärt das Handbuch die verwendeten Abkürzungen?",
-    "Geprüft werden Kürzel aus drei bis sechs Großbuchstaben je Fassung. Als Belege dienen Verzeichnisse, Definitionen und Erklärungen im Text. Bei mehrdeutigen Zuordnungen bewertet das Modell ausgewählte Textstellen. Namen, Kennungen und reine Verweise werden nach ihrem Kontext abgegrenzt.",
+    "Unerklärte Abkürzungen",
+    "Sind die verwendeten Abkürzungen im Handbuch erklärt?",
+    "Geprüft werden Kürzel aus drei bis sechs Großbuchstaben. Als Belege dienen Verzeichnisse, Definitionen und Erläuterungen im Text. Bei Mehrdeutigkeit bewertet die KI ausgewählte Textstellen. Namen, Kennungen und reine Verweise werden im Kontext unterschieden. Die Positivliste gilt nur für die genannten Wortverbindungen. Andere Verwendungen desselben Kürzels bleiben prüfbar.",
   ],
   C01: [
     "Widersprüchliche Angaben",
-    "Widersprechen sich Werte, Fristen oder Zuordnungen für denselben Sachverhalt?",
-    "Schwerpunkt sind Empfänger, Versandwege und Fristen.",
+    "Widersprechen sich Angaben zum selben Sachverhalt?",
+    "Schwerpunkt sind Werte, Fristen, Empfänger und Versandwege.",
   ],
   C02: [
     "Widersprüchliche Vorgaben",
-    "Schließen sich Zuständigkeiten, Befugnisse oder Verfahrensvorgaben unter denselben Bedingungen aus?",
-    "Berücksichtigt werden auch Delegationen, Vertretungen und ergänzende Bedingungen. Unterschiedliche Vorgaben für unterschiedliche Voraussetzungen sind miteinander vereinbar.",
+    "Schließen sich Vorgaben unter denselben Bedingungen aus?",
+    "Berücksichtigt werden Zuständigkeiten, Befugnisse, Verfahrensvorgaben, Delegationen und Vertretungen.",
   ],
   C03: [
     "Fehlendes Verweisziel",
-    "Gibt es den genannten Abschnitt in dieser Fassung?",
-    "Bei mehrdeutigen Formularnummern bleibt das Ziel offen.",
+    "Existiert der genannte Abschnitt?",
+    "Bei mehrdeutigen Formularnummern bleibt die Zuordnung offen.",
   ],
   C04: [
     "Unpassendes Verweisziel",
-    "Enthält der Zielabschnitt die angekündigte Information oder das benötigte Verfahren?",
-    "Maßgeblich ist die im Ausgangstext angekündigte Information. Eine bloße thematische Übereinstimmung genügt nicht.",
+    "Enthält das Verweisziel die angekündigte Information?",
+    "Eine thematische Übereinstimmung allein genügt nicht.",
   ],
   H01: [
-    "Unvollständige Angaben",
-    "Stimmt die Zahl der angekündigten Listeneinträge und Diagramme? Sind die angekündigten Tabellenfelder ausgefüllt?",
-    "Maßgeblich sind die ausdrücklichen Ankündigungen im Handbuch. Untergliederungen von Listen und verknüpfte Fortsetzungen von Diagrammen werden berücksichtigt.",
+    "Unvollständige Listen, Tabellen und Diagramme",
+    "Sind die angekündigten Inhalte vollständig vorhanden?",
+    "Geprüft werden die Anzahl der Listeneinträge und Diagramme sowie die Belegung der angekündigten Tabellenfelder. Untergliederungen und verknüpfte Fortsetzungen werden berücksichtigt. Auch „N/Z“ zählt als Eintrag.",
   ],
   H02: [
-    "Fehlende Zahlenwerte",
-    "Fehlen erforderliche Zahlenwerte oder bleibt ein Grenzwert ohne Zuordnung?",
+    "Fehlende Zahlen- und Grenzwerte",
+    "Fehlen erforderliche Zahlenwerte oder bleiben Grenzwerte ohne Zuordnung?",
     "Geprüft werden kurze, ausdrücklich vollständige Fallunterscheidungen. Zuständigkeiten sind ausgenommen.",
   ],
   H03: [
     "Unterbrochene Prozesspfade",
-    "Sind alle Schritte im bestätigten Diagramm erreichbar? Fehlen Ausgänge oder bleiben Anschlüsse offen?",
-    "Geprüft werden kurze Diagramme mit Schleifen, fehlendem Nein-Zweig oder vorgeschriebenem Rückweg.",
+    "Sind alle Prozessschritte erreichbar und alle erforderlichen Übergänge vorhanden?",
+    "Geprüft werden kurze, bestätigte Diagramme auf offene Anschlüsse, Schleifen ohne Ausgang, fehlende Entscheidungszweige und vorgeschriebene Rückwege.",
   ],
   H04: [
     "Unklare Prozessübergänge",
-    "Sind die Voraussetzungen für den nächsten Schritt auch auf alternativen Wegen erfüllt?",
-    "Die lokale Prüfung umfasst kurze Genehmigungsabläufe ohne Diagramme.",
+    "Sind die Voraussetzungen für den nächsten Schritt auf allen vorgesehenen Wegen erfüllt?",
+    "Die lokale Prüfung umfasst kurze, textlich beschriebene Genehmigungsabläufe.",
   ],
+}
+
+// Preserve the original wording in stored checks and exported protocols.
+function resultText({ rule, direct, reason, resultClass, term, target }, sources) {
+  if (!direct) return reason
+  if (rule === "C03" && target && resultClass === "finding")
+    return "Abschnitt " + target + " ist nicht verzeichnet."
+  if (rule === "H01" && resultClass === "clear")
+    return reason
+      .replace(
+        /^In allen (\d+) Zeilen belegt: (.+)\. Gefüllte Felder einschließlich N\/Z wurden nur auf Vorhandensein geprüft\.$/u,
+        "In allen $1 Zeilen ist „$2“ ausgefüllt.",
+      )
+      .replace(
+        /^Angekündigte Anzahl \([^)]+\) · (\d+)\. Vorhanden sind \1 Einträge auf der obersten Listenebene\. Geprüft wurde nur die Anzahl\.$/u,
+        "Die Liste enthält wie angekündigt $1 Haupteinträge.",
+      )
+      .replace(
+        /^Angekündigte Anzahl \([^)]+\) · (\d+)\. Vorhanden sind \1 geprüfte Diagrammblöcke\.( Geprüft wurde nur die Anzahl\.)?/u,
+        "Wie angekündigt sind $1 Diagramme vorhanden.",
+      )
+  if (rule === "H02")
+    return reason.replace(
+      /^Zeitgrenze ausdrücklich angegeben (.+)\. Nur das Vorliegen der Grenze wurde geprüft\.$/u,
+      "Die Zeitgrenze ist angegeben $1.",
+    )
+  if (rule === "H03") {
+    const open = reason.match(/^([^ ]+) · Endet der Vorgang hier oder wo wird er fortgesetzt\?$/u)
+    if (open) {
+      const location = open[1].replace(":", " · Block ").replace(":", " · ")
+      const step = sources.find((s) => s.location === location)?.quote
+      if (step) return "Nach „" + step + "“ ist weder ein Prozessende noch eine Fortsetzung erkennbar."
+    }
+    if (reason === "Keine strukturelle Unterbrechung im geprüften Prozessgraphen.")
+      return "Im geprüften Diagramm ist keine Unterbrechung erkennbar."
+  }
+  if (
+    rule === "H04" &&
+    reason === "Die zeitliche Voraussetzung ist ausdrücklich genannt. Geprüft wurde nur dieser Anschluss."
+  )
+    return "Die zeitliche Voraussetzung für den Übergang ist angegeben."
+  if (rule === "S01" && resultClass === "clear")
+    return "Im Abschnitt wurde keine gelistete Abweichung gefunden."
+  if (rule === "S01")
+    return reason
+      .replace(/^(„[^“]+“) weicht von („[^“]+“) ab\. Grundlage ist der Variantenkatalog\.$/u, "$1 statt $2.")
+      .replace(/^(„[^“]+“) weicht von („[^“]+“) ab\. Grundlage ist der Eintrag im /u, "$1 statt $2 laut ")
+  if (rule === "S03" && term && reason.endsWith("keine zugehörige Erklärung erkannt."))
+    return (
+      "Für „" + term + "“ wurde in den geprüften Verzeichnissen und Textstellen keine Erklärung gefunden."
+    )
+  return reason
+}
+
+function browserResponseFormat(task) {
+  const format = responseFormat(task)
+  const fields = format.json_schema.schema.properties
+  const reason = fields.reason ?? fields.evidence?.properties.reason
+  if (reason)
+    reason.description =
+      "Begründe das Ergebnis auf Deutsch in ein bis zwei kurzen Sätzen. Nenne den konkreten Sachverhalt und die entscheidenden Belege. Nenne relevante Einschränkungen. Keine internen Kennungen, Wiederholungen oder Empfehlungen."
+  return format
 }
 
 function sourceAnchor(edition, location) {
@@ -336,6 +398,13 @@ export function check({
             node("p", question),
             node("p", node("em", note)),
           )
+          const positive = area.positive?.[code]
+          if (positive?.length) {
+            const list = node("ul")
+            for (const { term, phrases } of positive)
+              list.append(node("li", node("strong", term), " · ", phrases.join(", ")))
+            root.append(node("details", node("summary", "Positivliste · " + code), list))
+          }
         }
       }
       return
@@ -450,7 +519,7 @@ export function check({
       const field = node("textarea")
       field.rows = 2
       field.value = entry.comment
-      field.placeholder = "Kommentar (optional)"
+      field.placeholder = "Kommentar"
       field.setAttribute("aria-label", "Kommentar zu " + locationLabel(entry.finding.location))
       field.oninput = () => edit(entry, { comment: field.value })
       return field
@@ -468,7 +537,7 @@ export function check({
         file.value = ""
         const input = JSON.parse(await selected.text())
         if (input?.edition === edition && input.basis !== doc.basis)
-          return draw("Import abgelehnt. Das Protokoll hat einen anderen Prüfstand.")
+          return draw("Das Protokoll basiert auf einem anderen Prüfstand.")
         const { records, imported } = readProtocol(data, doc, input)
         if (!file.isConnected || state.edition !== edition) return
         const live = [...session.keys()].filter((id) => id.startsWith(edition + "/"))
@@ -488,7 +557,7 @@ export function check({
         })
         draw()
       } catch {
-        draw("Import abgelehnt. Datei, Fassung oder Regelstand unpassend.")
+        draw("Datei, Fassung oder Regelstand nicht kompatibel.")
       }
     }
     const load = button(page === "protocol" ? "Laden" : "Ergebnisse laden", () => file.click())
@@ -612,13 +681,7 @@ export function check({
       summary.append(choice)
     }
     if (tasks.length) {
-      const label = retryRule
-        ? "Regel erneut prüfen"
-        : status === ""
-          ? "Alle prüfen"
-          : status === "pending"
-            ? "Prüfen"
-            : "Erneut prüfen"
+      const label = status === "" ? "Alle prüfen" : status === "pending" ? "Prüfen" : "Erneut prüfen"
       const title = label + " · " + tasks.length
       const action = button(title, () => {
         if (requests.length) return prepare()
@@ -636,9 +699,9 @@ export function check({
     if (total) root.append(progress(ids.length, total))
     if (!visible.length) {
       if (total) {
-        const link = node("a", "Prüfprotokoll öffnen →")
+        const link = node("a", "Prüfprotokoll →")
         link.href = route("protocol", { ...state, filter: "" })
-        root.append(node("p", "Alle Auffälligkeiten dieser Auswahl bearbeitet. ", link))
+        root.append(node("p", "Alle Auffälligkeiten bearbeitet. ", link))
       } else {
         root.append(
           node(
@@ -647,7 +710,7 @@ export function check({
               ? "Keine passenden Ergebnisse."
               : counts.pending || counts.failed || counts.technical
                 ? "Bisher keine Auffälligkeiten."
-                : "Keine Auffälligkeiten in dieser Auswahl.",
+                : "Keine Auffälligkeiten.",
           ),
         )
       }
@@ -769,8 +832,8 @@ export function check({
       box.ontoggle = () => {
         if (!box.open || box.children.length > 1) return
         box.append(node("h3", capabilities[r.rule][0]))
-        if (r.reason) box.append(node("p", r.reason))
         const quotes = sources(r)
+        if (r.reason) box.append(node("p", resultText(r, quotes)))
         if (quotes.length) {
           const excerpts = node("details", node("summary", "Textstellen"))
           excerpts.open = r.resultClass === "finding"
@@ -915,7 +978,7 @@ export function check({
         )
         estimate(model)
       } catch {
-        price.textContent = "Modellpreise fehlen. Start nicht möglich."
+        price.textContent = "Modellpreise nicht verfügbar."
       }
       async function run() {
         const token = key.value.trim()
@@ -947,7 +1010,7 @@ export function check({
                 temperature: 0,
                 max_tokens: 512,
                 reasoning: { enabled: false },
-                response_format: responseFormat(task),
+                response_format: browserResponseFormat(task),
                 provider: { data_collection: "deny", require_parameters: true },
                 messages: [{ role: "user", content: JSON.stringify(task) }],
               }),

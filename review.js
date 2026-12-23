@@ -49,6 +49,7 @@ import {
 import {
   RULES as LANGUAGE,
   MODES as LANGUAGE_MODES,
+  POSITIVE,
   languageTasks,
   abbreviationResult,
 } from "./rules/language.js"
@@ -65,7 +66,14 @@ const DIMENSIONS = [
   ["standardization", "Standardisierung", "format", "Format"],
   ["compliance", "Compliance", "completeness", "Vollständigkeit", "evidence"],
   ["compliance", "Compliance", "conformity", "Vorschriftenkonformität", "statement"],
-].map(([dimension, group, id, label, mode]) => ({ dimension, group, id, label, ...(mode && { mode }) }))
+].map(([dimension, group, id, label, mode]) => ({
+  dimension,
+  group,
+  id,
+  label,
+  ...(mode && { mode }),
+  ...(id === "language" && { positive: { S03: POSITIVE } }),
+}))
 
 const RULES = { ...GAPS, ...DISCONTINUITIES, ...LANGUAGE, ...LINKS, ...CONTRADICTIONS }
 export const RULE_MODES = Object.freeze({
@@ -206,8 +214,8 @@ function planFor(
     split = false,
     diagramSegments = false,
     diagramRelations = false,
-    abbreviations = "context",
-    positive = [],
+    abbreviations = "screened",
+    positive = POSITIVE,
   },
 ) {
   if (
