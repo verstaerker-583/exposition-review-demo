@@ -518,6 +518,22 @@ export function browserPlans(document) {
   return { values, plans, layout }
 }
 
+// Protocol identity ignores editorial changes to local explanations.
+export function reviewBasis(checks) {
+  return JSON.stringify(checks, (key, value) =>
+    key === "assessment" ? { ...value, reason: undefined } : value,
+  )
+}
+
+export function planDocument(manual) {
+  return {
+    id: manual.id,
+    date: manual.versionDate,
+    outline: outline(manual.sections),
+    checks: browserPlans(manual),
+  }
+}
+
 export function unpackPlans({ values, plans }) {
   return plans.map((plan) => ({
     ...plan,

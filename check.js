@@ -25,7 +25,7 @@ import {
   workList,
 } from "./review.js"
 
-export { loadLanguageLists } from "./review.js"
+export { loadLanguageLists, planDocument, reviewBasis } from "./review.js"
 export const session = new Map()
 let model = defaultModel
 const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 4 }) + " USD"
@@ -257,7 +257,7 @@ export function check({
 }) {
   const [edition] = selection
   const params = new URLSearchParams(query)
-  const known = (id) => data.documents.some((d) => d.id === id)
+  const known = (id) => data.editions.includes(id)
   if (known(edition) || query !== undefined) {
     const result = params.get("result")
     const group = params.get("group")
@@ -334,10 +334,11 @@ export function check({
     }
     const picker = select(
       "Fassung",
-      data.documents.map((d) => [d.id, d.id]),
+      data.editions.map((id) => [id, id]),
       edition,
       (v) => {
-        change({ edition: v, chapter: "", rule: "", focus: "", filter: "" })
+        context.edition = v
+        location.hash = route(page, { ...state, edition: v, chapter: "", rule: "", focus: "", filter: "" })
       },
     )
     const bar = node("div")

@@ -224,6 +224,16 @@ function jump() {
   if (target) target.scrollIntoView()
 }
 
+async function loadManual(id) {
+  if (manuals.has(id)) return manuals.get(id)
+  const url = new URL(catalog[id], document.baseURI)
+  if (!["http:", "https:"].includes(url.protocol)) throw Error()
+  const doc = await load(url)
+  if (doc.id !== id || !Array.isArray(doc.sections)) throw Error()
+  manuals.set(id, doc)
+  return doc
+}
+
 async function manual(requested) {
   const root = node("div")
   root.className = "checks manual"
@@ -252,11 +262,7 @@ async function manual(requested) {
       status.textContent = "Handbuchfassung nicht verfügbar."
       return
     }
-    const url = new URL(catalog[id], document.baseURI)
-    if (!["http:", "https:"].includes(url.protocol)) throw Error()
-    selected = manuals.get(id) ?? (await load(url))
-    if (selected.id !== id || !Array.isArray(selected.sections)) throw Error()
-    manuals.set(id, selected)
+    selected = await loadManual(id)
   } catch {
     if (!status.isConnected) return
     const retry = node("button", "Erneut versuchen")
@@ -419,30 +425,49 @@ async function manual(requested) {
   root.dataset.manual = selected.id
   jump()
   try {
-    const [{ markFindings }, data] = await results()
+    const [{ markFindings }, data] = await results(selected.id)
     if (article.isConnected) markFindings(selected, nodes, data, node)
   } catch {
     // The manual remains usable without results.
   }
 }
 
-let pending
-function results() {
-  return (pending ??= Promise.all([import("./check.js"), load("review.json")])
-    .then(([ui, data]) => {
-      if (!Array.isArray(data.documents)) throw Error()
-      data.documents.sort((a, b) => b.date.localeCompare(a.date))
-      data.latest = data.documents[0].id
-      data.documents.sort((a, b) => compareManuals(a.id, b.id))
-      return [ui, { ...data, runs: [] }]
-    })
+let tools, saved, versions
+function reviewTools() {
+  return (tools ??= Promise.all([import("./check.js"), load("spellings.json"), load("exceptions.json")])
+    .then(([ui, words, phrases]) => ({ ui, lists: ui.loadLanguageLists(words, phrases) }))
     .catch((error) => {
-      pending = undefined
+      tools = undefined
       throw error
     }))
 }
 
-let validation
+const reviews = new Map()
+async function results(requested, compare = false) {
+  const { ui } = await reviewTools()
+  catalog ??= await load("manuals.json")
+  saved ??= await load("review.json").catch(() => ({ documents: [] }))
+  const editions = Object.keys(catalog)
+  const latest = editions[0]
+  const selected = [requested, context.edition, latest].find((id) => editions.includes(id))
+  editions.sort(compareManuals)
+  const documents = await Promise.all(
+    (compare ? editions : [selected]).map(async (id) => {
+      const { fingerprint, records } = saved.documents.find((d) => d.id === id) ?? {}
+      if (reviews.has(id)) return reviews.get(id)
+      const doc = ui.planDocument(await loadManual(id))
+      const bytes = new TextEncoder().encode(ui.reviewBasis(doc.checks))
+      const hash = await crypto.subtle.digest("SHA-256", bytes)
+      const actual = Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, "0")).join("")
+      const match = actual === fingerprint
+      const review = { ...doc, basis: versions.bases[actual] ?? actual, records: match ? records : [] }
+      reviews.set(id, review)
+      return review
+    }),
+  )
+  return [ui, { documents, editions, latest, runs: versions.runs }]
+}
+
 async function render() {
   const hash = location.hash
   const [path, query] = hash.slice(1).split("?")
@@ -466,24 +491,18 @@ async function render() {
   view.replaceChildren("Ansicht wird geladen …")
   try {
     if (page === "catalog") {
-      const [ui, words, phrases] = await Promise.all([
-        import("./check.js"),
-        load("spellings.json"),
-        load("exceptions.json"),
-      ])
+      const { ui, lists } = await reviewTools()
       if (hash !== location.hash) return
-      return ui.catalog({ context, view, node, table, lists: ui.loadLanguageLists(words, phrases) })
+      return ui.catalog({ context, view, node, table, lists })
     }
-    const [{ check }, data] = await results()
-    validation ??= await load("validation.json")
-    if (!Array.isArray(validation.runs)) throw Error()
+    const [{ check }, data] = await results(selection[0], page === "comparison")
     if (hash !== location.hash) return
     view.replaceChildren()
     check({
       context,
       sectionLabel,
       htmlBlock,
-      data: { ...data, runs: validation.runs },
+      data,
       view,
       node,
       select,
@@ -497,5 +516,8 @@ async function render() {
   }
 }
 
-window.onhashchange = render
-render()
+export function start(metadata) {
+  versions = metadata
+  window.onhashchange = render
+  render()
+}

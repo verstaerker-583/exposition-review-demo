@@ -32,7 +32,7 @@
     async function start() {
       const response = await fetch("assets.json", { cache: "no-cache" })
       if (!response.ok) throw new Error("assets.json")
-      const imports = await response.json()
+      const { imports, ...versions } = await response.json()
       const style = document.createElement("link")
       style.rel = "stylesheet"
       style.href = imports["./style.css"]
@@ -40,7 +40,8 @@
       map.type = "importmap"
       map.textContent = JSON.stringify({ imports })
       document.head.append(style, map)
-      await import("./viewer.js")
+      const viewer = await import("./viewer.js")
+      viewer.start(versions)
     }
     start().catch(() => {
       document.querySelector("#view").textContent = "Website nicht geladen."
