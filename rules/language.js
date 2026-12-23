@@ -9,7 +9,7 @@ export const DESCRIPTIONS = {
   S03: [
     "Unerklärte Abkürzungen",
     "Sind die verwendeten Abkürzungen im Handbuch erklärt?",
-    "Geprüft werden Kürzel aus drei bis sechs Großbuchstaben. Als Belege dienen Verzeichnisse, Definitionen und Erläuterungen im Text. Bei Mehrdeutigkeit bewertet die KI ausgewählte Textstellen. Namen, Kennungen und reine Verweise werden im Kontext unterschieden. Ausnahmen gelten nur für die aufgeführten Wortverbindungen.",
+    "Geprüft werden Kürzel aus drei bis sechs Großbuchstaben. Als Belege dienen Verzeichnisse, Definitionen und Erläuterungen im Text. Auch übereinstimmende Langformen in mehreren Definitionszeilen zählen als Erklärung. Bei Mehrdeutigkeit bewertet die KI ausgewählte Textstellen. Namen, Kennungen und reine Verweise werden im Kontext unterschieden. Ausnahmen gelten nur für die aufgeführten Wortverbindungen.",
   ],
 }
 
@@ -197,7 +197,8 @@ export function languageTasks({ source, document, lines }, exclusions, context =
 // Retain structured definitions before expandDocument flattens them into paragraphs.
 function terminology(document, sources) {
   const definitions = new Map(),
-    references = new Map()
+    references = new Map(),
+    definitionRows = new Set()
   function glossary(label, meaning, section, location) {
     if (!/\p{L}{2}/u.test(meaning) || label === meaning.trim()) return
     const text = label + " | " + meaning
@@ -249,20 +250,38 @@ function terminology(document, sources) {
           record(s.id, s.title, s.id, base)
         if (["abbreviations", "definitions"].includes(b.tableRole))
           b.rows.forEach((row, j) => {
-            if (!b.deletedRows?.includes(j + 1))
-              glossary(
-                cellText(row[0]).trim(),
-                row.slice(1).map(cellText).join(" "),
-                s.id,
-                base + " · Zeile " + (j + 1),
-              )
+            if (b.deletedRows?.includes(j + 1)) return
+            const location = base + " · Zeile " + (j + 1)
+            definitionRows.add(location)
+            glossary(cellText(row[0]).trim(), row.slice(1).map(cellText).join(" "), s.id, location)
           })
       })
     }
     s.children?.forEach(visit)
   }
   document.sections.forEach(visit)
-  const ambiguous = new Map()
+  const ambiguous = new Map(),
+    firstRow = new Map(),
+    repeated = new Set()
+  // Group only named expansions in definition tables. Prose needs its full context.
+  function sameExpansion(term, phrase, location) {
+    const row = location.split(" · Spalte ")[0]
+    if (!definitionRows.has(row)) return false
+    const name = phrase
+      .trim()
+      .toLowerCase()
+      .split(/\b(?:ein(?:e[mnrs]?)?|the|an?)\s+/u)
+      .at(-1)
+    if (!/^[\p{L}-]{4,}(?:\s+[\p{L}-]{4,})+$/u.test(name)) return false
+    const key = term + " " + name
+    if (!firstRow.has(key)) {
+      firstRow.set(key, row)
+      return false
+    }
+    if (firstRow.get(key) !== row) repeated.add(term)
+    return true
+  }
+
   function explain(term, phrase, source, before, explicit = true) {
     const words = phrase.trim().split(/[\s-]+/u)
     const last = words.at(-1)
@@ -281,11 +300,17 @@ function terminology(document, sources) {
     if (initials === term || compound) record(term, source.text, source.section, source.location)
     else if (explicit && /\p{Ll}{2}/u.test(phrase)) {
       if (!ambiguous.has(term)) ambiguous.set(term, [])
+      if (before && sameExpansion(term, phrase, source.location)) return
       ambiguous.get(term).push(source)
     }
   }
   for (const source of sources) {
     const { text } = source
+    // Explicit equivalence does not require matching initials across languages.
+    for (const [, term] of text.matchAll(
+      /(?<![\p{L}\d])([A-ZÄÖÜ]{3,6}) (?:steht für|stands for) (?!die |den |das |the )[\p{L}-]*\p{Ll}{2} [\p{L}-]*\p{Ll}{2}/gu,
+    ))
+      record(term, text, source.section, source.location)
     // A comma or trailing acronym alone is insufficient without matching initials.
     for (const hit of text.matchAll(/(?:,\s*|\s+)([A-ZÄÖÜ]{3,6})(?=[,;)])/gu)) {
       const phrase = text
@@ -313,6 +338,11 @@ function terminology(document, sources) {
       /(?<!\p{L})([A-ZÄÖÜ]{3,6})\s*(?:\(|=\s*)([^()|,;]{4,120})(?=[),;|]|$)/gu,
     ))
       explain(term, meaning, source, false)
+  }
+  // A lone parenthesis, repeated text in one row or competing meanings still need context.
+  for (const term of repeated) {
+    const evidence = ambiguous.get(term)
+    if (evidence.length === 1 && !definitions.has(term)) definitions.set(term, evidence)
   }
   return { definitions, ambiguous, references }
 }
