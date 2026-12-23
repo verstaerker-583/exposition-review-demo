@@ -1,4 +1,4 @@
-import { complete, defaultModel, fetchModels, requestBody } from "./openrouter.js"
+import { complete, MAX_TOKENS, defaultModel, fetchModels, requestBody } from "./openrouter.js"
 import {
   ruleDefinitions,
   dimensions,
@@ -810,8 +810,7 @@ export function check({
       const checkedAt = new Date().toISOString()
       for (const plan of plans) {
         const tasks = plan.tasks.filter((t) => t.verdict && taskIds.has(t.id))
-        for (const row of automaticResults({ ...plan, tasks }, [], null, true))
-          session.set(row.id, { ...row, checkedAt })
+        for (const row of automaticResults({ ...plan, tasks })) session.set(row.id, { ...row, checkedAt })
       }
     }
     async function prepare() {
@@ -869,7 +868,10 @@ export function check({
           start.classList.toggle("paid", !!p && (+p.prompt > 0 || +p.completion > 0 || +p.request > 0))
           price.textContent = p
             ? "Geschätzt " +
-              money((size / 3) * p.prompt + requests.length * (512 * p.completion + Number(p.request ?? 0))) +
+              money(
+                (size / 3) * p.prompt +
+                  requests.length * (MAX_TOKENS * p.completion + Number(p.request ?? 0)),
+              ) +
               ". Kosten können abweichen."
             : ""
         }

@@ -3,7 +3,6 @@ import {
   inventory,
   normalizeResponse,
   passages,
-  imagePages,
   classify,
   emptyResults,
   summarizeResults,
@@ -15,8 +14,6 @@ import {
   comparisons,
   structuredFields,
   decision,
-  comparisonBatch as createBatch,
-  assessContradictions as assessPairs,
 } from "./rules/contradictions.js"
 import {
   RULES as LINKS,
@@ -28,10 +25,6 @@ import {
   relationFields,
   checkRelation,
   segmentResult,
-  linkIndex,
-  linkKey,
-  linkReports as collectLinks,
-  assessLinks as assessTargets,
 } from "./rules/missing-links.js"
 import { RULES as GAPS, GAP_CONCLUSIONS, gapTasks, quantitativeResult } from "./rules/gaps.js"
 import { RULES as DISCONTINUITIES, transitionTasks, transitionResult } from "./rules/discontinuities.js"
@@ -45,7 +38,7 @@ import {
   abbreviationResult,
 } from "./rules/language.js"
 
-export { expandDocument, normalizeResponse, linkIndex, linkKey }
+export { expandDocument, normalizeResponse }
 export { loadLanguageLists } from "./rules/language.js"
 export { diagramEvidence } from "./rules/shared.js"
 
@@ -485,24 +478,6 @@ export function evaluateResponses({ plan, responses }) {
   return report
 }
 
-export function comparisonBatch() {
-  return createBatch(generateTasks, evaluateResponses)
-}
-
-export function assessContradictions(input) {
-  return assessPairs(evaluateResponses, input)
-}
-
-export function assessLinks(input) {
-  return assessTargets(evaluateResponses, input)
-}
-
-export function linkReports(manuals, regulations, linkResponses, reviews) {
-  return collectLinks(generateTasks, evaluateResponses, manuals, regulations, linkResponses, reviews)
-}
-
-// Evaluate original tasks before any editorial decisions. Qwen jobs are already
-// recorded in firstPass by the replay, before overrides are applied.
 function completed(row, task, failure) {
   const resultClass = classify(row.status, task, { failure })
   let reason = row.reason
@@ -524,71 +499,60 @@ export function modelResult(plan, task, choice, failure) {
     try {
       const answer = normalizeResponse(JSON.parse(choice?.message?.content))
       if (choice?.finish_reason !== "stop" || answer.taskId !== task.id) throw Error()
-      return { ...automaticResults(one, [answer], null, true)[0], valid: true }
+      return { ...automaticResults(one, [answer])[0], valid: true }
     } catch {
       failure = "invalid"
     }
   }
-  return { ...automaticResults(one, [], null, true, failure)[0], valid: false }
+  return { ...automaticResults(one, [], failure)[0], valid: false }
 }
 
-export function automaticResults(plan, responses, pass, live = false, failure = null) {
-  const recorded = new Set(pass?.items.map((r) => r.id))
+export function automaticResults(plan, responses = [], failure = null) {
   const answers = new Map(responses.map((r) => [r.taskId, r]))
-  return plan.tasks
-    .filter((t) => !recorded.has(t.id))
-    .map((task) => {
-      const { id, rule } = task,
-        answer = answers.get(id)
-      let proof = task.assessment
-      let status = task.assessment?.status ?? task.verdict
-      let sources = task.assessment?.sources ??
-        plan.quantities?.[id]?.sources ??
-        task.sources ?? [task.source]
-      if (!status && answer) {
-        const one = evaluateResponses({
-          plan: { ...plan, tasks: [task], sections: [...new Set(sources.map((s) => s.section))] },
-          responses: [answer],
-        })
-        const detail = one.details?.[0]
-        status =
-          detail?.status ?? (one.findings.length ? "finding" : one.coverage.open.length ? "open" : "clear")
-        proof = detail ?? one.findings[0]
-        if (detail) sources = detail.sources
-      }
-      const location = sources[0].location
-      const target =
-        task.target ??
-        sources
-          .slice(1)
-          .map((s) => s.location)
-          .join(" · ")
-      return completed(
-        {
-          id,
-          rule,
-          location,
-          target,
-          status: status ?? null,
-          direct: !!task.verdict,
-          ...(proof?.reason && { reason: proof.reason }),
-          ...(live && {
-            sources: proof?.sources ?? sources,
-            target: task.rule === "C04" ? sources[1]?.section : target,
-          }),
-        },
-        task,
-        failure,
-      )
-    })
+  return plan.tasks.map((task) => {
+    const { id, rule } = task,
+      answer = answers.get(id)
+    let proof = task.assessment
+    let status = task.assessment?.status ?? task.verdict
+    let sources = task.assessment?.sources ?? plan.quantities?.[id]?.sources ?? task.sources ?? [task.source]
+    if (!status && answer) {
+      const one = evaluateResponses({
+        plan: { ...plan, tasks: [task], sections: [...new Set(sources.map((s) => s.section))] },
+        responses: [answer],
+      })
+      const detail = one.details?.[0]
+      status =
+        detail?.status ?? (one.findings.length ? "finding" : one.coverage.open.length ? "open" : "clear")
+      proof = detail ?? one.findings[0]
+      if (detail) sources = detail.sources
+    }
+    const location = sources[0].location
+    const target =
+      task.target ??
+      sources
+        .slice(1)
+        .map((s) => s.location)
+        .join(" · ")
+    return completed(
+      {
+        id,
+        rule,
+        location,
+        target: rule === "C04" ? sources[1]?.section : target,
+        status: status ?? null,
+        direct: !!task.verdict,
+        ...(proof?.reason && { reason: proof.reason }),
+        sources: proof?.sources ?? sources,
+      },
+      task,
+      failure,
+    )
+  })
 }
 
 // Share repeated CAE excerpts and instructions across results and reruns.
 export function browserPlans(document, terminology) {
-  return packPlans(prepareDocument(document), terminology)
-}
-
-function packPlans(input, terminology) {
+  const input = prepareDocument(document)
   const values = [],
     index = new Map()
   function ref(value) {
@@ -649,106 +613,6 @@ export function excerptsFor(plan, id, stored) {
   return plan.quantities?.[id]?.sources ?? task.sources ?? stored ?? task.assessment?.sources ?? [task.source]
 }
 
-export function buildResults({
-  manuals,
-  regulations,
-  firstPass,
-  linkReviews,
-  reviews = [],
-  responses = {},
-  linkResponses = {},
-  gapResponses = {},
-  transitionResponses = {},
-  structured = false,
-  segmented = false,
-  split = false,
-}) {
-  if (manuals.documentType !== "Combined Airworthiness Exposition") throw new Error("CAE erwartet")
-  const assessed = linkReviews && linkReports(manuals, regulations, linkResponses, linkReviews)
-  if (firstPass && assessed)
-    for (const report of assessed) report.byRule.C04.firstPass = firstPass[report.documentId]
-  const outline = (sections) => sections.map((s) => [s.id, s.title, outline(s.children ?? [])])
-  const options = { regulations, structured, segmented, split }
-  const answersByScope = {
-    contradictions: responses,
-    missingLinks: linkResponses,
-    gaps: gapResponses,
-    discontinuities: transitionResponses,
-  }
-  const documents = manuals.documents.map((source) => {
-    const input = prepareDocument(source)
-    const { document } = input
-    return {
-      id: document.id,
-      date: document.versionDate,
-      pages: document.source.pageCount,
-      outline: outline(document.sections),
-      ...(firstPass && { checks: packPlans(input) }),
-      imagePages: imagePages(document),
-      reviews: DIMENSIONS.map((scope) => {
-        const { id } = scope
-        const plan = planFor(input, scope, options)
-        const answers = answersByScope[id]?.[document.id] ?? []
-        const report =
-          id === "missingLinks" && assessed
-            ? assessed.find((r) => r.documentId === document.id)
-            : id === "contradictions"
-              ? assessContradictions({ plan, responses: answers, reviews })
-              : evaluateResponses({ plan, responses: answers })
-        if (firstPass && plan.tasks.length) {
-          const pass = report.byRule.C04?.firstPass
-          if (pass) {
-            const tasks = new Map(plan.tasks.map((t) => [t.id, t]))
-            report.byRule.C04.firstPass = {
-              ...pass,
-              items: pass.items.map((row) => completed(row, tasks.get(row.id), row.valid ? null : "invalid")),
-            }
-          }
-          report.automatic = automaticResults(plan, answers, pass)
-        }
-        return report
-      }),
-    }
-  })
-  return { dimensions: DIMENSIONS, rules, documents }
-}
-
-// Export only reproducible local inputs and approved model decisions.
-// Historical overrides, crosschecks and other responses stay in the private replay.
-export function publicReview({ dimensions, rules, documents }) {
-  return {
-    dimensions,
-    rules,
-    documents: documents.map(({ id, date, pages, outline, checks, reviews }) => ({
-      id,
-      date,
-      pages,
-      outline,
-      checks,
-      reviews: reviews.map(({ subdimension, rules, byRule }) => {
-        const records = []
-        for (const rule of rules) {
-          const pass = byRule[rule]?.firstPass
-          if (ruleDefinitions[rule]?.mode === "local" || pass?.model !== "qwen/qwen3.5-27b") continue
-          for (const { id, location, target, resultClass, reason, valid, verdict } of pass.items)
-            records.push({
-              id,
-              rule,
-              location,
-              target,
-              resultClass,
-              ...(reason && { reason }),
-              valid,
-              verdict,
-              model: pass.model,
-            })
-        }
-        return { subdimension, rules, records }
-      }),
-    })),
-  }
-}
-
 export function ruleEnabled(code, includeModel, disabled) {
   return (
     Object.hasOwn(ruleDefinitions, code) &&
@@ -771,9 +635,7 @@ export function prepareChecks(
   for (const plan of plans) {
     const tasks = plan.tasks.filter((t) => ruleEnabled(t.rule, includeModel, disabled))
     const unresolved = tasks.filter((t) => !session.has(t.id) && (t.verdict || !saved.has(t.id)))
-    const defaults = new Map(
-      automaticResults({ ...plan, tasks: unresolved }, [], null, true).map((r) => [r.id, r]),
-    )
+    const defaults = new Map(automaticResults({ ...plan, tasks: unresolved }).map((r) => [r.id, r]))
     for (const task of tasks) {
       const direct = !!task.verdict
       const result = session.get(task.id) ?? saved.get(task.id)

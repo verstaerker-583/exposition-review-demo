@@ -1,5 +1,3 @@
-import { normalizeResponse, classify, reviewTotals, reviewedReport } from "./shared.js"
-
 export const RULES = {
   C01: {
     name: "Widersprüchliche Angaben",
@@ -339,69 +337,6 @@ function decision(task, r, quantity) {
   return relation === "uncertain" ? "open" : relation === "exclusive" ? "finding" : "clear"
 }
 
-// One in-memory batch per organization, model configuration and rule revision.
-// Reuse only verified clear answers. Task IDs and evidence remain edition-specific.
-export function comparisonBatch(generateTasks, evaluateResponses) {
-  const cache = new Map()
-  return function prepare({ document, regulations, organization, model, revision }) {
-    if (![organization, model, revision].every((x) => typeof x === "string" && x.trim()))
-      throw Error("Prüfstand fehlt")
-    const plan = generateTasks({ document, regulations, subdimension: "contradictions", structured: true })
-    const sections = new Map()
-    function index(items) {
-      for (const s of items) {
-        sections.set(s.id, s)
-        index(s.children ?? [])
-      }
-    }
-    index(document.sections)
-    const jobs = [],
-      responses = [],
-      keys = new Map()
-    for (const task of plan.tasks) {
-      if (task.verdict) continue
-      const { id, ...body } = task
-      // Ignore only pagination in C01. Keep full text, section, block and list position.
-      const key = JSON.stringify(
-        [
-          organization,
-          model,
-          revision,
-          body,
-          plan.quantities?.[id],
-          task.sources.map((s) => sections.get(s.section)),
-        ],
-        task.rule !== "C01"
-          ? undefined
-          : (name, value) => {
-              if (name === "pdfPage" || name === "pdfPageEnd") return undefined
-              if (name === "id" && typeof value === "string")
-                return value.replace(/^([^:]+):\d+:(\d+:)/, "$1::$2")
-              if (name === "location" && typeof value === "string")
-                return value.replace(/ · PDF \d+(?:–\d+)? · Block /, " · Block ")
-              return value
-            },
-      )
-      if (cache.has(key)) responses.push({ ...cache.get(key), taskId: id })
-      else {
-        jobs.push(task)
-        keys.set(id, key)
-      }
-    }
-    function finish(answers) {
-      const result = evaluateResponses({ plan, responses: [...responses, ...answers] })
-      const byId = new Map(answers.map(normalizeResponse).map((r) => [r.taskId, r]))
-      for (const task of jobs) {
-        const r = byId.get(task.id)
-        if (r && decision(task, r, plan.quantities?.[task.id]) === "clear")
-          cache.set(keys.get(task.id), { ...r })
-      }
-      return result
-    }
-    return { plan, jobs, finish }
-  }
-}
-
 function comparisons({ document, lines }, structured, quantities) {
   const entries = lines.map(features)
   if (structured) for (const entry of entries) entry.measure = measure(entry.source)
@@ -511,88 +446,6 @@ function comparisons({ document, lines }, structured, quantities) {
   }
   if (structured) tasks.forEach((t) => structuredTask(t, quantities))
   return tasks
-}
-
-// Keep strict response validation and blind scoring separate from the final report.
-export function assessContradictions(evaluateResponses, { plan, responses, reviews = [] }) {
-  const { documentId, subdimension, rules, tasks } = plan
-  if (subdimension !== "contradictions") throw Error("C01/C02 erwartet")
-  const answers = new Map(),
-    decisions = new Map(),
-    details = [],
-    findings = [],
-    failed = new Set()
-  const known = new Set(tasks.map((t) => t.id))
-  for (const raw of responses) {
-    const r = normalizeResponse(raw)
-    if (!known.has(r.taskId)) throw Error("Unbekannter Auftrag")
-    answers.set(r.taskId, answers.has(r.taskId) ? null : r)
-  }
-  for (const review of reviews)
-    for (const id of review.ids) {
-      if (!id.startsWith(documentId + "/")) continue
-      if (
-        !known.has(id) ||
-        decisions.has(id) ||
-        !["finding", "notice", "clear"].includes(review.status) ||
-        !review.title?.trim() ||
-        !review.reason?.trim()
-      )
-        throw Error("Ungültige Nachprüfung")
-      decisions.set(id, review)
-    }
-  const byRule = reviewTotals(rules)
-  for (const task of tasks) {
-    const { id, rule } = task,
-      answer = answers.get(id),
-      review = decisions.get(id)
-    const sources = (plan.quantities?.[id]?.sources ?? task.sources).map(({ section, location, text }) => ({
-      section,
-      location,
-      quote: text,
-    }))
-    let status, reason, title
-    if (answer === null) reason = "Mehrere Antworten für denselben Auftrag."
-    else if (!task.verdict && !answer) reason = "Keine Antwort eingegangen."
-    else {
-      try {
-        const one = evaluateResponses({
-          plan: { ...plan, tasks: [task], sections: sources.map((s) => s.section) },
-          responses: answer ? [answer] : [],
-        })
-        status = one.findings.length ? "finding" : one.coverage.open.length ? "notice" : "clear"
-        reason = one.findings[0]?.reason ?? answer?.evidence?.reason ?? answer?.reason
-      } catch (error) {
-        if (error.constructor !== Error) throw error
-        reason = "Ungültige Antwort. " + error.message
-      }
-    }
-    if (review) {
-      if (status !== "notice") throw Error("Nachprüfung ohne offenen Ausgangsfall")
-      ;({ status, title, reason } = review)
-    }
-    const resultClass = classify(status, task, { failure: !status && answers.has(id), reviewed: !!review })
-    if (resultClass) byRule[rule].resultCounts[resultClass]++
-    if (!status) {
-      status = "technical"
-      failed.add(id)
-    }
-    if (status === "notice" && !reason?.trim())
-      reason = "Es ist unklar, ob beide Stellen unter denselben Bedingungen gelten."
-    byRule[rule].counts[status]++
-    if (status === "finding") findings.push({ rule, reason, sources })
-    if (review || status !== "clear")
-      details.push({
-        id,
-        rule,
-        status,
-        resultClass,
-        ...(review && { title, reviewed: true }),
-        reason,
-        sources,
-      })
-  }
-  return reviewedReport(plan, byRule, findings, details, failed)
 }
 
 export { comparisons, structuredFields, decision }

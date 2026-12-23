@@ -213,11 +213,11 @@ function imagePages({ source }) {
 
 // Status and verdict are protocol data used for replay and blind scoring.
 // Only completed checks have a result class. Never infer one from display text.
-function classify(status, task, { failure, reviewed = false } = {}) {
+function classify(status, task, { failure } = {}) {
   if (failure) return "failed"
   if (!status) return null
   if (status === "notice") {
-    if (!reviewed && (task.incomplete || task.inaccessible)) return "technical"
+    if (task.incomplete || task.inaccessible) return "technical"
     return "finding"
   }
   if (status === "open") {
@@ -254,36 +254,6 @@ function coverage(sections, tasks, isOpen) {
   return result
 }
 
-const emptyCounts = () => ({ finding: 0, notice: 0, clear: 0, technical: 0 })
-function reviewTotals(rules) {
-  return Object.fromEntries(
-    rules.map((rule) => [rule, { counts: emptyCounts(), resultCounts: emptyResults() }]),
-  )
-}
-
-function reviewedReport(plan, byRule, findings, details, failed) {
-  const { documentId, dimension, subdimension, rules, tasks, sections } = plan
-  const summarize = (selected) => coverage(sections, selected, (id) => failed.has(id))
-  const counts = emptyCounts()
-  for (const rule of rules) {
-    const row = byRule[rule]
-    row.coverage = summarize(tasks.filter((t) => t.rule === rule))
-    row.findings = findings.filter((f) => f.rule === rule)
-    for (const key of Object.keys(counts)) counts[key] += row.counts[key]
-  }
-  return summarizeResults({
-    documentId,
-    dimension,
-    subdimension,
-    rules,
-    coverage: summarize(tasks),
-    findings,
-    byRule,
-    counts,
-    details,
-  })
-}
-
 export {
   inventory,
   chartKey,
@@ -297,7 +267,4 @@ export {
   emptyResults,
   summarizeResults,
   coverage,
-  emptyCounts,
-  reviewTotals,
-  reviewedReport,
 }
