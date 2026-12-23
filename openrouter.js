@@ -68,11 +68,12 @@ function limits({ headers, status }, error) {
   return { ...(retry && { retry }), ...(waitMs !== undefined && { waitMs }) }
 }
 
-export async function complete(body, key, signal, log) {
+export async function complete(body, key, signal, log, version) {
+  if (!Number.isSafeInteger(version) || version < 1) throw Error("Ungültige Regelversion")
   if (!requestFits(body)) throw RangeError("Auftrag zu groß")
   const request = JSON.parse(body)
   const timestamp = new Date().toISOString()
-  const entry = { timestamp, taskId: JSON.parse(request.messages[0].content).id, request }
+  const entry = { timestamp, version, taskId: JSON.parse(request.messages[0].content).id, request }
   const start = performance.now()
   const redact = (text) => text.replaceAll(key, "[redacted]")
   try {
@@ -93,7 +94,14 @@ export async function complete(body, key, signal, log) {
     }
     const control = limits(response, entry.response?.error)
     if (!response.ok)
-      return { taskId: entry.taskId, model: request.model, error: response.status, timestamp, ...control }
+      return {
+        taskId: entry.taskId,
+        model: request.model,
+        error: response.status,
+        timestamp,
+        version,
+        ...control,
+      }
     const { id, usage, model, provider, choices } = entry.response
     if (model !== request.model) throw Error("Unerwartetes Antwortmodell")
     const choice = choices?.[0]
@@ -107,6 +115,7 @@ export async function complete(body, key, signal, log) {
       finish: entry.response.error || choice?.error ? "error" : choice?.finish_reason,
       content: choice?.message?.content,
       timestamp,
+      version,
     }
   } catch (error) {
     entry.error = error.name

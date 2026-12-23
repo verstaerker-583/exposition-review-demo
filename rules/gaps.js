@@ -2,6 +2,7 @@ import { blockLocation, passageId, cellText, diagramEvidence } from "./shared.js
 
 export const RULES = {
   H01: {
+    version: 1,
     name: "Unvollständige Listen, Tabellen und Diagramme",
     question: "Sind die angekündigten Inhalte vollständig?",
     explanation:
@@ -9,6 +10,7 @@ export const RULES = {
     mode: "local",
   },
   H02: {
+    version: 1,
     name: "Fehlende Zahlen- und Grenzwerte",
     question: "Sind alle erforderlichen Zahlen- und Grenzwerte angegeben und eindeutig zugeordnet?",
     explanation:

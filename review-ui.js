@@ -11,6 +11,7 @@ import {
 } from "./openrouter.js"
 import {
   ruleDefinitions,
+  ruleVersion,
   importModelResults,
   exportModelResults,
   taskIndex,
@@ -1006,7 +1007,13 @@ export function check({
               const hash = await digest(resultBasis(body, plan.quantities?.[task.id]))
               if (!dialog.isConnected || !dialog.open) cancel()
               abort.signal.throwIfAborted()
-              const reply = await complete(body, token, abort.signal, (line) => log.lines.push(line))
+              const reply = await complete(
+                body,
+                token,
+                abort.signal,
+                (line) => log.lines.push(line),
+                ruleVersion(task.rule),
+              )
               return { ...reply, key: hash }
             },
             save({ task, plan }, reply) {

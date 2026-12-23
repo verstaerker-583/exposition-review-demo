@@ -29,6 +29,7 @@ import { RULES as DISCONTINUITIES, transitionTasks, transitionResult } from "./r
 
 import {
   RULES as LANGUAGE,
+  TERMINOLOGY,
   languageTasks,
   termFields,
   termTasks,
@@ -70,7 +71,7 @@ const modules = {
   discontinuities: { rules: DISCONTINUITIES, tasks: transitionTasks },
   language: {
     rules: LANGUAGE,
-    terminology: "S02",
+    terminology: TERMINOLOGY.code,
     tasks(input, plan, terminology) {
       plan.exclusions = []
       const tasks = languageTasks(input, plan.exclusions)
@@ -91,6 +92,7 @@ export const ruleDefinitions = Object.fromEntries(
     ]),
   ),
 )
+export const ruleVersion = (code) => (code === TERMINOLOGY.code ? TERMINOLOGY : ruleDefinitions[code]).version
 export function ruleSubdimension(code) {
   return (
     ruleDefinitions[code]?.subdimension ?? Object.keys(modules).find((id) => modules[id].terminology === code)
@@ -452,17 +454,26 @@ const isModel = (model) =>
 export const resultBasis = (body, quantity) => (quantity ? JSON.stringify([body, quantity]) : body)
 export const usableModelResult = (result) => result.resultClass !== "failed"
 
+const utc = (value) =>
+  typeof value === "string" && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value
 export function importModelResults(checks, records, keyFor) {
   const tasks = taskIndex(checks)
   if (indexById(records).size !== records.length) throw Error("Duplicate model result")
   return records.filter((row) => {
-    const { id, rule, model, key, valid, verdict, resultClass, reason, timestamp, evaluation } = row
+    const { id, rule, model, key, valid, verdict, resultClass, reason, timestamp, version } = row
     const pair = tasks.get(id)
     if (!pair || pair.task.verdict) return false
     const { task, plan } = pair
-    if (typeof key !== "string" || !isModel(model) || !/^[a-f0-9]{64}$/.test(key) || task.rule !== rule)
+    if (
+      typeof key !== "string" ||
+      !isModel(model) ||
+      !/^[a-f0-9]{64}$/.test(key) ||
+      task.rule !== rule ||
+      ((version !== undefined || timestamp !== undefined) &&
+        (!Number.isSafeInteger(version) || version < 1 || !utc(timestamp)))
+    )
       throw Error("Invalid model result: " + id)
-    if (key !== keyFor(task, model, plan.quantities?.[id]) || evaluation !== ruleDefinitions[rule].evaluation)
+    if (key !== keyFor(task, model, plan.quantities?.[id]) || (version ?? 1) !== ruleVersion(rule))
       return false
     const [base] = automaticResults({ ...plan, tasks: [task] })
     if (
@@ -480,7 +491,7 @@ export function importModelResults(checks, records, keyFor) {
             "model",
             "key",
             "timestamp",
-            "evaluation",
+            "version",
           ].includes(k),
       ) ||
       typeof valid !== "boolean" ||
@@ -490,10 +501,6 @@ export function importModelResults(checks, records, keyFor) {
       ) ||
       resultClass !== (valid ? classify(verdict, task) : "failed") ||
       (reason !== undefined && typeof reason !== "string") ||
-      (timestamp !== undefined &&
-        (typeof timestamp !== "string" ||
-          !Number.isFinite(Date.parse(timestamp)) ||
-          new Date(timestamp).toISOString() !== timestamp)) ||
       !matchesEvidence(task, base, row)
     )
       throw Error("Invalid model result: " + id)
@@ -505,6 +512,7 @@ export function modelRecord(
   { id, rule, location, target, resultClass, reason, valid, status },
   { model, key, timestamp },
 ) {
+  if (!utc(timestamp)) throw Error("Missing or invalid model timestamp")
   return {
     id,
     rule,
@@ -516,8 +524,8 @@ export function modelRecord(
     verdict: status,
     model,
     key,
-    ...(timestamp && { timestamp }),
-    ...(ruleDefinitions[rule].evaluation && { evaluation: ruleDefinitions[rule].evaluation }),
+    timestamp,
+    version: ruleVersion(rule),
   }
 }
 
@@ -847,6 +855,7 @@ export function reviewEntries(data, doc, rows, records = []) {
       edition,
       date: doc.date,
       rule: r.rule,
+      version: ruleVersion(r.rule),
       revision: latest(r.rule)?.commit ?? "",
       description: rules[r.rule],
       location: r.location,
@@ -869,6 +878,7 @@ function protocolResults(rows, latest) {
   return rows.map((r) => ({
     id: r.id,
     rule: r.rule,
+    version: ruleVersion(r.rule),
     revision: latest(r.rule)?.commit ?? "",
     location: r.location,
     target: r.target,
@@ -925,6 +935,7 @@ export function readProtocol(data, doc, input) {
     if (
       !base ||
       typeof r.revision !== "string" ||
+      (r.version ?? 1) !== base.version ||
       r.rule !== base.rule ||
       !matchesEvidence(tasks.get(r.id).task, base, r) ||
       typeof r.reason !== "string" ||
@@ -955,6 +966,7 @@ export function readProtocol(data, doc, input) {
     if (
       !entry ||
       revisions.get(finding.id) !== finding.revision ||
+      (finding.version ?? 1) !== entry.finding.version ||
       typeof finding.description !== "string" ||
       finding.reason !== imported.get(finding.id)?.reason ||
       evidenceKey(finding) !== evidenceKey(entry.finding) ||

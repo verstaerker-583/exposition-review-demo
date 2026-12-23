@@ -1,11 +1,13 @@
 export const RULES = {
   C01: {
+    version: 1,
     name: "Widersprüchliche Angaben",
     question: "Stimmen die Angaben zum selben Sachverhalt überein?",
     explanation: "Geprüft werden insbesondere Werte, Fristen, Empfänger und Versandwege.",
     mode: "mixed",
   },
   C02: {
+    version: 1,
     name: "Widersprüchliche Vorgaben",
     question: "Sind Vorgaben unter denselben Bedingungen miteinander vereinbar?",
     explanation:

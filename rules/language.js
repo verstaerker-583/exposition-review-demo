@@ -1,7 +1,9 @@
 import { blockLocation, cellText, passages } from "./shared.js"
 
+export const TERMINOLOGY = { code: "S02", version: 1 }
 export const RULES = {
   S01: {
+    version: 1,
     name: "Abweichende Schreibweisen",
     question: "Sind Fachbegriffe und Abkürzungen korrekt geschrieben?",
     explanation:
@@ -9,6 +11,7 @@ export const RULES = {
     mode: "local",
   },
   S03: {
+    version: 1,
     name: "Unerklärte Abkürzungen",
     question: "Sind die verwendeten Abkürzungen im Handbuch erklärt?",
     explanation:

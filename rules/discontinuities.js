@@ -2,6 +2,7 @@ import { diagramEvidence, cellText, passages, classify } from "./shared.js"
 
 export const RULES = {
   H03: {
+    version: 1,
     name: "Unterbrochene Prozesspfade",
     question: "Sind alle Prozessschritte erreichbar und die Übergänge vollständig?",
     explanation:
@@ -9,6 +10,7 @@ export const RULES = {
     mode: "local",
   },
   H04: {
+    version: 1,
     name: "Unklare Prozessübergänge",
     question:
       "Sind die Voraussetzungen für den nächsten Prozessschritt auf allen vorgesehenen Wegen erfüllt?",

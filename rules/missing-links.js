@@ -2,6 +2,7 @@ import { diagramEvidence } from "./shared.js"
 
 export const RULES = {
   C03: {
+    version: 1,
     name: "Fehlendes Verweisziel",
     question: "Existiert der genannte Abschnitt?",
     explanation:
@@ -9,6 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
+    version: 1,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
