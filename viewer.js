@@ -249,7 +249,7 @@ async function manual(requested) {
     controls.className = "checkFilters"
     root.prepend(controls)
     if (!editions.includes(id)) {
-      status.textContent = "Fassung nicht verfügbar."
+      status.textContent = "Handbuchfassung nicht verfügbar."
       return
     }
     const url = new URL(catalog[id], document.baseURI)
@@ -261,7 +261,7 @@ async function manual(requested) {
     if (!status.isConnected) return
     const retry = node("button", "Erneut versuchen")
     retry.onclick = () => manual(requested)
-    status.replaceChildren("Handbuch nicht geladen. ", retry)
+    status.replaceChildren("Handbuch konnte nicht geladen werden. ", retry)
     return
   }
   if (!status.isConnected) return
@@ -463,7 +463,7 @@ async function render() {
   for (const link of document.querySelectorAll("nav a"))
     link.ariaCurrent = link.hash === "#" + page ? "page" : null
   if (page === "manual") return manual(selection[0])
-  view.replaceChildren("Ergebnisse werden geladen …")
+  view.replaceChildren("Ansicht wird geladen …")
   try {
     const [{ check }, data] = await results()
     validation ??= await load("validation.json")
@@ -484,7 +484,7 @@ async function render() {
       query,
     })
   } catch {
-    if (hash === location.hash) view.replaceChildren("Ergebnisse nicht geladen.")
+    if (hash === location.hash) view.replaceChildren("Ansicht konnte nicht geladen werden.")
   }
 }
 

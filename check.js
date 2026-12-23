@@ -207,7 +207,7 @@ export function check({
   const root = node("div")
   root.className = "checks " + page
   view.append(root)
-  const warning = node("p", "Änderungen nicht gespeichert.")
+  const warning = node("p", "Änderungen im Browser nicht gespeichert.")
   warning.setAttribute("role", "alert")
   function button(label, action, pressed) {
     const b = node("button", label)
@@ -353,7 +353,7 @@ export function check({
       if (!noneActive) return node("p", message)
       const link = node("a", "Regelkatalog")
       link.href = "#catalog"
-      return node("p", "Keine Regeln aktiviert. ", link)
+      return node("p", "Keine Regel aktiv. ", link)
     }
     if (page === "comparison") {
       state.rule = state.focus = ""
@@ -388,7 +388,7 @@ export function check({
       root.append(
         matrix.length
           ? table(["Unterdimension", "Regel", ...documents.map((d) => d.id)], matrix, edition)
-          : empty("Keine passenden Prüfungen."),
+          : empty("Keine Prüfungen für diese Auswahl."),
       )
       return
     }
@@ -422,14 +422,16 @@ export function check({
         const selected = file.files[0]
         file.value = ""
         const input = JSON.parse(await selected.text())
-        if (input?.edition === edition && input.basis !== doc.basis)
-          return draw("Das Protokoll gehört zu einem anderen Prüfstand.")
-        const { records, imported } = readProtocol(data, doc, input)
         if (!file.isConnected || state.edition !== edition) return
+        if (typeof input?.edition !== "string" || typeof input.basis !== "string")
+          return draw("Kein gültiges Prüfprotokoll.")
+        if (input.edition !== edition) return draw("Das Protokoll gehört zu einer anderen Handbuchfassung.")
+        if (input.basis !== doc.basis) return draw("Das Protokoll beruht auf einer anderen Prüfgrundlage.")
+        const { records, imported } = readProtocol(data, doc, input)
         const live = [...session.keys()].filter((id) => id.startsWith(edition + "/"))
         if (
           (book.records.length || book.imported || live.length) &&
-          !confirm("Ergebnisse, Einstufungen und Kommentare für " + edition + " vollständig ersetzen?")
+          !confirm("Alle Ergebnisse, Einstufungen und Kommentare für " + edition + " ersetzen?")
         )
           return
         save(records, imported)
@@ -443,7 +445,7 @@ export function check({
         })
         draw()
       } catch {
-        draw("Die Datei passt nicht zu dieser Fassung oder zum aktuellen Regelstand.")
+        draw("Prüfprotokoll nicht lesbar oder unvollständig.")
       }
     }
     const load = button(page === "protocol" ? "Laden" : "Ergebnisse laden", () => file.click())
@@ -514,12 +516,15 @@ export function check({
             }),
           ),
         )
-      else root.append(empty("Keine passenden Auffälligkeiten."))
+      else
+        root.append(
+          empty(state.filter ? "Keine Auffälligkeiten mit dieser Einstufung." : "Keine Auffälligkeiten."),
+        )
       const transfer = node("div", load, button("Speichern", download), file)
       transfer.className = "actions"
       root.append(
         transfer,
-        node("small", "Enthält alle Prüfergebnisse, Einstufungen und Kommentare dieser Fassung."),
+        node("small", "Gespeichert werden alle Ergebnisse, Einstufungen und Kommentare dieser Fassung."),
       )
       return
     }
@@ -587,16 +592,18 @@ export function check({
       if (total) {
         const link = node("a", "Prüfprotokoll →")
         link.href = route("protocol", { ...state, filter: "" })
-        root.append(node("p", "Alle Auffälligkeiten bearbeitet. ", link))
+        root.append(node("p", "Keine offenen Auffälligkeiten für diese Auswahl. ", link))
       } else {
         root.append(
           node(
             "p",
-            status !== "finding" || !scope.length
-              ? "Keine passenden Ergebnisse."
-              : counts.pending || counts.failed || counts.technical
-                ? "Bisher keine Auffälligkeiten."
-                : "Keine Auffälligkeiten.",
+            !scope.length
+              ? "Keine Prüfungen für diese Auswahl."
+              : status !== "finding"
+                ? "Keine Ergebnisse für diesen Filter."
+                : counts.pending || counts.failed || counts.technical
+                  ? "Bisher keine Auffälligkeiten."
+                  : "Keine Auffälligkeiten.",
           ),
         )
       }
@@ -798,7 +805,7 @@ export function check({
           "p",
           (localCount ? localCount + " lokal · " : "") +
             requests.length +
-            (requests.length === 1 ? " Modellanfrage" : " Modellanfragen"),
+            (requests.length === 1 ? " KI-Anfrage" : " KI-Anfragen"),
         ),
       )
       root.append(dialog)
@@ -812,7 +819,7 @@ export function check({
         dialog.remove()
         if (updated && root.isConnected) draw(dialog.returnValue)
       }
-      const price = node("p", "Preise werden geladen …")
+      const price = node("p", "Modellpreise werden geladen …")
       const key = node("input")
       key.type = "password"
       key.autocomplete = "off"
@@ -850,15 +857,20 @@ export function check({
             ? "Geschätzt " +
               money((size / 3) * p.prompt + requests.length * (512 * p.completion + Number(p.request ?? 0))) +
               ". Kosten können abweichen."
-            : "Modell auswählen"
+            : ""
         }
         price.before(
-          select("Modell", [["", "Auswählen"], ...models.map((m) => [m.id, m.id])], model, estimate),
+          select(
+            "KI-Modell",
+            [["", "Modell auswählen"], ...models.map((m) => [m.id, m.id])],
+            model,
+            estimate,
+          ),
         )
         price.after(
           node(
             "p",
-            "OpenRouter übermittelt Textstellen und Prüfaufträge an den Modellanbieter. Bei Abbruch können gesendete Anfragen Kosten verursachen.",
+            "OpenRouter übermittelt Textstellen und Prüfaufträge an den KI-Anbieter. Bei Abbruch können Kosten für gesendete Anfragen anfallen.",
           ),
           node("label", "API-Schlüssel für OpenRouter", key),
         )
@@ -883,7 +895,7 @@ export function check({
         dialog.append(progress)
         runLocal()
         for (const [i, { task, plan }] of requests.entries()) {
-          progress.textContent = i + 1 + " / " + requests.length
+          progress.textContent = "KI-Anfrage " + (i + 1) + " von " + requests.length
           let choice, failure
           try {
             const response = await fetch(OPENROUTER_ENDPOINT + "chat/completions", {
@@ -917,7 +929,7 @@ export function check({
           updated = true
           if (failure) {
             dialog.close(
-              "Prüfung fehlgeschlagen. Keine weiteren Anfragen. Gesendete Anfragen können Kosten verursachen.",
+              "KI-Anfrage fehlgeschlagen. Prüfung gestoppt. Für gesendete Anfragen können Kosten anfallen.",
             )
             return
           }

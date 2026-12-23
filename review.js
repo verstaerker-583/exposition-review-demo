@@ -59,7 +59,7 @@ import {
   MODES as LANGUAGE_MODES,
   POSITIVE,
   languageTasks,
-  TERM_MEANINGS,
+  termFields,
   termTasks,
   termResult,
   abbreviationResult,
@@ -172,23 +172,26 @@ export function responseFormat(task) {
           proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] },
           implicit: { type: "boolean" },
         }
-      : ["H02", "S02", "S03"].includes(task.rule) && task.parts
-        ? {
-            ...(task.relevance && { need: { type: "string", enum: ["required", "optional", "uncertain"] } }),
-            proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] },
-            ...(task.rule === "S02" && { meaning: { type: "string", enum: TERM_MEANINGS } }),
-          }
-        : task.relations
-          ? relationFields(task)
-          : task.mode
-            ? structuredFields(task)
-            : task.segments
-              ? {
-                  presence: { type: "string", enum: ["present", "absent", "ambiguous"] },
-                  segment: { type: "integer", enum: [0, ...task.segments.map((p) => p.number)] },
-                  reason: { type: "string" },
-                }
-              : { evidence, verdict }
+      : task.rule === "S02"
+        ? termFields(task)
+        : ["H02", "S03"].includes(task.rule) && task.parts
+          ? {
+              ...(task.relevance && {
+                need: { type: "string", enum: ["required", "optional", "uncertain"] },
+              }),
+              proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] },
+            }
+          : task.relations
+            ? relationFields(task)
+            : task.mode
+              ? structuredFields(task)
+              : task.segments
+                ? {
+                    presence: { type: "string", enum: ["present", "absent", "ambiguous"] },
+                    segment: { type: "integer", enum: [0, ...task.segments.map((p) => p.number)] },
+                    reason: { type: "string" },
+                  }
+                : { evidence, verdict }
   const reason = fields.reason ?? fields.evidence?.properties.reason
   if (reason)
     reason.description =
