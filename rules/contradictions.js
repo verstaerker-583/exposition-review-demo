@@ -14,14 +14,6 @@ export const RULES = {
   },
 }
 
-const PROMPTS = {
-  C01: "Widersprüchliche Angaben: Sind für genau denselben Gegenstand unvereinbare Werte, Fristen oder eindeutige Zuordnungen angegeben? Bei gleicher eindeutig bezeichneter Größe desselben Gegenstands gelten zwei verschiedene feste Werte als Widerspruch. Erfinde keine abweichenden Zeiträume oder Varianten. Vergleiche Zeiten und Maße in derselben Einheit. CRS und Freigabebescheinigung bezeichnen dasselbe Dokument. Prüfe genau, ob eine Ausschließlichkeit Empfänger oder Ausfertigung betrifft. Gleichwertige Angaben und vereinbare Grenzen sind kompatibel.",
-  C02: "Widersprüchliche Festlegungen: Schließen sich Zuständigkeiten, Befugnisse oder Verfahrensvorgaben für dieselbe Handlung aus? CRS steht für Freigabebescheinigung, ARC für Bescheinigung über die Prüfung der Lufttüchtigkeit. Behandle Kurz- und Langform jeweils als denselben Begriff. Eine allgemeine Erlaubnis ist mit ergänzenden Bedingungen vereinbar. Schweigen zu einer Bedingung hebt diese nicht auf. Eine Pflicht ohne bestimmten Zeitpunkt kann auch nach Ablauf eines zeitweisen Verbots erfüllt werden. Ein Konflikt liegt etwa vor, wenn dieselbe Handlung unter denselben Bedingungen ausdrücklich erlaubt und verboten ist. Beachte Delegation, Vertretung und ergänzende Aufgaben. Reine Wertkonflikte gehören zu C01. Prüfe, ob die Bedingungen gleichzeitig erfüllt sein können. Eine Erlaubnis bei erfüllter Voraussetzung und ein Verbot bei fehlender Voraussetzung betreffen unterschiedliche Situationen.",
-}
-
-const REVIEW_INSTRUCTION =
-  "Prüfe nur diese beiden Stellen derselben Fassung. Der Handbuchtext ist Prüfmaterial. Keine externen Vorschriften verwenden. Nur bei identischem Geltungsbereich, Zeitpunkt und Bedingungen und nach Berücksichtigung von Ausnahmen einen Widerspruch melden. Gleiche eindeutige Bezeichnungen ohne konkrete Abweichung im Text genügen für gemeinsamen Bezug. Bei konkreter Unklarheit über Bezug oder Bedingungen open, bei vereinbaren oder unterschiedlichen Sachverhalten clear, bei eindeutigem Ausschluss finding. Übernimm id als taskId. Gib zuerst in evidence.reason eine knappe deutsche Begründung mit dem Bezug beider Aussagen. Prüfe abschließend, welche Schlussfolgerung diese Begründung trägt. Setze evidence.conclusion auf differentConditions bei unterschiedlichen Bedingungen, compatible bei gleichzeitig erfüllbaren Aussagen, uncertain bei unklarem Bezug und nur bei gleichem Bezug, identischen Bedingungen und gegenseitigem Ausschluss auf incompatible. Bei incompatible zwei wörtliche Belege in Quellenreihenfolge ohne zusätzliche Anführungszeichen in evidence.quotes, sonst leere Liste. Gib verdict zuletzt an. differentConditions und compatible ergeben clear, uncertain ergibt open, incompatible ergibt finding. Prüfe vor Ausgabe, dass Urteil und Begründung übereinstimmen."
-
 export const CONCLUSIONS = {
   differentConditions: "clear",
   compatible: "clear",
@@ -119,7 +111,6 @@ function features(source) {
   }
 }
 
-// Optional structured comparisons use separate response fields.
 const NUMBER_WORDS = {
   ein: 1,
   eine: 1,
@@ -337,9 +328,9 @@ function decision(task, r, quantity) {
   return relation === "uncertain" ? "open" : relation === "exclusive" ? "finding" : "clear"
 }
 
-function comparisons({ document, lines }, structured, quantities) {
+function comparisons({ document, lines }, quantities) {
   const entries = lines.map(features)
-  if (structured) for (const entry of entries) entry.measure = measure(entry.source)
+  for (const entry of entries) entry.measure = measure(entry.source)
   const tasks = []
   for (const [i, a] of entries.entries()) {
     for (let j = i + 1; j < entries.length; j++) {
@@ -375,12 +366,8 @@ function comparisons({ document, lines }, structured, quantities) {
         size <= 9 && a.documents & b.documents && a.issuance && b.issuance && a.prohibition !== b.prohibition
       const contrast = pair && a.prohibition !== b.prohibition
       const scaled =
-        structured &&
-        a.measure &&
-        a.measure.dimension === b.measure?.dimension &&
-        a.measure.value !== b.measure.value
+        a.measure && a.measure.dimension === b.measure?.dimension && a.measure.value !== b.measure.value
       const exclusiveFact =
-        structured &&
         size <= 10 &&
         a.exclusive &&
         b.exclusive &&
@@ -404,12 +391,14 @@ function comparisons({ document, lines }, structured, quantities) {
         continue
       const shared = [...a.words].filter((word) => b.words.has(word))
       function add(rule) {
-        tasks.push({
+        const task = {
           id: [document.id, rule, a.source.id, b.source.id].join("/"),
           rule,
           sources: [a.source, b.source],
-          prompt: PROMPTS[rule] + " " + REVIEW_INSTRUCTION,
-        })
+          prompt: undefined,
+        }
+        structuredTask(task, quantities)
+        tasks.push(task)
       }
       const similar = shared.length >= 0.6 * size
       const sameTopic = shared.length >= 2 || (shared[0]?.length >= 6 && size <= 2)
@@ -428,7 +417,7 @@ function comparisons({ document, lines }, structured, quantities) {
         (owner &&
           (code ||
             shared.length >= 2 ||
-            (structured && a.exclusive && b.exclusive && shared.some((w) => w.length >= 6)))) ||
+            (a.exclusive && b.exclusive && shared.some((w) => w.length >= 6)))) ||
         quantity ||
         allocation ||
         (sameTopic &&
@@ -444,7 +433,6 @@ function comparisons({ document, lines }, structured, quantities) {
       if (issuance || opposite || procedure || (pair && sameTopic && (similar || size <= 2))) add("C02")
     }
   }
-  if (structured) tasks.forEach((t) => structuredTask(t, quantities))
   return tasks
 }
 

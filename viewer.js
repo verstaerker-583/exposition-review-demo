@@ -430,7 +430,7 @@ let pending
 function results() {
   return (pending ??= Promise.all([import("./check.js"), load("review.json")])
     .then(([ui, data]) => {
-      if (!Array.isArray(data.documents) || !data.rules) throw Error()
+      if (!Array.isArray(data.documents)) throw Error()
       data.documents.sort((a, b) => b.date.localeCompare(a.date))
       data.latest = data.documents[0].id
       data.documents.sort((a, b) => compareManuals(a.id, b.id))

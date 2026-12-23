@@ -21,10 +21,6 @@ import {
   missingTarget,
   LINK_REASON,
   unavailableTarget,
-  splitLinks,
-  relationFields,
-  checkRelation,
-  segmentResult,
 } from "./rules/missing-links.js"
 import { RULES as GAPS, GAP_CONCLUSIONS, gapTasks, quantitativeResult } from "./rules/gaps.js"
 import { RULES as DISCONTINUITIES, transitionTasks, transitionResult } from "./rules/discontinuities.js"
@@ -75,7 +71,7 @@ export function rulesFor(id) {
   return Object.keys(modules[id] ?? {})
 }
 
-// The published dataset and protocol keep a plain text description per rule.
+// Plain text descriptions for exported protocols.
 export const rules = Object.fromEntries(
   Object.entries(ruleDefinitions).map(([code, { name, question, explanation }]) => [
     code,
@@ -159,17 +155,9 @@ export function responseFormat(task) {
           ? {
               proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] },
             }
-          : task.relations
-            ? relationFields(task)
-            : task.mode
-              ? structuredFields(task)
-              : task.segments
-                ? {
-                    presence: { type: "string", enum: ["present", "absent", "ambiguous"] },
-                    segment: { type: "integer", enum: [0, ...task.segments.map((p) => p.number)] },
-                    reason: { type: "string" },
-                  }
-                : { evidence, verdict }
+          : task.mode
+            ? structuredFields(task)
+            : { evidence, verdict }
   const reason = fields.reason ?? fields.evidence?.properties.reason
   if (reason)
     reason.description =
@@ -211,21 +199,7 @@ export function generateTasks({ document, subdimension, ...options }) {
   )
 }
 
-function planFor(
-  input,
-  scope,
-  {
-    regulations,
-    structured = false,
-    segmented = false,
-    split = false,
-    diagramSegments = false,
-    diagramRelations = false,
-    abbreviations = "screened",
-    positive,
-    terminology,
-  },
-) {
+function planFor(input, scope, { regulations, abbreviations = "screened", positive, terminology }) {
   if (
     !scope ||
     ((regulations !== undefined || scope.dimension === "compliance") &&
@@ -246,18 +220,12 @@ function planFor(
   }
   switch (subdimension) {
     case "contradictions":
-      if (structured) plan.quantities = {}
-      plan.tasks = comparisons(input, structured, plan.quantities)
+      plan.quantities = {}
+      plan.tasks = comparisons(input, plan.quantities)
       break
-    case "missingLinks": {
-      const diagrams = diagramSegments || diagramRelations
-      if ((diagrams && (segmented || split)) || (diagramSegments && diagramRelations))
-        throw Error("Getrennte Verweisprotokolle erforderlich")
-      if (diagramRelations) plan.graphs = {}
-      plan.tasks = linkTasks(input, segmented || split, diagrams, plan.graphs)
-      if (split) return splitLinks(plan)
+    case "missingLinks":
+      plan.tasks = linkTasks(input)
       break
-    }
     case "language":
       if (!abbreviations) plan.rules = ["S01"]
       if (abbreviations) plan.exclusions = []
@@ -286,7 +254,6 @@ export function evaluateResponses({ plan, responses }) {
   if (!Array.isArray(responses)) throw new TypeError("Antwortliste erwartet")
   const { documentId, dimension, subdimension, sections, rules, tasks } = plan
   const gapDetails = []
-  const missing = new Map()
   const pending = new Map(tasks.map((task) => [task.id, task]))
   const checked = new Set()
   const findings = []
@@ -331,28 +298,6 @@ export function evaluateResponses({ plan, responses }) {
       if (row.status === "finding") findings.push(row)
       continue
     }
-    if (task?.relations) {
-      const target = plan.graphs?.[taskId]
-      const proof = checkRelation(task, target, response)
-      pending.delete(taskId)
-      if (!proof) continue
-      checked.add(taskId)
-      if (!proof.ok) {
-        const { section, location, text } = task.sources[0]
-        findings.push({
-          rule: task.rule,
-          reason:
-            "Die angekündigte Beziehung stimmt mit dem Diagramm nicht überein. Belegt ist „" +
-            proof.quote +
-            "“.",
-          sources: [
-            { section, location, quote: text },
-            { section: target.section, location: proof.location, quote: proof.quote },
-          ],
-        })
-      }
-      continue
-    }
     if (task?.mode) {
       const quantity = plan.quantities?.[taskId]
       const outcome = decision(task, response, quantity)
@@ -372,18 +317,6 @@ export function evaluateResponses({ plan, responses }) {
             quote: text,
           })),
         })
-      continue
-    }
-    if (task?.segments) {
-      const result = segmentResult(task, response)
-      pending.delete(taskId)
-      if (!result) continue
-      checked.add(taskId)
-      if (!result.ok) {
-        const hit = result.finding
-        if (plan.groups?.some((group) => group.ids.includes(taskId))) missing.set(taskId, hit)
-        else findings.push(hit)
-      }
       continue
     }
     if (!task || !["clear", "finding", "open"].includes(verdict))
@@ -434,17 +367,6 @@ export function evaluateResponses({ plan, responses }) {
       })
     }
     checked.add(taskId)
-  }
-  for (const { ids, source } of plan.groups ?? []) {
-    const hits = ids.map((id) => missing.get(id)).filter(Boolean)
-    if (!hits.length) continue
-    for (const id of ids) checked.add(id)
-    const { section, location, text } = source
-    findings.push({
-      rule: "C04",
-      reason: hits.map((h) => h.reason).join(" "),
-      sources: [{ section, location, quote: text }, hits[0].sources[1]],
-    })
   }
   const summarize = (selected) => coverage(sections, selected, (id) => !checked.has(id))
   const byRule = Object.fromEntries(
@@ -563,7 +485,7 @@ export function browserPlans(document, terminology) {
   const plans = []
   for (const scope of DIMENSIONS) {
     if (scope.dimension === "compliance") continue
-    const plan = planFor(input, scope, { structured: true, terminology })
+    const plan = planFor(input, scope, { terminology })
     if (!plan.tasks.length) continue
     for (const task of plan.tasks) {
       if (task.fork === undefined) delete task.fork
@@ -628,7 +550,7 @@ export function prepareChecks(
   imported = null,
   disabled = new Set(),
 ) {
-  const saved = imported ?? new Map(doc.reviews.flatMap((s) => s.records).map((r) => [r.id, r]))
+  const saved = imported ?? new Map(doc.records.map((r) => [r.id, r]))
   const rows = [],
     requests = [],
     plans = unpackPlans(doc.checks)
@@ -676,19 +598,11 @@ export function filterChecks(doc, rows, { chapter = "", status = "", rule = "" }
   )
 }
 
-export function ruleInfo(rows, code) {
-  const all = rows.filter((r) => r.rule === code)
-  return {
-    code,
-    mode: ruleDefinitions[code].mode,
-    pending: all.filter((r) => r.pending).length,
-    local: all.filter((r) => r.direct).length,
-    total: all.length,
-  }
+export function outline(sections) {
+  return sections.map((s) => [s.id, s.title, outline(s.children ?? [])])
 }
 
-export function checkTree(doc, dimensions, rows, filters = {}) {
-  const visible = filterChecks(doc, rows, filters)
+export function checkTree(doc, visible) {
   function chapters(items, bySection) {
     return items.flatMap(([id, title, children]) => {
       const nested = chapters(children, bySection),
@@ -697,12 +611,12 @@ export function checkTree(doc, dimensions, rows, filters = {}) {
     })
   }
   const groups = []
-  const names = [...new Set(dimensions.map((d) => d.group))]
+  const names = [...new Set(DIMENSIONS.map((d) => d.group))]
   for (const [i, name] of names.entries()) {
     const areas = []
-    for (const [j, d] of dimensions.filter((x) => x.group === name).entries()) {
+    for (const [j, d] of DIMENSIONS.filter((x) => x.group === name).entries()) {
       const rules = []
-      for (const code of doc.reviews.find((r) => r.subdimension === d.id).rules) {
+      for (const code of rulesFor(d.id)) {
         const matches = visible.filter((r) => r.rule === code)
         if (!matches.length) continue
         const bySection = new Map()
@@ -711,17 +625,15 @@ export function checkTree(doc, dimensions, rows, filters = {}) {
           if (!bySection.has(id)) bySection.set(id, [])
           bySection.get(id).push(row)
         }
-        rules.push({ ...ruleInfo(rows, code), rows: matches, chapters: chapters(doc.outline, bySection) })
+        rules.push({ code, count: matches.length, chapters: chapters(doc.outline, bySection) })
       }
       if (rules.length)
         areas.push({
           name: i + 1 + "." + (j + 1) + " " + d.label,
-          id: d.id,
           rules,
-          rows: rules.flatMap((r) => r.rows),
         })
     }
-    if (areas.length) groups.push({ name: i + 1 + " " + name, areas, rows: areas.flatMap((a) => a.rows) })
+    if (areas.length) groups.push({ name: i + 1 + " " + name, areas })
   }
   return groups
 }
@@ -758,9 +670,7 @@ export function reviewEntries(data, doc, plans, rows, records) {
     return list
   }
   const runs = new Map(data.runs.map((r) => [r.rule, r]))
-  // A newer blind trial may use a different mode from the published checks.
-  const latest = (code) =>
-    doc.activeRevisions?.[code] ? { commit: doc.activeRevisions[code] } : runs.get(code)
+  const latest = (code) => runs.get(code)
   const index = new Map(flatten(doc.outline).map(([id], i) => [id, i]))
   const section = (text) => text.split(" · ")[0]
   const order = (a, b) =>
@@ -770,10 +680,12 @@ export function reviewEntries(data, doc, plans, rows, records) {
   // Wording may vary. Prefer an exact match and never guess between prior decisions.
   const stored = new Map()
   const evidence = new Map()
-  const key = (finding, reason) => JSON.stringify({ ...finding, description: undefined, reason })
+  const key = (finding, reason) =>
+    JSON.stringify({ ...finding, description: undefined, revision: undefined, reason })
   for (const entry of records) {
     const f = entry.finding
-    stored.set(key(f, f.reason), entry)
+    const exact = key(f, f.reason)
+    if (!stored.has(exact)) stored.set(exact, entry)
     const id = key(f)
     evidence.set(id, evidence.has(id) ? null : entry)
   }
@@ -784,7 +696,7 @@ export function reviewEntries(data, doc, plans, rows, records) {
       date: doc.date,
       rule: r.rule,
       revision: latest(r.rule)?.commit ?? "",
-      description: data.rules[r.rule],
+      description: rules[r.rule],
       location: r.location,
       target: r.target ?? "",
       resultClass: r.resultClass,
@@ -837,6 +749,7 @@ export function readProtocol(data, doc, input) {
   const { plans, rows } = prepareChecks(doc, true)
   const { latest } = reviewEntries(data, doc, plans, rows, [])
   const expected = new Map(protocolResults(rows, latest).map((r) => [r.id, r]))
+  const revisions = new Map()
   const imported = new Map()
   for (const r of input.results) {
     const base = expected.get(r.id)
@@ -850,13 +763,15 @@ export function readProtocol(data, doc, input) {
         ?.parts?.some((p) => p.location === r.target)
     if (
       !base ||
-      ["rule", "revision", "location"].some((k) => r[k] !== base[k]) ||
+      typeof r.revision !== "string" ||
+      ["rule", "location"].some((k) => r[k] !== base[k]) ||
       (r.target !== base.target && !proof) ||
       typeof r.reason !== "string" ||
       !timestamp(r.checkedAt) ||
       typeof r.pending !== "boolean"
     )
       throw Error()
+    revisions.set(r.id, r.revision)
     expected.delete(r.id)
     if (base.model === "local") {
       if (r.model !== "local" || r.pending || r.resultClass !== base.resultClass) throw Error()
@@ -895,7 +810,7 @@ export function readProtocol(data, doc, input) {
         typeof f.id !== "string" ||
         !f.id.startsWith(edition + "/") ||
         typeof f.rule !== "string" ||
-        !Object.hasOwn(data.rules, f.rule) ||
+        !Object.hasOwn(rules, f.rule) ||
         !f.id.startsWith(edition + "/" + f.rule + "/") ||
         f.resultClass !== "finding" ||
         typeof f.location !== "string" ||
@@ -909,13 +824,14 @@ export function readProtocol(data, doc, input) {
         (row.clientId != null && !identifier(row.clientId))
       )
         throw Error()
+      if (active && revisions.get(f.id) !== f.revision) throw Error()
       const normalized = {
         id: f.id,
         edition,
         date: f.date,
         rule: f.rule,
-        revision: f.revision,
-        description: active ? data.rules[f.rule] : f.description,
+        revision: active ? byId.get(f.id)?.finding.revision : f.revision,
+        description: active ? rules[f.rule] : f.description,
         location: f.location,
         target: f.target,
         resultClass: f.resultClass,

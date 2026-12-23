@@ -1,6 +1,7 @@
 import { complete, MAX_TOKENS, defaultModel, fetchModels, requestBody } from "./openrouter.js"
 import {
   ruleDefinitions,
+  outline as manualOutline,
   dimensions,
   rulesFor,
   prepareChecks,
@@ -152,8 +153,7 @@ function findingLink({ edition, id }) {
 export function markFindings(manual, nodes, data, node) {
   const doc = data.documents.find((d) => d.id === manual.id)
   if (!doc || manual.versionDate !== doc.date) return
-  const shape = (items) => items.map((s) => [s.id, s.title, shape(s.children ?? [])])
-  if (JSON.stringify(shape(manual.sections)) !== JSON.stringify(doc.outline)) return
+  if (JSON.stringify(manualOutline(manual.sections)) !== JSON.stringify(doc.outline)) return
   const { plans, rows } = prepared(doc)
   const { current } = reviewEntries(data, doc, plans, rows, [])
   for (const entry of current) {
@@ -365,7 +365,7 @@ export function check({
       error.setAttribute("role", "alert")
       root.append(error)
     }
-    const noneActive = !Object.keys(data.rules).some((code) => !disabled.has(code))
+    const noneActive = !Object.keys(ruleDefinitions).some((code) => !disabled.has(code))
     function empty(message) {
       if (!noneActive) return node("p", message)
       const link = node("a", "Regelkatalog")
@@ -387,7 +387,7 @@ export function check({
       const documents = data.documents
       const sets = documents.map((d) => rowsByRule(d, prepared(d).rows))
       const matrix = []
-      for (const area of data.dimensions) {
+      for (const area of dimensions) {
         for (const code of rulesFor(area.id)) {
           if (!sets.some((byRule) => byRule.has(code))) continue
           const cells = sets.map((byRule, i) => {
@@ -782,14 +782,14 @@ export function check({
           nest(b, c.nested)
         }
       }
-      for (const d of checkTree(doc, data.dimensions, scope, { status })) {
+      for (const d of checkTree(doc, visible)) {
         const parent = branch(root, d.name)
         for (const area of d.areas) {
           const sub = branch(parent, area.name)
           for (const item of area.rules) {
             const b = branch(
               sub,
-              item.code + " · " + ruleDefinitions[item.code].name + " (" + item.rows.length + ")",
+              item.code + " · " + ruleDefinitions[item.code].name + " (" + item.count + ")",
             )
             b.dataset.path = item.code
             b.append(details(item.code))
