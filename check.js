@@ -1,6 +1,8 @@
 import { complete, MAX_TOKENS, defaultModel, fetchModels, requestBody } from "./openrouter.js"
 import {
   ruleDefinitions,
+  sectionId,
+  locationParts,
   outline as manualOutline,
   dimensions,
   rulesFor,
@@ -26,7 +28,6 @@ import {
 export { loadLanguageLists } from "./review.js"
 export const session = new Map()
 let model = defaultModel
-const section = (text) => text?.split(" · ")[0]
 const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 4 }) + " USD"
 
 const RULE_KEY = "exposition-review.disabledRules"
@@ -62,7 +63,7 @@ const metrics = {
   "": "Alle",
 }
 function sourceAnchor(edition, location) {
-  const [id, part] = location.split(" · ")
+  const [id, part] = locationParts(location)
   const block = /^Block ([0-9]+)$/.exec(part)?.[1]
   return ["manual", edition, id, block].filter(Boolean).join("/")
 }
@@ -161,7 +162,8 @@ export function markFindings(manual, nodes, data, node) {
     const f = entry.finding
     const marked = new Set()
     for (const where of [f.location, ...f.sources.map((s) => s.location), f.target]) {
-      const target = nodes.get(sourceAnchor(doc.id, where)) ?? nodes.get(sourceAnchor(doc.id, section(where)))
+      const target =
+        nodes.get(sourceAnchor(doc.id, where)) ?? nodes.get(sourceAnchor(doc.id, sectionId(where)))
       if (!target || marked.has(target)) continue
       marked.add(target)
       const link = node("a", f.rule + " · " + metrics.finding)
@@ -304,8 +306,7 @@ export function check({
     const outline = flatten(doc.outline)
     const index = new Map(outline.map(([id], i) => [id, i]))
     function locationLabel(value) {
-      return value
-        .split(" · ")
+      return locationParts(value)
         .map((id) => sectionLabel(id, outline[index.get(id)]?.[1] ?? id, true))
         .join(" · ")
     }
@@ -707,13 +708,13 @@ export function check({
     function entry(r) {
       const badge = node("span", r.pending ? metrics.pending : metrics[r.resultClass])
       badge.className = r.pending ? "pending" : "status " + r.resultClass
-      const target = [...new Set(r.target?.split(" · "))]
-        .filter((t) => index.has(t) && t !== section(r.location))
+      const target = [...new Set(locationParts(r.target))]
+        .filter((t) => index.has(t) && t !== sectionId(r.location))
         .map(locationLabel)
         .join(", ")
       const title =
         (r.term ? r.term + " · " : "") +
-        locationLabel(section(r.location)) +
+        locationLabel(sectionId(r.location)) +
         (target ? (r.scope === "contradictions" ? " ↔ " : " → ") + target : "")
       const box = node("details", node("summary", title + " · ", badge))
       const item = byId.get(r.id)

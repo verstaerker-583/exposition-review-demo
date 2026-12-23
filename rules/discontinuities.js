@@ -299,9 +299,7 @@ function transitionTasks(input) {
     }))
   }
   const lines = passages(enrich(document.sections))
-  const inaccessible =
-    !!document.source?.imageReview?.length ||
-    /"role":|"reviewStatus":|\[field\]|"type":"flowchart"/.test(JSON.stringify(document.sections))
+  const { inaccessible } = input
   function select({ id, source, via = [], fork }, focus) {
     const section = source.section
     const here = lines.indexOf(source)
@@ -326,7 +324,7 @@ function transitionTasks(input) {
       source,
       via,
       focus,
-      fork,
+      ...(fork !== undefined && { fork }),
       parts,
       incomplete: parts.length !== lines.length,
       inaccessible,
@@ -336,7 +334,7 @@ function transitionTasks(input) {
     const chain = approvalChain(task)
     if (chain) {
       task.verdict = chain.status === "technical" ? "open" : chain.status
-      task.assessment = approvalRow(task, chain)
+      task.assessment = transitionRow(task, chain)
     }
     tasks.push(task)
   }
@@ -674,7 +672,7 @@ function approvalChain(task) {
   }
 }
 
-function approvalRow(task, { status, reason, refs }) {
+function transitionRow(task, { status, reason, refs }) {
   const sources = refs.map(({ section, location, text }) => ({ section, location, quote: text }))
   return {
     rule: "H04",
@@ -703,7 +701,7 @@ function transitionResult(task, response) {
   const required = task.parts[requirement - 1],
     evidence = task.parts[proof - 1]
   const chain = approvalChain(task)
-  if (chain) return approvalRow(task, chain)
+  if (chain) return transitionRow(task, chain)
   const here = task.parts.find((p) => p.id === task.source.id)
   const same = evidence && evidence.section === task.section
   const negative =
@@ -781,17 +779,11 @@ function transitionResult(task, response) {
         ),
       )
   }
-  const sources = [...new Map(refs.map((x) => [x.location, x])).values()].map(
-    ({ section, location, text }) => ({ section, location, quote: text }),
-  )
-  return {
-    rule: "H04",
+  return transitionRow(task, {
     status,
-    resultClass: classify(status, task),
-    title: task.section + " · " + task.focus,
     reason,
-    sources,
-  }
+    refs: [...new Map(refs.map((x) => [x.location, x])).values()],
+  })
 }
 
 export { transitionTasks, transitionResult }

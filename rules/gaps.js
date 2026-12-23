@@ -271,11 +271,8 @@ function quantitativeRow(task, status, reason, proof) {
   return { rule: "H02", status, title: task.section + " · " + task.source.title, reason, sources }
 }
 
-function quantitativeTasks(document, lines) {
+function quantitativeTasks({ document, lines, inaccessible }) {
   const tasks = []
-  const inaccessible =
-    !!document.source?.imageReview?.length ||
-    /"reviewStatus":|"role":|"type":"flowchart"|\[field\]/.test(JSON.stringify(document.sections))
   const quantity =
     /(?:festgelegt|vorgegeben|definiert|vorgeschrieben|vereinbart|maßgeblich)\p{L}*\s+((?:\p{L}+\s+)?\p{L}*(?:frist|intervall(?:s|es)?|(?:grenz|schwellen|höchst|mindest)wert(?:es|s)?|obergrenze|untergrenze|toleranz|dauer|abstand(?:es|s)?))\b/iu
   const comparator =
@@ -406,8 +403,8 @@ function quantitativeTasks(document, lines) {
   return tasks
 }
 
-export function gapTasks({ document, lines }) {
-  return [...announcedUnits(document, lines), ...quantitativeTasks(document, lines)]
+export function gapTasks(input) {
+  return [...announcedUnits(input.document, input.lines), ...quantitativeTasks(input)]
 }
 
 export function quantitativeResult(task, response) {

@@ -65,6 +65,21 @@ export function expandDocument(document) {
   return { ...document, sections: document.sections.map(section) }
 }
 
+// An absence finding needs the entire manual to be accessible.
+export function hasInaccessibleContent(document) {
+  function restricted(value) {
+    if (typeof value === "string") return value.includes("[field]")
+    if (!value || typeof value !== "object") return false
+    return (
+      value.type === "flowchart" ||
+      "role" in value ||
+      "reviewStatus" in value ||
+      Object.values(value).some(restricted)
+    )
+  }
+  return !!document.source?.imageReview?.length || restricted(document.sections)
+}
+
 function inventory(sections) {
   return sections.flatMap(({ id, children = [] }) => [id, ...inventory(children)])
 }

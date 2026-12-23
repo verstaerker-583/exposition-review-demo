@@ -1,5 +1,6 @@
 import {
   expandDocument,
+  hasInaccessibleContent,
   inventory,
   normalizeResponse,
   passages,
@@ -56,19 +57,46 @@ const DIMENSIONS = [
 }))
 
 const modules = {
-  contradictions: CONTRADICTIONS,
-  missingLinks: LINKS,
-  gaps: GAPS,
-  discontinuities: DISCONTINUITIES,
-  language: LANGUAGE,
+  contradictions: {
+    rules: CONTRADICTIONS,
+    tasks(input, plan) {
+      plan.quantities = {}
+      return comparisons(input, plan.quantities)
+    },
+  },
+  missingLinks: { rules: LINKS, tasks: linkTasks },
+  gaps: { rules: GAPS, tasks: gapTasks },
+  discontinuities: { rules: DISCONTINUITIES, tasks: transitionTasks },
+  language: {
+    rules: LANGUAGE,
+    terminology: "S02",
+    tasks(input, plan, terminology) {
+      plan.exclusions = []
+      const tasks = languageTasks(input, plan.exclusions)
+      if (terminology) {
+        plan.rules.push(this.terminology)
+        plan.rules.sort()
+        tasks.push(...termTasks(input, terminology))
+      }
+      return tasks
+    },
+  },
 }
 export const ruleDefinitions = Object.fromEntries(
   DIMENSIONS.flatMap(({ dimension, id }) =>
-    Object.entries(modules[id] ?? {}).map(([code, rule]) => [code, { ...rule, dimension, subdimension: id }]),
+    Object.entries(modules[id]?.rules ?? {}).map(([code, rule]) => [
+      code,
+      { ...rule, dimension, subdimension: id },
+    ]),
   ),
 )
+export function ruleSubdimension(code) {
+  return (
+    ruleDefinitions[code]?.subdimension ?? Object.keys(modules).find((id) => modules[id].terminology === code)
+  )
+}
 export function rulesFor(id) {
-  return Object.keys(modules[id] ?? {})
+  return Object.keys(modules[id]?.rules ?? {})
 }
 
 // Plain text descriptions for exported protocols.
@@ -188,7 +216,13 @@ function prepareDocument(source) {
   const sections = inventory(document.sections)
   if (new Set(sections).size !== sections.length || sections.some((id) => !id))
     throw new Error("Abschnittskennungen fehlen oder sind mehrdeutig")
-  return { source, document, sections, lines: passages(document.sections) }
+  return {
+    source,
+    document,
+    sections,
+    lines: passages(document.sections),
+    inaccessible: hasInaccessibleContent(document),
+  }
 }
 
 export function generateTasks({ document, subdimension, ...options }) {
@@ -218,29 +252,7 @@ function planFor(input, scope, { regulations, terminology }) {
     rules: rulesFor(subdimension),
     tasks: [],
   }
-  switch (subdimension) {
-    case "contradictions":
-      plan.quantities = {}
-      plan.tasks = comparisons(input, plan.quantities)
-      break
-    case "missingLinks":
-      plan.tasks = linkTasks(input)
-      break
-    case "language":
-      plan.exclusions = []
-      plan.tasks = languageTasks(input, plan.exclusions)
-      if (terminology) {
-        plan.rules.splice(1, 0, "S02")
-        plan.tasks.push(...termTasks(input, terminology))
-      }
-      break
-    case "gaps":
-      plan.tasks = gapTasks(input)
-      break
-    case "discontinuities":
-      plan.tasks = transitionTasks(input)
-      break
-  }
+  plan.tasks = modules[subdimension]?.tasks(input, plan, terminology) ?? []
   return plan
 }
 
@@ -248,7 +260,7 @@ export function evaluateResponses({ plan, responses }) {
   if (!Array.isArray(responses)) throw new TypeError("Antwortliste erwartet")
   const { documentId, dimension, subdimension, sections, rules, tasks } = plan
   const gapDetails = []
-  const pending = new Map(tasks.map((task) => [task.id, task]))
+  const pending = indexById(tasks)
   const checked = new Set()
   const findings = []
   for (const task of tasks) {
@@ -467,7 +479,7 @@ export function automaticResults(plan, responses = [], failure = null) {
 }
 
 // Share repeated CAE excerpts and instructions across results and reruns.
-export function browserPlans(document, terminology) {
+export function browserPlans(document) {
   const input = prepareDocument(document)
   const values = [],
     index = new Map()
@@ -479,10 +491,9 @@ export function browserPlans(document, terminology) {
   const plans = []
   for (const scope of DIMENSIONS) {
     if (scope.dimension === "compliance") continue
-    const plan = planFor(input, scope, { terminology })
+    const plan = planFor(input, scope, {})
     if (!plan.tasks.length) continue
     for (const task of plan.tasks) {
-      if (task.fork === undefined) delete task.fork
       if (task.sources) task.sources = task.sources.map(ref)
       if (task.source) task.source = ref(task.source)
       if (task.prompt) task.prompt = ref(task.prompt)
@@ -554,6 +565,8 @@ export function ruleEnabled(code, includeModel, disabled) {
   )
 }
 
+export const indexById = (items) => new Map(items.map((item) => [item.id, item]))
+
 export function prepareChecks(
   doc,
   includeModel = false,
@@ -561,14 +574,14 @@ export function prepareChecks(
   imported = null,
   disabled = new Set(),
 ) {
-  const saved = imported ?? new Map(doc.records.map((r) => [r.id, r]))
+  const saved = imported ?? indexById(doc.records)
   const rows = [],
     requests = [],
     plans = planIndex(doc.checks).plans
   for (const plan of plans) {
     const tasks = plan.tasks.filter((t) => ruleEnabled(t.rule, includeModel, disabled))
     const unresolved = tasks.filter((t) => !session.has(t.id) && (t.verdict || !saved.has(t.id)))
-    const defaults = new Map(automaticResults({ ...plan, tasks: unresolved }).map((r) => [r.id, r]))
+    const defaults = indexById(automaticResults({ ...plan, tasks: unresolved }))
     for (const task of tasks) {
       const direct = !!task.verdict
       const result = session.get(task.id) ?? saved.get(task.id)
@@ -595,6 +608,9 @@ export function matchesResult(row, status) {
   return row.resultClass === status
 }
 
+export const locationParts = (text) => text?.split(" · ") ?? []
+export const sectionId = (text) => locationParts(text)[0]
+
 export function filterChecks(doc, rows, { chapter = "", status = "", rule = "" } = {}) {
   const branch = chapter && flatten(doc.outline).find(([id]) => id === chapter)
   if (chapter && !branch) return []
@@ -604,8 +620,8 @@ export function filterChecks(doc, rows, { chapter = "", status = "", rule = "" }
       (!rule || r.rule === rule) &&
       matchesResult(r, status) &&
       (!chapter ||
-        sections.has(r.location.split(" · ")[0]) ||
-        r.target?.split(" · ").some((id) => sections.has(id))),
+        sections.has(sectionId(r.location)) ||
+        locationParts(r.target).some((id) => sections.has(id))),
   )
 }
 
@@ -623,7 +639,7 @@ function groupRows(rows, key) {
   return groups
 }
 export const rowsByRule = (rows) => groupRows(rows, (r) => r.rule)
-export const rowsBySection = (rows) => groupRows(rows, (r) => r.location.split(" · ")[0])
+export const rowsBySection = (rows) => groupRows(rows, (r) => sectionId(r.location))
 
 export function checkTree(doc, visible) {
   const byRule = rowsByRule(visible)
@@ -691,9 +707,8 @@ export function reviewEntries(data, doc, rows, records = []) {
   const sources = (r) => excerpts(tasks, r)
   const latest = revisionsFor(data)
   const index = new Map(flatten(doc.outline).map(([id], i) => [id, i]))
-  const section = (text) => text.split(" · ")[0]
   const order = (a, b) =>
-    index.get(section(a.location)) - index.get(section(b.location)) ||
+    index.get(sectionId(a.location)) - index.get(sectionId(b.location)) ||
     a.location.localeCompare(b.location, "de", { numeric: true })
   const findings = rows.filter((r) => r.resultClass === "finding").sort(order)
   // Wording may vary. Prefer an exact match and never guess between prior decisions.
@@ -784,7 +799,7 @@ export function readProtocol(data, doc, input) {
   const { rows } = prepareChecks(doc, true)
   const { tasks } = planIndex(doc.checks)
   const latest = revisionsFor(data)
-  const expected = new Map(protocolResults(rows, latest).map((r) => [r.id, r]))
+  const expected = indexById(protocolResults(rows, latest))
   const revisions = new Map()
   const imported = new Map()
   for (const r of input.results) {
