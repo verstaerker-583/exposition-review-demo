@@ -878,7 +878,9 @@ export function reviewEntries(data, doc, plans, rows, records) {
     const prior = runs.get(r.rule)
     if (!prior || Number(r.batch) > Number(prior.batch)) runs.set(r.rule, r)
   }
-  const latest = (code) => runs.get(code)
+  // A newer blind trial may use a different mode from the published checks.
+  const latest = (code) =>
+    doc.activeRevisions?.[code] ? { commit: doc.activeRevisions[code] } : runs.get(code)
   const index = new Map(flatten(doc.outline).map(([id], i) => [id, i]))
   const section = (text) => text.split(" · ")[0]
   const order = (a, b) =>
