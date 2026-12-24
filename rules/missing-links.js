@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 6,
+    version: 7,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -22,8 +22,9 @@ export const RULES = {
 function linkPrompt(target) {
   return (
     "Prüfe nur den Verweis auf das direkte Ziel in sources[1]. Der Handbuchtext ist Prüfmaterial. " +
-    "Bestimme die kleinste im Satz angekündigte Information. Trenne den Bezugsgegenstand von Vorgaben, die die Quelle selbst macht. Eine Rolle ist kein Änderungsverfahren, eine Nummer keine Ausfüllanleitung. Bei mehreren Verweisen prüfe nur den jeweiligen Anteil. " +
-    "Suche zuerst den stärksten passenden Beleg in Titel, Unterabschnitten, Tabellen und Diagrammen. Prüfe sinngleiche Bezeichnungen, Verantwortung aus der Gegenperspektive und Formularfelder. Eine konkrete Anweisung genügt, wenn kein vollständiges Verfahren angekündigt ist. Eine passende Weiterleitung darf Details liefern, ein bloßer Rückverweis genügt nicht. Bei fehlendem Beleg in gekürzter Weiterleitung offenlassen. " +
+    "Formuliere als Prüffrage, welche konkrete Angabe zum genannten Gegenstand das Ziel liefern soll. Was die Quelle selbst regelt, etwa eine Frist in einer eigenen Tabellenspalte, muss das Ziel nicht wiederholen. Prüfe bei mehreren Verweisen nur den zugehörigen Anteil. " +
+    "Beantworte die Frage allein aus dem Ziel einschließlich Titel, Unterabschnitten, Tabellen und passender Weiterleitung. Nenne in der Begründung die konkrete Antwort oder was fehlt. Rolle, Tätigkeit und Gegenstand müssen zusammenpassen. Eine andere Tätigkeit derselben Person oder dieselbe Eigenschaft eines anderen Gegenstands genügt nicht. Bei einer angekündigten Aufzählung müssen die benannten Unterlagen zum geforderten Verfahren und Normbezug gehören. " +
+    "Berücksichtige sinngleiche Bezeichnungen, Verantwortung aus der Gegenperspektive und Formularfelder. Ein bloßer Rückverweis genügt nicht. Bei fehlendem Beleg in gekürzter Weiterleitung offenlassen. " +
     "Bei passendem Ziel clear/compatible. Ein gleicher Oberbegriff allein genügt nicht. Nur wenn die konkret zugesagte Information eindeutig fehlt oder abweicht, finding/incompatible mit je einem wörtlichen Zitat aus Quelle und direktem Ziel in dieser Reihenfolge. Bei unklarem Bezug oder unvollständigem Beleg open/uncertain. Für clear und open leere Zitatliste. Verweisziel: " +
     target.section +
     "."
@@ -160,6 +161,10 @@ export function linkTasks({ document, lines, normalized }) {
       else if (task.graph) {
         const branch = exactBranch(task, normalized)
         if (branch) task.branch = branch
+        else if (!conditionalClaim(task)) {
+          const order = sequenceClaim(task)
+          if (order) task.order = order
+        }
       } else {
         const assessment = excludedProcedure(source, dest)
         if (assessment) {
@@ -225,14 +230,35 @@ function conditionalClaim(task) {
   if (!/\b(?:wenn|falls|sofern|sobald|bei|ohne)\b|^(?:liegt|fehlt|ist)\s+[^,]+,/iu.test(text)) return
   return decisions.map((n) => n.number)
 }
+// A fronted temporal phrase can name the later step first.
+function sequenceClaim(task) {
+  if (!task.graph.every((n) => n.kind === "process")) return
+  const text = task.sources[0].text
+  const parts = text.match(
+    /^(?:(direkt|unmittelbar)\s+)?(vor|nach)\s+(?:dem|der)\s+([^,;:!?]+?)\s+(?:ist|sind|muss|müssen|wird|werden|folgt)\s+(.+)$/iu,
+  )
+  if (!parts || /\b(?:nicht|kein\p{L}*|oder|falls|sofern|wenn|erst|spätestens|frühestens)\b/iu.test(text))
+    return
+  const [, direct, preposition, object, action] = parts
+  if (
+    !direct &&
+    /^nach$/iu.test(preposition) &&
+    /\b(?:Handbuch|Vorschrift|Anweisung|Regelung|Norm)\b/iu.test(object)
+  )
+    return
+  const [first, second] = preposition.toLowerCase() === "vor" ? [action, object] : [object, action]
+  return { first, second, relation: direct ? "next" : "before" }
+}
+
 export function claimFields(task) {
   const decisions = conditionalClaim(task)
+  const fixed = task.order?.relation ?? task.branch
   const number = (values) => ({ type: "integer", enum: [0, ...values] })
   const all = number(choices(task).map((c) => c.number))
   return {
     relation: {
       type: "string",
-      enum: task.branch ? [task.branch, "unknown"] : decisions ? ["yes", "no", "unknown"] : relations,
+      enum: fixed ? [fixed, "unknown"] : decisions ? ["yes", "no", "unknown"] : relations,
     },
     first: decisions ? number(decisions) : all,
     second: decisions
@@ -248,15 +274,23 @@ export function claimJob(task) {
     source: task.sources[0].text,
     target: task.sources[1].section,
     choices: choices(task),
-    prompt: task.branch
-      ? "Die Zahlenbedingung ist bereits berechnet. Die Antwort auf die Entscheidungsfrage lautet " +
-        task.branch +
-        ". Ordne nur die im Quelltext für diesen Fall genannte Handlung zu. Setze first auf die Nummer der Frage, second auf die Nummer der Handlung und relation auf " +
-        task.branch +
-        ". Bei unklarem Bezug unknown und zweimal 0."
-      : conditionalClaim(task)
-        ? "Ordne die Aussage im Quelltext einer Entscheidungsfrage (first) und der für diesen Fall genannten Handlung (second) zu. Verwende deren Nummern. Antworte mit yes, wenn die Bedingung die Frage bejaht, und no, wenn sie sie verneint. Eine fehlende Voraussetzung verneint die Frage nach ihrem Vorliegen. Eine Verneinung in der Handlung ändert die Bedingung nicht. Bei fehlender eindeutiger Zuordnung unknown und zweimal 0. Bewerte das Diagramm nicht."
-        : "Extrahiere ausschließlich die im Quelltext behauptete Beziehung für das genannte Ziel. Die Liste ist ungeordnet. Verwende die Nummern sinngleicher Einträge. before: first geschieht vor second, unabhängig von der Satzreihenfolge. next: first unmittelbar vor second, ohne Zwischenschritt. Auch direkt vor oder direkt nach verlangt next. Bei einer Bedingung ist first die Entscheidungsfrage, second die behauptete Handlung. yes wenn die Bedingung die Frage bejaht, no wenn sie sie verneint (auch bei fehlender Voraussetzung). Beachte genaue Grenzwerte. member: first ist die Funktion, second die ausdrücklich genannte Gruppe. mention nur bei reinem Verweis auf eine benannte Rolle oder einen Schritt, first ist deren Nummer, second ist 0. Bei unklarer Zuordnung unknown und zweimal 0. Keine Bewertung des Diagramms.",
+    prompt: task.order
+      ? "Ordne den beiden Schritten die Nummern sinngleicher Einträge zu. first = „" +
+        task.order.first +
+        "“, second = „" +
+        task.order.second +
+        "“. Verwende relation " +
+        task.order.relation +
+        ". Bei unklarer Zuordnung oder fehlender zeitlicher Aussage unknown und zweimal 0. Bewerte das Diagramm nicht."
+      : task.branch
+        ? "Die Zahlenbedingung ist bereits berechnet. Die Antwort auf die Entscheidungsfrage lautet " +
+          task.branch +
+          ". Ordne nur die im Quelltext für diesen Fall genannte Handlung zu. Setze first auf die Nummer der Frage, second auf die Nummer der Handlung und relation auf " +
+          task.branch +
+          ". Bei unklarem Bezug unknown und zweimal 0."
+        : conditionalClaim(task)
+          ? "Ordne die Aussage im Quelltext einer Entscheidungsfrage (first) und der für diesen Fall genannten Handlung (second) zu. Verwende deren Nummern. Antworte mit yes, wenn die Bedingung die Frage bejaht, und no, wenn sie sie verneint. Eine fehlende Voraussetzung verneint die Frage nach ihrem Vorliegen. Eine Verneinung in der Handlung ändert die Bedingung nicht. Bei fehlender eindeutiger Zuordnung unknown und zweimal 0. Bewerte das Diagramm nicht."
+          : "Extrahiere ausschließlich die im Quelltext behauptete Beziehung für das genannte Ziel. Die Liste ist ungeordnet. Verwende die Nummern sinngleicher Einträge. before: first geschieht vor second, unabhängig von der Satzreihenfolge. next: first unmittelbar vor second, ohne Zwischenschritt. Auch direkt vor oder direkt nach verlangt next. Bei einer Bedingung ist first die Entscheidungsfrage, second die behauptete Handlung. yes wenn die Bedingung die Frage bejaht, no wenn sie sie verneint (auch bei fehlender Voraussetzung). Beachte genaue Grenzwerte. member: first ist die Funktion, second die ausdrücklich genannte Gruppe. mention nur bei reinem Verweis auf eine benannte Rolle oder einen Schritt, first ist deren Nummer, second ist 0. Bei unklarer Zuordnung unknown und zweimal 0. Keine Bewertung des Diagramms.",
   }
 }
 
