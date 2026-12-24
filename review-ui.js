@@ -83,13 +83,17 @@ function download(name, data) {
 let model = defaultModel
 const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 4 }) + " USD"
 
+const IMPORT_PREFIX = "exposition-review.import."
 const RULE_KEY = "exposition-review.disabledRules"
 const disabled = new Set()
 const restart = new URLSearchParams(location.search).has("start")
 if (restart) history.replaceState(null, "", location.pathname)
 try {
-  if (restart) localStorage.removeItem(RULE_KEY)
-  else for (const code of JSON.parse(localStorage.getItem(RULE_KEY) ?? "[]")) disabled.add(code)
+  if (restart) {
+    for (const key of Object.keys(sessionStorage))
+      if (key.startsWith(IMPORT_PREFIX)) sessionStorage.removeItem(key)
+    localStorage.removeItem(RULE_KEY)
+  } else for (const code of JSON.parse(localStorage.getItem(RULE_KEY) ?? "[]")) disabled.add(code)
 } catch {
   // Selection works in memory when storage is unavailable.
 }
@@ -135,18 +139,17 @@ const books = new Map()
 function bookFor(doc) {
   if (books.has(doc.id)) return books.get(doc.id)
   const key = "exposition-review.v1." + doc.id
+  const importKey = IMPORT_PREFIX + doc.id
   let raw = null,
     records = [],
     blocked = false,
-    imported = null
+    cleanup = false
   try {
     raw = localStorage.getItem(key)
     if (raw) {
       const value = JSON.parse(raw)
-      if (value.basis === doc.basis) {
-        records = value.records
-        if (value.imported) imported = new Map(value.imported)
-      }
+      if (value.basis === doc.basis) records = value.records
+      cleanup = !!value.imported && value.basis === doc.basis
     }
     if (
       !Array.isArray(records) ||
@@ -158,29 +161,40 @@ function bookFor(doc) {
   } catch {
     blocked = true
     records = []
-    imported = null
+  }
+  let imported = null
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(importKey))
+    if (saved?.basis === doc.basis) imported = new Map(saved.results)
+  } catch {
+    // Local reviews remain available without session storage.
   }
   const book = {
     records,
     imported,
     blocked,
-    save(next, replacement = book.imported) {
+    save(next, replacement) {
       try {
         if (blocked || localStorage.getItem(key) !== raw) throw Error()
-        const value = JSON.stringify({
-          basis: doc.basis,
-          records: next,
-          imported: replacement ? [...replacement] : null,
-        })
+        const value = JSON.stringify({ basis: doc.basis, records: next })
         localStorage.setItem(key, value)
         raw = value
       } catch {
         book.blocked = true
       }
-      book.imported = replacement
+      if (replacement) {
+        book.imported = replacement
+        try {
+          sessionStorage.removeItem(importKey)
+          sessionStorage.setItem(importKey, JSON.stringify({ basis: doc.basis, results: [...replacement] }))
+        } catch {
+          book.blocked = true
+        }
+      }
       book.records = next
     },
   }
+  if (cleanup && !blocked) book.save(records)
   books.set(doc.id, book)
   return book
 }
