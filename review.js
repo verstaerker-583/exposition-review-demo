@@ -43,6 +43,7 @@ import {
 } from "./rules/language.js"
 import { RULES as FORMAT, formatTasks } from "./rules/format.js"
 import { RULES as CAE_SCOPE, caeScopeTasks } from "./rules/cae-scope.js"
+import { RULES as PERSONNEL, personnelTasks } from "./rules/personnel.js"
 
 export { expandDocument, normalizeResponse }
 export { loadLanguageLists, compileTerminology } from "./rules/language.js"
@@ -73,7 +74,10 @@ const modules = {
       return retentionTasks(input, regulations ? compileRetention(regulations, resolveMapping) : undefined)
     },
   },
-  completeness: { rules: CAE_SCOPE, tasks: caeScopeTasks },
+  completeness: {
+    rules: { ...CAE_SCOPE, ...PERSONNEL },
+    tasks: (input) => [...caeScopeTasks(input), ...personnelTasks(input)],
+  },
   format: { rules: FORMAT, tasks: formatTasks },
   contradictions: {
     rules: CONTRADICTIONS,
