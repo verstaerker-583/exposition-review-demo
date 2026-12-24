@@ -68,11 +68,15 @@ const DIMENSIONS = [
 }))
 
 import { RULES as RETENTION, compileRetention, retentionTasks } from "./rules/retention.js"
+import { RULES as REPORTING, reportingTasks } from "./rules/reporting.js"
 const modules = {
   conformity: {
-    rules: RETENTION,
+    rules: { ...RETENTION, ...REPORTING },
     tasks(input, plan, terminology, regulations) {
-      return retentionTasks(input, regulations ? compileRetention(regulations, resolveMapping) : undefined)
+      return [
+        ...retentionTasks(input, regulations ? compileRetention(regulations, resolveMapping) : undefined),
+        ...reportingTasks(input, regulations),
+      ]
     },
   },
   completeness: {

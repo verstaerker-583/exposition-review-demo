@@ -24,7 +24,7 @@ const titles = {
 const deputy = /^(?:stv\.|stellv|deputy)|\bdeputy$/i
 const placeholder = /^(?:N\.?\s*N\.?|vakant|unbesetzt|offen|[-–—]+|\?+)?$/i
 const person = /^\p{Lu}[\p{L}.’'-]+(?:[ ,]+[\p{L}.’'-]+)+$/u
-const roleOf = (text) =>
+export const roleOf = (text) =>
   deputy.test(text) ? undefined : Object.keys(titles).find((key) => titles[key].test(text))
 const split = (text) => text.split(" | ").map((x) => x.trim())
 const ignored = /musterbeispiel|beispiel|entwurf|ehemalig|historisch|geplant|auftragnehmer|vorläufig/i
@@ -60,7 +60,7 @@ export function organization(document) {
   return { nodes, root, reachable, complete: parts.length === 1 && !graph.broken && root.length === 1 }
 }
 
-function appointments(lines) {
+export function appointments(lines) {
   const entries = []
   for (const line of lines) {
     if (
@@ -107,6 +107,13 @@ export function dutyEvidence(lines, role) {
   )
 }
 
+export function chartLabel(node, role) {
+  return node.node.text
+    .replace(titles[role], "")
+    .replace(/^\s*\((?:AM|PCA|BiP)\)/i, "")
+    .trim()
+}
+
 export function managementTasks({ document, lines }) {
   const entries = appointments(lines)
   if (!entries.length) return []
@@ -149,10 +156,7 @@ export function managementTasks({ document, lines }) {
       return open("Mehrere Benennungen zur selben Funktion.")
     if (!chart.complete || !node)
       return open("Keine eindeutige Verbindung mit einem geprüften Organigrammknoten.")
-    const label = node.node.text
-      .replace(titles[role], "")
-      .replace(/^\s*\((?:AM|PCA|BiP)\)/i, "")
-      .trim()
+    const label = chartLabel(node, role)
     if (placeholder.test(name)) {
       if (name || label || lines.some((l) => l !== line && roleOf(l.text) === role && l.text.includes(":")))
         return open("Weitere Namensangabe zur Funktion möglich.")
