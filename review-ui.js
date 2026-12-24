@@ -73,10 +73,25 @@ const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 
 
 const RULE_KEY = "exposition-review.disabledRules"
 const disabled = new Set()
-try {
-  for (const code of JSON.parse(localStorage.getItem(RULE_KEY) ?? "[]")) disabled.add(code)
-} catch {
-  // Selection works in memory when storage is unavailable.
+const unpublished = new Set()
+const selection = new Map()
+export function initializeRules(released = {}) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(RULE_KEY) ?? "[]")
+    // Older clients stored only explicitly disabled codes.
+    for (const [code, value] of Array.isArray(saved)
+      ? saved.map((code) => [code, false])
+      : Object.entries(saved))
+      selection.set(code, value)
+  } catch {
+    // Selection works in memory when storage is unavailable.
+  }
+  for (const [code, { mode, version }] of Object.entries(ruleDefinitions)) {
+    const missing = mode === "model" && released[code] !== version
+    if (missing) unpublished.add(code)
+    const choice = selection.get(code)
+    if (choice === false || (missing && choice !== version)) disabled.add(code)
+  }
 }
 const methods = { local: "Lokal", mixed: "Lokal + KI", model: "KI" }
 
@@ -273,7 +288,10 @@ export function catalog({ context, view, node, table, lists }) {
           link.removeAttribute("href")
         }
         try {
-          localStorage.setItem(RULE_KEY, JSON.stringify([...disabled]))
+          if (!box.checked) selection.set(code, false)
+          else if (unpublished.has(code)) selection.set(code, ruleDefinitions[code].version)
+          else selection.delete(code)
+          localStorage.setItem(RULE_KEY, JSON.stringify(Object.fromEntries(selection)))
         } catch {
           if (!warning.isConnected) root.prepend(warning)
         }
@@ -286,6 +304,8 @@ export function catalog({ context, view, node, table, lists }) {
         node("p", question),
         node("p", node("em", explanation)),
       )
+      if (unpublished.has(code))
+        item.append(node("p", "Für diese Regelversion sind keine Originalergebnisse freigegeben."))
       items.append(item)
       const list = lists[code]
       if (list?.rows.length) {

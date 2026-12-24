@@ -445,7 +445,11 @@ function reviewTools() {
     load("spelling-variants.json"),
     load("abbreviation-exceptions.json"),
   ])
-    .then(([ui, words, phrases]) => ({ ui, lists: ui.loadLanguageLists(words, phrases) }))
+    .then(([ui, words, phrases]) => {
+      const lists = ui.loadLanguageLists(words, phrases)
+      ui.initializeRules(versions.released)
+      return { ui, lists }
+    })
     .catch((error) => {
       tools = undefined
       throw error
