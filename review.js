@@ -21,6 +21,9 @@ import {
   RULES as LINKS,
   linkTasks,
   validateLinkAnswer,
+  claimJob,
+  claimFields,
+  evaluateClaim,
   linkCitation,
   missingTarget,
   LINK_REASON,
@@ -167,8 +170,9 @@ export function responseFormat(task) {
       quotes: { type: "array", items: { type: "string" } },
     },
   }
-  const fields =
-    task.rule === "H04"
+  const fields = task.graph
+    ? claimFields(task)
+    : task.rule === "H04"
       ? {
           requirement: { type: "integer", enum: [0, ...task.parts.map((p) => p.number)] },
           proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] },
@@ -284,8 +288,9 @@ export function evaluateResponses({ plan, responses }) {
     const response = normalizeResponse(value)
     const { taskId, verdict, evidence } = response
     const task = pending.get(taskId)
-    if (task?.rule === "H04" || (["H02", "S02", "S03"].includes(task?.rule) && task.parts)) {
+    if (task?.graph || task?.rule === "H04" || (["H02", "S02", "S03"].includes(task?.rule) && task.parts)) {
       const evaluate = {
+        C04: evaluateClaim,
         H04: transitionResult,
         H02: quantitativeResult,
         S02: termResult,
@@ -343,28 +348,23 @@ export function evaluateResponses({ plan, responses }) {
     if (verdict === "finding") {
       if (task.sources) {
         const { quotes, reason } = evidence ?? {}
-        const graph = task.rule === "C04" && linkCitation(task.sources[1], quotes?.[1])
+
         if (
           !Array.isArray(quotes) ||
           quotes.length !== 2 ||
           typeof reason !== "string" ||
           !reason.trim() ||
-          quotes.some(
-            (q, i) =>
-              typeof q !== "string" ||
-              !q.trim() ||
-              (!(i === 1 && graph) && !task.sources[i].text.includes(q)),
-          ) ||
+          quotes.some((q, i) => typeof q !== "string" || !q.trim() || !task.sources[i].text.includes(q)) ||
           quotes[0].trim() === quotes[1].trim()
         )
           throw new Error("Zwei unterschiedliche Originalzitate und Begründung erforderlich")
         findings.push({
           rule: task.rule,
-          reason: graph ? reason + " Diagrammbeleg " + graph : reason,
+          reason,
           sources: task.sources.map(({ section, location }, i) => ({
             section,
             location,
-            quote: i === 1 && graph ? graph : quotes[i],
+            quote: quotes[i],
           })),
         })
         checked.add(taskId)
@@ -411,6 +411,7 @@ export function evaluateResponses({ plan, responses }) {
     for (const row of rows) byRule[row.rule].resultCounts[row.resultClass]++
     return summarizeResults(report)
   }
+  if (subdimension === "missingLinks" && gapDetails.length) report.details = gapDetails
   return report
 }
 
@@ -513,19 +514,20 @@ function validateRecords(checks, records, keyFor) {
   })
 }
 
-// Only job and format go to the provider. Quantities remain local.
+// Only job and format go to the provider. Graphs and quantities remain local.
 export function modelJob(job, quantity) {
+  if (job.graph) return { job: claimJob(job), format: responseFormat(job), localTask: job }
   return { job, format: responseFormat(job), ...(quantity && { quantity }) }
 }
 
-export function jobResult({ job, quantity }, reply) {
+export function jobResult({ job, quantity, localTask }, reply) {
   return modelResult(
     {
       subdimension: ruleSubdimension(job.rule),
       rules: [job.rule],
       ...(quantity && { quantities: { [job.id]: quantity } }),
     },
-    job,
+    localTask ?? job,
     reply,
   )
 }

@@ -43,7 +43,7 @@ export function supportsReview({ id, supported_parameters: parameters = [], reas
 }
 
 // Routing and transport options do not define the model task.
-export function requestBasis(body, quantity) {
+export function requestBasis(body, quantity, localTask) {
   const { model, messages, response_format, temperature, reasoning, max_completion_tokens } = JSON.parse(body)
   return JSON.stringify({
     model,
@@ -53,6 +53,7 @@ export function requestBasis(body, quantity) {
     reasoning,
     tokenLimit: max_completion_tokens,
     quantity,
+    localTask,
   })
 }
 

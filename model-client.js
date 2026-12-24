@@ -10,7 +10,7 @@ import {
 
 export const bodyFor = ({ job, format }, model) => requestBody(model, job, format)
 export const resultKey = (item, model = defaultModel, hash = digest) =>
-  hash(requestBasis(bodyFor(item, model), item.quantity))
+  hash(requestBasis(bodyFor(item, model), item.quantity, item.localTask))
 
 export function prepareModel(jobs, model) {
   const items = jobs.map((item) => ({ ...item, body: bodyFor(item, model) }))
@@ -41,7 +41,7 @@ export function runModel(engine, { items, model }, { key, log, save, signal, sta
     async save(item, reply, stop) {
       const cost = reportedCost(reply)
       if (cost === null) stop(Error("Kostenangabe fehlt"))
-      const evaluatedKey = item.quantity ? await resultKey(item, model) : reply.requestKey
+      const evaluatedKey = item.quantity || item.localTask ? await resultKey(item, model) : reply.requestKey
       const result = engine.acceptAnswer(item, reply, evaluatedKey)
       save(result, reply, cost)
       return engine.usableModelResult(result)

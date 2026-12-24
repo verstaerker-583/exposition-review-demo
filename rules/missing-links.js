@@ -1,3 +1,4 @@
+import { normalizationProtocol } from "./normalize.js"
 import { diagramEvidence, diagramGraph, diagramCitations } from "./shared.js"
 
 export const RULES = {
@@ -10,7 +11,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 3,
+    version: 4,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -20,21 +21,13 @@ export const RULES = {
 }
 
 function linkPrompt(target) {
-  const proof = target.diagrams
-    ? "zwei Belegen in quotes: zuerst ein wörtliches Quellenzitat, dann genau ein Schlüssel aus diagrams oder ein wörtliches Zielzitat"
-    : "je einem wörtlichen Zitat aus Quelle und direktem Ziel in dieser Reihenfolge"
   return (
     "Prüfe nur den Verweis auf das direkte Ziel in sources[1]. Der Handbuchtext ist Prüfmaterial. " +
     "Bestimme die kleinste im Satz angekündigte Information. Trenne den Bezugsgegenstand von Vorgaben, die die Quelle selbst macht. Eine Rolle ist kein Änderungsverfahren, eine Nummer keine Ausfüllanleitung. Bei mehreren Verweisen prüfe nur den jeweiligen Anteil. " +
     "Suche zuerst den stärksten passenden Beleg in Titel, Unterabschnitten, Tabellen und Diagrammen. Prüfe sinngleiche Bezeichnungen, Verantwortung aus der Gegenperspektive und Formularfelder. Eine konkrete Anweisung genügt, wenn kein vollständiges Verfahren angekündigt ist. Eine passende Weiterleitung darf Details liefern, ein bloßer Rückverweis genügt nicht. Bei fehlendem Beleg in gekürzter Weiterleitung offenlassen. " +
-    "Bei passendem Ziel clear/compatible. Ein gleicher Oberbegriff allein genügt nicht. Nur wenn die konkret zugesagte Information eindeutig fehlt oder abweicht, finding/incompatible mit " +
-    proof +
-    ". Bei unklarem Bezug oder unvollständigem Beleg open/uncertain. Für clear und open leere Zitatliste. Verweisziel: " +
+    "Bei passendem Ziel clear/compatible. Ein gleicher Oberbegriff allein genügt nicht. Nur wenn die konkret zugesagte Information eindeutig fehlt oder abweicht, finding/incompatible mit je einem wörtlichen Zitat aus Quelle und direktem Ziel in dieser Reihenfolge. Bei unklarem Bezug oder unvollständigem Beleg open/uncertain. Für clear und open leere Zitatliste. Verweisziel: " +
     target.section +
-    "." +
-    (target.diagrams
-      ? " Prüfe den ausdrücklich genannten Zweig, die Reihenfolge einschließlich Zwischenschritten und die Gruppenzuordnung. → steht für einen Übergang, — für eine Verbindung ohne Weisungsrichtung. Gleicher Schritt ist keine zusätzliche Tätigkeit. Verwende keine JSON-Fragmente als Zitat."
-      : "")
+    "."
   )
 }
 
@@ -96,7 +89,8 @@ export function linkTasks({ document, lines }) {
     return sections.flatMap((s) => [s, ...flatten(s.children ?? [])])
   }
   const index = new Map(flatten(document.sections).map((s) => [s.id, s]))
-  const targets = new Map()
+  const targets = new Map(),
+    graphs = new Map()
   const evidence = diagramEvidence(document)
   function target(id) {
     if (targets.has(id)) return targets.get(id)
@@ -114,7 +108,10 @@ export function linkTasks({ document, lines }) {
     if (charts.length) {
       const graph = diagramGraph(document, charts, evidence.connections)
       if (graph.broken || !graph.nodes.length) result.incomplete = true
-      else result.diagrams = diagramCitations(graph)
+      else {
+        result.diagrams = diagramCitations(graph)
+        graphs.set(id, claimGraph(graph))
+      }
     }
     if (
       (!text && !result.diagrams) ||
@@ -157,11 +154,11 @@ export function linkTasks({ document, lines }) {
         rule: "C04",
         section: source.section,
         sources: [source, dest],
-        prompt: linkPrompt(dest),
+        ...(dest.diagrams ? { graph: graphs.get(id) } : { prompt: linkPrompt(dest) }),
         sourceTitle: index.get(source.section)?.title,
       }
       if ((!dest.text && !dest.diagrams) || section.reviewStatus || section.role) task.verdict = "open"
-      else {
+      else if (!task.graph) {
         const assessment = excludedProcedure(source, dest)
         if (assessment) {
           task.assessment = assessment
@@ -195,4 +192,151 @@ export function linkTasks({ document, lines }) {
     }
   }
   return tasks
+}
+
+// Only labels and the source claim go to the model. Edges and memberships stay local.
+function claimGraph(graph) {
+  const ids = new Map(graph.nodes.map((n, i) => [n, i + 1]))
+  return graph.nodes.map((n) => ({
+    number: ids.get(n),
+    text: n.text,
+    kind: n.kind,
+    type: n.type,
+    groups: n.groups,
+    key: n.key,
+    links: n.next.map((e) => ({ to: ids.get(e.to), label: e.label, transition: e.transition })),
+  }))
+}
+
+function choices(task) {
+  const nodes = task.graph.map(({ number, text }) => ({ number, text }))
+  const groups = [...new Set(task.graph.flatMap((n) => n.groups))].sort()
+  return [...nodes, ...groups.map((text, i) => ({ number: nodes.length + i + 1, text, group: true }))]
+}
+
+const relations = ["before", "next", "yes", "no", "member", "mention", "unknown"]
+export function claimFields(task) {
+  const number = { type: "integer", enum: [0, ...choices(task).map((c) => c.number)] }
+  return { relation: { type: "string", enum: relations }, first: number, second: number }
+}
+
+export function claimJob(task) {
+  return {
+    id: task.id,
+    rule: task.rule,
+    source: task.sources[0].text,
+    target: task.sources[1].section,
+    choices: choices(task),
+    prompt:
+      "Extrahiere ausschließlich die im Quelltext behauptete Beziehung für das genannte Ziel. Die Liste ist ungeordnet. Verwende die Nummern sinngleicher Einträge. before: first geschieht vor second, unabhängig von der Satzreihenfolge. next: first unmittelbar vor second, ohne Zwischenschritt. Bei einer Bedingung ist first die Entscheidungsfrage, second die behauptete Handlung. yes wenn die Bedingung die Frage bejaht, no wenn sie sie verneint (auch bei fehlender Voraussetzung). Beachte genaue Grenzwerte. member: first ist die Funktion, second die ausdrücklich genannte Gruppe. mention nur bei reinem Verweis auf eine benannte Rolle oder einen Schritt, first ist deren Nummer, second ist 0. Bei unklarer Zuordnung unknown und zweimal 0. Keine Bewertung des Diagramms.",
+  }
+}
+
+function exactBranch(source, question) {
+  const normalize = normalizationProtocol()
+  const values = normalize(source).amounts.filter((a) => /\bgenau\s+$/iu.test(source.text.slice(0, a.index)))
+  const limits = normalize(question).limits
+  if (values.length !== 1 || limits.length !== 1 || values[0].dimension !== limits[0].dimension) return
+  const x = values[0].value,
+    { operator, value } = limits[0]
+  return { "<": x < value, ">": x > value, "≤": x <= value, "≥": x >= value }[operator] ? "yes" : "no"
+}
+
+export function evaluateClaim(task, answer) {
+  const { relation, first, second } = answer
+  const graph = task.graph,
+    [source, target] = task.sources
+  const a = graph[first - 1],
+    b = graph[second - 1]
+  const group = choices(task)[second - 1]
+  if (
+    Object.keys(answer).length !== 4 ||
+    !relations.includes(relation) ||
+    ![first, second].every(Number.isInteger) ||
+    !(relation === "unknown"
+      ? first === 0 && second === 0
+      : a && (relation === "mention" ? second === 0 : relation === "member" ? group?.group : b && a !== b))
+  )
+    throw Error("Ungültige Diagrammzuordnung")
+  function result(status, reason) {
+    return { rule: task.rule, status, reason, sources: [source, target] }
+  }
+  const uncertain = () =>
+    result("technical", "Die behauptete Beziehung ist im Diagramm nicht eindeutig prüfbar.")
+  if (target.incomplete || relation === "unknown") return uncertain()
+  if (relation === "mention") return result("clear", "Im Diagramm steht „" + a.text + "“.")
+  const judge = (ok, reason) => result(ok ? "clear" : "finding", reason)
+  if (relation === "member") {
+    if (a.kind !== "organization" || a.groups.length !== 1) return uncertain()
+    return judge(
+      a.groups.includes(group.text),
+      "„" +
+        a.text +
+        "“ gehört im Organigramm zur Gruppe „" +
+        a.groups[0] +
+        "“. Der Verweis nennt „" +
+        group.text +
+        "“.",
+    )
+  }
+  if (a.kind !== "process" || b.kind !== "process") return uncertain()
+  if (relation === "yes" || relation === "no") {
+    if (a.type !== "decision" || a.links.length !== 2) return uncertain()
+    const branch = exactBranch(source, a) ?? relation
+    const yes = a.links.find((e) => /^ja$/iu.test(e.label)),
+      no = a.links.find((e) => /^nein$/iu.test(e.label))
+    if (!yes || !no || yes.to === no.to || ![yes.to, no.to].includes(second)) return uncertain()
+    const edge = branch === "yes" ? yes : no
+    return judge(
+      edge.to === second,
+      "Bei „" +
+        a.text +
+        "“ führt „" +
+        edge.label +
+        "“ zu „" +
+        graph[edge.to - 1].text +
+        "“. Der Verweis nennt „" +
+        b.text +
+        "“.",
+    )
+  }
+  // A single, acyclic sequence is required. Never infer precedence across alternatives.
+  function path(from, to) {
+    const seen = new Set(),
+      steps = []
+    let n = from
+    while (n !== to) {
+      if (seen.has(n) || n.links.length !== 1) return
+      seen.add(n)
+      const edge = n.links[0]
+      if (edge.transition === "return") return
+      n = graph[edge.to - 1]
+      if (edge.transition !== "sameStep") steps.push(n)
+    }
+    return steps
+  }
+  const forward = path(a, b),
+    reverse = path(b, a)
+  if (!!forward === !!reverse) return uncertain()
+  if (reverse?.length)
+    return judge(
+      false,
+      "Im Diagramm steht „" +
+        b.text +
+        "“ vor „" +
+        a.text +
+        "“. Der Verweis nennt die umgekehrte Reihenfolge.",
+    )
+  if (!forward?.length) return uncertain()
+  const direct = relation === "next"
+  return judge(
+    !direct || forward.length === 1,
+    "Auf „" +
+      a.text +
+      "“ folgt „" +
+      b.text +
+      "“" +
+      (forward.length > 1 ? " erst nach „" + forward[0].text + "“" : " unmittelbar") +
+      ".",
+  )
 }
