@@ -507,11 +507,42 @@ export function importModelResults(checks, records, keyFor) {
   })
 }
 
-export function modelRecord(
-  { id, rule, location, target, resultClass, reason, valid, status },
-  { model, key, timestamp },
-) {
-  if (!utc(timestamp)) throw Error("Missing or invalid model timestamp")
+// Only job and format go to the provider. Quantities remain local.
+export function modelJob(job, quantity) {
+  return { job, format: responseFormat(job), ...(quantity && { quantity }) }
+}
+
+export function jobResult({ job, quantity }, reply) {
+  return modelResult(
+    {
+      subdimension: ruleSubdimension(job.rule),
+      rules: [job.rule],
+      ...(quantity && { quantities: { [job.id]: quantity } }),
+    },
+    job,
+    reply,
+  )
+}
+
+export function acceptAnswer(item, reply, key) {
+  if (reply.taskId !== item.job.id || !isModel(reply.model) || !utc(reply.timestamp))
+    throw Error("Unexpected model response")
+  return { ...jobResult(item, reply), model: reply.model, key, timestamp: reply.timestamp }
+}
+
+function modelRecord({
+  id,
+  rule,
+  location,
+  target,
+  resultClass,
+  reason,
+  valid,
+  status,
+  model,
+  key,
+  timestamp,
+}) {
   return {
     id,
     rule,
@@ -528,16 +559,18 @@ export function modelRecord(
   }
 }
 
+export function latestRecords({ id, records }, session) {
+  const latest = indexById(records)
+  for (const row of session.values())
+    if (row.key && row.id.startsWith(id + "/")) latest.set(row.id, modelRecord(row))
+  return [...latest.values()]
+}
+
 export function exportModelResults({ documents }, session = new Map()) {
   return {
     documents: documents
       .toSorted((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }))
-      .map(({ id, records }) => {
-        const latest = indexById(records)
-        for (const row of session.values())
-          if (row.key && row.id.startsWith(id + "/")) latest.set(row.id, modelRecord(row, row))
-        return { id, records: [...latest.values()] }
-      }),
+      .map((doc) => ({ id: doc.id, records: latestRecords(doc, session) })),
   }
 }
 
@@ -686,20 +719,22 @@ export const indexById = (items) => new Map(items.map((item) => [item.id, item])
 export function prepareChecks(
   doc,
   includeModel = false,
-  session = new Map(),
-  imported = null,
-  disabled = new Set(),
+  { session = new Map(), imported, disabled = new Set(), model } = {},
 ) {
   const saved = imported ?? indexById(doc.records)
   const rows = [],
     plans = doc.checks.plans
   for (const plan of plans) {
     const tasks = plan.tasks.filter((t) => ruleEnabled(t.rule, includeModel, disabled))
-    const unresolved = tasks.filter((t) => !session.has(t.id) && (t.verdict || !saved.has(t.id)))
+    const resultFor = (t) => {
+      const result = session.get(t.id) ?? saved.get(t.id)
+      return !model || t.verdict || result?.model === model ? result : undefined
+    }
+    const unresolved = tasks.filter((t) => (t.verdict ? !session.has(t.id) : !resultFor(t)))
     const defaults = indexById(automaticResults({ ...plan, tasks: unresolved }))
     for (const task of tasks) {
       const direct = !!task.verdict
-      const result = session.get(task.id) ?? saved.get(task.id)
+      const result = resultFor(task)
       const pending = !direct && !result
       rows.push({
         ...(defaults.get(task.id) ?? result),
@@ -717,8 +752,8 @@ export function prepareChecks(
   return { plans, rows }
 }
 
-export function matchesResult(row, status) {
-  if (!status || status === "all") return true
+export function matchesResult(row, status = "all") {
+  if (status === "all") return true
   if (status === "pending") return row.pending
   return row.resultClass === status
 }
@@ -726,7 +761,7 @@ export function matchesResult(row, status) {
 export const locationParts = (text) => text?.split(" · ") ?? []
 export const sectionId = (text) => locationParts(text)[0]
 
-export function filterChecks(doc, rows, { chapter = "", status = "", rule = "" } = {}) {
+export function filterChecks(doc, rows, { chapter = "", status = "all", rule = "" } = {}) {
   const branch = chapter && flatten(doc.outline).find(([id]) => id === chapter)
   if (chapter && !branch) return []
   const sections = branch && new Set(flatten([branch]).map(([id]) => id))
@@ -797,18 +832,19 @@ const RATINGS = {
 export const flatten = (items) => items.flatMap((item) => [item, ...flatten(item[2])])
 
 export function resultMetrics(rows) {
-  const counts = { "": rows.length, finding: 0, failed: 0, technical: 0, pending: 0, clear: 0 }
+  const counts = { all: rows.length, finding: 0, failed: 0, technical: 0, pending: 0, clear: 0 }
   for (const row of rows) counts[row.pending ? "pending" : row.resultClass]++
   return counts
 }
 
 export function defaultResult(rows) {
   const counts = resultMetrics(rows)
-  return counts.finding ? "finding" : counts.pending ? "pending" : ""
+  return counts.finding ? "finding" : counts.pending ? "pending" : "all"
 }
 export function comparisonCount(rows, metric) {
   const counts = resultMetrics(rows)
-  if (!rows.length || (metric && metric !== "pending" && counts.pending === rows.length)) return null
+  if (!rows.length || (metric !== "all" && metric !== "pending" && counts.pending === rows.length))
+    return null
   return counts[metric]
 }
 
@@ -888,7 +924,7 @@ function protocolResults(rows, latest) {
 }
 
 export function createProtocol(data, doc, session, { records, imported }, clientId) {
-  const { rows } = prepareChecks(doc, true, session, imported)
+  const { rows } = prepareChecks(doc, true, { session, imported })
   const { current, latest } = reviewEntries(data, doc, rows, records)
   return {
     basis: doc.basis,
@@ -921,7 +957,7 @@ export function readProtocol(data, doc, input) {
     !timestamp(input.exportedAt)
   )
     throw Error()
-  const { rows } = prepareChecks(doc, true, new Map(), new Map())
+  const { rows } = prepareChecks(doc, true, { imported: new Map() })
   const tasks = taskIndex(doc.checks)
   const latest = revisionsFor(data)
   const expected = indexById(protocolResults(rows, latest))
@@ -955,7 +991,7 @@ export function readProtocol(data, doc, input) {
     }
   }
   if (expected.size) throw Error()
-  const active = prepareChecks(doc, true, new Map(), imported)
+  const active = prepareChecks(doc, true, { imported })
   const { byId } = reviewEntries(data, doc, active.rows)
   const records = []
   for (const { finding, rating, comment, updated, clientId } of input.records) {
@@ -983,41 +1019,39 @@ export function readProtocol(data, doc, input) {
 }
 
 // Human decisions change the queue, never the machine totals.
-export function selectChecks(review, { edition, chapter, rule, status, model, group } = {}, rows, entries) {
-  const { byId = new Map(), order } = entries ?? {}
+export function selectChecks(
+  review,
+  { edition, chapter, rule, status = "all", model, includeModel = true } = {},
+  { session, disabled, book } = {},
+) {
   const documents = review.documents.filter((doc) => !edition || doc.id === edition)
-  const scope = documents.flatMap((doc) =>
-    filterChecks(doc, rows?.filter((r) => r.doc === doc.id) ?? prepareChecks(doc, true).rows, {
-      chapter,
-      rule,
-    }),
-  )
-  if (model) {
-    for (const [i, row] of scope.entries()) {
-      if (!row.direct && !row.pending && row.model !== model)
-        scope[i] = { ...row, model: null, pending: true, resultClass: null }
-    }
-  }
+  if (book && documents.length !== 1) throw Error("A review protocol requires one edition")
+  let entries
+  const scope = documents.flatMap((doc) => {
+    const { rows } = prepareChecks(doc, includeModel, { session, imported: book?.imported, disabled, model })
+    if (book) entries = reviewEntries(review, doc, rows, book.records)
+    return filterChecks(doc, rows, { chapter, rule })
+  })
+  const { byId = new Map(), order } = entries ?? {}
+  if (status === "auto") status = defaultResult(scope)
   const matches = scope.filter((r) => matchesResult(r, status))
   if (order) matches.sort(order)
   const work = matches.filter((r) => byId.has(r.id))
   const open = work.filter((r) => byId.get(r.id).rating === "open")
-  const visible = group ? matches : matches.filter((r) => !byId.has(r.id) || byId.get(r.id).rating === "open")
+  const active = matches.filter((r) => !byId.has(r.id) || byId.get(r.id).rating === "open")
   const ids = open.map((r) => r.id)
   function next(id) {
     const i = ids.indexOf(id)
     return ids.length === 1 && i === 0 ? undefined : (ids[i + 1] ?? ids[0])
   }
-  const retryRule =
-    entries && ruleDefinitions[rule]?.mode === "local" && status === "finding" && !matches.length
-  const selected = new Set((retryRule ? scope : visible).map((r) => r.id))
+  const selected = new Set(active.map((r) => r.id))
   const local = [],
-    requests = []
+    jobs = []
   for (const doc of documents)
-    for (const pair of taskIndex(doc.checks).values()) {
-      if (!selected.has(pair.task.id)) continue
-      if (pair.task.verdict) local.push(pair)
-      else requests.push({ doc, ...pair })
+    for (const { task, plan } of taskIndex(doc.checks).values()) {
+      if (!selected.has(task.id)) continue
+      if (task.verdict) local.push({ task, plan })
+      else jobs.push(modelJob(task, plan.quantities?.[task.id]))
     }
   const modelsByRule = new Map()
   for (const { rule, direct, model } of scope) {
@@ -1028,14 +1062,23 @@ export function selectChecks(review, { edition, chapter, rule, status, model, gr
   return {
     scope,
     counts: resultMetrics(scope),
-    visible,
+    entries,
+    status,
+    matches,
+    active,
     total: work.length,
     ids,
     next,
-    requests,
+    jobs,
     localCount: local.length,
-    count: local.length + requests.length,
-    runLocal: () => local.flatMap(({ task, plan }) => automaticResults({ ...plan, tasks: [task] })),
+    count: local.length + jobs.length,
+    runLocal() {
+      const checkedAt = new Date().toISOString()
+      return local.map(({ task, plan }) => ({
+        ...automaticResults({ ...plan, tasks: [task] })[0],
+        checkedAt,
+      }))
+    },
     modelsByRule,
   }
 }

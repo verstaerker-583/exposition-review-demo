@@ -8,22 +8,6 @@ import {
   requestInterval,
 } from "./openrouter.js"
 
-// Masked quantities stay local. Only job and format enter the provider request.
-export const modelJob = (engine, job, quantity) => ({
-  job,
-  format: engine.responseFormat(job),
-  ...(quantity && { quantity }),
-})
-
-export function jobResult(engine, { job, quantity }, reply) {
-  const plan = {
-    subdimension: engine.ruleSubdimension(job.rule),
-    rules: [job.rule],
-    ...(quantity && { quantities: { [job.id]: quantity } }),
-  }
-  return engine.modelResult(plan, job, reply)
-}
-
 export const bodyFor = ({ job, format }, model) => requestBody(model, job, format)
 export const resultKey = (item, model = defaultModel, hash = digest) =>
   hash(requestBasis(bodyFor(item, model), item.quantity))
@@ -55,11 +39,11 @@ export function runModel(engine, { items, model }, { key, log, save, signal, sta
     interval: requestInterval(model),
     send: ({ body, job }) => complete(body, key, signal, log, engine.ruleVersion(job.rule)),
     async save(item, reply, stop) {
-      const result = jobResult(engine, item, reply)
       const cost = reportedCost(reply)
       if (cost === null) stop(Error("Kostenangabe fehlt"))
       const key = item.quantity ? await resultKey(item, model) : reply.key
-      save({ ...result, model, key, timestamp: reply.timestamp }, reply, cost)
+      const result = engine.acceptAnswer(item, reply, key)
+      save(result, reply, cost)
       return engine.usableModelResult(result)
     },
   })

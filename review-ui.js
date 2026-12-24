@@ -1,5 +1,5 @@
 import * as engine from "./review.js"
-import { modelJob, resultKey, prepareModel, runModel, modelError } from "./model-client.js"
+import { resultKey, prepareModel, runModel, modelError } from "./model-client.js"
 import { fileStamp, digest, MAX_TOKENS, defaultModel, fetchModels, supportsReview } from "./openrouter.js"
 import {
   ruleDefinitions,
@@ -17,7 +17,7 @@ import {
   checkTree,
   filterChecks,
   comparisonCount,
-  defaultResult,
+  modelJob,
   rowsByRule,
   rowsBySection,
   flatten,
@@ -39,9 +39,7 @@ export async function loadReview(doc, records, bases) {
         const { task, plan } = tasks.get(id) ?? {}
         return [
           id,
-          task && !task.verdict
-            ? await resultKey(modelJob(engine, task, plan.quantities?.[id]), model)
-            : null,
+          task && !task.verdict ? await resultKey(modelJob(task, plan.quantities?.[id]), model) : null,
         ]
       }),
     ),
@@ -78,7 +76,7 @@ try {
 const methods = { local: "Lokal", mixed: "Lokal + KI", model: "KI" }
 
 function resultSelection(status) {
-  return { status, group: ["", "clear", "pending"].includes(status) ? "rule" : "", focus: "" }
+  return { status, group: ["all", "clear", "pending"].includes(status) ? "rule" : "", focus: "" }
 }
 
 const state = {
@@ -95,7 +93,7 @@ const metrics = {
   technical: "Nicht prüfbar",
   pending: "Ausstehend",
   clear: "Unauffällig",
-  "": "Alle",
+  all: "Alle",
 }
 function sourceAnchor(edition, location) {
   const [id, part] = locationParts(location)
@@ -178,7 +176,7 @@ function bookFor(doc) {
 }
 
 function prepared(doc) {
-  return prepareChecks(doc, state.includeModel, session, bookFor(doc).imported, disabled)
+  return prepareChecks(doc, state.includeModel, { session, imported: bookFor(doc).imported, disabled })
 }
 function route(page, { edition, rule, status, includeModel, chapter, group, filter, focus }) {
   const params = new URLSearchParams()
@@ -186,7 +184,7 @@ function route(page, { edition, rule, status, includeModel, chapter, group, filt
   if (page === "protocol") {
     if (filter) params.set("rating", filter)
   } else {
-    if (status !== "finding") params.set("result", status || "all")
+    if (status !== "finding") params.set("result", status)
     if (chapter) params.set("chapter", chapter)
     if (page === "check") {
       if (rule) params.set("rule", rule)
@@ -309,7 +307,7 @@ export function check({
     const group = params.get("group")
     const rating = params.get("rating")
     Object.assign(state, {
-      ...resultSelection(result === "all" ? "" : Object.hasOwn(metrics, result) ? result : "finding"),
+      ...resultSelection(Object.hasOwn(metrics, result) ? result : "finding"),
       edition: known(edition) ? edition : state.edition,
       includeModel: params.get("model") === "1",
       chapter: params.get("chapter") ?? "",
@@ -354,7 +352,6 @@ export function check({
         includeModel,
       })
     }
-    const preparedDoc = prepared(doc)
     const outline = flatten(doc.outline)
     const index = new Map(outline.map(([id], i) => [id, i]))
     function locationLabel(value) {
@@ -363,17 +360,18 @@ export function check({
         .join(" · ")
     }
     if (!index.has(state.chapter)) state.chapter = ""
+    const book = bookFor(doc)
     if (rule && params.get("result") === "auto") {
       params.delete("result")
-      const matches = filterChecks(doc, preparedDoc.rows, { chapter: state.chapter, rule })
-      Object.assign(state, resultSelection(defaultResult(matches)))
+      state.status = "auto"
     }
+    const selection = page === "check" ? selectChecks(data, state, { session, disabled, book }) : null
+    if (selection && state.status === "auto") Object.assign(state, resultSelection(selection.status))
     const { chapter, status } = state
     function syncRoute() {
       const hash = route(page, state)
       if (location.hash !== hash) history.replaceState(null, "", hash)
     }
-    const book = bookFor(doc)
     const save = (records, imported) => {
       book.save(records, imported)
       if (book.blocked) root.prepend(warning)
@@ -433,9 +431,7 @@ export function check({
         ),
       )
       const documents = data.documents
-      const sets = documents.map((d) =>
-        rowsByRule(filterChecks(d, d === doc ? preparedDoc.rows : prepared(d).rows, { chapter })),
-      )
+      const sets = documents.map((d) => rowsByRule(filterChecks(d, prepared(d).rows, { chapter })))
       const matrix = []
       for (const area of dimensions) {
         for (const code of rulesFor(area.id)) {
@@ -459,9 +455,8 @@ export function check({
       )
       return
     }
-    const { rows } = preparedDoc
-    const entriesForDoc = reviewEntries(data, doc, rows, book.records)
-    const { sources, current, byId } = entriesForDoc
+    const { sources, current, byId } =
+      selection?.entries ?? reviewEntries(data, doc, prepared(doc).rows, book.records)
     const focused = byId.get(state.focus)
     if (page === "check" && focused && focused.rating !== "open" && !state.group) state.group = "chapter"
     function edit(entry, values) {
@@ -613,16 +608,18 @@ export function check({
     const {
       scope,
       counts,
-      visible,
+      matches,
+      active,
       total,
       ids,
       next,
-      requests,
+      jobs,
       localCount,
       count,
       runLocal: localResults,
       modelsByRule,
-    } = selectChecks(data, state, rows, entriesForDoc)
+    } = selection
+    const visible = group ? matches : active
     controls.append(
       picker,
       chapters,
@@ -653,10 +650,10 @@ export function check({
       summary.append(choice)
     }
     if (count) {
-      const label = status === "" ? "Alle prüfen" : status === "pending" ? "Prüfen" : "Erneut prüfen"
+      const label = status === "all" ? "Alle prüfen" : status === "pending" ? "Prüfen" : "Erneut prüfen"
       const title = label + " · " + count
       const action = button(title, () => {
-        if (requests.length) return prepare()
+        if (jobs.length) return prepare()
         runLocal()
         action.textContent = "Geprüft · " + localCount
         setTimeout(() => {
@@ -664,7 +661,7 @@ export function check({
         }, 1500)
       })
       action.setAttribute("aria-live", "polite")
-      action.className = requests.length ? "run paid" : "run"
+      action.className = jobs.length ? "run paid" : "run"
       summary.append(action)
     }
     root.append(summary)
@@ -865,9 +862,7 @@ export function check({
     if (boxes.has(state.focus)) reveal(state.focus)
     else if (!group) boxes.get(visible[0].id).open = true
     function runLocal() {
-      if (!localCount) return
-      const checkedAt = new Date().toISOString()
-      for (const row of localResults()) session.set(row.id, { ...row, checkedAt })
+      for (const row of localResults()) session.set(row.id, row)
     }
     async function prepare() {
       const dialog = node(
@@ -876,8 +871,8 @@ export function check({
         node(
           "p",
           (localCount ? localCount + " lokal · " : "") +
-            requests.length +
-            (requests.length === 1 ? " KI-Anfrage" : " KI-Anfragen"),
+            jobs.length +
+            (jobs.length === 1 ? " KI-Anfrage" : " KI-Anfragen"),
         ),
       )
       root.append(dialog)
@@ -915,8 +910,7 @@ export function check({
         const response = await fetchModels(abort.signal)
         if (!response.ok) throw Error()
         const models = (await response.json()).data.filter(supportsReview)
-        const items = requests.map(({ task, plan }) => modelJob(engine, task, plan.quantities?.[task.id]))
-        const size = items.reduce(
+        const size = jobs.reduce(
           (n, j) => n + JSON.stringify(j.job).length + JSON.stringify(j.format).length,
           0,
         )
@@ -925,7 +919,7 @@ export function check({
           const p = models.find((m) => m.id === id)?.pricing
           start.disabled = !p
           try {
-            batch = p && prepareModel(items, id)
+            batch = p && prepareModel(jobs, id)
           } catch (error) {
             start.disabled = true
             price.textContent = modelError(error)
@@ -935,8 +929,7 @@ export function check({
           price.textContent = p
             ? "Geschätzt " +
               money(
-                (size / 3) * p.prompt +
-                  requests.length * (MAX_TOKENS * p.completion + Number(p.request ?? 0)),
+                (size / 3) * p.prompt + jobs.length * (MAX_TOKENS * p.completion + Number(p.request ?? 0)),
               ) +
               ". Kosten können abweichen."
             : ""
@@ -980,7 +973,7 @@ export function check({
         logs.push(log)
         let done = 0
         const showProgress = () => {
-          progress.textContent = done + " von " + requests.length + " Antworten verarbeitet"
+          progress.textContent = done + " von " + jobs.length + " Antworten verarbeitet"
         }
         showProgress()
         try {
@@ -1003,13 +996,13 @@ export function check({
                 ". " +
                 done +
                 " von " +
-                requests.length +
+                jobs.length +
                 " Antworten verarbeitet.",
             )
           }
           return
         }
-        if (status === "pending") state.status = ""
+        if (status === "pending") state.status = "all"
         dialog.close()
       }
     }
