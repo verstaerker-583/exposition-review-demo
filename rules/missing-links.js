@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 15,
+    version: 16,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -49,6 +49,39 @@ function namedEntry(source, dest) {
         : /^(?:Die (?:Vorder|Rück)seite des |(?:Das |das )?|Verwenden Sie das )$/u.test(prefix)
     )
       return true
+  }
+  return false
+}
+
+// A supplementary pointer can confirm where an authorization is listed.
+// Require an affirmative statement about the same register, role and attribute.
+function confirmsRegister(source, dest) {
+  if (dest.incomplete || dest.diagrams) return false
+  for (const sentence of source.text.split(/(?<=[.!?])\s+(?=\p{Lu})/u)) {
+    if (
+      !sentence.includes("(siehe auch " + dest.section + ")") ||
+      /\b(?:nicht|keine?\w*|nur|außer)\b/iu.test(sentence)
+    )
+      continue
+    const register = sentence.match(
+      /\bin ([A-E](?:\.\d+)+) mit [^,;()]*\bBerechtigung (?:aufgelistet|eingetragen) (?:ist|sind) \(siehe auch /u,
+    )
+    if (!register) continue
+    for (const line of dest.text.split("\n")) {
+      const entry = line.match(
+        /^Tabelle ([A-E](?:\.\d+)+) listet (?:das|die|den) ([A-Z]{2,8})\b[^,;.!?]* einschließlich [^,;.!?]*\bBerechtigungen auf\.$/u,
+      )
+      if (
+        entry &&
+        entry[1] === register[1] &&
+        !/\b(?:nicht|keine?\w*|außer)\b/iu.test(line) &&
+        sentence
+          .slice(0, register.index)
+          .match(/\b[A-Z]{2,8}\b/gu)
+          ?.at(-1) === entry[2]
+      )
+        return true
+    }
   }
   return false
 }
@@ -375,7 +408,7 @@ export function linkTasks({ document, lines, normalized }) {
         sourceTitle: index.get(source.section)?.title,
       }
       if ((!dest.text && !dest.diagrams) || section.reviewStatus || section.role) task.verdict = "open"
-      else if (namedEntry(source, dest)) task.verdict = "clear"
+      else if (namedEntry(source, dest) || confirmsRegister(source, dest)) task.verdict = "clear"
       else if (task.graph) {
         const branch = exactBranch(task, normalized)
         if (branch) task.branch = branch
