@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 11,
+    version: 12,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -27,6 +27,56 @@ function linkPrompt(target) {
     target.section +
     "."
   )
+}
+
+// Bind the occurrence to its own phrase before comparing it with the destination.
+// Leave the complete original passages intact for citation and contradiction checks.
+function linkScope(source, dest, index) {
+  const { text } = source
+  const id = dest.section
+  const notes = []
+  for (const match of text.matchAll(/\(([^()]+)\)/gu)) {
+    if (!match[1].match(/(?:[A-E]|0)(?:\.\d+)+(?:\.[a-z])?/gu)?.includes(id)) continue
+    const before = text
+      .slice(0, match.index)
+      .split(/[;|\n]|[.!?]\s+/u)
+      .at(-1)
+      .trim()
+      .split(/\s+/u)
+      .slice(-9)
+      .join(" ")
+    notes.push(
+      "Klammerbezug: „" +
+        before +
+        " " +
+        match[0] +
+        "“. Bestimme die unmittelbar bezeichnete Sache. Bei einem Verweis am Begriff genügt dessen Identifikation als Rolle, Tätigkeit, Dokument oder Register. Verlange weder Anforderungen an die Rolle noch Arbeitsschritte oder Pflichten des Quellsatzes im Verzeichnis. Kündigt der Verweis aber eine bestimmte Eigenschaft, Frist oder ein Verfahren an, muss genau diese Information belegt sein.",
+    )
+  }
+  for (const group of text.matchAll(/[A-E0](?:\.\d+)+(?:\s*(?:,|und|bzw\.|oder)\s*[A-E0](?:\.\d+)+)+/gu)) {
+    const ids = group[0].match(/[A-E0](?:\.\d+)+/gu)
+    if (!ids.includes(id)) continue
+    const headings = ids.filter((k) => index.has(k)).map((k) => k + " " + index.get(k).title)
+    notes.push(
+      "Mehrfachverweis: " +
+        headings.join(" / ") +
+        ". Bei gemeinsam dokumentierten Angaben genügt der zu diesem Ziel gehörige Teil. Bei alternativen Verfahren prüfe jedes Ziel für sich: Passt sein Auslöser zum Ausgangsfall? Ein anderes passendes Ziel oder eine Weiterleitung erst nach einem anderen Auslöser genügt nicht.",
+    )
+  }
+  if (/^Siehe Anlage\b/iu.test(dest.text))
+    notes.push(
+      "Prüfe bei einer ausdrücklich ausgelagerten Liste, ob die benannte Anlage das passende Register für Person und Eintrag ist. Für diesen Verweis zählt die Zuständigkeit des Registers. Die konkreten Einträge, Berechtigungen und Sperren in der externen Datei sind nicht Gegenstand der Prüfung.",
+    )
+  if (
+    text
+      .split(id)
+      .slice(0, -1)
+      .some((part) => /\b(?:Liste|entsprechend|Näheres siehe Kapitel)\s+$/iu.test(part))
+  )
+    notes.push(
+      "Trenne den in der Quelle definierten Anlass vom verwiesenen Ablauf oder Verzeichnis. Auch eine leere Liste kann das richtige Register sein. Maßgeblich ist, ob der verwiesene Vorgang behandelt wird.",
+    )
+  return notes.join(" ")
 }
 
 // Require an affirmative instruction and a complete target reduced to an explicit disclaimer.
@@ -238,6 +288,11 @@ export function linkTasks({ document, lines, normalized }) {
           task.assessment = assessment
           task.verdict = assessment.status
         } else {
+          if (document.source?.imageReview?.some((g) => g.section === id && g.kind === "facilityPlan"))
+            task.prompt +=
+              " Die Bildprüfung bestätigt einen Lageplan im Ziel. Einzelheiten des Plans sind nicht im Text belegt."
+          const scope = linkScope(source, dest, index)
+          if (scope) task.prompt += " " + scope
           const next = [
             ...new Set(
               [
