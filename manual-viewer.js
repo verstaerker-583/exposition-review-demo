@@ -433,6 +433,12 @@ async function manual(requested) {
 }
 
 let tools, saved, versions
+const storageKey = "exposition-review.protocol"
+try {
+  saved = JSON.parse(sessionStorage.getItem(storageKey))
+} catch {
+  // Browser storage is optional.
+}
 function reviewTools() {
   return (tools ??= Promise.all([
     import("./review-ui.js"),
@@ -457,10 +463,10 @@ async function results(requested, compare = false) {
   editions.sort(compareManuals)
   const documents = await Promise.all(
     (compare ? editions : [selected]).map(async (id) => {
-      const { records = [] } = saved?.documents.find((d) => d.id === id) ?? {}
+      const source = saved?.documents.find((d) => d.id === id) ?? { id, records: [] }
       if (reviews.has(id)) return reviews.get(id)
       const doc = ui.planDocument(await loadManual(id))
-      const review = await ui.loadReview(doc, records, versions.bases)
+      const review = await ui.loadReview(doc, source, versions.bases)
       if (saved) reviews.set(id, review)
       return review
     }),
@@ -503,6 +509,11 @@ async function render() {
         const [, all] = await results(null, true)
         if (!saved) throw Error()
         return all
+      },
+      replace(input) {
+        saved = input
+        sessionStorage.removeItem(storageKey)
+        sessionStorage.setItem(storageKey, JSON.stringify(input))
       },
       context,
       sectionLabel,

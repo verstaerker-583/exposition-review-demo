@@ -6,7 +6,6 @@ import {
   importResults,
   applyResults,
   availableModels,
-  ResultConflict,
   resultId,
   resultDocument,
   exportResults,
@@ -28,48 +27,34 @@ import {
   flatten,
   ratings,
   reviewEntries,
-  mergeResults,
+  loadResults,
   selectChecks,
 } from "./review.js"
 
 export { loadLanguageLists, planDocument } from "./review.js"
 const logs = []
-async function keysFor(doc, records) {
-  const tasks = taskIndex(doc.checks)
-  const keys = new Map(
+async function keysFor(documents, input) {
+  const keys = new Map()
+  for (const doc of documents) {
+    const tasks = taskIndex(doc.checks)
+    const { records } = resultDocument(input, doc.id)
     await Promise.all(
-      records.map(async ({ id, model }) => {
-        const { task, plan } = tasks.get(id) ?? {}
-        return [
-          resultId({ id, model }),
-          task && !task.verdict ? await resultKey(modelJob(task, plan.quantities?.[id]), model) : null,
-        ]
+      records.map(async (row) => {
+        const { task, plan } = tasks.get(row.id) ?? {}
+        if (task && !task.verdict)
+          keys.set(resultId(row), await resultKey(modelJob(task, plan.quantities?.[row.id]), row.model))
       }),
-    ),
-  )
+    )
+  }
   return (task, model) => keys.get(resultId({ id: task.id, model }))
 }
-export async function loadReview(doc, records, bases) {
+export async function loadReview(doc, source, bases) {
   const actual = await digest(reviewBasis(doc.checks))
   const basis = bases[actual] ?? actual
-  const published = importResults(
-    { ...doc, basis },
-    { documents: [{ id: doc.id, records }] },
-    await keysFor(doc, records),
-    { refresh: true },
-  )
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(IMPORT_PREFIX + doc.id))
-    if (saved?.basis === basis)
-      return mergeResults(
-        { documents: [published] },
-        { documents: [{ id: doc.id, basis, ...saved.results }] },
-        await keysFor(doc, saved.results.records),
-      ).documents[0]
-  } catch {
-    // Invalid tab data cannot replace the published results.
-  }
-  return published
+  const input = { documents: [source] }
+  return importResults({ ...doc, basis }, input, await keysFor([doc], input), {
+    refresh: true,
+  })
 }
 function download(name, data) {
   const a = document.createElement("a")
@@ -85,7 +70,6 @@ function download(name, data) {
 let model = defaultModel
 const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 4 }) + " USD"
 
-const IMPORT_PREFIX = "exposition-review.import."
 const RULE_KEY = "exposition-review.disabledRules"
 const disabled = new Set()
 try {
@@ -135,7 +119,6 @@ const books = new Map()
 function bookFor(doc) {
   if (books.has(doc.id)) return books.get(doc.id)
   const key = "exposition-review.v1." + doc.id
-  const importKey = IMPORT_PREFIX + doc.id
   let raw = null,
     records = [],
     blocked = false
@@ -159,7 +142,7 @@ function bookFor(doc) {
   const book = {
     records,
     blocked,
-    save(next, replacement) {
+    save(next) {
       try {
         if (blocked || localStorage.getItem(key) !== raw) throw Error()
         const value = JSON.stringify({ basis: doc.basis, records: next })
@@ -168,14 +151,6 @@ function bookFor(doc) {
       } catch {
         book.blocked = true
       }
-      if (replacement) {
-        try {
-          sessionStorage.removeItem(importKey)
-          sessionStorage.setItem(importKey, JSON.stringify({ basis: doc.basis, results: replacement }))
-        } catch {
-          book.blocked = true
-        }
-      }
       book.records = next
     },
   }
@@ -183,6 +158,13 @@ function bookFor(doc) {
   return book
 }
 
+function saveProtocol({ documents }) {
+  const report = exportResults(
+    { documents: documents.map((doc) => ({ ...doc, assessments: bookFor(doc).records })) },
+    { protocol: true },
+  )
+  download("review-protocol_" + fileStamp(new Date(report.exportedAt)) + ".json", report)
+}
 function prepared(doc) {
   return prepareChecks(doc, state.includeModel, {
     disabled,
@@ -301,6 +283,7 @@ export function catalog({ context, view, node, table, lists }) {
 }
 export function check({
   allResults,
+  replace,
   context,
   sectionLabel,
   htmlBlock,
@@ -388,10 +371,6 @@ export function check({
     function syncRoute() {
       const hash = route(page, state)
       if (location.hash !== hash) history.replaceState(null, "", hash)
-    }
-    const save = (records, imported) => {
-      book.save(records, imported)
-      if (book.blocked) root.prepend(warning)
     }
     const picker = select(
       "Fassung",
@@ -487,11 +466,10 @@ export function check({
     if (page === "check" && focused && focused.rating !== "open" && !state.group) state.group = "chapter"
     function edit(entry, values) {
       Object.assign(entry, values, { clientId, updated: new Date().toISOString() })
-      save(
-        book.records.includes(entry)
-          ? book.records
-          : [...book.records.filter((r) => resultId(r.finding) !== resultId(entry.finding)), entry],
-      )
+      const remaining = book.records.filter((r) => resultId(r.finding) !== resultId(entry.finding))
+      if (entry.rating !== "open" || entry.comment) remaining.push(entry)
+      book.save(remaining)
+      if (book.blocked) root.prepend(warning)
     }
     function comment(entry) {
       const field = node("textarea")
@@ -514,34 +492,35 @@ export function check({
         const selected = file.files[0]
         file.value = ""
         const input = JSON.parse(await selected.text())
+        const all = await allResults()
+        const keys = await keysFor(all.documents, input)
         if (!file.isConnected || state.edition !== edition) return
-        const source = resultDocument(input, edition)
-        if (source.basis !== undefined && source.basis !== doc.basis)
-          return draw("Das Protokoll beruht auf einer anderen Prüfgrundlage.")
-        const keys = await keysFor(doc, source.records)
-        if (!file.isConnected || state.edition !== edition) return
-        const { records, local, assessments } = mergeResults(
-          { documents: [{ ...doc, assessments: book.records }] },
-          { documents: [source] },
-          keys,
-        ).documents[0]
-        Object.assign(doc, { records, local })
-        save(assessments, { records, local })
+        const { documents } = loadResults(all, input, keys)
+        for (const [i, next] of documents.entries()) {
+          Object.assign(all.documents[i], next)
+          bookFor(next).save(next.assessments)
+        }
+        logs.length = 0
+        try {
+          replace(input)
+        } catch {
+          book.blocked = true
+        }
         Object.assign(state, {
           ...resultSelection("finding"),
           filter: "",
           rule: "",
           chapter: "",
-          includeModel: source.records.length > 0,
+          includeModel: doc.records.length > 0,
           model: "",
         })
         draw()
       } catch (error) {
-        if (error instanceof ResultConflict)
-          return draw(
-            "Widersprüchliche Einträge mit gleichem oder fehlendem Zeitstempel. Import abgebrochen.",
-          )
-        draw("Prüfprotokoll unvollständig oder Format nicht unterstützt.")
+        draw(
+          error.message === "Invalid basis"
+            ? "Das Protokoll beruht auf einer anderen Prüfgrundlage."
+            : "Prüfprotokoll unvollständig oder Format nicht unterstützt.",
+        )
       }
     }
     const load = button(page === "protocol" ? "Laden" : "Ergebnisse laden", () => file.click())
@@ -553,16 +532,6 @@ export function check({
     }
     if (page === "protocol") {
       syncRoute()
-      function saveProtocol() {
-        const report = exportResults(
-          { documents: [{ ...doc, assessments: book.records }] },
-          { protocol: true },
-        )
-        download(
-          "review-protocol_" + edition + "_" + fileStamp(new Date(report.exportedAt)) + ".json",
-          report,
-        )
-      }
       controls.append(picker)
       const filters = node(
         "div",
@@ -601,25 +570,24 @@ export function check({
         root.append(
           empty(state.filter ? "Keine Auffälligkeiten mit dieser Einstufung." : "Keine Auffälligkeiten."),
         )
-      const transfer = node("div", load, button("Speichern", saveProtocol), file)
+      const transfer = node(
+        "div",
+        load,
+        button("Speichern", async () => {
+          try {
+            saveProtocol(await allResults())
+          } catch {
+            draw("Arbeitsstand nicht vollständig verfügbar.")
+          }
+        }),
+        file,
+      )
       transfer.className = "actions"
       root.append(
         transfer,
-        node("small", "Gespeichert werden alle Ergebnisse, Einstufungen und Kommentare dieser Fassung."),
+        node("small", "Gespeichert werden alle Ergebnisse, Einstufungen und Kommentare aller Fassungen."),
       )
-      const exports = node(
-        "div",
-        button("KI-Ergebnisse aller Fassungen exportieren", async () => {
-          try {
-            download(
-              "model-results_" + fileStamp() + ".json",
-              exportResults(await allResults(), { modelsOnly: true }),
-            )
-          } catch {
-            exports.append(node("small", "KI-Ergebnisse nicht vollständig verfügbar."))
-          }
-        }),
-      )
+      const exports = node("div")
       exports.className = "actions"
       for (const log of logs)
         exports.append(
@@ -627,7 +595,7 @@ export function check({
             download("model-log_" + log.stamp + ".jsonl", log.lines.join("")),
           ),
         )
-      root.append(exports)
+      if (logs.length) root.append(exports)
       return
     }
 

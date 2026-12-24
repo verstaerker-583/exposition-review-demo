@@ -456,27 +456,6 @@ export const usableModelResult = (result) => result.resultClass !== "failed"
 const utc = (value) =>
   typeof value === "string" && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value
 export const resultId = ({ id, model }) => JSON.stringify([id, model])
-export class ResultConflict extends Error {}
-function newest(rows, key, time, value = (r) => r) {
-  const latest = new Map()
-  for (const row of rows) {
-    const id = key(row),
-      prior = latest.get(id)
-    const a = row[time] ?? "",
-      b = prior?.[time] ?? ""
-    if (!prior || a > b) latest.set(id, row)
-    else if (a === b && row.model !== prior.model) {
-      // Stable display order across models, independent of the import order.
-      if (row.model < prior.model) latest.set(id, row)
-    } else if (a === b) {
-      const left = value(row),
-        right = value(prior)
-      if (Object.keys({ ...left, ...right }).some((k) => left[k] !== right[k]))
-        throw new ResultConflict("Conflicting results: " + id)
-    }
-  }
-  return latest
-}
 function validateRecords(checks, records, keyFor) {
   const tasks = taskIndex(checks)
   if (new Set(records.map(resultId)).size !== records.length) throw Error("Duplicate model result")
@@ -584,22 +563,28 @@ function modelRecord({
 export function availableModels({ documents }) {
   return new Set(documents.flatMap((d) => d.records.map((r) => r.model)))
 }
-export function selectResults(doc, model) {
-  return newest(
-    doc.records.filter((r) => !model || r.model === model),
-    (r) => r.id,
-    "timestamp",
-  )
+export function selectResults({ records }, model) {
+  const selected = new Map()
+  for (const row of records) {
+    if (model && row.model !== model) continue
+    const prior = selected.get(row.id)
+    if (
+      !prior ||
+      (row.timestamp ?? "") > (prior.timestamp ?? "") ||
+      (row.timestamp === prior.timestamp && row.model < prior.model)
+    )
+      selected.set(row.id, row)
+  }
+  return selected
 }
 
-export function exportResults({ documents }, { protocol = false, modelsOnly = false } = {}) {
+export function exportResults({ documents }, { protocol = false } = {}) {
   return {
     ...(protocol && { exportedAt: new Date().toISOString() }),
     documents: documents
       .toSorted((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }))
       .map((doc) => {
         const { id, basis, local, records } = doc
-        if (modelsOnly) return { id, records }
         const assessments = currentAssessments(doc, doc.assessments ?? []).map(assessment)
         return {
           id,
@@ -953,7 +938,7 @@ function assessment({ finding, rating, comment, updated, clientId }) {
     id: finding.id,
     model: finding.model,
     version: ruleVersion(finding.rule),
-    ...(rating !== "open" || !comment ? { rating } : {}),
+    ...(rating !== "open" && { rating }),
     ...(comment && { comment }),
     ...(updated && { updated }),
     ...(clientId && { clientId }),
@@ -962,13 +947,9 @@ function assessment({ finding, rating, comment, updated, clientId }) {
 function currentAssessments(doc, entries) {
   if (!entries.length) return []
   const available = findings(doc, doc.records)
-  return entries.filter(({ finding, rating, comment, updated }) => {
+  return entries.filter(({ finding, rating, comment }) => {
     const current = available.get(resultId(finding))
-    return (
-      (updated || comment || rating !== "open") &&
-      current &&
-      evidenceKey(current.finding) === evidenceKey(finding)
-    )
+    return (comment || rating !== "open") && current && evidenceKey(current.finding) === evidenceKey(finding)
   })
 }
 
@@ -1024,7 +1005,7 @@ export function importResults(doc, input, keyFor, { refresh = false } = {}) {
       !Object.hasOwn(RATINGS, rating) ||
       typeof rating !== "string" ||
       typeof comment !== "string" ||
-      (rating === "open" && !comment && (!updated || a.rating !== "open")) ||
+      (rating === "open" && !comment) ||
       (updated !== null && !utc(updated)) ||
       (clientId !== undefined && !identifier(clientId))
     )
@@ -1035,21 +1016,9 @@ export function importResults(doc, input, keyFor, { refresh = false } = {}) {
   return { ...doc, records, local: times, assessments: entries.filter(Boolean) }
 }
 
-function combine(doc, source) {
-  const records = [...newest([...doc.records, ...source.records], resultId, "timestamp").values()]
-  const local = [
-    ...newest([...(doc.local ?? []), ...(source.local ?? [])], (r) => r.id, "checkedAt").values(),
-  ]
-  const entries = currentAssessments({ ...doc, records }, [
-    ...(doc.assessments ?? []),
-    ...(source.assessments ?? []),
-  ])
-  const assessments = [...newest(entries, (e) => resultId(e.finding), "updated", assessment).values()]
-  // A tab may retain private decisions for models that are currently unavailable.
-  const active = new Set(records.map(resultId))
-  for (const entry of doc.assessments ?? [])
-    if (entry.finding.model !== "local" && !active.has(resultId(entry.finding))) assessments.push(entry)
-  return { ...doc, records, local, assessments }
+export function loadResults({ documents }, input, keyFor) {
+  if (input.documents?.length !== documents.length) throw Error("Incomplete set of editions")
+  return { documents: documents.map((doc) => importResults(doc, input, keyFor)) }
 }
 
 export function applyResults(doc, results) {
@@ -1060,18 +1029,13 @@ export function applyResults(doc, results) {
     if (row.key) records.push(modelRecord(row))
     else local.push({ id: row.id, version: ruleVersion(row.rule), checkedAt: row.checkedAt })
   }
-  if (records.length || local.length) Object.assign(doc, combine(doc, { records, local }))
-}
-
-export function mergeResults(review, input, keyFor) {
-  const docs = indexById(review.documents)
-  if (!input.documents?.length) throw Error("No editions")
-  for (const source of input.documents) {
-    const doc = docs.get(source.id)
-    if (!doc) throw Error("Unknown edition")
-    docs.set(doc.id, combine(doc, importResults(doc, input, keyFor)))
+  if (local.length) doc.local = [...indexById([...(doc.local ?? []), ...local]).values()]
+  if (records.length) {
+    const current = new Map(doc.records.map((r) => [resultId(r), r]))
+    for (const row of records) current.set(resultId(row), row)
+    doc.records = [...current.values()]
+    if (doc.assessments?.length) doc.assessments = currentAssessments(doc, doc.assessments)
   }
-  return { documents: [...docs.values()] }
 }
 
 // Human decisions change the queue, never the machine totals.
