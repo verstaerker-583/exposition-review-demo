@@ -42,6 +42,7 @@ import {
   abbreviationResult,
 } from "./rules/language.js"
 import { RULES as FORMAT, formatTasks } from "./rules/format.js"
+import { RULES as CAE_SCOPE, caeScopeTasks } from "./rules/cae-scope.js"
 
 export { expandDocument, normalizeResponse }
 export { loadLanguageLists, compileTerminology } from "./rules/language.js"
@@ -65,6 +66,7 @@ const DIMENSIONS = [
 }))
 
 const modules = {
+  completeness: { rules: CAE_SCOPE, tasks: caeScopeTasks },
   format: { rules: FORMAT, tasks: formatTasks },
   contradictions: {
     rules: CONTRADICTIONS,
@@ -240,7 +242,7 @@ export function generateTasks({ document, subdimension, ...options }) {
 function planFor(input, scope, { regulations, terminology }) {
   if (
     !scope ||
-    ((regulations !== undefined || scope.dimension === "compliance") &&
+    ((regulations !== undefined || scope.id === "conformity") &&
       (regulations?.subject !== "CAE" ||
         regulations.regime !== "EASA" ||
         !regulations.referenceIndex?.documents))
@@ -660,7 +662,7 @@ export function automaticResults(plan, responses = [], failure = null) {
 
 export function browserPlans(document) {
   const input = prepareDocument(document)
-  const plans = DIMENSIONS.filter((s) => s.dimension !== "compliance")
+  const plans = DIMENSIONS.filter((s) => modules[s.id])
     .map((scope) => planFor(input, scope, {}))
     .filter((p) => p.tasks.length)
   const layout = {}
