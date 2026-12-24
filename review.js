@@ -460,20 +460,21 @@ function validateRecords(checks, records, keyFor) {
   const tasks = taskIndex(checks)
   if (new Set(records.map(resultId)).size !== records.length) throw Error("Duplicate model result")
   return records.filter((row) => {
-    const { id, rule, model, key, valid, verdict, resultClass, reason, timestamp, version } = row
+    const { id, rule, model, resultKey, valid, verdict, reason, requestedAt, version } = row
     const pair = tasks.get(id)
     if (!pair || pair.task.verdict) return false
     const { task, plan } = pair
     if (
-      typeof key !== "string" ||
+      typeof resultKey !== "string" ||
       !isModel(model) ||
-      !/^[a-f0-9]{64}$/.test(key) ||
+      !/^[a-f0-9]{64}$/.test(resultKey) ||
       task.rule !== rule ||
-      ((version !== undefined || timestamp !== undefined) &&
-        (!Number.isSafeInteger(version) || version < 1 || !utc(timestamp)))
+      !Number.isSafeInteger(version) ||
+      version < 1 ||
+      (requestedAt !== undefined && !utc(requestedAt))
     )
       throw Error("Invalid model result: " + id)
-    if (key !== keyFor(task, model, plan.quantities?.[id]) || (version ?? 1) !== ruleVersion(rule))
+    if (resultKey !== keyFor(task, model, plan.quantities?.[id]) || version !== ruleVersion(rule))
       return false
     const [base] = automaticResults({ ...plan, tasks: [task] })
     if (
@@ -484,13 +485,12 @@ function validateRecords(checks, records, keyFor) {
             "rule",
             "location",
             "target",
-            "resultClass",
             "reason",
             "valid",
             "verdict",
             "model",
-            "key",
-            "timestamp",
+            "resultKey",
+            "requestedAt",
             "version",
           ].includes(k),
       ) ||
@@ -499,7 +499,6 @@ function validateRecords(checks, records, keyFor) {
         ["clear", "finding", "notice", "technical", "open"].includes(verdict) ||
         (!valid && (verdict === null || verdict === "unknown"))
       ) ||
-      resultClass !== (valid ? classify(verdict, task) : "failed") ||
       (reason !== undefined && typeof reason !== "string") ||
       !matchesEvidence(task, base, row)
     )
@@ -525,37 +524,24 @@ export function jobResult({ job, quantity }, reply) {
   )
 }
 
-export function acceptAnswer(item, reply, key) {
-  if (reply.taskId !== item.job.id || !isModel(reply.model) || !utc(reply.timestamp))
+export function acceptAnswer(item, reply, resultKey) {
+  if (reply.taskId !== item.job.id || !isModel(reply.model) || !utc(reply.requestedAt))
     throw Error("Unexpected model response")
-  return { ...jobResult(item, reply), model: reply.model, key, timestamp: reply.timestamp }
+  return { ...jobResult(item, reply), model: reply.model, resultKey, requestedAt: reply.requestedAt }
 }
 
-function modelRecord({
-  id,
-  rule,
-  location,
-  target,
-  resultClass,
-  reason,
-  valid,
-  status,
-  model,
-  key,
-  timestamp,
-}) {
+function modelRecord({ id, rule, location, target, reason, valid, status, model, resultKey, requestedAt }) {
   return {
     id,
     rule,
     location,
     target,
-    resultClass,
     ...(reason && { reason }),
     valid,
     verdict: status,
     model,
-    key,
-    timestamp,
+    resultKey,
+    requestedAt,
     version: ruleVersion(rule),
   }
 }
@@ -570,8 +556,8 @@ export function selectResults({ records }, model) {
     const prior = selected.get(row.id)
     if (
       !prior ||
-      (row.timestamp ?? "") > (prior.timestamp ?? "") ||
-      (row.timestamp === prior.timestamp && row.model < prior.model)
+      (row.requestedAt ?? "") > (prior.requestedAt ?? "") ||
+      (row.requestedAt === prior.requestedAt && row.model < prior.model)
     )
       selected.set(row.id, row)
   }
@@ -739,6 +725,9 @@ export function ruleEnabled(code, includeModel, disabled) {
 
 export const indexById = (items) => new Map(items.map((item) => [item.id, item]))
 
+function classified(row, task) {
+  return { ...row, resultClass: row.valid ? classify(row.verdict, task) : "failed" }
+}
 export function prepareChecks(doc, includeModel = false, { disabled = new Set(), model } = {}) {
   const saved = selectResults(doc, model)
   const local = indexById(doc.local ?? [])
@@ -753,10 +742,10 @@ export function prepareChecks(doc, includeModel = false, { disabled = new Set(),
       const result = direct ? local.get(task.id) : saved.get(task.id)
       const pending = !direct && !result
       rows.push({
-        ...(defaults.get(task.id) ?? result),
+        ...(defaults.get(task.id) ?? classified(result, task)),
         direct,
         ...(direct && { model: "JavaScript" }),
-        ...(result?.timestamp && { checkedAt: result.timestamp }),
+        ...(result?.requestedAt && { checkedAt: result.requestedAt }),
         ...(direct && result && { checkedAt: result.checkedAt }),
         ...(task.term && { term: task.term }),
         doc: doc.id,
@@ -915,7 +904,7 @@ export function reviewEntries(data, doc, rows, records = []) {
       sources: sources(r).map((s) => ({ location: s.location ?? s.section, text: s.quote || s.text })),
     }
     const entry = stored.get(evidenceKey(finding))
-    if (!entry) return { finding, rating: "open", comment: "", updated: null }
+    if (!entry) return { finding, rating: "open", comment: "", updatedAt: null }
     entry.finding = finding
     return entry
   })
@@ -929,18 +918,24 @@ const only = (value, keys) => Object.keys(value).every((key) => keys.includes(ke
 // Reconstruct evidence from the current plan; the exchange file carries no copies of excerpts.
 function findings(doc, records) {
   const { rows } = prepareChecks({ ...doc, records: [] }, true)
-  const entries = reviewEntries({}, doc, [...rows.filter((r) => r.direct), ...records])
+  const tasks = taskIndex(doc.checks)
+  const entries = reviewEntries({}, doc, [
+    ...rows.filter((r) => r.direct),
+    ...records.map((r) => classified(r, tasks.get(r.id).task)),
+  ])
   return new Map(entries.current.map((e) => [resultId(e.finding), e]))
 }
 
-function assessment({ finding, rating, comment, updated, clientId }) {
+export function assessment({ finding, rating, comment, updatedAt, clientId }) {
   return {
     id: finding.id,
     model: finding.model,
+    location: finding.location,
+    target: finding.target,
     version: ruleVersion(finding.rule),
     ...(rating !== "open" && { rating }),
     ...(comment && { comment }),
-    ...(updated && { updated }),
+    ...(updatedAt && { updatedAt }),
     ...(clientId && { clientId }),
   }
 }
@@ -992,28 +987,51 @@ export function importResults(doc, input, keyFor, { refresh = false } = {}) {
       throw Error("Invalid local check")
     return true
   })
-  const available = findings(doc, records)
+  return {
+    ...doc,
+    records,
+    local: times,
+    assessments: restoreAssessments({ ...doc, records }, assessments, refresh),
+  }
+}
+export function restoreAssessments(doc, assessments, refresh = true) {
+  if (!assessments.length) return []
+  const available = findings(doc, doc.records)
   const entries = assessments.map((a) => {
     const key = resultId(a),
       entry = available.get(key)
-    const { rating = "open", comment = "", updated = null, clientId } = a
-    if (refresh && (!entry || a.version !== entry.finding.version)) return null
+    const { rating = "open", comment = "", updatedAt = null, clientId } = a
+    const matches =
+      entry &&
+      a.version === entry.finding.version &&
+      a.location === entry.finding.location &&
+      a.target === entry.finding.target
+    if (refresh && !matches) return null
     if (
-      !entry ||
-      a.version !== entry.finding.version ||
-      !only(a, ["id", "model", "version", "rating", "comment", "updated", "clientId"]) ||
+      !matches ||
+      !only(a, [
+        "id",
+        "model",
+        "version",
+        "location",
+        "target",
+        "rating",
+        "comment",
+        "updatedAt",
+        "clientId",
+      ]) ||
       !Object.hasOwn(RATINGS, rating) ||
       typeof rating !== "string" ||
       typeof comment !== "string" ||
       (rating === "open" && !comment) ||
-      (updated !== null && !utc(updated)) ||
+      (updatedAt !== null && !utc(updatedAt)) ||
       (clientId !== undefined && !identifier(clientId))
     )
       throw Error("Invalid assessment")
     available.delete(key)
-    return { ...entry, rating, comment, updated, clientId }
+    return { ...entry, rating, comment, updatedAt, clientId }
   })
-  return { ...doc, records, local: times, assessments: entries.filter(Boolean) }
+  return entries.filter(Boolean)
 }
 
 export function loadResults({ documents }, input, keyFor) {
@@ -1026,7 +1044,7 @@ export function applyResults(doc, results) {
     local = []
   for (const row of results) {
     if (!row.id.startsWith(doc.id + "/")) continue
-    if (row.key) records.push(modelRecord(row))
+    if (row.resultKey) records.push(modelRecord(row))
     else local.push({ id: row.id, version: ruleVersion(row.rule), checkedAt: row.checkedAt })
   }
   if (local.length) doc.local = [...indexById([...(doc.local ?? []), ...local]).values()]

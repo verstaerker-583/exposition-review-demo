@@ -110,9 +110,9 @@ export async function complete(body, key, signal, log, version) {
   if (!requestFits(body)) throw RangeError("Auftrag zu groß")
   const request = JSON.parse(body)
   const requestKey = await digest(requestBasis(body))
-  const timestamp = new Date().toISOString()
+  const requestedAt = new Date().toISOString()
   const entry = {
-    timestamp,
+    requestedAt,
     version,
     requestKey,
     taskId: JSON.parse(request.messages[0].content).id,
@@ -143,12 +143,12 @@ export async function complete(body, key, signal, log, version) {
     const control = limits(response, error)
     if (!response.ok)
       return {
-        key: requestKey,
+        requestKey,
         taskId: entry.taskId,
         model: request.model,
         error: response.status,
         errorType,
-        timestamp,
+        requestedAt,
         version,
         ...control,
       }
@@ -161,7 +161,7 @@ export async function complete(body, key, signal, log, version) {
     const choice = choices?.[0]
     return {
       ...control,
-      key: requestKey,
+      requestKey,
       taskId: entry.taskId,
       id,
       usage,
@@ -170,7 +170,7 @@ export async function complete(body, key, signal, log, version) {
       errorType,
       finish: error ? "error" : choice?.finish_reason,
       content: choice?.message?.content,
-      timestamp,
+      requestedAt,
       version,
     }
   } catch (error) {

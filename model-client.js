@@ -41,8 +41,8 @@ export function runModel(engine, { items, model }, { key, log, save, signal, sta
     async save(item, reply, stop) {
       const cost = reportedCost(reply)
       if (cost === null) stop(Error("Kostenangabe fehlt"))
-      const key = item.quantity ? await resultKey(item, model) : reply.key
-      const result = engine.acceptAnswer(item, reply, key)
+      const evaluatedKey = item.quantity ? await resultKey(item, model) : reply.requestKey
+      const result = engine.acceptAnswer(item, reply, evaluatedKey)
       save(result, reply, cost)
       return engine.usableModelResult(result)
     },

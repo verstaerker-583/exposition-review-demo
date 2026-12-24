@@ -6,6 +6,8 @@ import {
   importResults,
   applyResults,
   availableModels,
+  assessment,
+  restoreAssessments,
   resultId,
   resultDocument,
   exportResults,
@@ -119,14 +121,21 @@ const books = new Map()
 function bookFor(doc) {
   if (books.has(doc.id)) return books.get(doc.id)
   const key = "exposition-review.v1." + doc.id
-  let raw = null,
+  let migrate = false,
+    raw = null,
     records = [],
     blocked = false
   try {
     raw = localStorage.getItem(key)
     if (raw) {
       const value = JSON.parse(raw)
-      if (value.basis === doc.basis) records = value.records
+      if (value.basis === doc.basis) {
+        if (value.assessments) records = restoreAssessments(doc, value.assessments)
+        else {
+          migrate = true
+          records = value.records.map(({ updated, ...entry }) => ({ ...entry, updatedAt: updated }))
+        }
+      }
     }
     if (
       !Array.isArray(records) ||
@@ -145,7 +154,7 @@ function bookFor(doc) {
     save(next) {
       try {
         if (blocked || localStorage.getItem(key) !== raw) throw Error()
-        const value = JSON.stringify({ basis: doc.basis, records: next })
+        const value = JSON.stringify({ basis: doc.basis, assessments: next.map(assessment) })
         localStorage.setItem(key, value)
         raw = value
       } catch {
@@ -154,6 +163,7 @@ function bookFor(doc) {
       book.records = next
     },
   }
+  if (!blocked && migrate) book.save(records)
   books.set(doc.id, book)
   return book
 }
@@ -465,7 +475,7 @@ export function check({
     const focused = byId.get(state.focus)
     if (page === "check" && focused && focused.rating !== "open" && !state.group) state.group = "chapter"
     function edit(entry, values) {
-      Object.assign(entry, values, { clientId, updated: new Date().toISOString() })
+      Object.assign(entry, values, { clientId, updatedAt: new Date().toISOString() })
       const remaining = book.records.filter((r) => resultId(r.finding) !== resultId(entry.finding))
       if (entry.rating !== "open" || entry.comment) remaining.push(entry)
       book.save(remaining)
