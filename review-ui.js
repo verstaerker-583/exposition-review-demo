@@ -50,9 +50,36 @@ async function keysFor(documents, sources) {
   }
   return (task, model) => keys.get(resultId({ id: task.id, model }))
 }
-export async function loadReview(doc, source, bases) {
+export function publishedPlan(doc, selection) {
+  if (!selection) return doc
+  const omitted = new Set()
+  let i = 0
+  const plans = doc.checks.plans.map((plan) => ({
+    ...plan,
+    tasks: plan.tasks.filter((task) => {
+      if (selection[i++] === "1") return true
+      omitted.add(task.id)
+      return false
+    }),
+  }))
+  if (i !== selection.length || /[^01]/.test(selection)) throw Error("Ungültige Prüfauswahl")
+  return { ...doc, omitted, checks: { ...doc.checks, plans } }
+}
+
+// Keep strict protocol validation for every other task, including unknown IDs.
+export function selectProtocol(input, documents) {
+  const docs = indexById(documents)
+  for (const part of input.documents) {
+    const omitted = docs.get(part.id)?.omitted
+    if (!omitted) continue
+    for (const field of ["records", "local", "assessments"])
+      if (Array.isArray(part[field])) part[field] = part[field].filter((r) => !omitted.has(r.id))
+  }
+}
+export async function loadReview(doc, source, bases, coverage) {
   const actual = await digest(reviewBasis(doc.checks))
   const basis = bases[actual] ?? actual
+  doc = publishedPlan(doc, coverage?.[actual])
   return importResults({ ...doc, basis }, source, await keysFor([doc], [source]), {
     refresh: true,
   })
@@ -526,6 +553,7 @@ export function check({
         file.value = ""
         const input = JSON.parse(await selected.text())
         const all = await allResults()
+        selectProtocol(input, all.documents)
         const keys = await keysFor(all.documents, input.documents)
         if (!file.isConnected || state.edition !== edition) return
         const { documents } = loadResults(all, input, keys)
