@@ -1,9 +1,10 @@
 export const RULES = {
   C01: {
-    version: 2,
+    version: 4,
     name: "Widersprüchliche Angaben",
     question: "Stimmen die Angaben zum selben Sachverhalt überein?",
-    explanation: "Geprüft werden insbesondere Werte, Fristen, Empfänger und Versandwege.",
+    explanation:
+      "Geprüft werden insbesondere Werte, Fristen, Empfänger und Versandwege. Bei eindeutigen Massengrenzen für die Führung der Lufttüchtigkeit werden Zahlenwert und Einschluss des Grenzwerts getrennt verglichen. „Kleiner als“ entspricht < und „bis zu“ entspricht ≤.",
     mode: "mixed",
   },
   C02: {
@@ -332,14 +333,113 @@ function decision(task, r, quantity) {
   return relation === "uncertain" ? "open" : relation === "exclusive" ? "finding" : "clear"
 }
 
+// Compare an explicit permission column with the organization's stated scope.
+// Restrict the local decision to a single, unqualified upper limit per source.
+const MANAGEMENT = /^(?:Führung der Lufttüchtigkeit|Management der Aufrechterhaltung der Lufttüchtigkeit)$/iu
+const LIMIT =
+  /\b(Flugzeuge|Luftfahrzeuge|Segelflugzeuge|Hubschrauber|Ballone|Motorsegler)\s+(?:(?<closed>bis\s+einschließlich|bis\s+zu|bis|höchstens|maximal|nicht\s+mehr\s+als|≤|<=)|(?<strict>unter|weniger\s+als|kleiner\s+als|<))\s*(\d{1,3}(?:[.\s]\d{3})+|\d+)(?:,(\d+))?\s*kg\b/iu
+
+function scopeLimit({ text, context, title }) {
+  if (!/kg\b/iu.test(text)) return
+  const cells = text.split(" | ")
+  const table = cells.length > 1
+  const match = LIMIT.exec(cells[0])
+  if (!match) return
+  const [literal, category, closed, strict, whole, decimal] = match
+  const before = cells[0].slice(0, match.index).trim()
+  const after = cells[0].slice(match.index + literal.length).trim()
+  let active = true
+  if (table) {
+    const heads = context?.split(" | ")
+    if (
+      before ||
+      after ||
+      heads?.length !== cells.length ||
+      heads.filter((h) => MANAGEMENT.test(h.trim())).length !== 1
+    )
+      return
+    const flag = cells[heads.findIndex((h) => MANAGEMENT.test(h.trim()))].trim()
+    if (!/^(?:x|-)$/iu.test(flag)) return
+    active = flag !== "-"
+  } else {
+    if (
+      !/^(?:die (?:CAO|Organisation) (?:ist für|übernimmt)|ist die Organisation, die für) (?:die|das) (?:Führung der Lufttüchtigkeit|Management der Aufrechterhaltung der Lufttüchtigkeit) für$/iu.test(
+        before,
+      )
+    )
+      return
+    if (
+      !/^(?:verantwortlich(?: ist)?(?: und auch die Instandhaltung durchführen kann)?)?(?:\s*\(Combined Airworthiness Organisation\))?\.?$/iu.test(
+        after,
+      )
+    )
+      return
+  }
+  if (/historisch|früher|entwurf|beispiel|änderungsstand|bis 20\d\d/iu.test(title ?? "")) return
+  const kg = Number(whole.replace(/[.\s]/gu, "") + "." + (decimal ?? "0"))
+  if (!Number.isFinite(kg) || kg <= 0) return
+  return {
+    table,
+    active,
+    category: category.toLowerCase(),
+    kg,
+    operator: closed ? "≤" : "<",
+    wording: closed ?? strict,
+  }
+}
+
+function compareScope(document, a, b, tasks) {
+  const left = a.limit,
+    right = b.limit
+  if (!left || !right || left.table === right.table) return false
+  const [row, statement] = left.table ? [left, right] : [right, left]
+  const sources = [a.source, b.source]
+  const where = sources.map((s) => s.location)
+  const distinct = statement.category !== row.category && statement.category !== "luftfahrzeuge"
+  const skip = !row.active
+    ? "Die Tabelle weist für diese Klasse keine Führung der Lufttüchtigkeit aus."
+    : distinct
+      ? "Die Angaben betreffen verschiedene Luftfahrzeugklassen."
+      : null
+  const label = "Führung der Lufttüchtigkeit"
+  function check(facet, different, reason) {
+    const status = !skip && different ? "finding" : "clear"
+    tasks.push({
+      id: [document.id, "C01", a.source.id, b.source.id, facet].join("/"),
+      rule: "C01",
+      sources,
+      facet,
+      verdict: status,
+      assessment: { rule: "C01", status, reason: skip ?? reason, sources },
+    })
+  }
+  check(
+    "mass",
+    left.kg !== right.kg,
+    `${label} · ${where[0]} nennt ${left.kg} kg, ${where[1]} nennt ${right.kg} kg.`,
+  )
+  const inclusion = (v) =>
+    `„${v.wording}“ ${v.operator === "≤" ? "schließt den Grenzwert ein (≤)" : "schließt den Grenzwert aus (<)"}`
+  check(
+    "boundary",
+    left.operator !== right.operator,
+    `${label} · ${where[0]} · ${inclusion(left)}. ${where[1]} · ${inclusion(right)}.`,
+  )
+  return true
+}
+
 function comparisons({ document, lines }, quantities) {
   const entries = lines.map(features)
-  for (const entry of entries) entry.measure = measure(entry.source)
+  for (const entry of entries) {
+    entry.measure = measure(entry.source)
+    entry.limit = scopeLimit(entry.source)
+  }
   const tasks = []
   for (const [i, a] of entries.entries()) {
     for (let j = i + 1; j < entries.length; j++) {
       const b = entries[j]
       if (a.source.text === b.source.text) continue
+      if (a.limit && b.limit && compareScope(document, a, b, tasks)) continue
       const numeric = a.values && b.values && a.values !== b.values
       const pair = a.directive && b.directive
       const facts = a.assignment && b.assignment
