@@ -210,14 +210,15 @@ function prepareDocument(source) {
     throw new TypeError("Ungültige Prüfgrundlage oder Unterdimension")
   const document = expandDocument(source)
   const sections = inventory(document.sections)
+  const lines = passages(document.sections)
   if (new Set(sections).size !== sections.length || sections.some((id) => !id))
     throw new Error("Abschnittskennungen fehlen oder sind mehrdeutig")
   return {
     source,
     document,
     sections,
-    lines: passages(document.sections),
-    normalized: normalizationProtocol(),
+    lines,
+    normalized: normalizationProtocol(lines),
     inaccessible: hasInaccessibleContent(document),
   }
 }

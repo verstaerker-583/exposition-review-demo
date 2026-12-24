@@ -101,10 +101,105 @@ function scan({ text, id, location }) {
 }
 
 // Cache per source object, never on a document, exported plan or model payload.
-export function normalizationProtocol() {
+export function normalizationProtocol(lines = []) {
   const records = new WeakMap()
-  return function normalized(source) {
+  function normalized(source) {
     if (!records.has(source)) records.set(source, scan(source))
     return records.get(source)
   }
+  normalized.indicators = indicators(lines, normalized)
+  return normalized
+}
+
+// Additional wording is evidence for style only. It never changes rule inputs.
+const STYLE_RELATIONS = {
+  "≤": [
+    "kleiner oder gleich",
+    "kleiner gleich",
+    "nicht größer als",
+    "spätestens nach",
+    "innerhalb von",
+    "innerhalb",
+    "binnen",
+  ],
+  "≥": ["größer oder gleich", "größer gleich", "nicht kleiner als"],
+}
+const ENGLISH = {
+  "≤": ["at most", "not more than", "no more than", "not exceeding", "up to", "within", "maximum of"],
+  "≥": ["at least", "no less than", "not less than", "minimum of", "greater than or equal to"],
+  "<": ["below", "under", "less than"],
+  ">": ["above", "over", "more than", "greater than", "exceeding"],
+}
+
+function stylePattern(groups, number, unit) {
+  const words = Object.values(groups)
+    .map((list) => "(" + list.join("|").replaceAll(" ", "\\s+") + ")")
+    .join("|")
+  return new RegExp(
+    "(?<![\\p{L}\\d])(?:" + words + ")\\s+(?:" + number + ")\\s*(" + unit + ")(?![\\p{L}\\d/²³])",
+    "giu",
+  )
+}
+const german = stylePattern(STYLE_RELATIONS, NUMBER.source + "|eines", UNIT.source + "|jahres|monats|tages")
+const english = stylePattern(
+  ENGLISH,
+  "\\d+(?:[.,]\\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve",
+  "years?|months?|weeks?|days?|hours?|minutes?|kg|mm|cm|m|g|%|bar",
+)
+
+function indicators(lines, normalized) {
+  const groups = new Map()
+  function add(source, index, raw, group) {
+    const key = JSON.stringify(group)
+    if (!groups.has(key)) groups.set(key, { ...group, variants: new Map() })
+    const { variants } = groups.get(key)
+    const form = raw.toLowerCase().replace(/\s+/gu, " ")
+    if (!variants.has(form)) variants.set(form, { form, occurrences: [] })
+    variants.get(form).occurrences.push({ id: source.id, location: source.location, index, raw })
+  }
+  for (const source of lines) {
+    const { limits, amounts } = normalized(source)
+    for (const a of amounts) {
+      if (/^\d/u.test(a.number))
+        add(source, a.index, a.raw, {
+          kind: "format",
+          dimension: a.dimension,
+          value: a.value,
+          unit: a.unit.toLowerCase(),
+        })
+    }
+    for (const a of limits)
+      add(source, a.index, a.wording, {
+        kind: "relation",
+        language: "de",
+        dimension: a.dimension,
+        operator: a.operator,
+      })
+    for (const [language, pattern, relations] of [
+      ["de", german, STYLE_RELATIONS],
+      ["en", english, ENGLISH],
+    ]) {
+      for (const m of source.text.matchAll(pattern)) {
+        if (/(?:nicht|etwa|circa|ungefähr|rund|not|approximately)\s+$/iu.test(source.text.slice(0, m.index)))
+          continue
+        const keys = Object.keys(relations)
+        const i = keys.findIndex((_, j) => m[j + 1] !== undefined)
+        const unit = m.at(-1).toLowerCase()
+        const dimension = /^(year|month|jahr|monat)/u.test(unit)
+          ? "month"
+          : /^(week|day|hour|minute|woche|tag|stunde)/u.test(unit)
+            ? "minute"
+            : quantity("1", unit)?.dimension
+        if (
+          !dimension ||
+          (!["minute", "month"].includes(dimension) && /^(innerhalb|binnen|spätestens|within)/iu.test(m[0]))
+        )
+          continue
+        add(source, m.index, m[i + 1], { kind: "relation", language, dimension, operator: keys[i] })
+      }
+    }
+  }
+  return [...groups.values()]
+    .filter((g) => g.variants.size >= 3)
+    .map((g) => ({ ...g, variants: [...g.variants.values()] }))
 }
