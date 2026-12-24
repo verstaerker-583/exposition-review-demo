@@ -3,11 +3,11 @@ import { blockLocation, cellText, passages } from "./shared.js"
 export const TERMINOLOGY = { code: "S02", version: 1 }
 export const RULES = {
   S01: {
-    version: 1,
+    version: 3,
     name: "Abweichende Schreibweisen",
     question: "Sind Fachbegriffe und Abkürzungen korrekt geschrieben?",
     explanation:
-      "Geprüft werden ausgewählte Fachbegriffe anhand einer hinterlegten Wortliste und Abkürzungen mit Punkt anhand des Abkürzungsverzeichnisses. Ausgenommen sind Zitate in Anführungszeichen, freie Formulierungen und Grammatik.",
+      "Verglichen werden einzelne Schreibweisen mit häufigen Formen derselben Handbuchfassung. Die feste Wortliste ergänzt den Vergleich. Für Abkürzungen mit Punkt gilt das Abkürzungsverzeichnis. Bei nummerierten Verweisen werden Buchstabendreher mit der zugehörigen Definition im Abschnitt abgeglichen. Ausgenommen sind Zitate in Anführungszeichen, freie Formulierungen und Grammatik.",
     mode: "local",
   },
   S03: {
@@ -17,6 +17,22 @@ export const RULES = {
     explanation:
       "Geprüft werden Kürzel aus drei bis sechs Großbuchstaben anhand von Verzeichnissen, Definitionen und Erläuterungen im Text. Übersetzte Langformen werden berücksichtigt. Bei Mehrdeutigkeit bewertet die KI ausgewählte Textstellen.",
     mode: "mixed",
+  },
+  S04: {
+    version: 1,
+    name: "Wortwiederholungen",
+    question: "Steht dasselbe Wort versehentlich zweimal hintereinander?",
+    explanation:
+      "Geprüft werden unmittelbar wiederholte Wörter ab drei Buchstaben mit identischer Groß- und Kleinschreibung. Zitate, reine Großschreibung, großgeschriebene Wörter in Tabellen und häufige zulässige Wiederholungen sind ausgenommen.",
+    mode: "local",
+  },
+  S05: {
+    version: 1,
+    name: "Artikel und Substantiv",
+    question: "Passt der Artikel zum Substantiv?",
+    explanation:
+      "Geprüft werden „eine“ und „keine“ vor ausgewählten männlichen und sächlichen Substantiven im Singular bei „liegt“ und „fehlt“. Zitate sind ausgenommen.",
+    mode: "local",
   },
 }
 
@@ -52,7 +68,7 @@ export function loadLanguageLists(words, groups) {
   exceptions = groups
   return {
     S01: {
-      title: "Schreibweisen",
+      title: "Ergänzende Schreibweisen",
       headers: ["Korrekt", "Abweichend"],
       rows: words.map(({ correct, variants }) => [correct, variants.join(", ")]),
     },
@@ -120,18 +136,161 @@ function collect(document, lines) {
   return { sources, forms, titles }
 }
 
+const WORD = /[\p{L}\p{M}\p{N}_]+(?:-[\p{L}\p{M}\p{N}_]+)*/gu
+
+// Learn from distinct locations within one edition. Preserve word endings to avoid inflection pairs.
+function editionVariants(lines) {
+  const vocabulary = new Map(),
+    variants = new Map()
+  for (const { clean, line } of lines) {
+    for (const [word] of clean.matchAll(WORD)) {
+      if (word.length < 9 || word.length > 80 || !/^[\p{L}-]+$/u.test(word)) continue
+      const key = word.toLowerCase()
+      if (!vocabulary.has(key)) vocabulary.set(key, { word, line, locations: new Set() })
+      vocabulary.get(key).locations.add(line.location)
+    }
+  }
+  for (const [key, form] of vocabulary) {
+    if (form.locations.size < 3 || key.length < 10 || spellings.has(key)) continue
+    function consider(candidate) {
+      const count = vocabulary.get(candidate)?.locations.size
+      if (!count || count > 2 || form.locations.size < 2.5 * count) return
+      if (variants.has(candidate) && variants.get(candidate) !== form) variants.set(candidate, null)
+      else variants.set(candidate, form)
+    }
+    const end = key.length - (key.length >= 15 || key.includes("-") ? 2 : 3)
+    for (let i = 1; i < end; i++) {
+      const prefix = key.slice(0, i),
+        tail = key.slice(i + 1)
+      if (key[i] === "-" || key[i - 1] === "-" || tail[0] === "-") continue
+      // A linking s in a compound can be optional.
+      if (
+        (key.length >= 12 &&
+          (key[i] !== "s" || /[aeiouäöü]/u.test(prefix.at(-1)) || /[aeiouäöü]/u.test(tail[0]))) ||
+        key[i - 1] === key[i] ||
+        tail[0] === key[i] ||
+        key.includes("-")
+      )
+        consider(prefix + tail)
+      consider(prefix + key[i] + key[i] + tail)
+      if (key.length >= 12 && i + 1 < end) consider(prefix + tail[0] + key[i] + tail.slice(1))
+    }
+  }
+  return variants
+}
+
+function numberedDefinitions(sources) {
+  const notes = new Map()
+  for (const line of sources) {
+    const match = line.text.match(/^\s*(\d+)\)\.?\s+((?:[A-Z]\p{L}*\s+){2,5}[A-Z]\p{L}*),\s*([A-Z]{3,6})\b/u)
+    if (!match) continue
+    const [, number, phrase, term] = match
+    const key = line.section + "/" + number
+    const initials = phrase
+      .split(/\s+/u)
+      .map((word) => word[0])
+      .join("")
+    notes.set(key, notes.has(key) || initials !== term ? null : { line, term })
+  }
+  return notes
+}
+
+const REPEAT_EXCEPTIONS = new Set([
+  "der",
+  "die",
+  "das",
+  "den",
+  "dem",
+  "sie",
+  "ihr",
+  "sehr",
+  "had",
+  "that",
+  "can",
+  "will",
+])
+
 export function languageTasks({ source, document, lines }, exclusions) {
   const { sources, forms, titles } = collect(document, lines)
+  const notes = numberedDefinitions(sources)
   const tasks = [],
     sections = new Map()
-  for (const { section, location, text } of sources) {
-    if (!sections.has(section)) sections.set(section, 0)
-    const clean = text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"/gu, (m) =>
-      " ".repeat(m.length),
-    )
-    for (const hit of clean.matchAll(/[\p{L}\p{M}\p{N}_]+(?:-[\p{L}\p{M}\p{N}_]+)*/gu)) {
+  const passagesToCheck = sources.map((line) => ({
+    line,
+    clean: line.text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"/gu, (m) => "#".repeat(m.length)),
+  }))
+  const learned = editionVariants(passagesToCheck)
+  for (const { line, clean } of passagesToCheck) {
+    const { section } = line
+    if (!sections.has(section)) sections.set(section, { S01: 0, S04: 0, S05: 0 })
+    const counts = sections.get(section)
+    function finding(rule, term, reason, evidence) {
+      finish(rule, section, ++counts[rule], reason, evidence ? [line, evidence] : [line], term)
+    }
+    for (const [term, word] of clean.matchAll(/(?<![\p{L}\d-])(\p{L}{3,})\s+\1(?![\p{L}\d-])/gu)) {
+      if (
+        word !== word.toUpperCase() &&
+        !(line.location.includes(" · Zeile ") && /^[A-ZÄÖÜ]/u.test(word)) &&
+        !REPEAT_EXCEPTIONS.has(word.toLowerCase())
+      )
+        finding("S04", term, "„" + term + "“ enthält zweimal unmittelbar hintereinander „" + word + "“.")
+    }
+    for (const [, term, article, noun] of clean.matchAll(
+      /\b(?:[Ll]iegt|[Ff]ehlt)\s+((k?eine)\s+([A-ZÄÖÜ][\p{L}-]*))(?![\p{L}\d-])/gu,
+    )) {
+      if (
+        /(?:vertrag|bericht|antrag|nachweis|auftrag|handbuch|protokoll|formular|dokument|gerät)$/u.test(
+          noun.toLowerCase(),
+        )
+      )
+        finding(
+          "S05",
+          term,
+          "Im Text „" + term + "“, im Nominativ Singular „" + article.slice(0, -1) + " " + noun + "“.",
+        )
+    }
+    for (const [, term, number] of clean.matchAll(/\(([A-Z]{3,6})\)\s*(\d+)\)/gu)) {
+      const note = notes.get(section + "/" + number)
+      if (note && note.term !== term && [...note.term].sort().join("") === [...term].sort().join(""))
+        finding(
+          "S01",
+          term,
+          "Im Text „" +
+            term +
+            "“, laut Fußnote " +
+            number +
+            " „" +
+            note.term +
+            "“ (" +
+            note.line.location +
+            ").",
+          note.line,
+        )
+    }
+    for (const hit of clean.matchAll(WORD)) {
       const word = hit[0],
         key = word.toLowerCase()
+      const frequent = learned.get(key)
+      if (
+        frequent &&
+        (!spellings.has(key) || spellings.get(key).toLowerCase() === frequent.word.toLowerCase())
+      ) {
+        finding(
+          "S01",
+          word,
+          "Im Text „" +
+            word +
+            "“, an " +
+            frequent.locations.size +
+            " Stellen „" +
+            frequent.word +
+            "“, etwa " +
+            frequent.line.location +
+            ".",
+          frequent.line,
+        )
+        continue
+      }
       let preferred = spellings.get(key),
         entry = null
       if (preferred && /^[a-z]/u.test(preferred) && /^[A-Z]/u.test(word))
@@ -145,40 +304,36 @@ export function languageTasks({ source, document, lines }, exclusions) {
         if (word + "." === entry.form && clean[hit.index + word.length] === ".") continue
         preferred = suffix.length ? [entry.form.slice(0, -1), ...suffix].join("-") : entry.form
       }
-      const n = sections.get(section) + 1
-      sections.set(section, n)
-      finish(
-        section,
-        n,
-        location,
-        text,
-        "finding",
+      finding(
+        "S01",
+        word,
         entry
           ? `Im Text „${word}“, nach dem Abkürzungsverzeichnis „${preferred}“ (${entry.location}).`
           : `Im Text „${word}“, vorgesehene Schreibweise „${preferred}“.`,
-        word,
       )
     }
   }
-  for (const [section, count] of sections)
-    if (!count)
-      finish(
-        section,
-        0,
-        section,
-        titles.get(section) ?? section,
-        "clear",
-        "Keine abweichende Schreibweise gefunden.",
-      )
-  function finish(section, n, location, text, status, reason, term) {
-    const rule = "S01"
+  const clear = {
+    S01: "Keine abweichende Schreibweise gefunden.",
+    S04: "Keine auffällige Wortwiederholung gefunden.",
+    S05: "Keine abweichende Artikelform gefunden.",
+  }
+  for (const [section, counts] of sections)
+    for (const [rule, count] of Object.entries(counts))
+      if (!count)
+        finish(rule, section, 0, clear[rule], [
+          { section, location: section, text: titles.get(section) ?? section },
+        ])
+  function finish(rule, section, n, reason, lines, term) {
+    const status = n ? "finding" : "clear"
+    const sources = lines.map(({ section, location, text }) => ({ section, location, text }))
     tasks.push({
       id: [document.id, rule, section, n].join("/"),
       rule,
       section,
       verdict: status,
       ...(term && { term }),
-      assessment: { rule, status, reason, sources: [{ section, location, text }] },
+      assessment: { rule, status, reason, sources },
     })
   }
   tasks.push(...abbreviationTasks(source, sources, exclusions, titles))
