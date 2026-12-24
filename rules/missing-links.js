@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 12,
+    version: 13,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -45,6 +45,15 @@ function linkScope(source, dest, index) {
       .split(/\s+/u)
       .slice(-9)
       .join(" ")
+    const subject = before.match(
+      /(?:^|\b(?:vom|durch|vom zuständigen|durch den|durch das|der zuständige|die zuständige) )((?:[Dd]as |[Dd]er |[Dd]ie )?[A-ZÄÖÜ]{2,8}|[\p{Lu}][\p{Ll}]+(?:es|er|e|en) [\p{Lu}][\p{Ll}]+)$/u,
+    )
+    if (subject && match[1] === id)
+      notes.push(
+        "Bezugsbegriff: „" +
+          subject[1] +
+          "“. Prüfe, ob das Ziel diesen Begriff selbst identifiziert oder beschreibt. Eine bloße Tätigkeit des genannten Personals oder ein von ihm bearbeitetes Dokument ohne Beleg für die Person ist kein Treffer.",
+      )
     notes.push(
       "Klammerbezug: „" +
         before +
@@ -74,7 +83,7 @@ function linkScope(source, dest, index) {
       .some((part) => /\b(?:Liste|entsprechend|Näheres siehe Kapitel)\s+$/iu.test(part))
   )
     notes.push(
-      "Trenne den in der Quelle definierten Anlass vom verwiesenen Ablauf oder Verzeichnis. Auch eine leere Liste kann das richtige Register sein. Maßgeblich ist, ob der verwiesene Vorgang behandelt wird.",
+      "Trenne den in der Quelle definierten Anlass vom verwiesenen Ablauf oder Verzeichnis. Auch eine leere Liste kann das richtige Register sein. Verlange einen positiven Beleg für genau den Vorgang bzw. die Art der Einträge. Vorbereitende oder nachfolgende Tätigkeiten allein reichen nicht. Verschiedene Register sind auch dann verschieden, wenn beide Listen sind.",
     )
   return notes.join(" ")
 }
@@ -152,15 +161,26 @@ export function linkEvidence(task, answer) {
   const { quotes } = answer.evidence
   // A complete short target is better evidence of absence than one isolated sentence.
   const sides = passages(task)
+  const [source, target] = task.sources
+  // Cite the whole comparison when a short source names both procedures
+  // and the direct destination also delegates to that same alternative.
+  const alternatives =
+    task.forwarded &&
+    source.text.length <= 400 &&
+    target.text.length <= 1000 &&
+    [
+      ...source.text.matchAll(
+        /(?<![\p{L}\d.])([A-E](?:\.\d+)+)\s+(?:bzw\.|oder)\s+([A-E](?:\.\d+)+)(?![\p{L}\d]|\.[\p{L}\d])/gu,
+      ),
+    ].some(([, first, second]) => first === target.section && second === task.forwarded.section)
   if (
     answer.verdict === "finding" &&
     Array.isArray(quotes) &&
     !quotes.length &&
-    !task.forwarded &&
     task.sources.every((s) => !s.incomplete && !s.diagrams) &&
-    sides[0].length === 1 &&
     sides[1].length > 0 &&
-    (sides[1].length === 1 || task.sources[1].text.length <= 400)
+    (alternatives ||
+      (!task.forwarded && sides[0].length === 1 && (sides[1].length === 1 || target.text.length <= 400)))
   )
     return { ...answer.evidence, quotes: task.sources.map((s) => s.text) }
   if (
