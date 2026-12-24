@@ -1,6 +1,7 @@
+import { quantity } from "./normalize.js"
 export const RULES = {
   C01: {
-    version: 4,
+    version: 5,
     name: "Widersprüchliche Angaben",
     question: "Stimmen die Angaben zum selben Sachverhalt überein?",
     explanation:
@@ -114,39 +115,6 @@ function features(source) {
   }
 }
 
-const NUMBER_WORDS = {
-  ein: 1,
-  eine: 1,
-  einem: 1,
-  einen: 1,
-  einer: 1,
-  zwei: 2,
-  drei: 3,
-  vier: 4,
-  fünf: 5,
-  sechs: 6,
-  sieben: 7,
-  acht: 8,
-  neun: 9,
-  zehn: 10,
-  elf: 11,
-  zwölf: 12,
-}
-const UNIT_SCALES = {
-  jahr: ["month", 12],
-  monat: ["month", 1],
-  woche: ["hour", 168],
-  tag: ["hour", 24],
-  stunde: ["hour", 1],
-  kg: ["g", 1000],
-  g: ["g", 1],
-  mm: ["mm", 1],
-  cm: ["mm", 10],
-  m: ["mm", 1000],
-  km: ["mm", 1000000],
-  bar: ["bar", 1],
-  "%": ["%", 1],
-}
 const QUANTITY_PATTERN =
   /(?<![\p{L}\d.,+-])(\d+(?:,\d{1,3})?|ein(?:e[mnr]?)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)\s*(jahr(?:en|e)?|monat(?:en|e)?|tag(?:en|e)?|stunden?|wochen?|kg|g|mm|cm|km|m|bar|%)(?![\p{L}\d²³/])/giu
 function measure(source, local = false) {
@@ -171,10 +139,9 @@ function measure(source, local = false) {
     /^\s*(?:bis|oder|pro)\b/.test(text.slice(m.index + m[0].length))
   )
     return
-  const unit = m[2].replace(/^(jahr|monat|tag)e[n]?$/, "$1").replace(/^(stunde|woche)n$/, "$1")
-  const [dimension, factor] = UNIT_SCALES[unit]
-  const value = Math.round(1000 * (NUMBER_WORDS[m[1]] ?? Number(m[1].replace(",", ".")))) * factor
-  if (!Number.isSafeInteger(value)) return
+  const normalized = quantity(m[1], m[2])
+  if (!normalized) return
+  const { dimension, value } = normalized
   const prefix = text.slice(0, m.index).trimEnd()
   if (/(?:nicht|kein|mehr|höher|kleiner|größer|älter)\s+(?:\w+\s*){0,2}$/.test(prefix)) return
   // A short qualifier may separate the predicate from the fixed value.
@@ -336,18 +303,21 @@ function decision(task, r, quantity) {
 // Compare an explicit permission column with the organization's stated scope.
 // Restrict the local decision to a single, unqualified upper limit per source.
 const MANAGEMENT = /^(?:Führung der Lufttüchtigkeit|Management der Aufrechterhaltung der Lufttüchtigkeit)$/iu
-const LIMIT =
-  /\b(Flugzeuge|Luftfahrzeuge|Segelflugzeuge|Hubschrauber|Ballone|Motorsegler)\s+(?:(?<closed>bis\s+einschließlich|bis\s+zu|bis|höchstens|maximal|nicht\s+mehr\s+als|≤|<=)|(?<strict>unter|weniger\s+als|kleiner\s+als|<))\s*(\d{1,3}(?:[.\s]\d{3})+|\d+)(?:,(\d+))?\s*kg\b/iu
 
-function scopeLimit({ text, context, title }) {
-  if (!/kg\b/iu.test(text)) return
+function scopeLimit(source, normalized) {
+  const { text, context, title } = source
+  if (!/(?:kg|g|t)\b/iu.test(text)) return
   const cells = text.split(" | ")
   const table = cells.length > 1
-  const match = LIMIT.exec(cells[0])
+  const bounds = normalized(source).limits.filter((b) => b.index < cells[0].length)
+  if (bounds.length !== 1) return
+  const bound = bounds[0]
+  if (bound.dimension !== "g" || !["<", "≤"].includes(bound.operator) || bound.value <= 0) return
+  const lead = cells[0].slice(0, bound.index).trimEnd()
+  const match = /\b(Flugzeuge|Luftfahrzeuge|Segelflugzeuge|Hubschrauber|Ballone|Motorsegler)$/iu.exec(lead)
   if (!match) return
-  const [literal, category, closed, strict, whole, decimal] = match
-  const before = cells[0].slice(0, match.index).trim()
-  const after = cells[0].slice(match.index + literal.length).trim()
+  const before = lead.slice(0, match.index).trim()
+  const after = cells[0].slice(bound.index + bound.raw.length).trim()
   let active = true
   if (table) {
     const heads = context?.split(" | ")
@@ -376,15 +346,13 @@ function scopeLimit({ text, context, title }) {
       return
   }
   if (/historisch|früher|entwurf|beispiel|änderungsstand|bis 20\d\d/iu.test(title ?? "")) return
-  const kg = Number(whole.replace(/[.\s]/gu, "") + "." + (decimal ?? "0"))
-  if (!Number.isFinite(kg) || kg <= 0) return
   return {
     table,
     active,
-    category: category.toLowerCase(),
-    kg,
-    operator: closed ? "≤" : "<",
-    wording: closed ?? strict,
+    category: match[1].toLowerCase(),
+    kg: bound.value / 1000000,
+    operator: bound.operator,
+    wording: bound.wording,
   }
 }
 
@@ -428,11 +396,11 @@ function compareScope(document, a, b, tasks) {
   return true
 }
 
-function comparisons({ document, lines }, quantities) {
+function comparisons({ document, lines, normalized }, quantities) {
   const entries = lines.map(features)
   for (const entry of entries) {
     entry.measure = measure(entry.source)
-    entry.limit = scopeLimit(entry.source)
+    entry.limit = scopeLimit(entry.source, normalized)
   }
   const tasks = []
   for (const [i, a] of entries.entries()) {

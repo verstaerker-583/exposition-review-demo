@@ -1,3 +1,4 @@
+import { normalizationProtocol } from "./rules/normalize.js"
 import {
   expandDocument,
   hasInaccessibleContent,
@@ -216,6 +217,7 @@ function prepareDocument(source) {
     document,
     sections,
     lines: passages(document.sections),
+    normalized: normalizationProtocol(),
     inaccessible: hasInaccessibleContent(document),
   }
 }

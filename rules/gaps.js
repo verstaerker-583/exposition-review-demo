@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   H02: {
-    version: 1,
+    version: 2,
     name: "Fehlende Zahlen- und Grenzwerte",
     question: "Sind alle erforderlichen Zahlen- und Grenzwerte angegeben und eindeutig zugeordnet?",
     explanation:
@@ -273,12 +273,10 @@ function quantitativeRow(task, status, reason, proof) {
   return { rule: "H02", status, title: task.section + " · " + task.source.title, reason, sources }
 }
 
-function quantitativeTasks({ document, lines, inaccessible }) {
+function quantitativeTasks({ document, lines, inaccessible, normalized }) {
   const tasks = []
   const quantity =
     /(?:festgelegt|vorgegeben|definiert|vorgeschrieben|vereinbart|maßgeblich)\p{L}*\s+((?:\p{L}+\s+)?\p{L}*(?:frist|intervall(?:s|es)?|(?:grenz|schwellen|höchst|mindest)wert(?:es|s)?|obergrenze|untergrenze|toleranz|dauer|abstand(?:es|s)?))\b/iu
-  const comparator =
-    /(?<!\p{L})(weniger als|mehr als|höchstens|mindestens|unter|über|bis einschließlich|ab)\s+(\d+(?:[.,]\d+)?)\s*(Tag(?:e[n]?)?|Stunden?|Minuten?|Monaten?|Wochen?|Jahr(?:e[n]?)?|kg|mm|bar|°C|%)(?!\p{L})/giu
   for (const source of lines) {
     const text = source.text
     if (/(?:\?|z\.\s?B\.|beispielsweise|Beispiel:|siehe Abschnitt|gemäß Kapitel)/i.test(text)) continue
@@ -295,7 +293,7 @@ function quantitativeTasks({ document, lines, inaccessible }) {
         assessment: quantitativeRow(task, status, reason, proof),
       })
     }
-    const limits = [...text.matchAll(comparator)]
+    const { limits, amounts } = normalized(source)
     if (
       limits.length === 2 &&
       /(?:gilt|gelten|erfasst|deckt|umfasst|regelt)/i.test(text) &&
@@ -304,17 +302,18 @@ function quantitativeTasks({ document, lines, inaccessible }) {
       )
     ) {
       const [a, b] = limits
-      const unit = (m) => m[3].toLowerCase().replace(/(?:en|e)$/, "")
-      const low = (m) => /^(?:unter|weniger als|höchstens|bis einschließlich)$/i.test(m[1])
-      if (low(a) === low(b) || a[2] !== b[2] || unit(a) !== unit(b)) continue
-      const edge = a[2] + " " + a[3]
-      const inclusive = limits.filter((m) => /^(?:höchstens|mindestens|bis einschließlich|ab)$/i.test(m[1]))
+      const low = (m) => ["<", "≤"].includes(m.operator)
+      if (low(a) === low(b) || a.value !== b.value || a.dimension !== b.dimension) continue
+      const edge = a.number + " " + a.unit
+      const inclusive = limits.filter((m) => ["≤", "≥"].includes(m.operator))
       if (/nicht |außer|ausgenommen|sonst|andernfalls|genau |je nach/i.test(text) || inclusive.length === 2)
         finish("notice", "Geltungsbereich am Grenzwert " + edge + " klären.")
-      else if (inclusive.length) finish("clear", "Der Grenzwert ist durch „" + inclusive[0][0] + "“ erfasst.")
+      else if (inclusive.length)
+        finish("clear", "Der Grenzwert ist durch „" + inclusive[0].raw + "“ erfasst.")
       else if (
         /\b(?:oder|zwischen|ausnahme|falls|sofern|abweichend|siehe|gemäß)\b/i.test(text) ||
-        text.split(a[2]).length > 3
+        amounts.length !== 2 ||
+        /\d\s*(?:bis|–|-)\s*\d/iu.test(text)
       )
         finish("notice", "Geltungsbereich am Grenzwert " + edge + " klären.")
       else if (inaccessible)
@@ -328,7 +327,8 @@ function quantitativeTasks({ document, lines, inaccessible }) {
         lines.some(
           (p) =>
             p !== source &&
-            (p.text.includes(a[2]) ||
+            (normalized(p).amounts.some((q) => q.value === a.value && q.dimension === a.dimension) ||
+              p.text.includes(a.number) ||
               /gleichheit|grenzfall|ansonsten|übrigen|grenzwert|ausnahme/i.test(p.text)),
         )
       )
@@ -391,6 +391,7 @@ function quantitativeTasks({ document, lines, inaccessible }) {
     // A stated time limit needs no semantic assignment. No claim about adjacent ranges.
     if (
       limits.length === 1 &&
+      ["month", "minute"].includes(limits[0].dimension) &&
       /(?:frist|prüfung|gültigkeit)/i.test(text) &&
       /(?:darf|so gilt|ist die Gültigkeit|so muss)/i.test(text)
     )
@@ -398,7 +399,7 @@ function quantitativeTasks({ document, lines, inaccessible }) {
         "clear",
         "Die Zeitgrenze ist angegeben („" +
           (/nicht $/i.test(text.slice(0, limits[0].index)) ? "nicht " : "") +
-          limits[0][0] +
+          limits[0].raw +
           "“).",
       )
   }
