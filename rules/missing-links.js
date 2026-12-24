@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 14,
+    version: 15,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -88,6 +88,24 @@ function linkScope(source, dest, index) {
       .split(/\s+/u)
       .slice(-9)
       .join(" ")
+    // Distinguish a decision about an activity from a request for its procedure.
+    const after = text.slice(match.index + match[0].length)
+    const activity = before.match(
+      /\b(?:Durchführung|Teilnahme an|Anordnung|Wiederholung) (?:einer?|des|der|eines) (.+)$/iu,
+    )?.[1]
+    if (activity && /^\s*(?:entscheidet|bestimmt|verfügt|beschließt)\b/iu.test(after)) {
+      const quote = dest.text
+        .split("\n")
+        .find((line) => line.toLowerCase().includes(activity.toLowerCase()) && line.length <= 500)
+      if (quote)
+        notes.push(
+          "Die Entscheidung selbst ist im Quellsatz geregelt. Suche die Tätigkeit „" +
+            activity +
+            "“ im Kontext der Quellüberschrift. Als Beleg kommt in Betracht: „" +
+            quote +
+            "“. Prüfe, ob die Tätigkeit dort tatsächlich Teil desselben Vorgangs ist. Dann genügt diese Zuordnung auch ohne vollständige Verfahrensanweisung. Eine bloße Erwähnung in anderem Zusammenhang genügt nicht.",
+        )
+    }
     if (/^siehe auch\b/iu.test(match[1]))
       notes.push(
         "Ergänzender Verweis: Prüfe anhand von sourceTitle und Normbezug, ob das Ziel die genannte Sache sinnvoll ergänzt. Eine eigenständige Anweisung der Quelle muss dort nicht wiederholt sein.",
