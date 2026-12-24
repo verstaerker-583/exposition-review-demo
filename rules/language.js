@@ -2,11 +2,11 @@ import { blockLocation, cellText, passages } from "./shared.js"
 
 export const RULES = {
   S01: {
-    version: 3,
-    name: "Abweichende Schreibweisen",
-    question: "Sind Fachbegriffe und Abkürzungen korrekt geschrieben?",
+    version: 4,
+    name: "Einheitliche Schreibweise von Fachbegriffen",
+    question: "Sind Fachbegriffe und Abkürzungen innerhalb der Handbuchfassung einheitlich geschrieben?",
     explanation:
-      "Verglichen werden einzelne Schreibweisen mit häufigen Formen derselben Handbuchfassung. Die feste Wortliste ergänzt den Vergleich. Für Abkürzungen mit Punkt gilt das Abkürzungsverzeichnis. Bei nummerierten Verweisen werden Buchstabendreher mit der zugehörigen Definition im Abschnitt abgeglichen. Ausgenommen sind Zitate in Anführungszeichen, freie Formulierungen und Grammatik.",
+      "Verglichen werden seltene Varianten mit der überwiegenden Schreibweise derselben Fassung. Dazu zählen Zusammenschreibung, Bindestriche und einzelne Buchstabenabweichungen. Für Kürzel gelten auch Verzeichnis und zugehörige Fußnoten. Eine kurze Liste ergänzt bekannte Varianten. Zitate, allgemeine Rechtschreibung und Grammatik sind ausgenommen.",
     mode: "local",
   },
   S02: {
@@ -147,26 +147,42 @@ function collect(document, lines) {
 
 const WORD = /[\p{L}\p{M}\p{N}_]+(?:-[\p{L}\p{M}\p{N}_]+)*/gu
 
+const SPACED = /(?<![\p{L}\p{M}\p{N}_-])[A-Z]{2,6} \p{Lu}\p{L}{3,}(?![\p{L}\p{M}\p{N}_-])/gu
+
 // Learn from distinct locations within one edition. Preserve word endings to avoid inflection pairs.
 function editionVariants(lines) {
   const vocabulary = new Map(),
     variants = new Map()
   for (const { clean, line } of lines) {
-    for (const [word] of clean.matchAll(WORD)) {
-      if (word.length < 9 || word.length > 80 || !/^[\p{L}-]+$/u.test(word)) continue
+    for (const [word] of [...clean.matchAll(WORD), ...clean.matchAll(SPACED)]) {
+      if (word.length < 8 || word.length > 80 || !/^[\p{L} -]+$/u.test(word)) continue
       const key = word.toLowerCase()
       if (!vocabulary.has(key)) vocabulary.set(key, { word, line, locations: new Set() })
       vocabulary.get(key).locations.add(line.location)
     }
   }
   for (const [key, form] of vocabulary) {
-    if (form.locations.size < 3 || key.length < 10 || spellings.has(key)) continue
+    if (form.locations.size < 3 || key.includes(" ") || spellings.has(key)) continue
     function consider(candidate) {
       const count = vocabulary.get(candidate)?.locations.size
       if (!count || count > 2 || form.locations.size < 2.5 * count) return
       if (variants.has(candidate) && variants.get(candidate) !== form) variants.set(candidate, null)
       else variants.set(candidate, form)
     }
+    if (/^[A-Z]{2,6}-\p{Lu}\p{L}{3,}$/u.test(form.word)) consider(key.replace("-", " "))
+    if (key.length < 10) continue
+    // A lowercase continuation in German may simply mark a line break.
+    if (!key.includes("-")) {
+      for (let i = 3; i <= key.length - 4; i++) {
+        const split = key.slice(0, i) + "-" + key.slice(i)
+        const other = vocabulary.get(split)?.word
+        if (other && (/^\p{Lu}.*-\p{Lu}/u.test(other) || /^[a-z]+-[a-z]+$/u.test(other))) consider(split)
+      }
+    } else if (/^\p{Lu}\p{Ll}+-\p{Lu}\p{Ll}+$/u.test(form.word) || /^[a-z]+-[a-z]+$/u.test(form.word)) {
+      consider(key.replace("-", ""))
+    }
+    // Restrict internal edits to noun-like forms and technical compounds.
+    if (!/^\p{Lu}/u.test(form.word) && !/(?:tion|ment|ness|ity|ance|ence|ing)s?$/u.test(key)) continue
     const end = key.length - (key.length >= 15 || key.includes("-") ? 2 : 3)
     for (let i = 1; i < end; i++) {
       const prefix = key.slice(0, i),
@@ -390,7 +406,7 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
           note.line,
         )
     }
-    for (const hit of clean.matchAll(WORD)) {
+    for (const hit of [...clean.matchAll(WORD), ...clean.matchAll(SPACED)]) {
       const word = hit[0],
         key = word.toLowerCase()
       const frequent = learned.get(key)
@@ -413,6 +429,7 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
         )
         continue
       }
+      if (word.includes(" ")) continue
       let preferred = spellings.get(key),
         entry = null
       if (preferred && /^[a-z]/u.test(preferred) && /^[A-Z]/u.test(word))
