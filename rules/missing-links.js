@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 8,
+    version: 9,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -79,6 +79,11 @@ export function linkJob(task) {
   const parts = passages(task)
   return {
     ...task,
+    ...(task.forwarded && {
+      prompt:
+        task.prompt +
+        " Lies auch forwarded. Verweist das Ziel für den gesuchten Vorgang ausdrücklich weiter, zählt ein passender Beleg dort als Erfüllung. Verlange keine Wiederholung im Zwischenziel. Bei unvollständiger Weiterleitung ohne Beleg open. Belege für finding nur aus sources wählen. Begründe knapp in höchstens zwei Sätzen.",
+    }),
     sources: task.sources.map((source, i) => ({
       ...source,
       text: parts[i].map((p) => "[" + p.number + "] " + p.text).join("\n"),
@@ -87,7 +92,8 @@ export function linkJob(task) {
 }
 
 export function linkEvidence(task, answer) {
-  if (answer.verdict === "finding" && task.sources[1].incomplete) throw Error("Unvollständiges Verweisziel")
+  if (answer.verdict === "finding" && (task.sources[1].incomplete || task.forwarded?.incomplete))
+    throw Error("Unvollständiges Verweisziel")
   if (!answer.evidence || Object.keys(answer).length !== 3 || Object.keys(answer.evidence).length !== 3)
     throw Error("Ungültige Verweisantwort")
   const { quotes } = answer.evidence
@@ -97,6 +103,14 @@ export function linkEvidence(task, answer) {
   const originals = passages(task).map((parts, i) => {
     const part = parts.find((p) => p.number === quotes[i])
     if (!part) throw Error("Unbekannte Belegnummer")
+    // Keep a standalone regulatory heading with its immediately following provision.
+    if (i === 1 && /^(?:[A-Z]{1,6}\.)?[A-Z]\.\d{2,4}(?:\([a-z0-9]+\))*$/u.test(part.text)) {
+      const next = parts[parts.indexOf(part) + 1]
+      if (next && /\p{L}{4}/u.test(next.text)) {
+        const excerpt = part.text + "\n" + next.text
+        if (task.sources[i].text.includes(excerpt)) return excerpt
+      }
+    }
     return part.text
   })
   return { ...answer.evidence, quotes: originals }
