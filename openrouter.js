@@ -68,12 +68,24 @@ function limits({ headers, status }, error) {
   return { ...(retry && { retry }), ...(waitMs !== undefined && { waitMs }) }
 }
 
+export async function digest(text) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, "0")).join("")
+}
+
 export async function complete(body, key, signal, log, version) {
   if (!Number.isSafeInteger(version) || version < 1) throw Error("Ungültige Regelversion")
   if (!requestFits(body)) throw RangeError("Auftrag zu groß")
   const request = JSON.parse(body)
+  const requestKey = await digest(body)
   const timestamp = new Date().toISOString()
-  const entry = { timestamp, version, taskId: JSON.parse(request.messages[0].content).id, request }
+  const entry = {
+    timestamp,
+    version,
+    requestKey,
+    taskId: JSON.parse(request.messages[0].content).id,
+    request,
+  }
   const start = performance.now()
   const redact = (text) => text.replaceAll(key, "[redacted]")
   try {
@@ -95,6 +107,7 @@ export async function complete(body, key, signal, log, version) {
     const control = limits(response, entry.response?.error)
     if (!response.ok)
       return {
+        key: requestKey,
         taskId: entry.taskId,
         model: request.model,
         error: response.status,
@@ -107,6 +120,7 @@ export async function complete(body, key, signal, log, version) {
     const choice = choices?.[0]
     return {
       ...control,
+      key: requestKey,
       taskId: entry.taskId,
       id,
       usage,

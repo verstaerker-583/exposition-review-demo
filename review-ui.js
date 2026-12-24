@@ -4,6 +4,7 @@ import {
   requestInterval,
   fileStamp,
   complete,
+  digest,
   MAX_TOKENS,
   defaultModel,
   fetchModels,
@@ -45,10 +46,6 @@ import {
 export { loadLanguageLists, planDocument } from "./review.js"
 export const session = new Map()
 const logs = []
-async function digest(text) {
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
-  return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, "0")).join("")
-}
 const bodyFor = (model, task) => requestBody(model, task, responseFormat(task))
 export async function loadReview(doc, records, bases) {
   const tasks = taskIndex(doc.checks)
@@ -1004,7 +1001,7 @@ export function check({
             interval: requestInterval(model),
             async send({ task, plan }) {
               const body = bodyFor(model, task)
-              const hash = await digest(resultBasis(body, plan.quantities?.[task.id]))
+              const quantity = plan.quantities?.[task.id]
               if (!dialog.isConnected || !dialog.open) cancel()
               abort.signal.throwIfAborted()
               const reply = await complete(
@@ -1014,7 +1011,8 @@ export function check({
                 (line) => log.lines.push(line),
                 ruleVersion(task.rule),
               )
-              return { ...reply, key: hash }
+              if (quantity) reply.key = await digest(resultBasis(body, quantity))
+              return reply
             },
             save({ task, plan }, reply) {
               const result = modelResult(plan, task, reply)
