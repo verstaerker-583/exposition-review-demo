@@ -69,13 +69,15 @@ const DIMENSIONS = [
 
 import { RULES as RETENTION, compileRetention, retentionTasks } from "./rules/retention.js"
 import { RULES as REPORTING, reportingTasks } from "./rules/reporting.js"
+import { RULES as ARC, arcTasks } from "./rules/arc-extension.js"
 const modules = {
   conformity: {
-    rules: { ...RETENTION, ...REPORTING },
+    rules: { ...RETENTION, ...REPORTING, ...ARC },
     tasks(input, plan, terminology, regulations) {
       return [
         ...retentionTasks(input, regulations ? compileRetention(regulations, resolveMapping) : undefined),
         ...reportingTasks(input, regulations),
+        ...arcTasks(input, regulations),
       ]
     },
   },
