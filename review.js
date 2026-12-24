@@ -983,12 +983,15 @@ export function readProtocol(data, doc, input) {
 }
 
 // Human decisions change the queue, never the machine totals.
-export function selectChecks(doc, { edition, chapter, rule, status, model, group } = {}, rows, entries) {
+export function selectChecks(review, { edition, chapter, rule, status, model, group } = {}, rows, entries) {
   const { byId = new Map(), order } = entries ?? {}
-  const scope =
-    edition && edition !== doc.id
-      ? []
-      : filterChecks(doc, rows ?? prepareChecks(doc, true).rows, { chapter, rule })
+  const documents = review.documents.filter((doc) => !edition || doc.id === edition)
+  const scope = documents.flatMap((doc) =>
+    filterChecks(doc, rows?.filter((r) => r.doc === doc.id) ?? prepareChecks(doc, true).rows, {
+      chapter,
+      rule,
+    }),
+  )
   if (model) {
     for (const [i, row] of scope.entries()) {
       if (!row.direct && !row.pending && row.model !== model)
@@ -1010,11 +1013,12 @@ export function selectChecks(doc, { edition, chapter, rule, status, model, group
   const selected = new Set((retryRule ? scope : visible).map((r) => r.id))
   const local = [],
     requests = []
-  for (const pair of taskIndex(doc.checks).values()) {
-    if (!selected.has(pair.task.id)) continue
-    if (pair.task.verdict) local.push(pair)
-    else requests.push(pair)
-  }
+  for (const doc of documents)
+    for (const pair of taskIndex(doc.checks).values()) {
+      if (!selected.has(pair.task.id)) continue
+      if (pair.task.verdict) local.push(pair)
+      else requests.push({ doc, ...pair })
+    }
   const modelsByRule = new Map()
   for (const { rule, direct, model } of scope) {
     if (direct || !model) continue

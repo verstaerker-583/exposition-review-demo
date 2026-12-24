@@ -622,7 +622,7 @@ export function check({
       count,
       runLocal: localResults,
       modelsByRule,
-    } = selectChecks(doc, state, rows, entriesForDoc)
+    } = selectChecks(data, state, rows, entriesForDoc)
     controls.append(
       picker,
       chapters,
