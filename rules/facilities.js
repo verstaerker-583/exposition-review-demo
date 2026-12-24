@@ -1,12 +1,14 @@
+import { hasInaccessibleContent } from "./shared.js"
+
 export const RULES = {
   V04: {
-    version: 1,
+    version: 3,
     mode: "local",
     name: "Einrichtungen und Standorte",
     question:
       "Sind Einrichtungen beschrieben und ihren Standorten zugeordnet? Sind Instandhaltungsorte genannt?",
     explanation:
-      "CAO.A.025(a)(9) und CAO.A.095(a)(1). Geprüft werden ausdrückliche Zuordnungen in A.3 und C.5. Nur eindeutige Lücken in abgeschlossenen Verzeichnissen ergeben einen Befund. Externe Genehmigungen bleiben ungeprüft.",
+      "CAO.A.025(a)(9) und CAO.A.095(a)(1). Geprüft werden ausdrückliche Zuordnungen in A.3 und C.5. Ein leeres Feld wird nur in einem abgeschlossenen Verzeichnis mit auswertbaren Nachweisen beanstandet. Zugehörige Lagepläne und Verweise werden berücksichtigt. Externe Genehmigungen bleiben ungeprüft.",
   },
 }
 const address = /\b\d{4,5}\s+\p{Lu}\p{L}{2,}/u
@@ -27,7 +29,32 @@ const key = (l) => l.id.split(":").slice(0, 2).join(":")
 const heading = /^(?:einrichtung|betriebsstätte|bezeichnung|facility|name|tätigkeit|instandhaltungsarbeit)$/i
 
 function register(input, scope, add, came) {
-  const { lines, inaccessible } = input
+  const { lines, document } = input
+  const checks = new Map()
+  function accessible(section, maintenance) {
+    const roots = came
+      ? ["0.2"]
+      : maintenance
+        ? ["A.3", "A.4", "C.5"]
+        : section.startsWith("C.")
+          ? ["A.3", "C.5"]
+          : ["A.3"]
+    const id = roots.join("/")
+    if (!checks.has(id)) {
+      const linked = roots.some((root) =>
+        sectionLines(lines, root).some((l) =>
+          /\b(?:siehe|vgl|anhang|anlage|verweis|kapitel|abschnitt|seite|appendix|refer to|see also)\b|lagepl[aä]n|\b[A-Z]\.\d+\b/iu.test(
+            [l.title, l.context, l.text].join(" ").replace(/\b(?:CAO|CAMO)\.A\.\d+/gi, ""),
+          ),
+        ),
+      )
+      checks.set(
+        id,
+        !linked && !hasInaccessibleContent(input.source ?? document, { roots, imageKinds: ["facilityPlan"] }),
+      )
+    }
+    return checks.get(id)
+  }
   const approval = sectionLines(lines, "A.4").find(
     (l) =>
       /^die genehmigung umfasst (?:auch )?die instandhaltung\b/i.test(l.text) &&
@@ -64,7 +91,8 @@ function register(input, scope, add, came) {
           : address.test(value) || /^(?:flugplatz|flughafen|fluggelände|airport) \p{L}{3,}/iu.test(value)
       const isolated =
         closed &&
-        !inaccessible &&
+        blank &&
+        accessible(line.section, maintenance) &&
         !address.test(line.title + " " + intro.text + " " + name) &&
         !/\b(?:in|am|at|flugplatz|flughafen|airport)\b/i.test(name) &&
         !lines.some((l) => key(l) === key(line) && l.id.includes(":note")) &&
@@ -74,8 +102,7 @@ function register(input, scope, add, came) {
           ? "open"
           : explicit
             ? "clear"
-            : blank &&
-                isolated &&
+            : isolated &&
                 !(term === "facilities" && /werkstatt|büro|hangar|lager|workshop|office/i.test(name)) &&
                 !(term === "location" && address.test(line.text))
               ? "finding"

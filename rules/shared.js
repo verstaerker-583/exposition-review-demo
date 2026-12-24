@@ -67,19 +67,42 @@ export function expandDocument(document) {
   return { ...document, sections: document.sections.map(section) }
 }
 
-// An absence finding needs the entire manual to be accessible.
-export function hasInaccessibleContent(document) {
+// Only explicitly bounded checks may narrow the default whole-document search.
+export function hasInaccessibleContent(document, scope) {
   function restricted(value) {
     if (typeof value === "string") return value.includes("[field]")
     if (!value || typeof value !== "object") return false
     return (
       value.type === "flowchart" ||
+      (scope && value.type === "formLine") ||
       "role" in value ||
       "reviewStatus" in value ||
       Object.values(value).some(restricted)
     )
   }
-  return !!document.source?.imageReview?.length || restricted(document.sections)
+  const images = document.source?.imageReview ?? []
+  if (!scope) return images.length > 0 || restricted(document.sections)
+  const { roots, imageKinds = [] } = scope
+  if (!roots?.length) return true
+  const inside = (id) => roots.some((root) => id === root || id.startsWith(root + "."))
+  const ancestor = (id) => roots.some((root) => root.startsWith(id + "."))
+  const selected = new Set()
+  function visit(sections, within = false) {
+    for (const section of sections) {
+      const { id, children = [], ...content } = section
+      const include = within || inside(id)
+      if (include) selected.add(id)
+      if ((include || ancestor(id)) && (restricted(content) || content.references?.internal?.length))
+        return true
+      if (visit(children, include)) return true
+    }
+    return false
+  }
+  if (visit(document.sections) || !selected.size) return true
+  return images.some(
+    ({ section, kind }) =>
+      !section || selected.has(section) || inside(section) || ancestor(section) || imageKinds.includes(kind),
+  )
 }
 
 function inventory(sections) {
