@@ -16,15 +16,43 @@ export function requestBody(model, job, format) {
   return JSON.stringify({
     model,
     temperature: 0,
-    max_tokens: MAX_TOKENS,
+    max_completion_tokens: MAX_TOKENS,
     reasoning: { enabled: false },
     response_format: format,
     provider: {
       data_collection: "deny",
       require_parameters: true,
-      ...(model === defaultModel && { max_price: { prompt: 0.4, completion: 4 } }),
     },
     messages: [{ role: "user", content: JSON.stringify(job) }],
+  })
+}
+
+export function supportsReview({ id, supported_parameters: parameters = [], reasoning, pricing }) {
+  return (
+    typeof id === "string" &&
+    !id.endsWith(":batch") &&
+    !reasoning?.mandatory &&
+    ["structured_outputs", "response_format", "temperature", "reasoning"].every((p) =>
+      parameters.includes(p),
+    ) &&
+    (parameters.includes("max_tokens") || parameters.includes("max_completion_tokens")) &&
+    [pricing?.prompt, pricing?.completion, pricing?.request ?? 0].every(
+      (p) => p != null && Number.isFinite(+p) && +p >= 0,
+    )
+  )
+}
+
+// Routing and transport options do not define the model task.
+export function requestBasis(body, quantity) {
+  const { model, messages, response_format, temperature, reasoning, max_completion_tokens } = JSON.parse(body)
+  return JSON.stringify({
+    model,
+    messages,
+    format: response_format,
+    temperature,
+    reasoning,
+    tokenLimit: max_completion_tokens,
+    quantity,
   })
 }
 
@@ -81,7 +109,7 @@ export async function complete(body, key, signal, log, version) {
   if (!Number.isSafeInteger(version) || version < 1) throw Error("Ungültige Regelversion")
   if (!requestFits(body)) throw RangeError("Auftrag zu groß")
   const request = JSON.parse(body)
-  const requestKey = await digest(body)
+  const requestKey = await digest(requestBasis(body))
   const timestamp = new Date().toISOString()
   const entry = {
     timestamp,
@@ -108,13 +136,18 @@ export async function complete(body, key, signal, log, version) {
     } catch (e) {
       if (response.ok) throw e
     }
-    const control = limits(response, entry.response?.error)
+    const error = entry.response?.error ?? entry.response?.choices?.[0]?.error
+    const type = error?.metadata?.error_type
+    const errorType = typeof type === "string" && /^[a-z0-9_]{1,80}$/.test(type) ? type : undefined
+    if (errorType) entry.errorType = errorType
+    const control = limits(response, error)
     if (!response.ok)
       return {
         key: requestKey,
         taskId: entry.taskId,
         model: request.model,
         error: response.status,
+        errorType,
         timestamp,
         version,
         ...control,
@@ -122,7 +155,7 @@ export async function complete(body, key, signal, log, version) {
     const { id, usage, model, provider, choices } = entry.response
     if (!model && entry.response.error) {
       const code = entry.response.error.code
-      throw Error(Number.isInteger(code) ? "OpenRouter-Fehler " + code : "OpenRouter-Fehler")
+      throw Error(["OpenRouter-Fehler", Number.isInteger(code) && code, errorType].filter(Boolean).join(" "))
     }
     if (model !== request.model) throw Error("Unerwartetes Antwortmodell")
     const choice = choices?.[0]
@@ -134,7 +167,8 @@ export async function complete(body, key, signal, log, version) {
       usage,
       model,
       provider,
-      finish: entry.response.error || choice?.error ? "error" : choice?.finish_reason,
+      errorType,
+      finish: error ? "error" : choice?.finish_reason,
       content: choice?.message?.content,
       timestamp,
       version,

@@ -9,6 +9,8 @@ import {
   defaultModel,
   fetchModels,
   requestBody,
+  requestBasis,
+  supportsReview,
 } from "./openrouter.js"
 import {
   ruleDefinitions,
@@ -33,7 +35,6 @@ import {
   rowsBySection,
   responseFormat,
   modelResult,
-  resultBasis,
   usableModelResult,
   flatten,
   ratings,
@@ -56,7 +57,7 @@ export async function loadReview(doc, records, bases) {
         return [
           id,
           task && !task.verdict
-            ? await digest(resultBasis(bodyFor(model, task), plan.quantities?.[id]))
+            ? await digest(requestBasis(bodyFor(model, task), plan.quantities?.[id]))
             : null,
         ]
       }),
@@ -931,13 +932,7 @@ export function check({
       try {
         const response = await fetchModels(abort.signal)
         if (!response.ok) throw Error()
-        const models = (await response.json()).data.filter(
-          (m) =>
-            m.supported_parameters?.includes("structured_outputs") &&
-            [m.pricing.prompt, m.pricing.completion, m.pricing.request ?? 0].every(
-              (p) => p != null && Number.isFinite(+p) && +p >= 0,
-            ),
-        )
+        const models = (await response.json()).data.filter(supportsReview)
         const size = requests.reduce(
           (n, j) => n + JSON.stringify(j.task).length + JSON.stringify(responseFormat(j.task)).length,
           0,
@@ -1019,7 +1014,7 @@ export function check({
                 (line) => log.lines.push(line),
                 ruleVersion(task.rule),
               )
-              if (quantity) reply.key = await digest(resultBasis(body, quantity))
+              if (quantity) reply.key = await digest(requestBasis(body, quantity))
               return reply
             },
             save({ task, plan }, reply) {

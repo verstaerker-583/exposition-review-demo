@@ -451,7 +451,6 @@ function matchesEvidence(task, base, row) {
 
 const isModel = (model) =>
   typeof model === "string" && !["local", "JavaScript"].includes(model) && /^\S+$/.test(model)
-export const resultBasis = (body, quantity) => (quantity ? JSON.stringify([body, quantity]) : body)
 export const usableModelResult = (result) => result.resultClass !== "failed"
 
 const utc = (value) =>

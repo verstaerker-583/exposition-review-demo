@@ -45,11 +45,12 @@ export async function runJobs(
       successes = 0
       spacing = Math.max(250, Math.min(30000, spacing * 2))
       const delay = reply.waitMs ?? 1000 * 2 ** attempt
-      if (attempt >= 2 || delay > MAX_WAIT_MS) throw Error("Anbieter vorübergehend nicht verfügbar")
+      if (attempt >= 2 || delay > MAX_WAIT_MS)
+        throw Error(reply.errorType ?? "Anbieter vorübergehend nicht verfügbar")
       next = Math.max(next, Date.now() + delay + Math.random() * 250)
       return true
     }
-    if (reply.error) throw Error("HTTP " + reply.error)
+    if (reply.error) throw Error(["HTTP", reply.error, reply.errorType].filter(Boolean).join(" "))
     const usable = save(job, reply)
     if (reply.waitMs) next = reply.waitMs > MAX_WAIT_MS ? Infinity : Math.max(next, Date.now() + reply.waitMs)
     if (!usable) {
