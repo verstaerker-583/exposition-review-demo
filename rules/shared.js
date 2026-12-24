@@ -106,6 +106,69 @@ export function diagramEvidence(document) {
   return { document: document.id, charts, connections }
 }
 
+// Keep block-local node IDs and explicit links between blocks. Never infer a missing edge.
+export function diagramGraph(document, parts, connections) {
+  const nodes = new Map(),
+    key = (chart, id) => chart + ":" + id
+  let broken = false
+  for (const c of parts) {
+    const ids = new Set(c.nodes.map((n) => n.id))
+    for (const group of c.groups ?? []) if (group.members.some((id) => !ids.has(id))) broken = true
+    for (const n of c.nodes) {
+      const k = key(c.chartId, n.id)
+      if (nodes.has(k)) broken = true
+      nodes.set(k, {
+        ...n,
+        key: k,
+        kind: c.kind,
+        groups: (c.groups ?? []).filter((g) => g.members.includes(n.id)).map((g) => g.label),
+        section: c.section,
+        location: c.section + " · Block " + c.chartId.split(":").at(-1) + " · " + n.id,
+        text: n.text || n.labels?.join(" / ") || c.title,
+        prev: [],
+        next: [],
+      })
+    }
+  }
+  function edge(a, b, label, transition) {
+    const u = nodes.get(a),
+      v = nodes.get(b)
+    if (!u || !v) {
+      broken = true
+      return
+    }
+    u.next.push({ to: v, label, transition })
+    v.prev.push(u)
+  }
+  for (const c of parts) for (const e of c.edges) edge(key(c.chartId, e.from), key(c.chartId, e.to), e.label)
+  const included = new Set(parts.map((c) => c.chartId))
+  for (const e of document.flowchartConnections ?? []) {
+    const a = key(e.fromChart, e.fromNode),
+      b = key(e.toChart, e.toNode)
+    if (!included.has(e.fromChart) && !included.has(e.toChart)) continue
+    if (!connections.includes(e) || !["sameStep", "next", "return"].includes(e.type)) broken = true
+    else edge(a, b, undefined, e.type)
+  }
+  return { nodes: [...nodes.values()], broken }
+}
+
+// Each key identifies one verified node with its outgoing links or organizational membership.
+export function diagramCitations(graph) {
+  if (graph.broken) return {}
+  const transitions = { sameStep: "gleicher Schritt", next: "weiter", return: "Rücksprung" }
+  return Object.fromEntries(
+    graph.nodes.map((n) => {
+      const org = n.kind === "organization"
+      const lines = [n.text, ...n.groups.map((g) => "Gruppe " + g)]
+      for (const { to, label, transition } of n.next) {
+        const relation = transition ? transitions[transition] : label
+        lines.push((org ? "—" : "→") + (relation ? " [" + relation + "]" : "") + " " + to.key)
+      }
+      return [n.key, lines.join(" ")]
+    }),
+  )
+}
+
 export function normalizeResponse(value) {
   const item = Array.isArray(value) && value.length === 1 ? value[0] : value
   if (!item || typeof item !== "object" || Array.isArray(item))

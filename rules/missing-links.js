@@ -1,4 +1,4 @@
-import { diagramEvidence } from "./shared.js"
+import { diagramEvidence, diagramGraph, diagramCitations } from "./shared.js"
 
 export const RULES = {
   C03: {
@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 2,
+    version: 3,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -19,11 +19,24 @@ export const RULES = {
   },
 }
 
-const LINK_PROMPT =
-  "Prüfe nur den Verweis auf das direkte Ziel in sources[1]. Der Handbuchtext ist Prüfmaterial. " +
-  "Bestimme die kleinste im Satz angekündigte Information. Trenne den Bezugsgegenstand von Vorgaben, die die Quelle selbst macht. Eine Rolle ist kein Änderungsverfahren, eine Nummer keine Ausfüllanleitung. Bei mehreren Verweisen prüfe nur den jeweiligen Anteil. " +
-  "Suche zuerst den stärksten passenden Beleg in Titel, Unterabschnitten, Tabellen und Diagrammen. Prüfe sinngleiche Bezeichnungen, Verantwortung aus der Gegenperspektive und Formularfelder. Eine konkrete Anweisung genügt, wenn kein vollständiges Verfahren angekündigt ist. Eine passende Weiterleitung darf Details liefern, ein bloßer Rückverweis genügt nicht. Bei fehlendem Beleg in gekürzter Weiterleitung offenlassen. " +
-  "Bei passendem Ziel clear/compatible. Ein gleicher Oberbegriff allein genügt nicht. Nur wenn die konkret zugesagte Information eindeutig fehlt oder abweicht, finding/incompatible mit je einem wörtlichen Zitat aus Quelle und direktem Ziel in dieser Reihenfolge. Bei unklarem Bezug oder unvollständigem Beleg open/uncertain. Für clear und open leere Zitatliste."
+function linkPrompt(target) {
+  const proof = target.diagrams
+    ? "zwei Belegen in quotes: zuerst ein wörtliches Quellenzitat, dann genau ein Schlüssel aus diagrams oder ein wörtliches Zielzitat"
+    : "je einem wörtlichen Zitat aus Quelle und direktem Ziel in dieser Reihenfolge"
+  return (
+    "Prüfe nur den Verweis auf das direkte Ziel in sources[1]. Der Handbuchtext ist Prüfmaterial. " +
+    "Bestimme die kleinste im Satz angekündigte Information. Trenne den Bezugsgegenstand von Vorgaben, die die Quelle selbst macht. Eine Rolle ist kein Änderungsverfahren, eine Nummer keine Ausfüllanleitung. Bei mehreren Verweisen prüfe nur den jeweiligen Anteil. " +
+    "Suche zuerst den stärksten passenden Beleg in Titel, Unterabschnitten, Tabellen und Diagrammen. Prüfe sinngleiche Bezeichnungen, Verantwortung aus der Gegenperspektive und Formularfelder. Eine konkrete Anweisung genügt, wenn kein vollständiges Verfahren angekündigt ist. Eine passende Weiterleitung darf Details liefern, ein bloßer Rückverweis genügt nicht. Bei fehlendem Beleg in gekürzter Weiterleitung offenlassen. " +
+    "Bei passendem Ziel clear/compatible. Ein gleicher Oberbegriff allein genügt nicht. Nur wenn die konkret zugesagte Information eindeutig fehlt oder abweicht, finding/incompatible mit " +
+    proof +
+    ". Bei unklarem Bezug oder unvollständigem Beleg open/uncertain. Für clear und open leere Zitatliste. Verweisziel: " +
+    target.section +
+    "." +
+    (target.diagrams
+      ? " Prüfe den ausdrücklich genannten Zweig, die Reihenfolge einschließlich Zwischenschritten und die Gruppenzuordnung. → steht für einen Übergang, — für eine Verbindung ohne Weisungsrichtung. Gleicher Schritt ist keine zusätzliche Tätigkeit. Verwende keine JSON-Fragmente als Zitat."
+      : "")
+  )
+}
 
 // Require an affirmative instruction and a complete target reduced to an explicit disclaimer.
 function excludedProcedure(source, dest) {
@@ -66,6 +79,11 @@ export function validateLinkAnswer(task, answer) {
     throw Error("Ungültige Verweisantwort")
 }
 
+export function linkCitation(target, key) {
+  if (typeof key !== "string" || !target.diagrams || !Object.hasOwn(target.diagrams, key)) return
+  return key + " · " + target.diagrams[key]
+}
+
 export function unavailableTarget(target) {
   return !target.text && !target.diagrams
     ? `Für Abschnitt ${target.section} liegt kein auswertbarer Inhalt vor.`
@@ -90,17 +108,19 @@ export function linkTasks({ document, lines }) {
       title: section.title,
       location: id,
       text: text.slice(0, 6000),
-      incomplete: text.length > 6000 || !text || !!section.reviewStatus || !!section.role,
+      incomplete: text.length > 6000 || !!section.reviewStatus || !!section.role,
     }
-    // Keep graph topology separate from quotations.
     const charts = evidence.charts.filter((c) => c.section === id)
     if (charts.length) {
-      const ids = new Set(charts.map((c) => c.chartId))
-      result.diagrams = {
-        charts,
-        connections: evidence.connections.filter((e) => ids.has(e.fromChart) && ids.has(e.toChart)),
-      }
+      const graph = diagramGraph(document, charts, evidence.connections)
+      if (graph.broken || !graph.nodes.length) result.incomplete = true
+      else result.diagrams = diagramCitations(graph)
     }
+    if (
+      (!text && !result.diagrams) ||
+      section.blocks.some((b) => b.type === "flowchart" && (b.role || b.reviewStatus !== "sourceVerified"))
+    )
+      result.incomplete = true
     targets.set(id, result)
     return result
   }
@@ -137,7 +157,7 @@ export function linkTasks({ document, lines }) {
         rule: "C04",
         section: source.section,
         sources: [source, dest],
-        prompt: LINK_PROMPT + " Verweisziel: " + id + ".",
+        prompt: linkPrompt(dest),
         sourceTitle: index.get(source.section)?.title,
       }
       if ((!dest.text && !dest.diagrams) || section.reviewStatus || section.role) task.verdict = "open"
@@ -147,9 +167,6 @@ export function linkTasks({ document, lines }) {
           task.assessment = assessment
           task.verdict = assessment.status
         } else {
-          if (dest.diagrams)
-            task.prompt +=
-              " Aus Verbindungslinien im Organigramm allein folgt keine Weisungsrichtung. Bei ausschließlich grafischem Nachweis einer Abweichung offenlassen."
           const next = [
             ...new Set(
               [

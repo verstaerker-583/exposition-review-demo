@@ -1,4 +1,4 @@
-import { diagramEvidence, cellText, passages, classify } from "./shared.js"
+import { diagramEvidence, diagramGraph, cellText, passages, classify } from "./shared.js"
 
 export const RULES = {
   H03: {
@@ -41,44 +41,8 @@ function processPaths({ document, lines: context }, tasks) {
   scan(document.sections)
   for (const section of new Set([...processes.map((c) => c.section), ...unavailable])) {
     const parts = processes.filter((c) => c.section === section)
-    const nodes = new Map(),
-      key = (chart, id) => chart + ":" + id
     const id = document.id + "/H03/" + section
-    let broken = unavailable.has(section)
-    for (const c of parts)
-      for (const n of c.nodes) {
-        const k = key(c.chartId, n.id)
-        if (nodes.has(k)) broken = true
-        nodes.set(k, {
-          ...n,
-          key: k,
-          section,
-          location: section + " · Block " + c.chartId.split(":").at(-1) + " · " + n.id,
-          text: n.text || n.labels?.join(" / ") || c.title,
-          prev: [],
-          next: [],
-        })
-      }
-    function edge(a, b, label) {
-      const u = nodes.get(a),
-        v = nodes.get(b)
-      if (!u || !v) {
-        broken = true
-        return
-      }
-      u.next.push({ to: v, label })
-      v.prev.push(u)
-    }
-    for (const c of parts)
-      for (const e of c.edges) edge(key(c.chartId, e.from), key(c.chartId, e.to), e.label)
-    for (const e of document.flowchartConnections ?? []) {
-      const a = key(e.fromChart, e.fromNode),
-        b = key(e.toChart, e.toNode)
-      if (!nodes.has(a) && !nodes.has(b)) continue
-      if (!connections.includes(e) || !["sameStep", "next", "return"].includes(e.type)) broken = true
-      else edge(a, b)
-    }
-    const all = [...nodes.values()]
+    const { nodes: all, broken } = diagramGraph(document, parts, connections)
     const cite = ({ section, location, text }) => ({ section, location, text })
     function record(status, reason, refs) {
       const sources = refs
@@ -98,7 +62,7 @@ function processPaths({ document, lines: context }, tasks) {
         },
       })
     }
-    if (broken || !all.length) {
+    if (unavailable.has(section) || broken || !all.length) {
       record(
         "technical",
         "Diagrammfreigabe, Knoten oder Seitenanschluss nicht eindeutig auswertbar.",

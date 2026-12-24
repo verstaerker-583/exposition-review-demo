@@ -21,6 +21,7 @@ import {
   RULES as LINKS,
   linkTasks,
   validateLinkAnswer,
+  linkCitation,
   missingTarget,
   LINK_REASON,
   unavailableTarget,
@@ -342,19 +343,29 @@ export function evaluateResponses({ plan, responses }) {
     if (verdict === "finding") {
       if (task.sources) {
         const { quotes, reason } = evidence ?? {}
+        const graph = task.rule === "C04" && linkCitation(task.sources[1], quotes?.[1])
         if (
           !Array.isArray(quotes) ||
           quotes.length !== 2 ||
           typeof reason !== "string" ||
           !reason.trim() ||
-          quotes.some((q, i) => typeof q !== "string" || !q.trim() || !task.sources[i].text.includes(q)) ||
+          quotes.some(
+            (q, i) =>
+              typeof q !== "string" ||
+              !q.trim() ||
+              (!(i === 1 && graph) && !task.sources[i].text.includes(q)),
+          ) ||
           quotes[0].trim() === quotes[1].trim()
         )
           throw new Error("Zwei unterschiedliche Originalzitate und Begründung erforderlich")
         findings.push({
           rule: task.rule,
-          reason,
-          sources: task.sources.map(({ section, location }, i) => ({ section, location, quote: quotes[i] })),
+          reason: graph ? reason + " Diagrammbeleg " + graph : reason,
+          sources: task.sources.map(({ section, location }, i) => ({
+            section,
+            location,
+            quote: i === 1 && graph ? graph : quotes[i],
+          })),
         })
         checked.add(taskId)
         continue
@@ -706,7 +717,18 @@ function excerpts(tasks, r) {
     task.sources ??
     r.sources ??
     task.assessment?.sources ?? [task.source]
-  const list = sources.filter((s) => s && (s.text || s.quote))
+  const list = sources
+    .map((s) =>
+      s?.diagrams
+        ? {
+            ...s,
+            text: [s.text, ...Object.keys(s.diagrams).map((key) => linkCitation(s, key))]
+              .filter(Boolean)
+              .join("\n"),
+          }
+        : s,
+    )
+    .filter((s) => s && (s.text || s.quote))
   if (["H02", "S03"].includes(r.rule) && r.target && !list.some((s) => s.location === r.target)) {
     const proof = task.parts?.find((p) => p.location === r.target)
     if (proof) list.push(proof)
