@@ -40,8 +40,7 @@ export function fileStamp(time = new Date()) {
     .replace(/[-:]/g, "")
 }
 
-// OpenRouter uses seconds for Retry-After, epoch milliseconds for Reset,
-// and durations for organization capacity limits.
+// Reset uses epoch milliseconds. Organization capacity limits use durations.
 function limits({ headers, status }, error) {
   const retryAfter = headers.get("retry-after")
   const retry =
@@ -52,10 +51,15 @@ function limits({ headers, status }, error) {
         error?.metadata?.limit_source === "openrouter_in_flight_budget" &&
         retryAfter !== null))
   let waitMs
-  if (retry && retryAfter !== null && Number.isFinite(+retryAfter) && +retryAfter >= 0)
-    waitMs = +retryAfter * 1000
-  else if (retry && +headers.get("x-ratelimit-reset") > Date.now())
-    waitMs = +headers.get("x-ratelimit-reset") - Date.now()
+  const now = Date.now()
+  if (retry && retryAfter) {
+    const delay = /^\d+(\.\d+)?$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - now
+    if (Number.isFinite(delay)) waitMs = Math.max(0, delay)
+  }
+  if (headers.get("x-ratelimit-remaining") === "0" || (retry && waitMs === undefined)) {
+    const delay = Number(headers.get("x-ratelimit-reset")) - now
+    if (delay > 0) waitMs = Math.max(waitMs ?? 0, delay)
+  }
   for (const unit of ["requests", "tokens"]) {
     if (headers.get("x-ratelimit-remaining-" + unit) !== "0") continue
     const reset = headers.get("x-ratelimit-reset-" + unit) ?? ""
@@ -116,6 +120,10 @@ export async function complete(body, key, signal, log, version) {
         ...control,
       }
     const { id, usage, model, provider, choices } = entry.response
+    if (!model && entry.response.error) {
+      const code = entry.response.error.code
+      throw Error(Number.isInteger(code) ? "OpenRouter-Fehler " + code : "OpenRouter-Fehler")
+    }
     if (model !== request.model) throw Error("Unerwartetes Antwortmodell")
     const choice = choices?.[0]
     return {
