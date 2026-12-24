@@ -1,3 +1,70 @@
+import {
+  complete,
+  defaultModel,
+  digest,
+  requestBasis,
+  requestBody,
+  requestFits,
+  requestInterval,
+} from "./openrouter.js"
+
+// Masked quantities stay local. Only job and format enter the provider request.
+export const modelJob = (engine, job, quantity) => ({
+  job,
+  format: engine.responseFormat(job),
+  ...(quantity && { quantity }),
+})
+
+export function jobResult(engine, { job, quantity }, reply) {
+  const plan = {
+    subdimension: engine.ruleSubdimension(job.rule),
+    rules: [job.rule],
+    ...(quantity && { quantities: { [job.id]: quantity } }),
+  }
+  return engine.modelResult(plan, job, reply)
+}
+
+export const bodyFor = ({ job, format }, model) => requestBody(model, job, format)
+export const resultKey = (item, model = defaultModel, hash = digest) =>
+  hash(requestBasis(bodyFor(item, model), item.quantity))
+
+export function prepareModel(jobs, model) {
+  const items = jobs.map((item) => ({ ...item, body: bodyFor(item, model) }))
+  if (items.some((item) => !requestFits(item.body))) throw Error("Mindestens ein Prüfauftrag ist zu groß.")
+  return { items, model }
+}
+
+export function modelError(error) {
+  if (error.name === "TimeoutError") return "Zeitüberschreitung"
+  if (error.name === "AbortError") return "Abgebrochen"
+  if (error instanceof TypeError) return "Verbindungsfehler"
+  if (error instanceof SyntaxError) return "Ungültige Anbieterantwort"
+  return error.message
+}
+
+export function reportedCost(reply) {
+  const cost = reply.usage?.cost
+  return Number.isFinite(cost) && cost >= 0 ? cost : null
+}
+
+export function runModel(engine, { items, model }, { key, log, save, signal, stats, capacity }) {
+  return runJobs(items, {
+    signal,
+    stats,
+    capacity,
+    interval: requestInterval(model),
+    send: ({ body, job }) => complete(body, key, signal, log, engine.ruleVersion(job.rule)),
+    async save(item, reply, stop) {
+      const result = jobResult(engine, item, reply)
+      const cost = reportedCost(reply)
+      if (cost === null) stop(Error("Kostenangabe fehlt"))
+      const key = item.quantity ? await resultKey(item, model) : reply.key
+      save({ ...result, model, key, timestamp: reply.timestamp }, reply, cost)
+      return engine.usableModelResult(result)
+    },
+  })
+}
+
 // One queue per run. A provider can defer the queue without retrying a completed task.
 function wait(ms, signal) {
   return new Promise((resolve, reject) => {
@@ -30,6 +97,9 @@ export async function runJobs(
   let next = 0,
     spacing = interval,
     stopped
+  function stop(error) {
+    stopped ??= error
+  }
   async function process(job, attempt) {
     const sent = performance.now()
     stats.attempts++
@@ -51,7 +121,7 @@ export async function runJobs(
       return true
     }
     if (reply.error) throw Error(["HTTP", reply.error, reply.errorType].filter(Boolean).join(" "))
-    const usable = save(job, reply)
+    const usable = await save(job, reply, stop)
     if (reply.waitMs) next = reply.waitMs > MAX_WAIT_MS ? Infinity : Math.max(next, Date.now() + reply.waitMs)
     if (!usable) {
       successes = 0
@@ -86,9 +156,7 @@ export async function runJobs(
         .then((retry) => {
           if (retry && !stopped) queue.push({ ...item, attempt: item.attempt + 1 })
         })
-        .catch((error) => {
-          stopped ??= error
-        })
+        .catch(stop)
         .finally(() => active.delete(work))
       active.add(work)
     }

@@ -1,20 +1,8 @@
-import { runJobs } from "./model-client.js"
-import {
-  requestFits,
-  requestInterval,
-  fileStamp,
-  complete,
-  digest,
-  MAX_TOKENS,
-  defaultModel,
-  fetchModels,
-  requestBody,
-  requestBasis,
-  supportsReview,
-} from "./openrouter.js"
+import * as engine from "./review.js"
+import { modelJob, resultKey, prepareModel, runModel, modelError } from "./model-client.js"
+import { fileStamp, digest, MAX_TOKENS, defaultModel, fetchModels, supportsReview } from "./openrouter.js"
 import {
   ruleDefinitions,
-  ruleVersion,
   importModelResults,
   exportModelResults,
   taskIndex,
@@ -33,9 +21,6 @@ import {
   defaultResult,
   rowsByRule,
   rowsBySection,
-  responseFormat,
-  modelResult,
-  usableModelResult,
   flatten,
   ratings,
   reviewEntries,
@@ -47,7 +32,6 @@ import {
 export { loadLanguageLists, planDocument } from "./review.js"
 export const session = new Map()
 const logs = []
-const bodyFor = (model, task) => requestBody(model, task, responseFormat(task))
 export async function loadReview(doc, records, bases) {
   const tasks = taskIndex(doc.checks)
   const keys = new Map(
@@ -57,7 +41,7 @@ export async function loadReview(doc, records, bases) {
         return [
           id,
           task && !task.verdict
-            ? await digest(requestBasis(bodyFor(model, task), plan.quantities?.[id]))
+            ? await resultKey(modelJob(engine, task, plan.quantities?.[id]), model)
             : null,
         ]
       }),
@@ -929,21 +913,25 @@ export function check({
         start,
         stop,
       )
+      let batch
       try {
         const response = await fetchModels(abort.signal)
         if (!response.ok) throw Error()
         const models = (await response.json()).data.filter(supportsReview)
-        const size = requests.reduce(
-          (n, j) => n + JSON.stringify(j.task).length + JSON.stringify(responseFormat(j.task)).length,
+        const items = requests.map(({ task, plan }) => modelJob(engine, task, plan.quantities?.[task.id]))
+        const size = items.reduce(
+          (n, j) => n + JSON.stringify(j.job).length + JSON.stringify(j.format).length,
           0,
         )
         function estimate(id) {
           model = id
           const p = models.find((m) => m.id === id)?.pricing
           start.disabled = !p
-          if (p && requests.some(({ task }) => !requestFits(bodyFor(id, task)))) {
+          try {
+            batch = p && prepareModel(items, id)
+          } catch (error) {
             start.disabled = true
-            price.textContent = "Mindestens ein Prüfauftrag ist zu groß."
+            price.textContent = modelError(error)
             return
           }
           start.classList.toggle("paid", !!p && (+p.prompt > 0 || +p.completion > 0 || +p.request > 0))
@@ -999,44 +987,27 @@ export function check({
         }
         showProgress()
         try {
-          await runJobs(requests, {
+          await runModel(engine, batch, {
+            key: token,
             signal: abort.signal,
-            interval: requestInterval(model),
-            async send({ task, plan }) {
-              const body = bodyFor(model, task)
-              const quantity = plan.quantities?.[task.id]
-              if (!dialog.isConnected || !dialog.open) cancel()
-              abort.signal.throwIfAborted()
-              const reply = await complete(
-                body,
-                token,
-                abort.signal,
-                (line) => log.lines.push(line),
-                ruleVersion(task.rule),
-              )
-              if (quantity) reply.key = await digest(requestBasis(body, quantity))
-              return reply
-            },
-            save({ task, plan }, reply) {
-              const result = modelResult(plan, task, reply)
-              session.set(task.id, {
-                ...result,
-                scope: plan.subdimension,
-                model,
-                key: reply.key,
-                timestamp: reply.timestamp,
-                checkedAt: reply.timestamp,
-              })
+            log: (line) => log.lines.push(line),
+            save(result) {
+              session.set(result.id, result)
               updated = true
               done++
               showProgress()
-              return usableModelResult(result)
             },
           })
-        } catch {
+        } catch (error) {
           if (dialog.open) {
             dialog.close(
-              "KI-Prüfung gestoppt. " + done + " von " + requests.length + " Antworten verarbeitet.",
+              "KI-Prüfung gestoppt. " +
+                modelError(error) +
+                ". " +
+                done +
+                " von " +
+                requests.length +
+                " Antworten verarbeitet.",
             )
           }
           return
