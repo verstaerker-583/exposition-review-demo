@@ -11,7 +11,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 4,
+    version: 5,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -215,9 +215,25 @@ function choices(task) {
 }
 
 const relations = ["before", "next", "yes", "no", "member", "mention", "unknown"]
+// Select the extraction task from the wording and node types, never from edges or their labels.
+function conditionalClaim(task) {
+  const decisions = task.graph.filter((n) => n.type === "decision")
+  if (!decisions.length) return
+  const text = task.sources[0].text
+  if (!/\b(?:wenn|falls|sofern|sobald|bei|ohne)\b|^(?:liegt|fehlt|ist)\s+[^,]+,/iu.test(text)) return
+  return decisions.map((n) => n.number)
+}
 export function claimFields(task) {
-  const number = { type: "integer", enum: [0, ...choices(task).map((c) => c.number)] }
-  return { relation: { type: "string", enum: relations }, first: number, second: number }
+  const decisions = conditionalClaim(task)
+  const number = (values) => ({ type: "integer", enum: [0, ...values] })
+  const all = number(choices(task).map((c) => c.number))
+  return {
+    relation: { type: "string", enum: decisions ? ["yes", "no", "unknown"] : relations },
+    first: decisions ? number(decisions) : all,
+    second: decisions
+      ? number(task.graph.filter((n) => !decisions.includes(n.number)).map((n) => n.number))
+      : all,
+  }
 }
 
 export function claimJob(task) {
@@ -227,8 +243,9 @@ export function claimJob(task) {
     source: task.sources[0].text,
     target: task.sources[1].section,
     choices: choices(task),
-    prompt:
-      "Extrahiere ausschließlich die im Quelltext behauptete Beziehung für das genannte Ziel. Die Liste ist ungeordnet. Verwende die Nummern sinngleicher Einträge. before: first geschieht vor second, unabhängig von der Satzreihenfolge. next: first unmittelbar vor second, ohne Zwischenschritt. Bei einer Bedingung ist first die Entscheidungsfrage, second die behauptete Handlung. yes wenn die Bedingung die Frage bejaht, no wenn sie sie verneint (auch bei fehlender Voraussetzung). Beachte genaue Grenzwerte. member: first ist die Funktion, second die ausdrücklich genannte Gruppe. mention nur bei reinem Verweis auf eine benannte Rolle oder einen Schritt, first ist deren Nummer, second ist 0. Bei unklarer Zuordnung unknown und zweimal 0. Keine Bewertung des Diagramms.",
+    prompt: conditionalClaim(task)
+      ? "Ordne die Aussage im Quelltext einer Entscheidungsfrage (first) und der für diesen Fall genannten Handlung (second) zu. Verwende deren Nummern. Antworte mit yes, wenn die Bedingung die Frage bejaht, und no, wenn sie sie verneint. Eine fehlende Voraussetzung verneint die Frage nach ihrem Vorliegen. Eine Verneinung in der Handlung ändert die Bedingung nicht. Bei fehlender eindeutiger Zuordnung unknown und zweimal 0. Bewerte das Diagramm nicht."
+      : "Extrahiere ausschließlich die im Quelltext behauptete Beziehung für das genannte Ziel. Die Liste ist ungeordnet. Verwende die Nummern sinngleicher Einträge. before: first geschieht vor second, unabhängig von der Satzreihenfolge. next: first unmittelbar vor second, ohne Zwischenschritt. Auch direkt vor oder direkt nach verlangt next. Bei einer Bedingung ist first die Entscheidungsfrage, second die behauptete Handlung. yes wenn die Bedingung die Frage bejaht, no wenn sie sie verneint (auch bei fehlender Voraussetzung). Beachte genaue Grenzwerte. member: first ist die Funktion, second die ausdrücklich genannte Gruppe. mention nur bei reinem Verweis auf eine benannte Rolle oder einen Schritt, first ist deren Nummer, second ist 0. Bei unklarer Zuordnung unknown und zweimal 0. Keine Bewertung des Diagramms.",
   }
 }
 
@@ -249,10 +266,12 @@ export function evaluateClaim(task, answer) {
   const a = graph[first - 1],
     b = graph[second - 1]
   const group = choices(task)[second - 1]
+  const fields = claimFields(task)
   if (
     Object.keys(answer).length !== 4 ||
-    !relations.includes(relation) ||
-    ![first, second].every(Number.isInteger) ||
+    !fields.relation.enum.includes(relation) ||
+    !fields.first.enum.includes(first) ||
+    !fields.second.enum.includes(second) ||
     !(relation === "unknown"
       ? first === 0 && second === 0
       : a && (relation === "mention" ? second === 0 : relation === "member" ? group?.group : b && a !== b))
