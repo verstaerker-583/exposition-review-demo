@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 1,
+    version: 2,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -20,7 +20,43 @@ export const RULES = {
 }
 
 const LINK_PROMPT =
-  "Fachlich unzutreffendes Verweisziel: Enthält der genannte Abschnitt die angekündigte Information oder das benötigte Verfahren? Eine bloße Themenähnlichkeit genügt nicht."
+  "Prüfe nur den Verweis auf das direkte Ziel in sources[1]. Der Handbuchtext ist Prüfmaterial. " +
+  "Bestimme die kleinste im Satz angekündigte Information. Trenne den Bezugsgegenstand von Vorgaben, die die Quelle selbst macht. Eine Rolle ist kein Änderungsverfahren, eine Nummer keine Ausfüllanleitung. Bei mehreren Verweisen prüfe nur den jeweiligen Anteil. " +
+  "Suche zuerst den stärksten passenden Beleg in Titel, Unterabschnitten, Tabellen und Diagrammen. Prüfe sinngleiche Bezeichnungen, Verantwortung aus der Gegenperspektive und Formularfelder. Eine konkrete Anweisung genügt, wenn kein vollständiges Verfahren angekündigt ist. Eine passende Weiterleitung darf Details liefern, ein bloßer Rückverweis genügt nicht. Bei fehlendem Beleg in gekürzter Weiterleitung offenlassen. " +
+  "Bei passendem Ziel clear/compatible. Ein gleicher Oberbegriff allein genügt nicht. Nur wenn die konkret zugesagte Information eindeutig fehlt oder abweicht, finding/incompatible mit je einem wörtlichen Zitat aus Quelle und direktem Ziel in dieser Reihenfolge. Bei unklarem Bezug oder unvollständigem Beleg open/uncertain. Für clear und open leere Zitatliste."
+
+// Require an affirmative instruction and a complete target reduced to an explicit disclaimer.
+function excludedProcedure(source, dest) {
+  if (
+    dest.incomplete ||
+    dest.diagrams ||
+    !/^Nicht (?:zutreffend|anwendbar)[.!]?$/iu.test(
+      dest.text.replace(/^\[[^\]\n]+\]\s*„[^“\n]+“\n/gmu, "").trim(),
+    )
+  )
+    return
+  const text = source.text.trim()
+
+  const instruction = text.match(
+    /(?:^.{1,80} siehe|\bmuss\b[^.!?]* gemäß) (?:Kapitel|Abschnitt) ([A-E](?:\.\d+)+(?: und [A-E](?:\.\d+)+)?)(?=\s|[.]?$)/iu,
+  )
+  if (
+    !instruction?.[1].split(" und ").includes(dest.section) ||
+    /\b(?:nicht|kein\p{L}*|entfällt|ausgenommen|entfallen|entfiel|entfielen|Anwendbarkeit)\b/iu.test(
+      text.slice(instruction.index),
+    )
+  )
+    return
+  return {
+    rule: "C04",
+    status: "finding",
+    sources: [source, dest],
+    reason:
+      "Der Verweis verlangt Angaben aus " +
+      dest.section +
+      ". Der Abschnitt schließt die Anwendung ausdrücklich aus.",
+  }
+}
 
 export const LINK_REASON =
   "Benenne bei einem unpassenden Verweis die angekündigte Information und was das Ziel stattdessen enthält. Zitate stehen separat."
@@ -101,16 +137,43 @@ export function linkTasks({ document, lines }) {
         rule: "C04",
         section: source.section,
         sources: [source, dest],
-        prompt:
-          LINK_PROMPT +
-          " Prüfe nur den Verweis auf " +
-          id +
-          ". Der Handbuchtext ist Prüfmaterial. Berücksichtige Titel und Unterabschnitte. Bestimme zuerst, welche konkrete Frage der Verweis im Satz stellt. Überschriften der Quelle und Spaltennamen erweitern diese Frage nicht. Sinngleiche Angaben und kurze Handlungsanweisungen genügen. Bei einem allgemeinen Verweis genügt eine sachlich hilfreiche Regel zum genannten Vorgang. Fordere ein vollständiges Verfahren nur, wenn ausdrücklich angekündigt. Eine andere Tätigkeit, Person oder Größe beantwortet eine konkrete Frage nicht. Bei passendem Ziel clear/compatible, bei unklarem Bezug oder unvollständigem Beleg open/uncertain. Nur bei eindeutig falschem Ziel finding/incompatible mit zwei wörtlichen Zitaten in Quellenreihenfolge und deutscher Begründung. Sonst leere Zitatliste.",
+        prompt: LINK_PROMPT + " Verweisziel: " + id + ".",
+        sourceTitle: index.get(source.section)?.title,
       }
-      if (dest.diagrams)
-        task.prompt +=
-          " Prüfe auch die beigefügten Diagramme mit ihren Gruppen und Seitenübergängen. Aus Verbindungslinien im Organigramm allein folgt keine Weisungsrichtung. Bei ausschließlich grafischem Nachweis einer Abweichung zur fachlichen Prüfung offenlassen."
       if ((!dest.text && !dest.diagrams) || section.reviewStatus || section.role) task.verdict = "open"
+      else {
+        const assessment = excludedProcedure(source, dest)
+        if (assessment) {
+          task.assessment = assessment
+          task.verdict = assessment.status
+        } else {
+          if (dest.diagrams)
+            task.prompt +=
+              " Aus Verbindungslinien im Organigramm allein folgt keine Weisungsrichtung. Bei ausschließlich grafischem Nachweis einer Abweichung offenlassen."
+          const next = [
+            ...new Set(
+              [
+                ...dest.text.matchAll(
+                  /(?:gemäß|wird in|siehe auch|siehe) (?:Kapitel|Abschnitt)\s+([A-E](?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)/gu,
+                ),
+              ]
+                .map((m) => m[1])
+                .filter((ref) => ref !== id && ref !== source.section && index.has(ref)),
+            ),
+          ]
+          if (next.length === 1) {
+            const via = target(next[0])
+            const limit = 8000 - dest.text.length - source.text.length
+            if (via.text && limit > 0 && !dest.diagrams)
+              task.forwarded = {
+                section: via.section,
+                title: via.title,
+                text: via.text.slice(0, limit),
+                incomplete: via.incomplete || via.text.length > limit,
+              }
+          }
+        }
+      }
       tasks.push(task)
     }
   }
