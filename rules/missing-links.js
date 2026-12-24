@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 10,
+    version: 11,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -100,20 +100,30 @@ export function linkEvidence(task, answer) {
   if (!answer.evidence || Object.keys(answer).length !== 3 || Object.keys(answer.evidence).length !== 3)
     throw Error("Ungültige Verweisantwort")
   const { quotes } = answer.evidence
-  // No selection is needed when both sides consist of a single complete passage.
+  // A complete short target is better evidence of absence than one isolated sentence.
+  const sides = passages(task)
   if (
     answer.verdict === "finding" &&
     Array.isArray(quotes) &&
     !quotes.length &&
     !task.forwarded &&
     task.sources.every((s) => !s.incomplete && !s.diagrams) &&
-    passages(task).every((parts) => parts.length === 1)
+    sides[0].length === 1 &&
+    sides[1].length > 0 &&
+    (sides[1].length === 1 || task.sources[1].text.length <= 400)
   )
     return { ...answer.evidence, quotes: task.sources.map((s) => s.text) }
+  if (
+    answer.verdict === "clear" &&
+    Array.isArray(quotes) &&
+    quotes.length === 2 &&
+    sides.every((parts, i) => parts.some((p) => p.number === quotes[i]))
+  )
+    return { ...answer.evidence, quotes: [] }
   if (!Array.isArray(quotes) || quotes.length !== (answer.verdict === "finding" ? 2 : 0))
     throw Error("Ungültige Belegauswahl")
   if (!quotes.length) return answer.evidence
-  const originals = passages(task).map((parts, i) => {
+  const originals = sides.map((parts, i) => {
     const part = parts.find((p) => p.number === quotes[i])
     if (!part) throw Error("Unbekannte Belegnummer")
     // Keep a standalone regulatory heading with its immediately following provision.
@@ -340,13 +350,13 @@ export function claimJob(task) {
         task.order.relation +
         ". Bei unklarer Zuordnung oder fehlender zeitlicher Aussage unknown und zweimal 0. Bewerte das Diagramm nicht."
       : task.branch
-        ? "Die Zahlenbedingung ist bereits berechnet. Die Antwort auf die Entscheidungsfrage lautet " +
+        ? "Die Bedingung wurde bereits ausgewertet. Die Antwort auf die Entscheidungsfrage lautet " +
           task.branch +
           ". Ordne nur die im Quelltext für diesen Fall genannte Handlung zu. Setze first auf die Nummer der Frage, second auf die Nummer der Handlung und relation auf " +
           task.branch +
           ". Bei unklarem Bezug unknown und zweimal 0."
         : conditionalClaim(task)
-          ? "Ordne die Aussage im Quelltext einer Entscheidungsfrage (first) und der für diesen Fall genannten Handlung (second) zu. Verwende deren Nummern. Antworte mit yes, wenn die Bedingung die Frage bejaht, und no, wenn sie sie verneint. Eine fehlende Voraussetzung verneint die Frage nach ihrem Vorliegen. Eine Verneinung in der Handlung ändert die Bedingung nicht. Bei fehlender eindeutiger Zuordnung unknown und zweimal 0. Bewerte das Diagramm nicht."
+          ? "Ordne die Aussage im Quelltext einer Entscheidungsfrage (first) und der für diesen Fall genannten Handlung (second) zu. Verwende deren Nummern. Antworte mit yes, wenn die Bedingung die Frage bejaht, und no, wenn sie sie verneint. Beachte die Frageform selbst. Fehlt etwas, lautet die Antwort auf „Fehlt es?“ yes und auf „Liegt es vor?“ no. Eine Verneinung in der Handlung ändert die Bedingung nicht. Bei fehlender eindeutiger Zuordnung unknown und zweimal 0. Bewerte das Diagramm nicht."
           : "Extrahiere ausschließlich die im Quelltext behauptete Beziehung für das genannte Ziel. Die Liste ist ungeordnet. Verwende die Nummern sinngleicher Einträge. before: first geschieht vor second, unabhängig von der Satzreihenfolge. next: first unmittelbar vor second, ohne Zwischenschritt. Auch direkt vor oder direkt nach verlangt next. Bei einer Bedingung ist first die Entscheidungsfrage, second die behauptete Handlung. yes wenn die Bedingung die Frage bejaht, no wenn sie sie verneint (auch bei fehlender Voraussetzung). Beachte genaue Grenzwerte. member: first ist die Funktion, second die ausdrücklich genannte Gruppe. mention nur bei reinem Verweis auf eine benannte Rolle oder einen Schritt, first ist deren Nummer, second ist 0. Bei unklarer Zuordnung unknown und zweimal 0. Keine Bewertung des Diagramms.",
   }
 }
@@ -357,6 +367,15 @@ function exactBranch(task, normalized) {
   if (decisions?.length !== 1) return
   const source = task.sources[0]
   const question = task.graph[decisions[0] - 1]
+  // Compare only a single explicit condition and the same named subject.
+  const condition = source.text.match(
+    /^Bei (fehlend|vorhanden)(?:em|er|en) ([\p{L}-]+) (?:wird|werden|ist|sind|muss|müssen)\b/iu,
+  )
+  const state = question.text.match(/^([\p{L}-]+) (fehlt|fehlen|vorhanden|nicht vorhanden)\?$/iu)
+  if (condition && state && condition[2].toLowerCase() === state[1].toLowerCase()) {
+    const absent = condition[1].toLowerCase() === "fehlend"
+    return absent === (state[2].toLowerCase() !== "vorhanden") ? "yes" : "no"
+  }
   const { amounts } = normalized(source)
   const target = normalized(question)
   if (amounts.length !== 1 || target.amounts.length !== 1 || target.limits.length !== 1) return
