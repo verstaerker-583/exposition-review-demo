@@ -2,11 +2,11 @@ import { diagramEvidence, diagramGraph, diagramCitations } from "./shared.js"
 
 export const RULES = {
   C03: {
-    version: 1,
+    version: 4,
     name: "Fehlendes Verweisziel",
     question: "Existiert der genannte Abschnitt?",
     explanation:
-      "Geprüft werden interne Verweise auf Abschnitte des Handbuchs. Mehrdeutige Formularnummern lassen sich nicht immer eindeutig zuordnen.",
+      "Geprüft werden interne Abschnittsverweise. Bei ausdrücklich benannten Fremdhandbüchern bleibt die Existenz des externen Ziels ungeprüft. Mehrdeutige Formularnummern lassen sich nicht immer eindeutig zuordnen.",
     mode: "local",
   },
   C04: {
@@ -334,6 +334,65 @@ export function unavailableTarget(target) {
 }
 export const missingTarget = (target) => "Abschnitt " + target + " ist nicht verzeichnet."
 
+// Bind an owner only to the adjoining citation. Never carry it across a sentence or a table cell.
+const foreignBook = String.raw`(?:OM[\s‑–-]?[A-D]|OMM|AMM|CMM|GMM|SRM|AFM|FCOM|MEL|MOE|operations manual(?: part [A-D])?|betriebshandbuch(?: teil [A-D])?|(?:(?:aircraft|component|general|structural) )?maintenance manual|(?:wartungs|instandhaltungs|flug)handbuch)`
+const locator = String.raw`(?:chapters?|sections?|paragraphs?|parts?|kapitel|abschnitte?|teil|ziffer|§)`
+const appendix = String.raw`(?:(?:appendix|annex|anhang|anlage)\s+[A-Z\d]+\s*[,:–-]?\s*)?`
+const foreignBefore = new RegExp(
+  String.raw`\b(${foreignBook})\b(?: des Herstellers)?\s*[,:–-]?\s*${appendix}(?:${locator}\s+)?$`,
+  "iu",
+)
+const foreignAfter = new RegExp(
+  String.raw`^\s*(?:(?:of|in|aus|im|des)\s+(?:(?:the|dem)\s+)?${appendix}|\(\s*)(${foreignBook})(?:s\b|\b)`,
+  "iu",
+)
+const moreTargets = /^(?:(?:\s*[,]\s*|\s+(?:and|und|or|oder)\s+)(?:[A-E]|\d+)(?:\.\d+)+(?:\.[a-z])?)+/u
+const ownAfter =
+  /^\s*(?:of this (?:exposition|manual|CAME|CAE)|dieses (?:Handbuchs|Handbuches|CAE|CAME)|im vorliegenden Handbuch)\b/iu
+const ownBefore =
+  /\b(?:CAE|CAME|this (?:exposition|manual)|dieses Handbuch)\s*[:,]?\s*(?:chapters?|sections?|parts?|kapitel|abschnitte?)?\s*$/iu
+const explicitNumber = new RegExp(String.raw`\b${locator}\s+$`, "iu")
+
+function referencesIn(text, numericOutline) {
+  const refs = new Map()
+  let prior
+  for (const m of text.matchAll(/(?<![\p{L}\d.])(?:[A-E]|\d+)(?:\.\d+)+(?:\.[a-z])?(?![\p{L}\d]|\.\d)/gu)) {
+    const id = m[0],
+      end = m.index + id.length
+    const left = text.slice(Math.max(0, m.index - 140), m.index),
+      right = text.slice(end, end + 120)
+    // Do not silently shorten a nested numeric reference such as 1.3.(b).2.
+    if (/^\d/.test(id) && /^(?:\.?\s*\([a-z0-9]+\)|-\d|\s+[a-z]\))/iu.test(right)) continue
+    const rest = /(?:sections|chapters|Abschnitte|Kapitel)\s+$/iu.test(left)
+      ? right.replace(moreTargets, "")
+      : right
+    const own = ownBefore.test(left) || ownAfter.test(rest)
+    const continued =
+      prior && /^(?:\s*[,/&]\s*|\s+(?:and|und|or|oder|bis|to)\s+)$/iu.test(text.slice(prior.end, m.index))
+    const book = own
+      ? undefined
+      : (foreignBefore.exec(left)?.[1] ??
+        foreignAfter.exec(rest)?.[1] ??
+        (continued ? prior.book : undefined))
+    const internalNumber =
+      (numericOutline &&
+        !book &&
+        /\b(?:chapters?|sections?|kapitel|abschnitte?)\s+$/iu.test(left) &&
+        !/^\s+(?:of|des)\s+/iu.test(rest)) ||
+      (own && (explicitNumber.test(left) || ownBefore.test(left))) ||
+      (continued && prior.internalNumber && !book)
+    prior = { end, book, internalNumber }
+    const numeric = /^\d/.test(id)
+    const contentCheck = !numeric || (/^0\./.test(id) && /(?:Kapitel|Abschnitt|siehe|vgl\.)\s*$/i.test(left))
+    if (!contentCheck && !book && !internalNumber) continue
+    // One task per source and target. An internal use always needs its own existence check.
+    const indirect = numeric && !!continued && !own
+    if (!refs.has(id) || (!book && (refs.get(id).book || !indirect)))
+      refs.set(id, { book, contentCheck, indirect })
+  }
+  return refs
+}
+
 export function linkTasks({ document, lines, normalized }) {
   function flatten(sections) {
     return sections.flatMap((s) => [s, ...flatten(s.children ?? [])])
@@ -341,6 +400,13 @@ export function linkTasks({ document, lines, normalized }) {
   const index = new Map(flatten(document.sections).map((s) => [s.id, s]))
   const targets = new Map(),
     graphs = new Map()
+  const forms = new Map()
+  for (const p of lines) {
+    if (!/\b(?:Form Description|Formularbezeichnung)\b/iu.test(p.context ?? "")) continue
+    const code = p.text.split(" | ")[0]
+    if (/^\d+(?:\.\d+)+$/u.test(code) && code.startsWith(p.section + ".")) forms.set(code, p)
+  }
+  const numericOutline = [...index.keys()].some((id) => /^\d+\.\d+/.test(id))
   const evidence = diagramEvidence(document)
   function target(id) {
     if (targets.has(id)) return targets.get(id)
@@ -373,22 +439,15 @@ export function linkTasks({ document, lines, normalized }) {
   }
   const tasks = []
   for (const source of lines) {
-    const ids = new Set()
-    for (const m of source.text.matchAll(
-      /(?<![\p{L}\d.])(?:[A-E]|0)(?:\.\d+)+(?:\.[a-z])?(?![\p{L}\d]|\.\d)/gu,
-    )) {
-      if (m[0][0] === "0" && !/(?:Kapitel|Abschnitt|siehe|vgl\.)\s*$/i.test(source.text.slice(0, m.index)))
-        continue
-      ids.add(m[0])
-    }
-    for (const id of ids) {
+    for (const [id, { book, contentCheck, indirect }] of referencesIn(source.text, numericOutline)) {
       const key = document.id + "/"
       const suffix = "/" + source.id + "/" + id
       const section = index.get(id)
       const parent = index.get(id.slice(0, id.lastIndexOf(".")))
       const uncertain =
         parent && (parent.reviewStatus || /formular|formbl[aä]|vorlagen|verzeichnis/i.test(parent.title))
-      const verdict = section ? "clear" : uncertain ? "open" : "finding"
+      const form = !book && !section && indirect && forms.get(id)
+      const verdict = form || book || section ? "clear" : uncertain ? "open" : "finding"
       tasks.push({
         id: key + "C03" + suffix,
         rule: "C03",
@@ -396,8 +455,29 @@ export function linkTasks({ document, lines, normalized }) {
         source,
         target: id,
         verdict,
+        ...(form && {
+          assessment: {
+            rule: "C03",
+            status: verdict,
+            reason: "Die mitgenannte Nummer " + id + " ist im Formularverzeichnis erfasst.",
+            sources: [source, form],
+          },
+        }),
+        ...(book && {
+          assessment: {
+            rule: "C03",
+            status: verdict,
+            reason:
+              "Externer Verweis auf " +
+              book +
+              " · " +
+              id +
+              ". Die Existenz des externen Ziels wurde nicht geprüft.",
+            sources: [source],
+          },
+        }),
       })
-      if (!section) continue
+      if (book || !contentCheck || !section) continue
       const dest = target(id)
       const task = {
         id: key + "C04" + suffix,
