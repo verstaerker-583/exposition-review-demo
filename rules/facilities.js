@@ -2,13 +2,13 @@ import { hasInaccessibleContent } from "./shared.js"
 
 export const RULES = {
   V04: {
-    version: 3,
+    version: 5,
     mode: "local",
     name: "Einrichtungen und Standorte",
     question:
       "Sind Einrichtungen beschrieben und ihren Standorten zugeordnet? Sind Instandhaltungsorte genannt?",
     explanation:
-      "CAO.A.025(a)(9) und CAO.A.095(a)(1). Geprüft werden ausdrückliche Zuordnungen in A.3 und C.5. Ein leeres Feld wird nur in einem abgeschlossenen Verzeichnis mit auswertbaren Nachweisen beanstandet. Zugehörige Lagepläne und Verweise werden berücksichtigt. Externe Genehmigungen bleiben ungeprüft.",
+      "CAO.A.025(a)(9) und CAO.A.095(a)(1). Geprüft werden ausdrückliche Zuordnungen in A.3 und C.5. Standortangaben werden auch in Listen und über eindeutige Kapitelverweise geprüft. Fehlanzeigen setzen ein abgeschlossenes, auswertbares Verzeichnis voraus. Zugehörige Lagepläne und Verweise werden berücksichtigt. Externe Genehmigungen bleiben ungeprüft.",
   },
 }
 const address = /\b\d{4,5}\s+\p{Lu}\p{L}{2,}/u
@@ -27,6 +27,149 @@ const labels = {
 const sectionLines = (lines, id) => lines.filter((l) => l.section === id || l.section.startsWith(id + "."))
 const key = (l) => l.id.split(":").slice(0, 2).join(":")
 const heading = /^(?:einrichtung|betriebsstätte|bezeichnung|facility|name|tätigkeit|instandhaltungsarbeit)$/i
+
+const complete =
+  /^(?:vollständiges (?:verzeichnis|standortverzeichnis)|abschließende (?:liste|übersicht)|vollständige (?:liste|übersicht|standortliste)|complete (?:list|register))\b/i
+const objectName =
+  /^(?:werkstatt|geschäftsstelle|hangar|halle|lager|büro|betriebsstätte|prüfstelle|archiv|werkhalle|außenstelle)\b/i
+const targetPattern =
+  /\b(?:siehe|vgl\.?|gemäß|nach|in)\s+(?:(?:kapitel|abschnitt|anlage)\s+)?([A-Z]\.\d+(?:\.[\da-z]+)*)\.?\s*[:;]?$/i
+const place = (value) =>
+  address.test(value) || /^(?:flugplatz|flughafen|fluggelände|airport) \p{L}{3,}/iu.test(value)
+const normalizeName = (s) => s.trim().replace(/\s+/g, " ").toLowerCase()
+
+// Match a complete facility label, never a substring or the nearest address.
+function entry(line) {
+  const text = line.text.trim()
+  if (text.includes("|")) {
+    const cells = text.split("|").map((x) => x.trim())
+    const header = (line.context ?? "").split("|").map((x) => x.trim())
+    const name = header.findIndex((h) => heading.test(h))
+    const col = header.findIndex((h) => fields.location.test(h))
+    if (
+      name >= 0 &&
+      header.filter((h) => heading.test(h)).length === 1 &&
+      col >= 0 &&
+      header.length === cells.length &&
+      header.filter((h) => fields.location.test(h)).length === 1
+    )
+      return { name: cells[name], value: cells[col] }
+    return
+  }
+  const ref = text.match(/^(.*?)\s+(siehe\s+.+)$/i)
+  if (ref && !/[:;–—-]$/.test(ref[1])) return { name: ref[1], value: ref[2] }
+  const parts = text.match(/^(.+?)(?:\s*[:;]\s*|\s+[-–—]\s*|,\s+)(.*)$/)
+  if (!parts) return { name: text, value: null }
+  return {
+    name: parts[1].trim(),
+    value: parts[2].replace(/^(?:standort|ort|anschrift|adresse)\s*:\s*/i, "").trim(),
+  }
+}
+
+function listLocation(input, line, name, value, intro) {
+  const { lines } = input
+  const head = intro?.text ?? line.title
+  const link = value?.match(targetPattern) ?? head.match(targetPattern)
+  const id = link?.[1]
+  const roots = line.section.startsWith("C.") ? ["A.3", "C.5"] : ["A.3"]
+  let source = line
+  let register = head
+  const support = intro ? [intro] : []
+  function result(status) {
+    return { status, support }
+  }
+  if (
+    !name ||
+    indirect.test(name) ||
+    /beispiel|entwurf|auszug|extern|musterliste|auftragnehmer/i.test(line.title + " " + head)
+  )
+    return result("open")
+  if (id) {
+    if (
+      roots.some((root) => id === root || id.startsWith(root + ".")) ||
+      (value && (!value.match(targetPattern) || place(value))) ||
+      (value?.match(targetPattern) && head.match(targetPattern))
+    )
+      return result("open")
+    const targets = sectionLines(lines, id)
+    const hits = targets.filter((l) => {
+      const row = entry(l)
+      return (
+        row &&
+        (normalizeName(row.name) === normalizeName(name) ||
+          (normalizeName(l.title) === normalizeName(name) && fields.location.test(row.name)))
+      )
+    })
+    if (hits.length !== 1) return result("open")
+    source = hits[0]
+    roots.push(id)
+    value = entry(source).value
+    const before = targets.find(
+      (l) => l.id === source.section + ":" + (Number(source.id.split(":")[1]) - 1) + ":1",
+    )
+    register = [source.title, source.context, before?.text].find((s) => s && complete.test(s)) ?? ""
+    support.push(source)
+    if (before && complete.test(before.text)) support.push(before)
+    if (
+      indirect.test([source.title, source.context, register].join(" ")) ||
+      /\b(?:nicht|kein|statt)\b/i.test(line.text)
+    )
+      return result("open")
+  } else if (indirect.test(head)) return result("open")
+  if (value && (indirect.test(value) || /\b(?:nicht|kein|statt|vormals|bisher|früher|oder)\b/i.test(value)))
+    return result("open")
+  if ((!id && address.test(line.text)) || (value && place(value))) return result("clear")
+  if (
+    source.text.includes("|") &&
+    source.context?.split("|").some((h) => !fields.location.test(h.trim()) && !heading.test(h.trim()))
+  )
+    return result("open")
+  if (!complete.test(register) || !/(?:standort|anschrift|adresse|örtlichkeit|betriebsstätt)/i.test(register))
+    return result("open")
+  if (value !== null && !/^[-–—]*$/.test(value)) return result("open")
+  if (
+    value === null &&
+    (!objectName.test(name) || !/^\s+(?:[a-z]|\d+|[a-z]+-\d+)$/i.test(name.replace(objectName, "")))
+  )
+    return result("open")
+  if (
+    /\b(?:in|am|bei|flugplatz|fluggelände)\b/i.test(name) ||
+    address.test([name, register, line.title, source.title, source.text].join(" "))
+  )
+    return result("open")
+  const duplicate = new RegExp(
+    "(?<![\\p{L}\\d])" + normalizeName(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\d])",
+    "u",
+  )
+  if (lines.some((l) => l !== line && l !== source && duplicate.test(normalizeName(l.text))))
+    return result("open")
+  if (
+    hasInaccessibleContent(input.source ?? input.document, {
+      roots,
+      imageKinds: ["facilityPlan"],
+      resolved: id ? [id] : [],
+    })
+  )
+    return result("open")
+  const uncertain = roots.some((root) =>
+    sectionLines(lines, root).some((l) => {
+      const t =
+        id && l.section !== source.section
+          ? l.text.replace(targetPattern, (m, ref) => (ref === id ? "" : m))
+          : l.text
+      return (
+        l.id.includes(":note") ||
+        (l !== source && !objectName.test(l.text) && !l.text.includes("|") && address.test(l.text)) ||
+        /\b(?:siehe|vgl|anhang|anlage|kapitel|abschnitt|seite|lageplan|gemeinsam\w*|sämtlich\w*|alle)\b|\b[A-Z]\.\d+\b/i.test(
+          t.replace(/\bCAO\.A\.\d+/gi, ""),
+        ) ||
+        l.id.startsWith(source.id + ".") ||
+        l.id.startsWith(line.id + ".")
+      )
+    }),
+  )
+  return result(uncertain ? "open" : "finding")
+}
 
 function register(input, scope, add, came) {
   const { lines, document } = input
@@ -70,10 +213,7 @@ function register(input, scope, add, came) {
     const name = cells[names[0]]
     if (!/\p{L}/u.test(name)) continue
     const intro = scope.find((l) => l.id === line.section + ":" + (Number(line.id.split(":")[1]) - 1) + ":1")
-    const closed =
-      /^(?:vollständiges (?:verzeichnis|standortverzeichnis)|abschließende (?:liste|übersicht)|complete (?:list|register))\b/i.test(
-        intro?.text ?? "",
-      )
+    const closed = complete.test(intro?.text ?? "")
     const ambiguous =
       indirect.test([line.title, intro?.text, line.text].join(" ")) ||
       lines.some((l) => l !== line && l.text.toLowerCase().includes(name.toLowerCase()))
@@ -84,11 +224,16 @@ function register(input, scope, add, came) {
       if (maintenance && (came || !approval)) continue
       if (maintenance !== /tätigkeit|instandhaltungsarbeit/i.test(headers[names[0]])) continue
       const value = cells[cols[0]]
+      if (!came && term === "location" && cols.length === 1 && targetPattern.test(value)) {
+        const { status, support } = listLocation(input, line, name, value, intro)
+        add(term, line, status, support)
+        continue
+      }
       const blank = /^[-–—]*$/.test(value)
       const explicit =
         term === "facilities"
           ? /werkstatt|lager|büro|instandhaltung|verwaltung|hangar|office|storage|workshop/i.test(value)
-          : address.test(value) || /^(?:flugplatz|flughafen|fluggelände|airport) \p{L}{3,}/iu.test(value)
+          : place(value)
       const isolated =
         closed &&
         blank &&
@@ -130,7 +275,7 @@ export function facilityTasks(input, basis) {
       {
         clear: " ist für die genannte Angabe belegt.",
         open: " lässt sich nicht eindeutig zuordnen.",
-        finding: " fehlt in der bezeichneten Zeile des vollständigen Verzeichnisses.",
+        finding: " fehlt im zugehörigen Eintrag des vollständigen Verzeichnisses.",
       }[status]
     tasks.push({
       id: [document.id, "V04", line.id, term].join("/"),
@@ -166,8 +311,22 @@ export function facilityTasks(input, basis) {
   if (detail && workshops.length) add("facilities", detail, "clear", workshops)
   for (const line of scope) {
     const t = line.text
-    if (/^(?:werkstatt|geschäftsstelle)\b/i.test(t) && /betriebsstätten/i.test(line.context))
-      add("location", line, address.test(t) ? "clear" : "open")
+    const listItem = line.location.includes(" · Punkt ")
+    const plainItem = complete.test(line.title) && !line.context
+    if (
+      ((listItem && /betriebsstätten|einrichtungen|standort|anschriften/i.test(line.context ?? line.title)) ||
+        plainItem) &&
+      objectName.test(t) &&
+      !t.includes("|") &&
+      !/büro.*auf seite 1/i.test(t)
+    ) {
+      const intro =
+        listItem &&
+        scope.find((l) => l.id === line.section + ":" + (Number(line.id.split(":")[1]) - 1) + ":1")
+      const { name, value } = entry(line)
+      const { status, support } = listLocation(input, line, name, value, intro)
+      add("location", line, status, support)
+    }
     if (/büro.*auf seite 1/i.test(t)) {
       const title = sectionLines(lines, "Titel")
       const cover = title.filter((l) => address.test(l.text))

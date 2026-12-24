@@ -92,7 +92,10 @@ export function hasInaccessibleContent(document, scope) {
       const { id, children = [], ...content } = section
       const include = within || inside(id)
       if (include) selected.add(id)
-      if ((include || ancestor(id)) && (restricted(content) || content.references?.internal?.length))
+      if (
+        (include || ancestor(id)) &&
+        (restricted(content) || content.references?.internal?.some((ref) => !scope.resolved?.includes(ref)))
+      )
         return true
       if (visit(children, include)) return true
     }
