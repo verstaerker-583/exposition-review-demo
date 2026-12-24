@@ -65,7 +65,14 @@ const DIMENSIONS = [
   ...(mode && { mode }),
 }))
 
+import { RULES as RETENTION, compileRetention, retentionTasks } from "./rules/retention.js"
 const modules = {
+  conformity: {
+    rules: RETENTION,
+    tasks(input, plan, terminology, regulations) {
+      return retentionTasks(input, regulations ? compileRetention(regulations, resolveMapping) : undefined)
+    },
+  },
   completeness: { rules: CAE_SCOPE, tasks: caeScopeTasks },
   format: { rules: FORMAT, tasks: formatTasks },
   contradictions: {
@@ -242,7 +249,8 @@ export function generateTasks({ document, subdimension, ...options }) {
 function planFor(input, scope, { regulations, terminology }) {
   if (
     !scope ||
-    ((regulations !== undefined || scope.id === "conformity") &&
+    (regulations !== undefined &&
+      scope.id !== "conformity" &&
       (regulations?.subject !== "CAE" ||
         regulations.regime !== "EASA" ||
         !regulations.referenceIndex?.documents))
@@ -258,7 +266,7 @@ function planFor(input, scope, { regulations, terminology }) {
     rules: rulesFor(subdimension),
     tasks: [],
   }
-  plan.tasks = modules[subdimension]?.tasks(input, plan, terminology) ?? []
+  plan.tasks = modules[subdimension]?.tasks(input, plan, terminology, regulations) ?? []
   return plan
 }
 
