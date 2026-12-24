@@ -1,11 +1,12 @@
+const formLabel = (line) =>
+  line.parts
+    .filter((p) => typeof p === "string")
+    .join("")
+    .replace(/ +/g, " ")
+    .trim()
+
 // Expand compact text, form fields and tables for inspection.
 export function expandDocument(document) {
-  const label = (line) =>
-    line.parts
-      .filter((p) => typeof p === "string")
-      .join("")
-      .replace(/ +/g, " ")
-      .trim()
   function block(b) {
     if (b.type === "citation" || b.type === "documentInfo" || b.type === "note") {
       const text =
@@ -15,12 +16,13 @@ export function expandDocument(document) {
       return { type: "paragraph", text, ...(b.emphasis && { emphasis: b.emphasis }) }
     }
     if (b.type === "heading") return { type: "paragraph", text: b.text }
-    if (b.type === "formLine") return { type: "paragraph", ...(b.role && { role: b.role }), text: label(b) }
+    if (b.type === "formLine")
+      return { type: "paragraph", ...(b.role && { role: b.role }), text: formLabel(b) }
     if (b.type === "table") {
       const { uppercaseMarks = [], ...table } = b
       function value(cell, i) {
         if (typeof cell === "boolean") return cell ? (uppercaseMarks.includes(i + 1) ? "X" : "x") : "-"
-        if (cell?.type === "formLine") return label(cell) || null
+        if (cell?.type === "formLine") return formLabel(cell) || null
         return cell
       }
       return { ...table, rows: b.rows.map((row) => row.map(value)) }
@@ -178,9 +180,26 @@ export function normalizeResponse(value) {
 const blockLocation = (section, n) => section + " · Block " + n
 const passageId = (section, n, path) => [section, n, path].join(":")
 
+// Keep list items separate for language checks, join them only for row evidence.
+export function cellParts(cell, markers = true) {
+  if (cell?.blocks) return cell.blocks.flatMap((part) => cellParts(part, markers))
+  if (cell?.type === "checkboxGroup") return cell.lines
+  if (cell?.type === "list")
+    return cell.items.flatMap((item, index) => {
+      const marker = item.marker ?? cell.marker?.replace(/^1/, String((cell.start ?? 1) + index))
+      return [
+        [markers && marker, cellText(item)].filter(Boolean).join(" "),
+        ...(item.children ?? []).flatMap((part) => cellParts(part, markers)),
+      ]
+    })
+  return [cellText(cell)]
+}
+
 function cellText(cell) {
   if (cell?.rowAxis) return cell.columnAxis + " / " + cell.rowAxis
   if (typeof cell === "string") return cell
+  if (cell?.type === "formLine") return formLabel(cell)
+  if (cell?.blocks) return cellParts(cell).join(" ")
   return [cell?.text, ...(cell?.footnotes ?? []).map((n) => n.marker + " " + n.text)]
     .filter(Boolean)
     .join(" ")

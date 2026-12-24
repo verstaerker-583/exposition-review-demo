@@ -1,4 +1,4 @@
-import { blockLocation, cellText, passages } from "./shared.js"
+import { blockLocation, cellParts, cellText, passageId, passages } from "./shared.js"
 
 export const RULES = {
   S01: {
@@ -90,6 +90,7 @@ export function loadLanguageLists(words, groups, terminology = catalog) {
 }
 
 function collect(document, lines) {
+  const plainRows = new Map()
   const sources = [...lines],
     forms = new Map(),
     titles = new Map()
@@ -120,11 +121,16 @@ function collect(document, lines) {
         })
       if (b.type === "table") {
         b.rows.forEach((row, j) => {
-          if (b.deletedRows?.includes(j + 1)) return
+          if (b.deletedRows?.includes(j + 1) || !row.some((c) => c?.blocks)) return
+          // Do not infer a definition across list items or count their text twice.
+          plainRows.set(
+            passageId(section, i + 1, j + 1),
+            row.map((c) => (c?.blocks ? "" : cellText(c))).join(" | "),
+          )
           row.forEach((cell, k) => {
             if (!cell?.blocks) return
-            const nested = passages([{ id: section, blocks: cell.blocks }])
-            for (const line of nested) add(line.text, base + " · Zeile " + (j + 1) + " · Spalte " + (k + 1))
+            for (const text of cellParts(cell, false))
+              add(text, base + " · Zeile " + (j + 1) + " · Spalte " + (k + 1))
           })
         })
         add(b.caption, base)
@@ -142,6 +148,8 @@ function collect(document, lines) {
     s.children?.forEach(visit)
   }
   document.sections.forEach(visit)
+  for (const [i, line] of sources.entries())
+    if (plainRows.has(line.id)) sources[i] = { ...line, text: plainRows.get(line.id) }
   return { sources, forms, titles }
 }
 

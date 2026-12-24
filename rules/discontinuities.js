@@ -1,4 +1,4 @@
-import { diagramEvidence, diagramGraph, cellText, passages, classify } from "./shared.js"
+import { diagramEvidence, diagramGraph, classify } from "./shared.js"
 
 export const RULES = {
   H03: {
@@ -249,24 +249,7 @@ function transitionTasks(input) {
   const { document } = input
   const tasks = [],
     shortcuts = processPaths(input, tasks)
-  // Include structured lists inside table cells without changing other rules.
-  function nested(block) {
-    if (typeof block === "string") return block
-    return [cellText(block), ...(block?.blocks ?? block?.items ?? block?.children ?? []).map(nested)]
-      .filter(Boolean)
-      .join(" ")
-  }
-  function enrich(sections) {
-    return sections.map((s) => ({
-      ...s,
-      blocks: (s.blocks ?? []).map((b) =>
-        b.type === "table" ? { ...b, rows: b.rows.map((row) => row.map(nested)) } : b,
-      ),
-      children: enrich(s.children ?? []),
-    }))
-  }
-  const lines = passages(enrich(document.sections))
-  const { inaccessible } = input
+  const { lines, inaccessible } = input
   function select({ id, source, via = [], fork }, focus) {
     const section = source.section
     const here = lines.indexOf(source)
