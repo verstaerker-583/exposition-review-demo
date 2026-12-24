@@ -13,7 +13,6 @@ import {
   dimensions,
   rulesFor,
   prepareChecks,
-  automaticResults,
   ruleEnabled,
   checkTree,
   filterChecks,
@@ -26,7 +25,7 @@ import {
   reviewEntries,
   readProtocol,
   createProtocol,
-  workList,
+  selectChecks,
 } from "./review.js"
 
 export { loadLanguageLists, planDocument } from "./review.js"
@@ -460,7 +459,7 @@ export function check({
       )
       return
     }
-    const { plans, rows, requests: jobs } = preparedDoc
+    const { rows } = preparedDoc
     const entriesForDoc = reviewEntries(data, doc, rows, book.records)
     const { sources, current, byId } = entriesForDoc
     const focused = byId.get(state.focus)
@@ -618,11 +617,12 @@ export function check({
       total,
       ids,
       next,
-      selected: taskIds,
+      requests,
+      localCount,
+      count,
+      runLocal: localResults,
       modelsByRule,
-    } = workList(doc, rows, state, entriesForDoc)
-    const requests = jobs.filter((j) => taskIds.has(j.task.id))
-    const localCount = taskIds.size - requests.length
+    } = selectChecks(doc, state, rows, entriesForDoc)
     controls.append(
       picker,
       chapters,
@@ -652,9 +652,9 @@ export function check({
       choice.value = key
       summary.append(choice)
     }
-    if (taskIds.size) {
+    if (count) {
       const label = status === "" ? "Alle prüfen" : status === "pending" ? "Prüfen" : "Erneut prüfen"
-      const title = label + " · " + taskIds.size
+      const title = label + " · " + count
       const action = button(title, () => {
         if (requests.length) return prepare()
         runLocal()
@@ -867,10 +867,7 @@ export function check({
     function runLocal() {
       if (!localCount) return
       const checkedAt = new Date().toISOString()
-      for (const plan of plans) {
-        const tasks = plan.tasks.filter((t) => t.verdict && taskIds.has(t.id))
-        for (const row of automaticResults({ ...plan, tasks })) session.set(row.id, { ...row, checkedAt })
-      }
+      for (const row of localResults()) session.set(row.id, { ...row, checkedAt })
     }
     async function prepare() {
       const dialog = node(

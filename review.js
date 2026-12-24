@@ -692,7 +692,6 @@ export function prepareChecks(
 ) {
   const saved = imported ?? indexById(doc.records)
   const rows = [],
-    requests = [],
     plans = doc.checks.plans
   for (const plan of plans) {
     const tasks = plan.tasks.filter((t) => ruleEnabled(t.rule, includeModel, disabled))
@@ -702,7 +701,6 @@ export function prepareChecks(
       const direct = !!task.verdict
       const result = session.get(task.id) ?? saved.get(task.id)
       const pending = !direct && !result
-      if (!direct) requests.push({ plan, task, pending })
       rows.push({
         ...(defaults.get(task.id) ?? result),
         direct,
@@ -716,11 +714,11 @@ export function prepareChecks(
       })
     }
   }
-  return { plans, rows, requests }
+  return { plans, rows }
 }
 
 export function matchesResult(row, status) {
-  if (!status) return true
+  if (!status || status === "all") return true
   if (status === "pending") return row.pending
   return row.resultClass === status
 }
@@ -985,9 +983,20 @@ export function readProtocol(data, doc, input) {
 }
 
 // Human decisions change the queue, never the machine totals.
-export function workList(doc, rows, { chapter, rule, status, group }, { byId, order }) {
-  const scope = filterChecks(doc, rows, { chapter, rule })
-  const matches = scope.filter((r) => matchesResult(r, status)).sort(order)
+export function selectChecks(doc, { edition, chapter, rule, status, model, group } = {}, rows, entries) {
+  const { byId = new Map(), order } = entries ?? {}
+  const scope =
+    edition && edition !== doc.id
+      ? []
+      : filterChecks(doc, rows ?? prepareChecks(doc, true).rows, { chapter, rule })
+  if (model) {
+    for (const [i, row] of scope.entries()) {
+      if (!row.direct && !row.pending && row.model !== model)
+        scope[i] = { ...row, model: null, pending: true, resultClass: null }
+    }
+  }
+  const matches = scope.filter((r) => matchesResult(r, status))
+  if (order) matches.sort(order)
   const work = matches.filter((r) => byId.has(r.id))
   const open = work.filter((r) => byId.get(r.id).rating === "open")
   const visible = group ? matches : matches.filter((r) => !byId.has(r.id) || byId.get(r.id).rating === "open")
@@ -996,8 +1005,16 @@ export function workList(doc, rows, { chapter, rule, status, group }, { byId, or
     const i = ids.indexOf(id)
     return ids.length === 1 && i === 0 ? undefined : (ids[i + 1] ?? ids[0])
   }
-  const retryRule = ruleDefinitions[rule]?.mode === "local" && status === "finding" && !work.length
+  const retryRule =
+    entries && ruleDefinitions[rule]?.mode === "local" && status === "finding" && !matches.length
   const selected = new Set((retryRule ? scope : visible).map((r) => r.id))
+  const local = [],
+    requests = []
+  for (const pair of taskIndex(doc.checks).values()) {
+    if (!selected.has(pair.task.id)) continue
+    if (pair.task.verdict) local.push(pair)
+    else requests.push(pair)
+  }
   const modelsByRule = new Map()
   for (const { rule, direct, model } of scope) {
     if (direct || !model) continue
@@ -1011,7 +1028,10 @@ export function workList(doc, rows, { chapter, rule, status, group }, { byId, or
     total: work.length,
     ids,
     next,
-    selected,
+    requests,
+    localCount: local.length,
+    count: local.length + requests.length,
+    runLocal: () => local.flatMap(({ task, plan }) => automaticResults({ ...plan, tasks: [task] })),
     modelsByRule,
   }
 }
