@@ -27,11 +27,11 @@ export const RULES = {
     mode: "local",
   },
   S05: {
-    version: 1,
+    version: 2,
     name: "Artikel und Substantiv",
     question: "Passt der Artikel zum Substantiv?",
     explanation:
-      "Geprüft werden „eine“ und „keine“ vor ausgewählten männlichen und sächlichen Substantiven im Singular bei „liegt“ und „fehlt“. Zitate sind ausgenommen.",
+      "Geprüft werden Artikel in ausgewählten Satzmustern mit einem Subjekt im Singular. Maßgeblich sind mindestens zwei übereinstimmende Vergleichsstellen derselben Fassung. Bei Bindestrichwörtern kann das letzte Wort als Beleg dienen. Zitate bleiben unberücksichtigt.",
     mode: "local",
   },
 }
@@ -210,6 +210,69 @@ const REPEAT_EXCEPTIONS = new Set([
   "will",
 ])
 
+// Only use contexts with a singular subject or an unambiguous masculine accusative.
+function articleUses(lines) {
+  const uses = []
+  for (const { line, clean } of lines) {
+    for (const match of clean.matchAll(
+      /(?<![\p{L}-])([Dd]er|[Dd]ie|[Dd]as|[Kk]ein(?:en?)?|[Ee]in(?:en?)?)\s+(?:([a-zäöüß]+e)\s+)?([A-ZÄÖÜ][\p{L}]+(?:-[A-ZÄÖÜ][\p{L}]+)*)(?![\p{L}\d/-])/gu,
+    )) {
+      const [term, raw, adjective, noun] = match
+      const article = raw.toLowerCase(),
+        form = article.replace(/^k/u, "")
+      if (adjective && form.startsWith("ein")) continue
+      const left = clean.slice(0, match.index)
+      const right = clean.slice(match.index + term.length)
+      const subject =
+        /(?:^|[.!?;:]\s+)(?:es\s+)?(?:liegt|fehlt|ist|wird)\s+$/iu.test(left) ||
+        (/(?:^|[.!?;:]\s+)$/u.test(left) &&
+          /^\s+(?:ist|liegt|fehlt|wird|bleibt|kann|muss|darf|soll|besteht|gilt)\b/u.test(right))
+      const passive = /\b(?:wenn|falls|sofern)\s+$/iu.test(left) && /^\s+[^,;.!?]{0,90}\bwird\b/u.test(right)
+      if (!subject && !passive && form !== "einen") continue
+      const gender = { der: "m", einen: "m", das: "n", die: "f", eine: "f", ein: "mn" }[form]
+      uses.push({ line, term, article, noun, gender, anchor: !passive, target: form !== "einen" })
+    }
+  }
+  return uses
+}
+
+function articleChecks(lines) {
+  const uses = articleUses(lines),
+    examples = new Map(),
+    checks = new Map()
+  for (const use of uses) {
+    if (!use.anchor) continue
+    if (!examples.has(use.noun)) examples.set(use.noun, [])
+    examples.get(use.noun).push(use)
+  }
+  for (const { line, term, article, noun, gender, target } of uses) {
+    if (!target) continue
+    const base = noun.split("-").at(-1)
+    const evidence = (examples.get(noun) ?? []).filter((u) => u.line.location !== line.location)
+    if (base !== noun && !evidence.length)
+      evidence.push(...(examples.get(base) ?? []).filter((u) => u.line.location !== line.location))
+    // "Ein" supports either "der" or "das". It cannot decide between them.
+    const opposing = evidence.filter((u) => ![...gender].some((g) => u.gender.includes(g)))
+    if (new Set(opposing.map((u) => u.line.location)).size < 2) continue
+    const possible = [..."mnf"].filter((g) => evidence.every((u) => u.gender.includes(g)))
+    if (!possible.length) continue
+    const definite = article.startsWith("d")
+    if (definite && possible.length !== 1) continue
+    const preferred = definite
+      ? { m: "der", n: "das", f: "die" }[possible[0]]
+      : (article.startsWith("k") ? "k" : "") + (possible[0] === "f" ? "eine" : "ein")
+    const corrected = term.replace(
+      /^\S+/u,
+      term[0] === article[0] ? preferred : preferred[0].toUpperCase() + preferred.slice(1),
+    )
+    const first = opposing.find((u) => u.gender.length === 1) ?? opposing[0]
+    const second = opposing.find((u) => u.line.location !== first.line.location)
+    if (!checks.has(line)) checks.set(line, [])
+    checks.get(line).push({ term, corrected, first, second })
+  }
+  return checks
+}
+
 export function languageTasks({ source, document, lines }, exclusions) {
   const { sources, forms, titles } = collect(document, lines)
   const notes = numberedDefinitions(sources)
@@ -220,12 +283,13 @@ export function languageTasks({ source, document, lines }, exclusions) {
     clean: line.text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"/gu, (m) => "#".repeat(m.length)),
   }))
   const learned = editionVariants(passagesToCheck)
+  const articles = articleChecks(passagesToCheck)
   for (const { line, clean } of passagesToCheck) {
     const { section } = line
     if (!sections.has(section)) sections.set(section, { S01: 0, S04: 0, S05: 0 })
     const counts = sections.get(section)
-    function finding(rule, term, reason, evidence) {
-      finish(rule, section, ++counts[rule], reason, evidence ? [line, evidence] : [line], term)
+    function finding(rule, term, reason, ...evidence) {
+      finish(rule, section, ++counts[rule], reason, [line, ...evidence], term)
     }
     for (const [term, word] of clean.matchAll(/(?<![\p{L}\d-])(\p{L}{3,})\s+\1(?![\p{L}\d-])/gu)) {
       if (
@@ -235,19 +299,26 @@ export function languageTasks({ source, document, lines }, exclusions) {
       )
         finding("S04", term, "„" + term + "“ enthält zweimal unmittelbar hintereinander „" + word + "“.")
     }
-    for (const [, term, article, noun] of clean.matchAll(
-      /\b(?:[Ll]iegt|[Ff]ehlt)\s+((k?eine)\s+([A-ZÄÖÜ][\p{L}-]*))(?![\p{L}\d-])/gu,
-    )) {
-      if (
-        /(?:vertrag|bericht|antrag|nachweis|auftrag|handbuch|protokoll|formular|dokument|gerät)$/u.test(
-          noun.toLowerCase(),
-        )
+    for (const { term, corrected, first, second } of articles.get(line) ?? []) {
+      finding(
+        "S05",
+        term,
+        "Im Text „" +
+          term +
+          "“, im Nominativ Singular „" +
+          corrected +
+          "“. Vergleich mit „" +
+          first.term +
+          "“ (" +
+          first.line.location +
+          ") und „" +
+          second.term +
+          "“ (" +
+          second.line.location +
+          ").",
+        first.line,
+        second.line,
       )
-        finding(
-          "S05",
-          term,
-          "Im Text „" + term + "“, im Nominativ Singular „" + article.slice(0, -1) + " " + noun + "“.",
-        )
     }
     for (const [, term, number] of clean.matchAll(/\(([A-Z]{3,6})\)\s*(\d+)\)/gu)) {
       const note = notes.get(section + "/" + number)
