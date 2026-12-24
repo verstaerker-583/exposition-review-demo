@@ -35,6 +35,7 @@ import {
   termResult,
   abbreviationResult,
 } from "./rules/language.js"
+import { RULES as FORMAT, formatTasks } from "./rules/format.js"
 
 export { expandDocument, normalizeResponse }
 export { loadLanguageLists, compileTerminology } from "./rules/language.js"
@@ -58,6 +59,7 @@ const DIMENSIONS = [
 }))
 
 const modules = {
+  format: { rules: FORMAT, tasks: formatTasks },
   contradictions: {
     rules: CONTRADICTIONS,
     tasks(input, plan) {
@@ -377,7 +379,7 @@ export function evaluateResponses({ plan, responses }) {
     ]),
   )
   const report = { documentId, dimension, subdimension, rules, coverage: summarize(tasks), findings, byRule }
-  if (["gaps", "discontinuities", "language"].includes(subdimension)) {
+  if (["gaps", "discontinuities", "language", "format"].includes(subdimension)) {
     const rows = gapDetails
     const counts = (list) =>
       Object.fromEntries(
