@@ -1,6 +1,5 @@
 import { blockLocation, cellText, passages } from "./shared.js"
 
-export const TERMINOLOGY = { code: "S02", version: 1 }
 export const RULES = {
   S01: {
     version: 3,
@@ -8,6 +7,14 @@ export const RULES = {
     question: "Sind Fachbegriffe und Abkürzungen korrekt geschrieben?",
     explanation:
       "Verglichen werden einzelne Schreibweisen mit häufigen Formen derselben Handbuchfassung. Die feste Wortliste ergänzt den Vergleich. Für Abkürzungen mit Punkt gilt das Abkürzungsverzeichnis. Bei nummerierten Verweisen werden Buchstabendreher mit der zugehörigen Definition im Abschnitt abgeglichen. Ausgenommen sind Zitate in Anführungszeichen, freie Formulierungen und Grammatik.",
+    mode: "local",
+  },
+  S02: {
+    version: 2,
+    name: "Einheitliche Terminologie",
+    question: "Entsprechen die Benennungen dem Vorzugsbegriff?",
+    explanation:
+      "Geprüft werden gelistete Varianten im jeweiligen Anwendungsbereich. Der Vorzugsbegriff folgt dem Sprachgebrauch der DEMAR, hilfsweise dem überwiegenden Gebrauch dieser Handbuchfassung. Zitate sind ausgenommen.",
     mode: "local",
   },
   S03: {
@@ -18,27 +25,14 @@ export const RULES = {
       "Geprüft werden Kürzel aus drei bis sechs Großbuchstaben anhand von Verzeichnissen, Definitionen und Erläuterungen im Text. Übersetzte Langformen werden berücksichtigt. Bei Mehrdeutigkeit bewertet die KI ausgewählte Textstellen.",
     mode: "mixed",
   },
-  S04: {
-    version: 1,
-    name: "Wortwiederholungen",
-    question: "Steht dasselbe Wort versehentlich zweimal hintereinander?",
-    explanation:
-      "Geprüft werden unmittelbar wiederholte Wörter ab drei Buchstaben mit identischer Groß- und Kleinschreibung. Zitate, reine Großschreibung, großgeschriebene Wörter in Tabellen und häufige zulässige Wiederholungen sind ausgenommen.",
-    mode: "local",
-  },
-  S05: {
-    version: 2,
-    name: "Artikel und Substantiv",
-    question: "Passt der Artikel zum Substantiv?",
-    explanation:
-      "Geprüft werden Artikel in ausgewählten Satzmustern mit einem Subjekt im Singular. Maßgeblich sind mindestens zwei übereinstimmende Vergleichsstellen derselben Fassung. Bei Bindestrichwörtern kann das letzte Wort als Beleg dienen. Zitate bleiben unberücksichtigt.",
-    mode: "local",
-  },
 }
 
-let spellings, exceptions
+let spellings,
+  exceptions,
+  catalog = []
 
-export function loadLanguageLists(words, groups) {
+export function loadLanguageLists(words, groups, terminology = catalog) {
+  catalog = terminology
   const seen = new Set(),
     variants = new Map(),
     terms = new Set()
@@ -71,6 +65,21 @@ export function loadLanguageLists(words, groups) {
       title: "Ergänzende Schreibweisen",
       headers: ["Korrekt", "Abweichend"],
       rows: words.map(({ correct, variants }) => [correct, variants.join(", ")]),
+    },
+    S02: {
+      title: "Negativliste",
+      headers: ["Variante", "Vorzugsbegriff", "Geltungsbereich"],
+      rows: catalog.flatMap((g) =>
+        g.variants.map((v) => [
+          v,
+          g.demar
+            ? g.terms[g.demar.winner] && !g.variants.includes(g.terms[g.demar.winner])
+              ? g.terms[g.demar.winner] + " (DEMAR)"
+              : "Offen"
+            : "Je Handbuchfassung",
+          g.scope?.join(", ") ?? "Handbuch",
+        ]),
+      ),
     },
     S03: {
       title: "Ausnahmen",
@@ -195,85 +204,158 @@ function numberedDefinitions(sources) {
   return notes
 }
 
-const REPEAT_EXCEPTIONS = new Set([
-  "der",
-  "die",
-  "das",
-  "den",
-  "dem",
-  "sie",
-  "ihr",
-  "sehr",
-  "had",
-  "that",
-  "can",
-  "will",
-])
+function termPattern(term, genitiveS = false) {
+  if (!/^[\p{L}\d]+(?:[ -][\p{L}\d]+)*$/u.test(term)) throw Error("Ungültige S02-Benennung")
+  return new RegExp(
+    "(?<![\\p{L}\\d-])" + term.replaceAll(" ", "\\s+") + (genitiveS ? "(s)?" : "") + "(?![\\p{L}\\d-])",
+    "iu",
+  )
+}
 
-// Only use contexts with a singular subject or an unambiguous masculine accusative.
-function articleUses(lines) {
-  const uses = []
-  for (const { line, clean } of lines) {
-    for (const match of clean.matchAll(
-      /(?<![\p{L}-])([Dd]er|[Dd]ie|[Dd]as|[Kk]ein(?:en?)?|[Ee]in(?:en?)?)\s+(?:([a-zäöüß]+e)\s+)?([A-ZÄÖÜ][\p{L}]+(?:-[A-ZÄÖÜ][\p{L}]+)*)(?![\p{L}\d/-])/gu,
-    )) {
-      const [term, raw, adjective, noun] = match
-      const article = raw.toLowerCase(),
-        form = article.replace(/^k/u, "")
-      if (adjective && form.startsWith("ein")) continue
-      const left = clean.slice(0, match.index)
-      const right = clean.slice(match.index + term.length)
-      const subject =
-        /(?:^|[.!?;:]\s+)(?:es\s+)?(?:liegt|fehlt|ist|wird)\s+$/iu.test(left) ||
-        (/(?:^|[.!?;:]\s+)$/u.test(left) &&
-          /^\s+(?:ist|liegt|fehlt|wird|bleibt|kann|muss|darf|soll|besteht|gilt)\b/u.test(right))
-      const passive = /\b(?:wenn|falls|sofern)\s+$/iu.test(left) && /^\s+[^,;.!?]{0,90}\bwird\b/u.test(right)
-      if (!subject && !passive && form !== "einen") continue
-      const gender = { der: "m", einen: "m", das: "n", die: "f", eine: "f", ein: "mn" }[form]
-      uses.push({ line, term, article, noun, gender, anchor: !passive, target: form !== "einen" })
+function majority(counts) {
+  const total = counts.reduce((sum, n) => sum + n, 0)
+  return counts.findIndex((n) => 2 * n > total)
+}
+
+// Count distinct provisions, never export regulatory text.
+export function compileTerminology(groups, basis, language) {
+  const catalog = groups
+    .filter((g) => g.language === language)
+    .map(({ terms, variants, scope, genitiveS }) => {
+      if (
+        terms.length < 2 ||
+        !variants.length ||
+        !variants.every((v) => terms.includes(v)) ||
+        new Set(terms.map((t) => t.toLowerCase())).size !== terms.length
+      )
+        throw Error("Ungültige S02-Begriffsgruppe")
+      return {
+        terms,
+        variants,
+        ...(scope && { scope }),
+        genitiveS,
+        patterns: terms.map((term) => termPattern(term, genitiveS)),
+        locations: terms.map(() => new Set()),
+      }
+    })
+  if (basis?.regime === "DEMAR")
+    for (const d of basis.documents) {
+      if ((d.language ?? basis.language) !== language) continue
+      function visit(node, path) {
+        if (typeof node === "string") {
+          if (/(?:ist (?:nicht )?zu (?:verwenden|bezeichnen)|wird .{0,80}nicht verwendet)/iu.test(node))
+            return
+          const text = maskQuotes(node)
+          for (const group of catalog)
+            group.patterns.forEach((pattern, i) => {
+              if (pattern.test(text)) group.locations[i].add(path)
+            })
+        } else if (Array.isArray(node)) {
+          for (const item of node) visit(item, path)
+        } else if (node && typeof node === "object") {
+          const here = node.id ? d.id + " · " + node.id : path
+          for (const key of ["title", "content", "children", "text", "blocks", "rows", "items", "definition"])
+            if (node[key]) visit(node[key], here)
+        }
+      }
+      visit(d.sections, d.id)
     }
-  }
-  return uses
+  return catalog.map(({ terms, variants, scope, genitiveS, locations }) => {
+    const counts = locations.map((s) => s.size)
+    const winner = majority(counts)
+    return {
+      terms,
+      variants,
+      ...(scope && { scope }),
+      ...(genitiveS && { genitiveS }),
+      ...(counts.some(Boolean) && { demar: { winner, location: locations[winner]?.values().next().value } }),
+    }
+  })
 }
 
-function articleChecks(lines) {
-  const uses = articleUses(lines),
-    examples = new Map(),
-    checks = new Map()
-  for (const use of uses) {
-    if (!use.anchor) continue
-    if (!examples.has(use.noun)) examples.set(use.noun, [])
-    examples.get(use.noun).push(use)
-  }
-  for (const { line, term, article, noun, gender, target } of uses) {
-    if (!target) continue
-    const base = noun.split("-").at(-1)
-    const evidence = (examples.get(noun) ?? []).filter((u) => u.line.location !== line.location)
-    if (base !== noun && !evidence.length)
-      evidence.push(...(examples.get(base) ?? []).filter((u) => u.line.location !== line.location))
-    // "Ein" supports either "der" or "das". It cannot decide between them.
-    const opposing = evidence.filter((u) => ![...gender].some((g) => u.gender.includes(g)))
-    if (new Set(opposing.map((u) => u.line.location)).size < 2) continue
-    const possible = [..."mnf"].filter((g) => evidence.every((u) => u.gender.includes(g)))
-    if (!possible.length) continue
-    const definite = article.startsWith("d")
-    if (definite && possible.length !== 1) continue
-    const preferred = definite
-      ? { m: "der", n: "das", f: "die" }[possible[0]]
-      : (article.startsWith("k") ? "k" : "") + (possible[0] === "f" ? "eine" : "ein")
-    const corrected = term.replace(
-      /^\S+/u,
-      term[0] === article[0] ? preferred : preferred[0].toUpperCase() + preferred.slice(1),
-    )
-    const first = opposing.find((u) => u.gender.length === 1) ?? opposing[0]
-    const second = opposing.find((u) => u.line.location !== first.line.location)
-    if (!checks.has(line)) checks.set(line, [])
-    checks.get(line).push({ term, corrected, first, second })
-  }
-  return checks
+function maskQuotes(text) {
+  return text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"|«[^»]*»/gu, (m) => " ".repeat(m.length))
 }
 
-export function languageTasks({ source, document, lines }, exclusions) {
+function preferredTerms(document, lines, options) {
+  const groups = options?.groups
+    ? compileTerminology(options.groups, options.basis, options.language)
+    : catalog
+  const tasks = new Map(),
+    sections = new Map(lines.map(({ line }) => [line.section, line]))
+  for (const { terms, variants, scope, genitiveS, demar } of groups) {
+    const hits = terms.map((term) => {
+      const pattern = termPattern(term, genitiveS)
+      const occurrences = new Map()
+      for (const { line, clean } of lines) {
+        const match = pattern.exec(clean.replace(/«[^»]*»/gu, (m) => "#".repeat(m.length)))
+        if (match) occurrences.set(line.location, { line, word: match[0], ending: match[1] ?? "" })
+      }
+      return occurrences
+    })
+    const winner = demar?.winner ?? majority(hits.map((h) => h.size))
+    for (const variant of variants)
+      for (const { line, word, ending } of hits[terms.indexOf(variant)].values()) {
+        if (scope && !scope.some((code) => termPattern(code).test(maskQuotes(line.text)))) continue
+        const { section, location } = line
+        const id = [document, "S02", section, location, word.toLowerCase().replace(/\s+/gu, " ")].join("/")
+        const preferred =
+            winner >= 0 && !variants.includes(terms[winner]) ? terms[winner] + ending : undefined,
+          origin = demar ? "DEMAR" : "Handbuch"
+        const status = preferred ? "finding" : "open"
+        const sources = [line]
+        let reason = "Für „" + word + "“ fehlt ein eindeutiger Vorzugsbegriff."
+        if (status === "finding") {
+          const example = hits[winner].values().next().value?.line
+          if (!demar) sources.push(example)
+          reason =
+            "Im Text „" +
+            word +
+            "“. Vorzugsbegriff „" +
+            preferred +
+            "“ (" +
+            origin +
+            " · " +
+            (demar?.location ?? example.location) +
+            ")."
+        }
+        sections.delete(section)
+        tasks.set(id, {
+          id,
+          rule: "S02",
+          section,
+          term: word,
+          preferred,
+          origin,
+          verdict: status,
+          assessment: {
+            rule: "S02",
+            status,
+            reason,
+            sources: sources.map(({ section, location, text }) => ({ section, location, text })),
+          },
+        })
+      }
+  }
+  for (const [section, line] of sections) {
+    const id = [document, "S02", section, 0].join("/")
+    tasks.set(id, {
+      id,
+      section,
+      rule: "S02",
+      verdict: "clear",
+      assessment: {
+        rule: "S02",
+        status: "clear",
+        reason: "Keine gelistete Terminologieabweichung gefunden.",
+        sources: [{ section, location: section, text: line.title ?? section }],
+      },
+    })
+  }
+  return [...tasks.values()]
+}
+
+export function languageTasks({ source, document, lines }, exclusions, options) {
   const { sources, forms, titles } = collect(document, lines)
   const notes = numberedDefinitions(sources)
   const tasks = [],
@@ -283,48 +365,18 @@ export function languageTasks({ source, document, lines }, exclusions) {
     clean: line.text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"/gu, (m) => "#".repeat(m.length)),
   }))
   const learned = editionVariants(passagesToCheck)
-  const articles = articleChecks(passagesToCheck)
   for (const { line, clean } of passagesToCheck) {
     const { section } = line
-    if (!sections.has(section)) sections.set(section, { S01: 0, S04: 0, S05: 0 })
-    const counts = sections.get(section)
-    function finding(rule, term, reason, ...evidence) {
-      finish(rule, section, ++counts[rule], reason, [line, ...evidence], term)
-    }
-    for (const [term, word] of clean.matchAll(/(?<![\p{L}\d-])(\p{L}{3,})\s+\1(?![\p{L}\d-])/gu)) {
-      if (
-        word !== word.toUpperCase() &&
-        !(line.location.includes(" · Zeile ") && /^[A-ZÄÖÜ]/u.test(word)) &&
-        !REPEAT_EXCEPTIONS.has(word.toLowerCase())
-      )
-        finding("S04", term, "„" + term + "“ enthält zweimal unmittelbar hintereinander „" + word + "“.")
-    }
-    for (const { term, corrected, first, second } of articles.get(line) ?? []) {
-      finding(
-        "S05",
-        term,
-        "Im Text „" +
-          term +
-          "“, im Nominativ Singular „" +
-          corrected +
-          "“. Vergleich mit „" +
-          first.term +
-          "“ (" +
-          first.line.location +
-          ") und „" +
-          second.term +
-          "“ (" +
-          second.line.location +
-          ").",
-        first.line,
-        second.line,
-      )
+    if (!sections.has(section)) sections.set(section, 0)
+    function finding(term, reason, ...evidence) {
+      const n = sections.get(section) + 1
+      sections.set(section, n)
+      finish(section, n, reason, [line, ...evidence], term)
     }
     for (const [, term, number] of clean.matchAll(/\(([A-Z]{3,6})\)\s*(\d+)\)/gu)) {
       const note = notes.get(section + "/" + number)
       if (note && note.term !== term && [...note.term].sort().join("") === [...term].sort().join(""))
         finding(
-          "S01",
           term,
           "Im Text „" +
             term +
@@ -347,7 +399,6 @@ export function languageTasks({ source, document, lines }, exclusions) {
         (!spellings.has(key) || spellings.get(key).toLowerCase() === frequent.word.toLowerCase())
       ) {
         finding(
-          "S01",
           word,
           "Im Text „" +
             word +
@@ -376,7 +427,6 @@ export function languageTasks({ source, document, lines }, exclusions) {
         preferred = suffix.length ? [entry.form.slice(0, -1), ...suffix].join("-") : entry.form
       }
       finding(
-        "S01",
         word,
         entry
           ? `Im Text „${word}“, nach dem Abkürzungsverzeichnis „${preferred}“ (${entry.location}).`
@@ -384,18 +434,13 @@ export function languageTasks({ source, document, lines }, exclusions) {
       )
     }
   }
-  const clear = {
-    S01: "Keine abweichende Schreibweise gefunden.",
-    S04: "Keine auffällige Wortwiederholung gefunden.",
-    S05: "Keine abweichende Artikelform gefunden.",
-  }
-  for (const [section, counts] of sections)
-    for (const [rule, count] of Object.entries(counts))
-      if (!count)
-        finish(rule, section, 0, clear[rule], [
-          { section, location: section, text: titles.get(section) ?? section },
-        ])
-  function finish(rule, section, n, reason, lines, term) {
+  for (const [section, count] of sections)
+    if (!count)
+      finish(section, 0, "Keine abweichende Schreibweise gefunden.", [
+        { section, location: section, text: titles.get(section) ?? section },
+      ])
+  function finish(section, n, reason, lines, term) {
+    const rule = "S01"
     const status = n ? "finding" : "clear"
     const sources = lines.map(({ section, location, text }) => ({ section, location, text }))
     tasks.push({
@@ -407,6 +452,7 @@ export function languageTasks({ source, document, lines }, exclusions) {
       assessment: { rule, status, reason, sources },
     })
   }
+  if (!options?.discovery) tasks.push(...preferredTerms(document.id, passagesToCheck, options))
   tasks.push(...abbreviationTasks(source, sources, exclusions, titles))
   return tasks
 }

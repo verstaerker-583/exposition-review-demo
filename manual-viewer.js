@@ -446,7 +446,7 @@ function reviewTools() {
     load("abbreviation-exceptions.json"),
   ])
     .then(([ui, words, phrases]) => {
-      const lists = ui.loadLanguageLists(words, phrases)
+      const lists = ui.loadLanguageLists(words, phrases, versions.terminology)
       ui.initializeRules(versions.released)
       return { ui, lists }
     })

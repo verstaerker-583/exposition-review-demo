@@ -29,7 +29,6 @@ import { RULES as DISCONTINUITIES, transitionTasks, transitionResult } from "./r
 
 import {
   RULES as LANGUAGE,
-  TERMINOLOGY,
   languageTasks,
   termFields,
   termTasks,
@@ -38,7 +37,7 @@ import {
 } from "./rules/language.js"
 
 export { expandDocument, normalizeResponse }
-export { loadLanguageLists } from "./rules/language.js"
+export { loadLanguageLists, compileTerminology } from "./rules/language.js"
 export { diagramEvidence } from "./rules/shared.js"
 
 const DIMENSIONS = [
@@ -71,15 +70,10 @@ const modules = {
   discontinuities: { rules: DISCONTINUITIES, tasks: transitionTasks },
   language: {
     rules: LANGUAGE,
-    terminology: TERMINOLOGY.code,
     tasks(input, plan, terminology) {
       plan.exclusions = []
-      const tasks = languageTasks(input, plan.exclusions)
-      if (terminology) {
-        plan.rules.push(this.terminology)
-        plan.rules.sort()
-        tasks.push(...termTasks(input, terminology))
-      }
+      const tasks = languageTasks(input, plan.exclusions, terminology)
+      if (terminology?.discovery) tasks.push(...termTasks(input, terminology))
       return tasks
     },
   },
@@ -92,12 +86,8 @@ export const ruleDefinitions = Object.fromEntries(
     ]),
   ),
 )
-export const ruleVersion = (code) => (code === TERMINOLOGY.code ? TERMINOLOGY : ruleDefinitions[code]).version
-export function ruleSubdimension(code) {
-  return (
-    ruleDefinitions[code]?.subdimension ?? Object.keys(modules).find((id) => modules[id].terminology === code)
-  )
-}
+export const ruleVersion = (code) => ruleDefinitions[code].version
+export const ruleSubdimension = (code) => ruleDefinitions[code]?.subdimension
 export function rulesFor(id) {
   return Object.keys(modules[id]?.rules ?? {})
 }
