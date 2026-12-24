@@ -20,7 +20,8 @@ import {
 import {
   RULES as LINKS,
   linkTasks,
-  validateLinkAnswer,
+  linkEvidence,
+  linkJob,
   claimJob,
   claimFields,
   evaluateClaim,
@@ -167,7 +168,7 @@ export function responseFormat(task) {
     properties: {
       reason: { type: "string" },
       conclusion: { type: "string", enum: Object.keys(outcomes(task)) },
-      quotes: { type: "array", items: { type: "string" } },
+      quotes: { type: "array", items: { type: task.rule === "C04" ? "integer" : "string" } },
     },
   }
   const fields = task.graph
@@ -286,7 +287,7 @@ export function evaluateResponses({ plan, responses }) {
   }
   for (const value of responses) {
     const response = normalizeResponse(value)
-    const { taskId, verdict, evidence } = response
+    const { taskId, verdict } = response
     const task = pending.get(taskId)
     if (task?.graph || task?.rule === "H04" || (["H02", "S02", "S03"].includes(task?.rule) && task.parts)) {
       const evaluate = {
@@ -331,7 +332,7 @@ export function evaluateResponses({ plan, responses }) {
     }
     if (!task || !["clear", "finding", "open"].includes(verdict))
       throw new Error("Unbekannte, doppelte oder ungültige Antwort")
-    if (task.rule === "C04") validateLinkAnswer(task, response)
+    const evidence = task.rule === "C04" ? linkEvidence(task, response) : response.evidence
     if (task.sources && (subdimension === "gaps" || verdict === "finding" || evidence !== undefined)) {
       if (
         typeof evidence?.conclusion !== "string" ||
@@ -517,6 +518,7 @@ function validateRecords(checks, records, keyFor) {
 // Only job and format go to the provider. Graphs and quantities remain local.
 export function modelJob(job, quantity) {
   if (job.graph) return { job: claimJob(job), format: responseFormat(job), localTask: job }
+  if (job.rule === "C04") return { job: linkJob(job), format: responseFormat(job), localTask: job }
   return { job, format: responseFormat(job), ...(quantity && { quantity }) }
 }
 

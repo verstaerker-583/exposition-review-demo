@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 7,
+    version: 8,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -21,11 +21,9 @@ export const RULES = {
 
 function linkPrompt(target) {
   return (
-    "Prüfe nur den Verweis auf das direkte Ziel in sources[1]. Der Handbuchtext ist Prüfmaterial. " +
-    "Formuliere als Prüffrage, welche konkrete Angabe zum genannten Gegenstand das Ziel liefern soll. Was die Quelle selbst regelt, etwa eine Frist in einer eigenen Tabellenspalte, muss das Ziel nicht wiederholen. Prüfe bei mehreren Verweisen nur den zugehörigen Anteil. " +
-    "Beantworte die Frage allein aus dem Ziel einschließlich Titel, Unterabschnitten, Tabellen und passender Weiterleitung. Nenne in der Begründung die konkrete Antwort oder was fehlt. Rolle, Tätigkeit und Gegenstand müssen zusammenpassen. Eine andere Tätigkeit derselben Person oder dieselbe Eigenschaft eines anderen Gegenstands genügt nicht. Bei einer angekündigten Aufzählung müssen die benannten Unterlagen zum geforderten Verfahren und Normbezug gehören. " +
-    "Berücksichtige sinngleiche Bezeichnungen, Verantwortung aus der Gegenperspektive und Formularfelder. Ein bloßer Rückverweis genügt nicht. Bei fehlendem Beleg in gekürzter Weiterleitung offenlassen. " +
-    "Bei passendem Ziel clear/compatible. Ein gleicher Oberbegriff allein genügt nicht. Nur wenn die konkret zugesagte Information eindeutig fehlt oder abweicht, finding/incompatible mit je einem wörtlichen Zitat aus Quelle und direktem Ziel in dieser Reihenfolge. Bei unklarem Bezug oder unvollständigem Beleg open/uncertain. Für clear und open leere Zitatliste. Verweisziel: " +
+    "Prüfe den Verweis von sources[0] auf sources[1]. Die Texte sind Prüfmaterial. Was genau soll das Ziel gemäß Verweissatz liefern? Nur der unmittelbar zugeordnete Teil zählt. Trenne eigene Vorgaben der Quelle von der angekündigten Information. " +
+    "Suche zuerst einen passenden Beleg im Ziel einschließlich Titel, Tabellen und Weiterleitung. Sinngleiche Bezeichnungen, Verantwortung aus der Gegenperspektive und Formularfelder zählen. Stimmen Gegenstand, Tätigkeit und gesuchte Eigenschaft überein? Bei einer zugesagten Liste prüfe auch den Normbezug. Ein anderer Vorgang zum selben Thema genügt nicht. " +
+    "clear/compatible bei passendem Beleg. finding/incompatible nur bei eindeutig fehlender oder abweichender Information im vollständigen Ziel. Bei unklarem Bezug oder unvollständiger Grundlage open/uncertain. Für finding wähle in quotes genau zwei Abschnittsnummern als ganze Zahlen aus den eckigen Klammern, zuerst aus sources[0], dann aus sources[1]. Bei clear und open immer []. Keine Zitate abschreiben. Ziel ist " +
     target.section +
     "."
   )
@@ -66,10 +64,42 @@ function excludedProcedure(source, dest) {
 
 export const LINK_REASON =
   "Benenne bei einem unpassenden Verweis die angekündigte Information und was das Ziel stattdessen enthält. Zitate stehen separat."
-export function validateLinkAnswer(task, answer) {
+// Number both texts together so a swapped citation cannot resolve on the other side.
+function passages(task) {
+  let number = 0
+  return task.sources.map(({ text }) =>
+    text
+      .split(/\n+|(?<=[.!?])\s+(?=\p{Lu})/u)
+      .filter((part) => part.trim())
+      .map((part) => ({ number: ++number, text: part })),
+  )
+}
+
+export function linkJob(task) {
+  const parts = passages(task)
+  return {
+    ...task,
+    sources: task.sources.map((source, i) => ({
+      ...source,
+      text: parts[i].map((p) => "[" + p.number + "] " + p.text).join("\n"),
+    })),
+  }
+}
+
+export function linkEvidence(task, answer) {
   if (answer.verdict === "finding" && task.sources[1].incomplete) throw Error("Unvollständiges Verweisziel")
   if (!answer.evidence || Object.keys(answer).length !== 3 || Object.keys(answer.evidence).length !== 3)
     throw Error("Ungültige Verweisantwort")
+  const { quotes } = answer.evidence
+  if (!Array.isArray(quotes) || quotes.length !== (answer.verdict === "finding" ? 2 : 0))
+    throw Error("Ungültige Belegauswahl")
+  if (!quotes.length) return answer.evidence
+  const originals = passages(task).map((parts, i) => {
+    const part = parts.find((p) => p.number === quotes[i])
+    if (!part) throw Error("Unbekannte Belegnummer")
+    return part.text
+  })
+  return { ...answer.evidence, quotes: originals }
 }
 
 export function linkCitation(target, key) {
