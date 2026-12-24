@@ -6,7 +6,11 @@
   <header>
     <div class="wrap">
       <div class="identity">
-        <a class="brand" href="index.html?start" aria-label="Exposition Review – Neustart"
+        <a
+          class="brand"
+          href="index.html?start"
+          aria-label="Exposition Review – alles zurücksetzen"
+          title="Alle lokalen Projektdaten ohne Rückfrage löschen und neu starten"
           ><img
             src="https://t60.com/media/site/b2442427db-1796834744/t60-symbol.png"
             alt="T60"
@@ -15,7 +19,7 @@
             referrerpolicy="no-referrer"
           />Exposition Review</a
         >
-        <small><time datetime="2026-12-24T00:50:08.790Z" title="Build"></time></small>
+        <small><time datetime="2026-12-24T00:53:22.550Z" title="Build"></time></small>
       </div>
       <nav aria-label="Ansicht">
         <a href="#check">Prüfen</a>
@@ -36,7 +40,19 @@
       dateStyle: "short",
       timeStyle: "medium",
     })
-    document.querySelector(".brand").search = "?start=" + Date.now()
+    if (new URLSearchParams(location.search).has("start")) history.replaceState(null, "", location.pathname)
+    document.querySelector(".brand").onclick = (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      try {
+        for (const storage of [localStorage, sessionStorage])
+          for (const key of Object.keys(storage))
+            if (key.startsWith("exposition-review.")) storage.removeItem(key)
+      } catch {
+        // Browser storage may be disabled.
+      }
+      location.replace("index.html?start=" + Date.now())
+    }
     async function start() {
       const response = await fetch("assets.json", { cache: "no-cache" })
       if (!response.ok) throw new Error("assets.json")

@@ -86,14 +86,8 @@ const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 
 const IMPORT_PREFIX = "exposition-review.import."
 const RULE_KEY = "exposition-review.disabledRules"
 const disabled = new Set()
-const restart = new URLSearchParams(location.search).has("start")
-if (restart) history.replaceState(null, "", location.pathname)
 try {
-  if (restart) {
-    for (const key of Object.keys(sessionStorage))
-      if (key.startsWith(IMPORT_PREFIX)) sessionStorage.removeItem(key)
-    localStorage.removeItem(RULE_KEY)
-  } else for (const code of JSON.parse(localStorage.getItem(RULE_KEY) ?? "[]")) disabled.add(code)
+  for (const code of JSON.parse(localStorage.getItem(RULE_KEY) ?? "[]")) disabled.add(code)
 } catch {
   // Selection works in memory when storage is unavailable.
 }
