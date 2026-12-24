@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 13,
+    version: 14,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -29,6 +29,49 @@ function linkPrompt(target) {
   )
 }
 
+// A catalog entry proves the name of the referenced object, not its contents.
+function namedEntry(source, dest) {
+  if (dest.incomplete || dest.diagrams || !/Formbl|Vorlagen|Muster|Dokument|Verzeichnis/iu.test(dest.title))
+    return false
+  const cells = dest.text
+    .split("\n")
+    .filter((line) => line.includes("|"))
+    .flatMap((line) => line.split("|").map((cell) => cell.trim()))
+  const ref = dest.section
+  for (const match of source.text.matchAll(
+    /(?:Formblatt(?:s|es)?|Beispieldokument|Mustervorlage) „([^“]+)“ (?:\(([A-E](?:\.\d+)+)\)|in ([A-E](?:\.\d+)+)\))/gu,
+  )) {
+    if ((match[2] ?? match[3]) !== ref || !cells.includes(match[1])) continue
+    const prefix = source.text.slice(0, match.index)
+    if (
+      match[3]
+        ? /\(siehe $/iu.test(prefix)
+        : /^(?:Die (?:Vorder|Rück)seite des |(?:Das |das )?|Verwenden Sie das )$/u.test(prefix)
+    )
+      return true
+  }
+  return false
+}
+
+// A separate list may be defined by a different section of the same manual.
+function registerContext(source, dest, lines) {
+  if (!/^Siehe Anlage\b/iu.test(dest.text)) return ""
+  const description = lines.find(
+    (p) =>
+      p.section !== source.section &&
+      p.section !== dest.section &&
+      p.text.startsWith("Tabelle " + dest.section + " listet ") &&
+      p.text.length < 300,
+  )
+  return description
+    ? " Das Handbuch beschreibt den Inhalt der externen Liste in " +
+        description.section +
+        " ausdrücklich: „" +
+        description.text +
+        "“. Nutze diese Angabe für die Zuordnung zum Register. Die Einträge selbst sind ausgelagert."
+    : ""
+}
+
 // Bind the occurrence to its own phrase before comparing it with the destination.
 // Leave the complete original passages intact for citation and contradiction checks.
 function linkScope(source, dest, index) {
@@ -45,6 +88,25 @@ function linkScope(source, dest, index) {
       .split(/\s+/u)
       .slice(-9)
       .join(" ")
+    if (/^siehe auch\b/iu.test(match[1]))
+      notes.push(
+        "Ergänzender Verweis: Prüfe anhand von sourceTitle und Normbezug, ob das Ziel die genannte Sache sinnvoll ergänzt. Eine eigenständige Anweisung der Quelle muss dort nicht wiederholt sein.",
+      )
+    if (/^siehe Kapitel\b/iu.test(match[1]))
+      notes.push(
+        "Verlangt der Satz die Entscheidung über eine Tätigkeit, genügt bei der Klammer direkt an der Tätigkeit deren Beschreibung. Bei ausdrücklich ausgelagerten Genehmigungsdetails zählt der Verweis auf den Umfang der Genehmigung.",
+      )
+    if (
+      /\bAnlage [IVX]+\b/u.test(before) ||
+      /\bAnlage [IVX]+ zu Teil-\p{L}+$/u.test(text.slice(0, match.index).trim())
+    )
+      notes.push(
+        "Vergleiche die Nummer der Anlage mit dem Zieltitel. Ein anderer Ausdruck für denselben Vorgang in der Übersetzung ist kein Widerspruch.",
+      )
+    if (/\b(?:gemäß|nach) (?:dem |der )?in\b/iu.test(text.slice(match.index + match[0].length)))
+      notes.push(
+        "Ein separates Verfahren im nachfolgenden Satzteil hat sein eigenes Ziel. Prüfe nur den direkt vor der Klammer genannten Gegenstand.",
+      )
     const subject = before.match(
       /(?:^|\b(?:vom|durch|vom zuständigen|durch den|durch das|der zuständige|die zuständige) )((?:[Dd]as |[Dd]er |[Dd]ie )?[A-ZÄÖÜ]{2,8}|[\p{Lu}][\p{Ll}]+(?:es|er|e|en) [\p{Lu}][\p{Ll}]+)$/u,
     )
@@ -295,6 +357,7 @@ export function linkTasks({ document, lines, normalized }) {
         sourceTitle: index.get(source.section)?.title,
       }
       if ((!dest.text && !dest.diagrams) || section.reviewStatus || section.role) task.verdict = "open"
+      else if (namedEntry(source, dest)) task.verdict = "clear"
       else if (task.graph) {
         const branch = exactBranch(task, normalized)
         if (branch) task.branch = branch
@@ -311,7 +374,7 @@ export function linkTasks({ document, lines, normalized }) {
           if (document.source?.imageReview?.some((g) => g.section === id && g.kind === "facilityPlan"))
             task.prompt +=
               " Die Bildprüfung bestätigt einen Lageplan im Ziel. Einzelheiten des Plans sind nicht im Text belegt."
-          const scope = linkScope(source, dest, index)
+          const scope = linkScope(source, dest, index) + registerContext(source, dest, lines)
           if (scope) task.prompt += " " + scope
           const next = [
             ...new Set(
