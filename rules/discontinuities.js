@@ -10,11 +10,12 @@ export const RULES = {
     mode: "local",
   },
   H04: {
-    version: 1,
+    version: 2,
     name: "Unklare Prozessübergänge",
     question:
       "Sind die Voraussetzungen für den nächsten Prozessschritt auf allen vorgesehenen Wegen erfüllt?",
-    explanation: "Geprüft werden lokal kurze, im Text beschriebene Genehmigungsabläufe.",
+    explanation:
+      "Kurze Genehmigungsabläufe werden lokal geprüft. Für weitere Übergänge in Text und Diagrammen ordnet das Modell mögliche Belege zu.",
     mode: "mixed",
   },
 }
@@ -307,9 +308,9 @@ function transitionTasks(input) {
   for (const path of shortcuts)
     select(path, "Direkter Weg ab " + path.fork + " ohne die Schritte des Parallelwegs")
   const trigger =
-    /\b(?:antrag\p{L}*|beantrag\p{L}*|eingereicht|einzureichen|vorzulegen|vorgelegt|angefordert|zur (?:prüfung|genehmigung|freigabe)|erst nach|nur nach|voraussetzung\p{L}*|bedarf (?:der|einer)|erfordert|setzt .{1,60} voraus)\b/iu
+    /\b(?:antrag\p{L}*|beantrag\p{L}*|eingereicht|einzureichen|vorzulegen|vorgelegt|angefordert|zur (?:prüfung|genehmigung|freigabe)|erst nach|nur nach|voraussetzung\p{L}*|bedarf (?:der|einer)|erforder(?:t|n)|setzt .{1,60} voraus)\b/iu
   const state =
-    /\b(?:nach (?:der |dem |erfolgter |erfolgreicher |positiver |Erhalt der )*(?:\p{L}*genehmigung|freigabe|prüfung|abnahme|bestätigung|auditierung)|(?:nun |jetzt |anschließend |danach |daraufhin )(?:(?:mit |nach |gemäß )?de[nmrs] )?(?:genehmigt|freigegeben|geprüft|bestätigt)\p{L}*|(?:(?<!auch |erst |immer )dann|danach|daraufhin|anschließend|sodann|im anschluss|unmittelbar|direkt danach|nun|jetzt|anschliessend|hierauf|in der folge)\b[^.!?]{0,100}?(?:beginn|begonn|start|arbeit|einbau|eingebaut|(?:durch|aus)(?:ge)?führ|führ\p{L}*\b[^.!?]{0,80}\b(?:aus|durch)\b|montier|entn(?:ehm|imm)|nutz|in betrieb (?:nehm|genomm)|erteil|verwend|flug|flieg|freigabe))/iu
+    /\b(?:nach (?:der |dem |erfolgter |erfolgreicher |positiver |Erhalt der )*(?:\p{L}*genehmigung|freigabe|prüfung|abnahme|bestätigung|auditierung)|(?:nun |jetzt |anschließend |danach |daraufhin )(?:(?:mit |nach |gemäß )?de[nmrs] )?(?:genehmigt|freigegeben|geprüft|bestätigt)\p{L}*|(?:(?<!auch |erst |immer )dann|danach|daraufhin|anschließend|sodann|im anschluss|unmittelbar|direkt danach|nun|jetzt|anschliessend|hierauf|in der folge|nach diesem schritt|im nächsten schritt)\b[^.!?]{0,100}?(?:beginn|begonn|start|arbeit|einbau|eingebaut|(?:durch|aus)(?:ge)?führ|führ\p{L}*\b[^.!?]{0,80}\b(?:aus|durch)\b|montier|entn(?:ehm|imm)|nutz|in betrieb (?:nehm|genomm)|erteil|verwend|flug|flieg|freigabe))/iu
   for (const [i, source] of lines.entries()) {
     const match = state.exec(source.text) ?? splitExecution(source.text)
     if (!match) continue
@@ -320,6 +321,7 @@ function transitionTasks(input) {
     // A stated gate answers only the local timing question.
     if (
       /^nach /i.test(match[0]) &&
+      !/^nach diesem schritt/i.test(match[0]) &&
       !/\b(?:nicht|ohne|statt|vor oder|auch vor)\s*$/i.test(source.text.slice(0, match.index)) &&
       !/\b(?:auf|und|oder|der|des)\s*$/i.test(source.text) &&
       !source.text.includes("?")
@@ -356,6 +358,51 @@ function approvalChain(task) {
   const local = task.parts.filter((p) => p.section === task.section)
   const end = local.findIndex((p) => p.id === task.source.id)
   if (end < 0) return
+  const targetText = task.source.text
+  // Distinguish the obligation to obtain permission from the means of applying.
+  const sentences = targetText.split(/(?<=[.!?])\s+/u)
+  if (
+    sentences.some(
+      (sentence, i) =>
+        /\b(?:muss|müssen) (?:ein|eine|die|das) (?:PtF|[\p{L}-]*(?:genehmigung|freigabe|erlaubnis)) erwirken\.$/iu.test(
+          sentence,
+        ) &&
+        /^(?:Hierzu|Dazu|Dafür) .{0,80}\bAntrag\b/iu.test(sentences[i + 1]) &&
+        /^(?:Im Anschluss an|Anschließend|Danach) /iu.test(sentences[i + 2]),
+    ) &&
+    !/\b(?:dennoch|vorzeitig|ohne|trotz|bereits|ausnahmsweise|ausreichend|genügt|reicht|abgelehnt|verweigert|widerrufen|ausstehend)\b/iu.test(
+      targetText,
+    )
+  )
+    return {
+      status: "clear",
+      refs: [task.source],
+      reason: "Die Erlaubnis muss ausdrücklich erwirkt werden. Der Antrag ist als Mittel dazu genannt.",
+    }
+  // A nested list can interrupt the sentence that closes a check.
+  if (/\bwird nach Prüfung auf$/iu.test(targetText)) {
+    const parent = task.source.id.match(/^(.*:\d+:\d+\.)\d+\.$/u)?.[1]
+    if (parent) {
+      const refs = [local[end]]
+      for (const next of local.slice(end + 1, end + 7)) {
+        if (next.index !== refs.at(-1).index + 1 || !next.id.startsWith(parent)) break
+        refs.push(next)
+        if (
+          refs.length > 2 &&
+          /^mit (?:der |einer )?Unterschrift [^.!?;]*\b(?:abgeschlossen|bestätigt|freigegeben|dokumentiert)[.]/iu.test(
+            next.text,
+          ) &&
+          !/\b(?:nicht|ohne|erst später|gegebenenfalls)\b/iu.test(next.text.split(".")[0])
+        )
+          return {
+            status: "clear",
+            refs,
+            reason: "Die Prüfpunkte und der Abschluss per Unterschrift stehen im selben Listeneintrag.",
+          }
+        if (/[.!?;]$/u.test(next.text.trim()) || /\b(?:oder|nicht|entfällt)\b/iu.test(next.text)) break
+      }
+    }
+  }
   const clean = (p) =>
     p.text
       .toLowerCase()
@@ -366,9 +413,9 @@ function approvalChain(task) {
   const request =
     /\b(?:antrag|beantrag\w*|eingereicht|einzureichen|vorzulegen|vorgelegt|anfordern|angefordert)\b/
   const restriction =
-    /\b(?:nicht|kein\w*|ohne|entfällt|offen|noch|bedingt|optional|ausnahm\w*|abgelehnt|verweigert|versagt|widerrufen|ausstehend|falls|sofern|wenn|außer|alternativ|oder|statt|siehe|vgl|gegebenenfalls|ggf)\b/
+    /\b(?:nicht|kein\w*|ohne|entfällt|offen|noch|bedingt|optional|ausnahm(?!egenehmigung\b)\w*|abgelehnt|verweigert|versagt|widerrufen|ausstehend|falls|sofern|wenn|außer|alternativ|oder|statt|siehe|vgl|gegebenenfalls|ggf)\b/
   const mandatory =
-    /\b(?:muss|müssen|bedarf|erfordert|erforderlich|notwendig|voraussetzung|nur mit|erst nach|setzt .+ voraus|ohne .+ (?:darf|dürfen) .+ nicht)\b/
+    /\b(?:muss|müssen|bedarf|erforder(?:t|n)|erforderlich|notwendig|voraussetzung|nur mit|erst nach|setzt .+ voraus|ohne .+ (?:darf|dürfen) .+ nicht)\b/
   const permit =
     /\b(?:erteilt\w*|liegt vor|vorliegt|genehmigt|freigegeben|bewilligt|abzuwarten|abgewartet|nach (?:der )?(?:freigabe|genehmigung|zustimmung)|bis .+ gesperrt|erst .+ löst .+ aus)\b/
   const administrative =
@@ -407,7 +454,7 @@ function approvalChain(task) {
         ) || /[?!;]|[.]\s+\p{Lu}/u.test(p.text),
     ) ||
     (!splitExecution(clean(target)) &&
-      !/^(?:dann|danach|daraufhin|anschließend|sodann|im anschluss|unmittelbar|direkt danach|nun|jetzt|anschliessend|hierauf|in der folge)\b/.test(
+      !/^(?:dann|danach|daraufhin|anschließend|sodann|im anschluss|unmittelbar|direkt danach|nun|jetzt|anschliessend|hierauf|in der folge|nach diesem schritt|im nächsten schritt)\b/.test(
         clean(target),
       ))
   )
@@ -505,14 +552,25 @@ function approvalChain(task) {
   )
   // Only a directly stated use with the same object and qualifiers can
   // disambiguate "kann". Never infer that a possible grant has occurred.
-  const use = clean(duty).match(/^die nutzung (?:der|des) ([\p{L}-]+(?: am \p{L}+)?) (?:erfordert|bedarf) /u)
+  const use = clean(duty).match(
+    /^die nutzung (?:der|des) ([\p{L}-]+(?: am \p{L}+)?) (?:erforder(?:t|n)|bedarf) /u,
+  )
   const execution = clean(target).match(
     /^\p{L}+ kann (?:die|das|der) ([\p{L}-]+(?: am \p{L}+)?) genutzt werden\.?$/u,
   )
+  if (
+    use &&
+    !execution &&
+    /\bgenutzt\b/u.test(clean(target)) &&
+    !related(stem(use[1].split(" ")[0]), clean(target))
+  )
+    return unclear
   const directUse =
     use &&
     execution &&
-    use[1] === execution[1] &&
+    (use[1] === execution[1] ||
+      (clean(duty).startsWith("die nutzung des ") &&
+        [execution[1] + "s", execution[1] + "es"].includes(use[1]))) &&
     !chain.some(
       (p) =>
         p !== target &&
@@ -580,7 +638,14 @@ function approvalChain(task) {
       /^(?:der|die|das) [\p{L}-]+ (?:sendet|senden|übermittelt|übermitteln) (?:den positiven bescheid|die positive entscheidung) an (?:den|die|das) [\p{L}-]+\.?$/u.test(
         t,
       ) && /\bpositiv\w* (?:entscheidung|bescheid)\b/.test(clean(duty))
+    const consent =
+      t.match(/^(?:der|die|das) [\p{L}-]+ (?:hat|haben) (?:der|dem) ([\p{L}-]+) zugestimmt\.?$/u) ??
+      t.match(/\bstimmt (?:der|dem) ([\p{L}-]+) zu\.?$/u)
     const granted =
+      (consent &&
+        words(clean(duty)).includes(stem(consent[1])) &&
+        (related(stem(consent[1]), clean(target)) ||
+          (consent[1] === "nutzung" && /\bgenutzt\b/.test(clean(target))))) ||
       confirmed ||
       delivered ||
       approvedRequest(t) ||
@@ -588,10 +653,7 @@ function approvalChain(task) {
         (permit.test(t) ||
           /\b(?:erteilt|ausgestellte\w*|zugestellt|ausgehändigt|eingegangen|liegt .{1,30} vor)\b/.test(t)) &&
         !request.test(t))
-    return (
-      !administrative.test(t) &&
-      (granted || /\b(?:genehmigt (?:die|den|das)|stimmt .+ zu|gibt .+ frei)\b/.test(t))
-    )
+    return !administrative.test(t) && (granted || /\b(?:genehmigt (?:die|den|das)|gibt .+ frei)\b/.test(t))
   })
   if (decisions.length === 1 && between.every((p) => p === decisions[0] || administrative.test(clean(p)))) {
     return {
