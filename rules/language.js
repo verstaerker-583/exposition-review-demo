@@ -18,7 +18,7 @@ export const RULES = {
     mode: "local",
   },
   S03: {
-    version: 1,
+    version: 2,
     name: "Unerklärte Abkürzungen",
     question: "Sind die verwendeten Abkürzungen im Handbuch erklärt?",
     explanation:
@@ -470,7 +470,7 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
     })
   }
   if (!options?.discovery) tasks.push(...preferredTerms(document.id, passagesToCheck, options))
-  tasks.push(...abbreviationTasks(source, sources, exclusions, titles))
+  tasks.push(...abbreviationTasks(source, sources, exclusions, titles, notes))
   return tasks
 }
 
@@ -703,8 +703,61 @@ function explanationScope(term, occurrences, titles) {
   }
 }
 
+// Bind a transposition to its explicit footnote only at the cited use.
+// Spelling is assessed independently by S01.
+function linkedExplanation(term, uses, candidates, titles, sources, notes) {
+  if (uses.length === 1) {
+    const { use, left, right } = uses[0]
+    const ref = right.match(/^\)\s*(\d+)\)/u)
+    const note = ref && notes.get(use.section + "/" + ref[1])
+    if (note && /\p{Ll}{2}\s+\($/u.test(left) && note.term.length === term.length) {
+      const diff = [...term].flatMap((letter, i) => (letter === note.term[i] ? [] : [i]))
+      const [a, b] = diff
+      if (diff.length === 2 && b === a + 1 && term[a] === note.term[b] && term[b] === note.term[a])
+        return {
+          reason:
+            "Die verknüpfte Fußnote erläutert die Verwendung mit abweichender Buchstabenfolge „" +
+            note.term +
+            "“.",
+          sources: [note.line],
+        }
+    }
+  }
+  // Match an explicit short designation to a more specific cited title.
+  if (candidates.length !== 1) return
+  const label = candidates[0].text.split("(" + term + ")")
+  if (label.length !== 2) return
+  const noun = label[0].match(/\b(\p{Lu}\p{Ll}{4,})\s+$/u)?.[1]
+  if (!noun) return
+  const headings = []
+  for (const [section, title] of titles) {
+    const action = title?.match(new RegExp("^(\\p{Lu}\\p{Ll}{4,}) (?:des|der) " + term + "(?: |$)", "u"))?.[1]
+    if (!action || !uses.some(({ use }) => use.section === section)) continue
+    for (const line of sources) {
+      if (line.section !== section) continue
+      const quote = line.text.match(/^\[[^\]]+\]\s*„([^“]+)“/u)?.[1]
+      const [subject, operation] = quote?.split(/\s+[-–—]\s+/u) ?? []
+      if (
+        operation === action &&
+        new RegExp("(?:^| )" + noun + " (?:über|für|der|des|zur|zum) .+", "u").test(subject)
+      )
+        headings.push({
+          section,
+          location: section + " · Überschrift / " + line.location,
+          text: title + " — " + line.text,
+        })
+    }
+  }
+  if (headings.length === 1)
+    return {
+      reason:
+        "Die Kurzbezeichnung wird durch die Überschrift und den zugehörigen Vorschriftentitel erläutert.",
+      sources: [candidates[0], headings[0]],
+    }
+}
+
 // One decision per short form and edition, never across editions.
-function abbreviationTasks(document, sources, exclusions, titles) {
+function abbreviationTasks(document, sources, exclusions, titles, notes) {
   const occurrences = new Map()
   const { definitions, ambiguous, references } = terminology(document, sources)
   const uses = new Map(),
@@ -769,7 +822,31 @@ function abbreviationTasks(document, sources, exclusions, titles) {
       continue
     }
     if (!evidence) {
-      const task = contextTask(document.id, term, use, ambiguous.get(term) ?? [], titles, sources)
+      const candidates = ambiguous.get(term) ?? []
+      const linked = linkedExplanation(term, occurrences.get(term), candidates, titles, sources, notes)
+      if (linked) {
+        const status = "clear"
+        tasks.push({
+          id: [document.id, rule, use.section, term].join("/"),
+          rule,
+          term,
+          section: use.section,
+          verdict: status,
+          assessment: {
+            rule,
+            status,
+            reason: linked.reason,
+            sources: [
+              use,
+              ...linked.sources
+                .filter((s) => s.location !== use.location)
+                .map(({ section, location, text }) => ({ section, location, text })),
+            ],
+          },
+        })
+        continue
+      }
+      const task = contextTask(document.id, term, use, candidates, titles, sources)
       if (task) {
         tasks.push(task)
         continue
