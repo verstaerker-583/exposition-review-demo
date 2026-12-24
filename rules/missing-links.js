@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 9,
+    version: 10,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -82,7 +82,10 @@ export function linkJob(task) {
     ...(task.forwarded && {
       prompt:
         task.prompt +
-        " Lies auch forwarded. Verweist das Ziel für den gesuchten Vorgang ausdrücklich weiter, zählt ein passender Beleg dort als Erfüllung. Verlange keine Wiederholung im Zwischenziel. Bei unvollständiger Weiterleitung ohne Beleg open. Belege für finding nur aus sources wählen. Begründe knapp in höchstens zwei Sätzen.",
+        " Lies auch forwarded. Verweist das Ziel für den gesuchten Vorgang ausdrücklich weiter, zählt ein passender Beleg dort als Erfüllung. Verlange keine Wiederholung im Zwischenziel. Bei unvollständiger Weiterleitung ohne Beleg open. Belege für finding nur aus sources wählen. Begründe knapp in höchstens zwei Sätzen." +
+        (task.forwarded.incomplete
+          ? " Der Zusatztext ist gekürzt. Prüfe zuerst das direkte Ziel. Bezieht sich der Verweis auf eine Person, Unterlage oder Leistung, genügt deren Zuordnung dort. Eigenständige Anweisungen oder Fristen des Quellsatzes müssen dort nicht stehen. Ist der Bezug nicht belegbar, verwende open/uncertain, niemals finding."
+          : ""),
     }),
     sources: task.sources.map((source, i) => ({
       ...source,
@@ -97,6 +100,16 @@ export function linkEvidence(task, answer) {
   if (!answer.evidence || Object.keys(answer).length !== 3 || Object.keys(answer.evidence).length !== 3)
     throw Error("Ungültige Verweisantwort")
   const { quotes } = answer.evidence
+  // No selection is needed when both sides consist of a single complete passage.
+  if (
+    answer.verdict === "finding" &&
+    Array.isArray(quotes) &&
+    !quotes.length &&
+    !task.forwarded &&
+    task.sources.every((s) => !s.incomplete && !s.diagrams) &&
+    passages(task).every((parts) => parts.length === 1)
+  )
+    return { ...answer.evidence, quotes: task.sources.map((s) => s.text) }
   if (!Array.isArray(quotes) || quotes.length !== (answer.verdict === "finding" ? 2 : 0))
     throw Error("Ungültige Belegauswahl")
   if (!quotes.length) return answer.evidence
