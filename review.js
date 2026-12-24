@@ -45,8 +45,7 @@ import { RULES as FORMAT, formatTasks } from "./rules/format.js"
 import { RULES as CAE_SCOPE, caeScopeTasks } from "./rules/cae-scope.js"
 import { RULES as PERSONNEL, personnelTasks } from "./rules/personnel.js"
 import { RULES as MANAGEMENT, managementTasks } from "./rules/management.js"
-import { RULES as AMENDMENTS, amendmentTasks } from "./rules/amendments.js"
-import { RULES as DECLARATION, declarationTasks } from "./rules/declaration.js"
+import { RULES as SEMANTIC, semanticTasks, evidenceResult } from "./rules/semantic.js"
 import { RULES as FACILITIES, facilityTasks } from "./rules/facilities.js"
 
 export { expandDocument, normalizeResponse }
@@ -87,14 +86,14 @@ const modules = {
     },
   },
   completeness: {
-    rules: { ...CAE_SCOPE, ...PERSONNEL, ...MANAGEMENT, ...FACILITIES, ...DECLARATION, ...AMENDMENTS },
+    rules: { ...CAE_SCOPE, ...PERSONNEL, ...MANAGEMENT, ...FACILITIES, ...SEMANTIC },
     tasks: (input) => [
       ...caeScopeTasks(input),
       ...personnelTasks(input),
       ...managementTasks(input),
       ...facilityTasks(input),
-      ...declarationTasks(input),
-      ...amendmentTasks(input),
+      ...semanticTasks(input, "V05"),
+      ...semanticTasks(input, "V06"),
     ],
   },
   format: { rules: FORMAT, tasks: formatTasks },
@@ -466,6 +465,20 @@ function completed(row, task, failure) {
 
 function matchesEvidence(task, base, row) {
   if (row.location === base.location && row.target === base.target) return true
+  if (task.semantic && typeof row.target === "string") {
+    const locations = new Set(task.sources.map((p) => p.location))
+    if (!locations.delete(row.location)) return false
+    let rest = row.target
+    while (rest) {
+      const loc = [...locations]
+        .filter((l) => rest === l || rest.startsWith(l + " · "))
+        .sort((a, b) => b.length - a.length)[0]
+      if (!loc) return false
+      locations.delete(loc)
+      rest = rest.slice(loc.length + 3)
+    }
+    return true
+  }
   if (row.pending || task.verdict || !task.parts || typeof row.target !== "string") return false
   if (task.rule === "H04") {
     const locations = new Set([task.source, ...task.parts, ...(task.via ?? [])].map((p) => p.location))
@@ -550,6 +563,7 @@ function validateRecords(checks, records, keyFor) {
 
 // Only job and format go to the provider. Graphs and quantities remain local.
 export function modelJob(job, quantity) {
+  if (job.semantic) return { ...job.semantic, localTask: job }
   if (job.graph) return { job: claimJob(job), format: responseFormat(job), localTask: job }
   if (job.rule === "C04") return { job: linkJob(job), format: responseFormat(job), localTask: job }
   return { job, format: responseFormat(job), ...(quantity && { quantity }) }
@@ -635,6 +649,27 @@ function readAnswer(task, reply) {
 }
 
 export function modelResult(plan, task, reply) {
+  if (task.semantic && !reply.error) {
+    const detail = evidenceResult(task, reply)
+    if (detail) {
+      const [first, ...rest] = detail.sources
+      return {
+        ...completed(
+          {
+            ...detail,
+            id: task.id,
+            rule: task.rule,
+            location: first.location,
+            target: rest.map((p) => p.location).join(" · "),
+            direct: false,
+          },
+          task,
+        ),
+        valid: true,
+      }
+    }
+    return { ...automaticResults({ ...plan, tasks: [task] }, [], "invalid")[0], valid: false }
+  }
   let failure = reply.error ? "request" : null
   const one = { ...plan, tasks: [task] }
   if (!failure) {
@@ -748,6 +783,12 @@ export function taskIndex(checks) {
 }
 function excerpts(tasks, r) {
   const { task, plan } = tasks.get(r.id)
+  if (task.semantic && r.location) {
+    const selected = task.sources.filter(
+      (p) => p.location === r.location || (" · " + r.target + " · ").includes(" · " + p.location + " · "),
+    )
+    return selected
+  }
   const related = task.rule === "C03" ? tasks.get(r.id.replace("/C03/", "/C04/")) : null
   const sources = related?.task.sources ??
     plan.quantities?.[r.id]?.sources ??
