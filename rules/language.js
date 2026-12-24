@@ -156,6 +156,7 @@ export function languageTasks({ source, document, lines }, exclusions) {
         entry
           ? `Im Text „${word}“, nach dem Abkürzungsverzeichnis „${preferred}“ (${entry.location}).`
           : `Im Text „${word}“, vorgesehene Schreibweise „${preferred}“.`,
+        word,
       )
     }
   }
@@ -169,13 +170,14 @@ export function languageTasks({ source, document, lines }, exclusions) {
         "clear",
         "Keine abweichende Schreibweise gefunden.",
       )
-  function finish(section, n, location, text, status, reason) {
+  function finish(section, n, location, text, status, reason, term) {
     const rule = "S01"
     tasks.push({
       id: [document.id, rule, section, n].join("/"),
       rule,
       section,
       verdict: status,
+      ...(term && { term }),
       assessment: { rule, status, reason, sources: [{ section, location, text }] },
     })
   }

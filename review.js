@@ -676,7 +676,11 @@ export function browserPlans(document) {
 // Protocol identity ignores editorial changes to local explanations.
 export function reviewBasis(checks) {
   return JSON.stringify(checks, (key, value) =>
-    key === "assessment" ? { ...value, reason: undefined } : value,
+    key === "assessment"
+      ? { ...value, reason: undefined }
+      : value?.rule === "S01" && value.term
+        ? { ...value, term: undefined }
+        : value,
   )
 }
 
