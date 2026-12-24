@@ -2,12 +2,12 @@ import { quantity } from "./normalize.js"
 
 export const RULES = {
   K01: {
-    version: 1,
+    version: 3,
     name: "Aufbewahrungsfristen",
     mode: "local",
     question: "Unterschreitet eine ausdrücklich angegebene Aufbewahrungsdauer die einschlägige Frist?",
     explanation:
-      "Verglichen werden Jahre und Monate für Instandhaltungsunterlagen, Fluggenehmigungen, Managementsystem und Personal nach der jeweiligen Prüfgrundlage. Fehlende Angaben, abweichende Fristbeginne und längere Fristen ohne eindeutige Mindestvorgabe werden nicht als Verstoß gewertet.",
+      "Verglichen werden Jahre und Monate für Instandhaltungsunterlagen, Fluggenehmigungen, Kopien nach Übertragung der Führung oder bei getrennten Aussteller- und Führungsrollen, Managementsystem und Personal nach der jeweiligen Prüfgrundlage. Fehlende Angaben, abweichende Fristbeginne und längere Fristen ohne eindeutige Mindestvorgabe werden nicht als Verstoß gewertet.",
   },
 }
 
@@ -45,7 +45,51 @@ function durations(text) {
   }
   return hits
 }
+const issueDate =
+  /(?:ab|nach|seit) (?:dem Datum )?(?:der )?(?:Erteilung|Ausstellung)|(?:from|after|following) (?:the )?(?:date of )?(?:issue|issuance)\b/i
+const transferDate =
+  /(?:ab|nach|seit) (?:dem Datum )?(?:der )?(?:dauerhafte[nr] )?Übertragung|(?:from|after|following) (?:the )?(?:date of )?(?:permanent )?transfer\b/i
+const reviewRecords =
+  /\bARC(?:s)?\b|airworthiness review certificate|Bescheinigung über die Prüfung der Lufttüchtigkeit|Empfehlung|recommendation|Prüfprogramm|Prüfbericht|flight test (?:programme?|report)/i
+const previousManager =
+  /(?:bisherige|abgebende|frühere) (?:CAO|CAMO|Organisation)|(?:former|previous|transferring) (?:CAMO|CAO|organi[sz]ation)/i
+const separateManager =
+  /andere (?:Organisation|CAMO|CAO) (?:(?:führt|übernimmt) die (?:Führung|Aufrechterhaltung|Lufttüchtigkeit)|ist für die Aufrechterhaltung)|(?:Führung|Aufrechterhaltung der Lufttüchtigkeit) (?:liegt bei|durch) (?:einer? )?andere[nr]? (?:Organisation|CAMO|CAO)|(?:another|a different) (?:organi[sz]ation|CAMO|CAO) (?:manages|is responsible for) (?:the )?(?:continuing airworthiness|aircraft)|managed by (?:another|a different) (?:CAMO|CAO|organi[sz]ation)/i
+
+function transferApplies(text, spec) {
+  if (!/Kopie|Ausfertigung|\bcop(?:y|ies)\b/i.test(text)) return false
+  if (spec.military)
+    return (
+      /(?:auf|an) (?:eine )?andere (?:Organisation|CAMO)|to (?:another|a different) (?:organi[sz]ation|CAMO)/i.test(
+        text,
+      ) &&
+      /dauerhafte[nr] Übertragung der Verantwortung|permanent transfer of responsibility/i.test(text) &&
+      /\bMARC\b|Empfehlung|recommendation|Fluggenehmigung|permit to fly|DEMAR CAMO\.A\.220/i.test(text)
+    )
+  return (
+    /Übertragung der (?:Führung|Aufrechterhaltung der Lufttüchtigkeit)|transfer of (?:the )?(?:continuing airworthiness management|CAM responsibility)/i.test(
+      text,
+    ) &&
+    (reviewRecords.test(text) || /(?:CAO\.A\.090|CAMO\.A\.220)\s*\(a\)/i.test(text))
+  )
+}
+
 const topics = {
+  transferRetention: {
+    subject: previousManager,
+    applies: transferApplies,
+    when: /Übertragung der (?:Führung|Verantwortung)/,
+    trigger: transferDate,
+  },
+  issuerRetention: {
+    subject: reviewRecords,
+    applies: (text) =>
+      /\bAussteller\b|ausstellende (?:Organisation|CAMO|CAO)|\bissuer\b|issuing (?:organi[sz]ation|CAO|CAMO)/i.test(
+        text,
+      ) && separateManager.test(text),
+    when: /unterschiedlichen ausstellenden|durch den Aussteller/,
+    trigger: issueDate,
+  },
   maintenanceRetention: {
     subject:
       /instandhaltungs(?:aufzeichnungen|unterlagen|nachweise)|maintenance (?:records|documents|documentation)/i,
@@ -56,8 +100,7 @@ const topics = {
   permitRetention: {
     subject: /fluggenehmigung|permits? to fly/i,
     when: /erteilter Fluggenehmigungen/,
-    trigger:
-      /(?:ab|nach|seit) (?:dem Datum )?(?:der )?(?:Erteilung|Ausstellung)|(?:from|after|following) (?:the )?(?:date of )?(?:issue|issuance)/i,
+    trigger: issueDate,
   },
   managementRetention: {
     subject:
@@ -101,6 +144,7 @@ export function compileRetention(regulations, resolve) {
     result.push({
       id,
       months: amounts[0].months,
+      ...(id === "transferRetention" && regime === "DEMAR" && { military: true }),
       minimum: /mindestens/i.test(req.text),
       provision: regime + " " + provision,
     })
@@ -117,9 +161,20 @@ function compare(line, spec, amount) {
   const { text } = line
   const topic = topics[spec.id]
   if (
-    /(?:\d+\s*(?:to|bis)\s*\d+|valid for|gültig für|validity|erfahrung|experience|training recordings|\bformerly\b|\bprevious\b|\bprior to\b|\bvor dem\b|\bvor der\b|\bunless\b|\bfrühestens\b|\bfrom receipt\b)/i.test(
+    /(?:\d+\s*(?:to|bis)\s*\d+|valid for|gültig für|validity|erfahrung|experience|training recordings|\bformerly\b|\bprevious\b(?! (?:CAMO|CAO|organi[sz]ation)\b)|\bprior to\b|\bvor dem\b|\bvor der\b|\bunless\b|\bfrühestens\b|\bfrom receipt\b)/i.test(
       text,
     ) ||
+    (spec.id === "permitRetention" && transferDate.test(text)) ||
+    (spec.id === "transferRetention" &&
+      /(?:die neue|die andere) (?:Organisation|CAMO|CAO) (?:bewahrt|archiviert)|(?:new|another) (?:organisation|CAMO|CAO) (?:shall |must )?(?:keep|retain)/i.test(
+        text,
+      )) ||
+    (topic.applies &&
+      (/Außerbetriebnahme|withdrawn from service|Vertragsende|contract termination|vorübergehend|temporar|Empfänger|receiving (?:CAMO|organisation)|übernehmende|Vertragsbeginn|ab Eingang|from receipt/i.test(
+        text,
+      ) ||
+        (issueDate.test(text) && transferDate.test(text)) ||
+        (spec.id === "issuerRetention" && previousManager.test(text)))) ||
     amount.conflict ||
     (topic.trigger && !topic.trigger.test(text)) ||
     /\b(?:nicht|kein\p{L}*|oder|or|not|except|unless|if|sofern|falls|beispiel|example|previously|früher|entwurf|draft|bisher|etwa|ca\.|approximately|between|zwischen|alternativ|wahlweise)\b|[?]|\d\s*[-–/]\s*\d/iu.test(
@@ -148,12 +203,15 @@ export function retentionTasks({ document, lines }, basis = civil) {
     )
       continue
     if (
-      !/aufbewahr|bewahrt?.{0,90}\bauf\b|archivier|gespeichert|\b(?:retain(?:s|ed)?|retention|keep|kept|stored?|preserved?)\b/i.test(
+      !/aufbewahr|bewahrt?.{0,240}\bauf\b|archivier|gespeichert|\b(?:retain(?:s|ed)?|retention|keep|kept|stored?|preserved?)\b/i.test(
         text + " " + (line.context ?? ""),
       )
     )
       continue
-    const matches = basis.filter((s) => topics[s.id].subject.test(text))
+    const matches = basis.filter((spec) => {
+      const topic = topics[spec.id]
+      return topic.subject.test(text) && (!topic.applies || topic.applies(text, spec))
+    })
     const amounts = durations(text)
     if (!amounts.length || !matches.length) continue
     for (const spec of matches) {
@@ -184,4 +242,4 @@ export function retentionTasks({ document, lines }, basis = civil) {
   return tasks
 }
 
-loadRetention([{"id":"maintenanceRetention","months":36,"minimum":false,"provision":"EASA CAO.A.090(b), CAO.A.090(a)(1)"},{"id":"permitRetention","months":60,"minimum":false,"provision":"EASA CAO.A.090(a)(3)"}])
+loadRetention([{"id":"transferRetention","months":36,"minimum":false,"provision":"EASA CAO.A.090(c), CAO.A.090(a)(4), CAO.A.090(a)(5)"},{"id":"issuerRetention","months":60,"minimum":false,"provision":"EASA CAO.A.090(c), CAO.A.090(a)(3), CAO.A.090(a)(4), CAO.A.090(a)(5)"},{"id":"maintenanceRetention","months":36,"minimum":false,"provision":"EASA CAO.A.090(b), CAO.A.090(a)(1)"},{"id":"permitRetention","months":60,"minimum":false,"provision":"EASA CAO.A.090(a)(3)"}])
