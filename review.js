@@ -456,15 +456,28 @@ export const usableModelResult = (result) => result.resultClass !== "failed"
 const utc = (value) =>
   typeof value === "string" && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value
 export const resultId = ({ id, model }) => JSON.stringify([id, model])
-function newest(rows, key, time) {
+export class ResultConflict extends Error {}
+function newest(rows, key, time, value = (r) => r) {
   const latest = new Map()
   for (const row of rows) {
-    const id = key(row)
-    if (!latest.has(id) || (row[time] ?? "") >= (latest.get(id)[time] ?? "")) latest.set(id, row)
+    const id = key(row),
+      prior = latest.get(id)
+    const a = row[time] ?? "",
+      b = prior?.[time] ?? ""
+    if (!prior || a > b) latest.set(id, row)
+    else if (a === b && row.model !== prior.model) {
+      // Stable display order across models, independent of the import order.
+      if (row.model < prior.model) latest.set(id, row)
+    } else if (a === b) {
+      const left = value(row),
+        right = value(prior)
+      if (Object.keys({ ...left, ...right }).some((k) => left[k] !== right[k]))
+        throw new ResultConflict("Conflicting results: " + id)
+    }
   }
   return latest
 }
-export function importModelResults(checks, records, keyFor) {
+function validateRecords(checks, records, keyFor) {
   const tasks = taskIndex(checks)
   if (new Set(records.map(resultId)).size !== records.length) throw Error("Duplicate model result")
   return records.filter((row) => {
@@ -568,23 +581,30 @@ function modelRecord({
   }
 }
 
-export function latestRecords({ id, records }, session) {
-  const added = [...session.values()].filter((r) => r.key && r.id.startsWith(id + "/")).map(modelRecord)
-  return [...newest([...records, ...added], resultId, "timestamp").values()]
+export function availableModels({ documents }) {
+  return new Set(documents.flatMap((d) => d.records.map((r) => r.model)))
+}
+export function selectResults(doc, model) {
+  return newest(
+    doc.records.filter((r) => !model || r.model === model),
+    (r) => r.id,
+    "timestamp",
+  )
 }
 
-export function exportModelResults({ documents }, session = new Map()) {
+export function exportResults({ documents }, { protocol = false, modelsOnly = false } = {}) {
   return {
+    ...(protocol && { exportedAt: new Date().toISOString() }),
     documents: documents
       .toSorted((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }))
       .map((doc) => {
-        const { id, basis, local } = doc
-        const records = latestRecords(doc, session)
-        const assessments = doc.assessments?.length ? currentAssessments(doc, records, doc.assessments) : []
+        const { id, basis, local, records } = doc
+        if (modelsOnly) return { id, records }
+        const assessments = currentAssessments(doc, doc.assessments ?? []).map(assessment)
         return {
           id,
           records,
-          ...(assessments.length || local?.length ? { basis } : {}),
+          ...((protocol || assessments.length || local?.length) && { basis }),
           ...(assessments.length && { assessments }),
           ...(local?.length && { local }),
         }
@@ -734,27 +754,18 @@ export function ruleEnabled(code, includeModel, disabled) {
 
 export const indexById = (items) => new Map(items.map((item) => [item.id, item]))
 
-export function prepareChecks(
-  doc,
-  includeModel = false,
-  { session = new Map(), imported, disabled = new Set(), model } = {},
-) {
-  const records = imported?.records ?? doc.records
-  const saved = newest(
-    [...records, ...session.values()].filter((r) => r.key && (!model || r.model === model)),
-    (r) => r.id,
-    "timestamp",
-  )
-  const local = indexById(imported?.local ?? doc.local ?? [])
+export function prepareChecks(doc, includeModel = false, { disabled = new Set(), model } = {}) {
+  const saved = selectResults(doc, model)
+  const local = indexById(doc.local ?? [])
   const rows = [],
     plans = doc.checks.plans
   for (const plan of plans) {
     const tasks = plan.tasks.filter((t) => ruleEnabled(t.rule, includeModel, disabled))
-    const unresolved = tasks.filter((t) => (t.verdict ? !session.has(t.id) : !saved.has(t.id)))
+    const unresolved = tasks.filter((t) => t.verdict || !saved.has(t.id))
     const defaults = indexById(automaticResults({ ...plan, tasks: unresolved }))
     for (const task of tasks) {
       const direct = !!task.verdict
-      const result = direct ? (session.get(task.id) ?? local.get(task.id)) : saved.get(task.id)
+      const result = direct ? local.get(task.id) : saved.get(task.id)
       const pending = !direct && !result
       rows.push({
         ...(defaults.get(task.id) ?? result),
@@ -931,45 +942,34 @@ const identifier = (x) => typeof x === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-
 const only = (value, keys) => Object.keys(value).every((key) => keys.includes(key))
 
 // Reconstruct evidence from the current plan; the exchange file carries no copies of excerpts.
-function findings(data, doc, records) {
+function findings(doc, records) {
   const { rows } = prepareChecks({ ...doc, records: [] }, true)
-  const entries = reviewEntries(data, doc, [...rows.filter((r) => r.direct), ...records])
+  const entries = reviewEntries({}, doc, [...rows.filter((r) => r.direct), ...records])
   return new Map(entries.current.map((e) => [resultId(e.finding), e]))
 }
 
-export function createProtocol(data, doc, session, book) {
-  const records = latestRecords({ ...doc, records: book.imported?.records ?? doc.records }, session)
-  const available = findings(data, doc, records)
-  const assessments = []
-  for (const { finding, rating, comment, updated, clientId } of book.records) {
-    const current = available.get(resultId(finding))
-    if (!current || evidenceKey(current.finding) !== evidenceKey(finding) || (!comment && rating === "open"))
-      continue
-    assessments.push({
-      id: finding.id,
-      model: finding.model,
-      version: current.finding.version,
-      ...(rating !== "open" && { rating }),
-      ...(comment && { comment }),
-      ...(updated && { updated }),
-      ...(clientId && { clientId }),
-    })
-  }
-  const local = prepareChecks(doc, true, { session, imported: book.imported })
-    .rows.filter((r) => r.direct && r.checkedAt)
-    .map(({ id, rule, checkedAt }) => ({ id, version: ruleVersion(rule), checkedAt }))
+function assessment({ finding, rating, comment, updated, clientId }) {
   return {
-    exportedAt: new Date().toISOString(),
-    documents: [
-      {
-        id: doc.id,
-        basis: doc.basis,
-        records,
-        ...(assessments.length && { assessments }),
-        ...(local.length && { local }),
-      },
-    ],
+    id: finding.id,
+    model: finding.model,
+    version: ruleVersion(finding.rule),
+    ...(rating !== "open" || !comment ? { rating } : {}),
+    ...(comment && { comment }),
+    ...(updated && { updated }),
+    ...(clientId && { clientId }),
   }
+}
+function currentAssessments(doc, entries) {
+  if (!entries.length) return []
+  const available = findings(doc, doc.records)
+  return entries.filter(({ finding, rating, comment, updated }) => {
+    const current = available.get(resultId(finding))
+    return (
+      (updated || comment || rating !== "open") &&
+      current &&
+      evidenceKey(current.finding) === evidenceKey(finding)
+    )
+  })
 }
 
 export function resultDocument(input, id) {
@@ -986,18 +986,22 @@ export function resultDocument(input, id) {
   return doc
 }
 
-export function readProtocol(data, doc, input, keyFor) {
+export function importResults(doc, input, keyFor, { refresh = false } = {}) {
   const source = resultDocument(input, doc.id)
-  const { basis, records, local = [], assessments = [] } = source
-  if ((basis !== undefined || local.length || assessments.length) && basis !== doc.basis)
-    throw Error("Invalid basis")
+  const { basis, local = [], assessments = [] } = source
   if (!Array.isArray(local) || !Array.isArray(assessments) || indexById(local).size !== local.length)
     throw Error("Invalid protocol")
-  if (importModelResults(doc.checks, records, keyFor).length !== records.length)
-    throw Error("Outdated model results")
+  const records = validateRecords(doc.checks, source.records, keyFor)
+  if (!refresh && records.length !== source.records.length) throw Error("Outdated model results")
+  if ((basis !== undefined || local.length || assessments.length) && basis !== doc.basis) {
+    if (refresh) return { ...doc, records }
+    throw Error("Invalid basis")
+  }
+  if (!local.length && !assessments.length) return { ...doc, records, local, assessments: [] }
   const tasks = taskIndex(doc.checks)
-  for (const row of local) {
+  const times = local.filter((row) => {
     const task = tasks.get(row.id)?.task
+    if (refresh && (!task?.verdict || row.version !== ruleVersion(task.rule))) return false
     if (
       !task?.verdict ||
       row.version !== ruleVersion(task.rule) ||
@@ -1005,12 +1009,14 @@ export function readProtocol(data, doc, input, keyFor) {
       !only(row, ["id", "version", "checkedAt"])
     )
       throw Error("Invalid local check")
-  }
-  const available = findings(data, doc, records)
+    return true
+  })
+  const available = findings(doc, records)
   const entries = assessments.map((a) => {
     const key = resultId(a),
       entry = available.get(key)
     const { rating = "open", comment = "", updated = null, clientId } = a
+    if (refresh && (!entry || a.version !== entry.finding.version)) return null
     if (
       !entry ||
       a.version !== entry.finding.version ||
@@ -1018,7 +1024,7 @@ export function readProtocol(data, doc, input, keyFor) {
       !Object.hasOwn(RATINGS, rating) ||
       typeof rating !== "string" ||
       typeof comment !== "string" ||
-      (rating === "open" && !comment) ||
+      (rating === "open" && !comment && (!updated || a.rating !== "open")) ||
       (updated !== null && !utc(updated)) ||
       (clientId !== undefined && !identifier(clientId))
     )
@@ -1026,49 +1032,59 @@ export function readProtocol(data, doc, input, keyFor) {
     available.delete(key)
     return { ...entry, rating, comment, updated, clientId }
   })
-  return { records: entries, imported: { records, local } }
+  return { ...doc, records, local: times, assessments: entries.filter(Boolean) }
 }
 
-function currentAssessments(doc, records, entries) {
-  const available = findings({}, doc, records)
-  return entries.filter((a) => available.get(resultId(a))?.finding.version === a.version)
+function combine(doc, source) {
+  const records = [...newest([...doc.records, ...source.records], resultId, "timestamp").values()]
+  const local = [
+    ...newest([...(doc.local ?? []), ...(source.local ?? [])], (r) => r.id, "checkedAt").values(),
+  ]
+  const entries = currentAssessments({ ...doc, records }, [
+    ...(doc.assessments ?? []),
+    ...(source.assessments ?? []),
+  ])
+  const assessments = [...newest(entries, (e) => resultId(e.finding), "updated", assessment).values()]
+  // A tab may retain private decisions for models that are currently unavailable.
+  const active = new Set(records.map(resultId))
+  for (const entry of doc.assessments ?? [])
+    if (entry.finding.model !== "local" && !active.has(resultId(entry.finding))) assessments.push(entry)
+  return { ...doc, records, local, assessments }
+}
+
+export function applyResults(doc, results) {
+  const records = [],
+    local = []
+  for (const row of results) {
+    if (!row.id.startsWith(doc.id + "/")) continue
+    if (row.key) records.push(modelRecord(row))
+    else local.push({ id: row.id, version: ruleVersion(row.rule), checkedAt: row.checkedAt })
+  }
+  if (records.length || local.length) Object.assign(doc, combine(doc, { records, local }))
 }
 
 export function mergeResults(review, input, keyFor) {
-  if (!input.documents?.length) throw Error("No editions")
   const docs = indexById(review.documents)
+  if (!input.documents?.length) throw Error("No editions")
   for (const source of input.documents) {
     const doc = docs.get(source.id)
     if (!doc) throw Error("Unknown edition")
-    readProtocol(review, doc, input, keyFor)
+    docs.set(doc.id, combine(doc, importResults(doc, input, keyFor)))
   }
-  return {
-    documents: review.documents.map((doc) => {
-      const source = input.documents.find((d) => d.id === doc.id)
-      if (!source) return doc
-      const records = [...newest([...doc.records, ...source.records], resultId, "timestamp").values()]
-      const local = [
-        ...newest([...(doc.local ?? []), ...(source.local ?? [])], (r) => r.id, "checkedAt").values(),
-      ]
-      const assessments = currentAssessments(doc, records, [
-        ...newest([...(doc.assessments ?? []), ...(source.assessments ?? [])], resultId, "updated").values(),
-      ])
-      return { ...doc, records, local, assessments }
-    }),
-  }
+  return { documents: [...docs.values()] }
 }
 
 // Human decisions change the queue, never the machine totals.
 export function selectChecks(
   review,
   { edition, chapter, rule, status = "all", model, includeModel = true } = {},
-  { session, disabled, book } = {},
+  { disabled, book } = {},
 ) {
   const documents = review.documents.filter((doc) => !edition || doc.id === edition)
   if (book && documents.length !== 1) throw Error("A review protocol requires one edition")
   let entries
   const scope = documents.flatMap((doc) => {
-    const { rows } = prepareChecks(doc, includeModel, { session, imported: book?.imported, disabled, model })
+    const { rows } = prepareChecks(doc, includeModel, { disabled, model })
     if (book) entries = reviewEntries(review, doc, rows, book.records)
     return filterChecks(doc, rows, { chapter, rule })
   })

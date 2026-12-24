@@ -3,10 +3,13 @@ import { resultKey, prepareModel, runModel, modelError } from "./model-client.js
 import { fileStamp, digest, MAX_TOKENS, defaultModel, fetchModels, supportsReview } from "./openrouter.js"
 import {
   ruleDefinitions,
-  importModelResults,
+  importResults,
+  applyResults,
+  availableModels,
+  ResultConflict,
   resultId,
   resultDocument,
-  exportModelResults,
+  exportResults,
   taskIndex,
   reviewBasis,
   sectionId,
@@ -25,13 +28,11 @@ import {
   flatten,
   ratings,
   reviewEntries,
-  readProtocol,
-  createProtocol,
+  mergeResults,
   selectChecks,
 } from "./review.js"
 
 export { loadLanguageLists, planDocument } from "./review.js"
-export const session = new Map()
 const logs = []
 async function keysFor(doc, records) {
   const tasks = taskIndex(doc.checks)
@@ -50,11 +51,25 @@ async function keysFor(doc, records) {
 }
 export async function loadReview(doc, records, bases) {
   const actual = await digest(reviewBasis(doc.checks))
-  return {
-    ...doc,
-    basis: bases[actual] ?? actual,
-    records: importModelResults(doc.checks, records, await keysFor(doc, records)),
+  const basis = bases[actual] ?? actual
+  const published = importResults(
+    { ...doc, basis },
+    { documents: [{ id: doc.id, records }] },
+    await keysFor(doc, records),
+    { refresh: true },
+  )
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(IMPORT_PREFIX + doc.id))
+    if (saved?.basis === basis)
+      return mergeResults(
+        { documents: [published] },
+        { documents: [{ id: doc.id, basis, ...saved.results }] },
+        await keysFor(doc, saved.results.records),
+      ).documents[0]
+  } catch {
+    // Invalid tab data cannot replace the published results.
   }
+  return published
 }
 function download(name, data) {
   const a = document.createElement("a")
@@ -123,14 +138,12 @@ function bookFor(doc) {
   const importKey = IMPORT_PREFIX + doc.id
   let raw = null,
     records = [],
-    blocked = false,
-    cleanup = false
+    blocked = false
   try {
     raw = localStorage.getItem(key)
     if (raw) {
       const value = JSON.parse(raw)
       if (value.basis === doc.basis) records = value.records
-      cleanup = !!value.imported && value.basis === doc.basis
     }
     if (
       !Array.isArray(records) ||
@@ -143,16 +156,8 @@ function bookFor(doc) {
     blocked = true
     records = []
   }
-  let imported = null
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(importKey))
-    if (saved?.basis === doc.basis && Array.isArray(saved.results?.records)) imported = saved.results
-  } catch {
-    // Local reviews remain available without session storage.
-  }
   const book = {
     records,
-    imported,
     blocked,
     save(next, replacement) {
       try {
@@ -164,7 +169,6 @@ function bookFor(doc) {
         book.blocked = true
       }
       if (replacement) {
-        book.imported = replacement
         try {
           sessionStorage.removeItem(importKey)
           sessionStorage.setItem(importKey, JSON.stringify({ basis: doc.basis, results: replacement }))
@@ -175,15 +179,12 @@ function bookFor(doc) {
       book.records = next
     },
   }
-  if (cleanup && !blocked) book.save(records)
   books.set(doc.id, book)
   return book
 }
 
 function prepared(doc) {
   return prepareChecks(doc, state.includeModel, {
-    session,
-    imported: bookFor(doc).imported,
     disabled,
     model: state.model,
   })
@@ -375,18 +376,13 @@ export function check({
     }
     if (!index.has(state.chapter)) state.chapter = ""
     const book = bookFor(doc)
-    const sourcesAvailable = new Set(
-      data.documents.flatMap((d) => (bookFor(d).imported?.records ?? d.records).map((r) => r.model)),
-    )
-    for (const row of session.values())
-      if (row.model && row.key && data.documents.some((d) => row.id.startsWith(d.id + "/")))
-        sourcesAvailable.add(row.model)
+    const sourcesAvailable = availableModels(data)
     if (!includeModel || !sourcesAvailable.has(state.model)) state.model = ""
     if (rule && params.get("result") === "auto") {
       params.delete("result")
       state.status = "auto"
     }
-    const selection = page === "check" ? selectChecks(data, state, { session, disabled, book }) : null
+    const selection = page === "check" ? selectChecks(data, state, { disabled, book }) : null
     if (selection && state.status === "auto") Object.assign(state, resultSelection(selection.status))
     const { chapter, status } = state
     function syncRoute() {
@@ -522,16 +518,15 @@ export function check({
         const source = resultDocument(input, edition)
         if (source.basis !== undefined && source.basis !== doc.basis)
           return draw("Das Protokoll beruht auf einer anderen Prüfgrundlage.")
-        const { records, imported } = readProtocol(data, doc, input, await keysFor(doc, source.records))
+        const keys = await keysFor(doc, source.records)
         if (!file.isConnected || state.edition !== edition) return
-        const live = [...session].filter(([, row]) => row.id.startsWith(edition + "/")).map(([id]) => id)
-        if (
-          (book.records.length || book.imported || live.length) &&
-          !confirm("Alle Ergebnisse, Einstufungen und Kommentare für " + edition + " ersetzen?")
-        )
-          return
-        save(records, imported)
-        for (const id of live) session.delete(id)
+        const { records, local, assessments } = mergeResults(
+          { documents: [{ ...doc, assessments: book.records }] },
+          { documents: [source] },
+          keys,
+        ).documents[0]
+        Object.assign(doc, { records, local })
+        save(assessments, { records, local })
         Object.assign(state, {
           ...resultSelection("finding"),
           filter: "",
@@ -541,7 +536,11 @@ export function check({
           model: "",
         })
         draw()
-      } catch {
+      } catch (error) {
+        if (error instanceof ResultConflict)
+          return draw(
+            "Widersprüchliche Einträge mit gleichem oder fehlendem Zeitstempel. Import abgebrochen.",
+          )
         draw("Prüfprotokoll unvollständig oder Format nicht unterstützt.")
       }
     }
@@ -555,7 +554,10 @@ export function check({
     if (page === "protocol") {
       syncRoute()
       function saveProtocol() {
-        const report = createProtocol(data, doc, session, book)
+        const report = exportResults(
+          { documents: [{ ...doc, assessments: book.records }] },
+          { protocol: true },
+        )
         download(
           "review-protocol_" + edition + "_" + fileStamp(new Date(report.exportedAt)) + ".json",
           report,
@@ -611,15 +613,7 @@ export function check({
           try {
             download(
               "model-results_" + fileStamp() + ".json",
-              exportModelResults(
-                {
-                  documents: (await allResults()).documents.map((d) => ({
-                    id: d.id,
-                    records: bookFor(d).imported?.records ?? d.records,
-                  })),
-                },
-                session,
-              ),
+              exportResults(await allResults(), { modelsOnly: true }),
             )
           } catch {
             exports.append(node("small", "KI-Ergebnisse nicht vollständig verfügbar."))
@@ -901,7 +895,7 @@ export function check({
     if (boxes.has(state.focus)) reveal(state.focus)
     else if (!group) boxes.get(visible[0].id).open = true
     function runLocal() {
-      for (const row of localResults()) session.set(row.id, row)
+      applyResults(doc, localResults())
     }
     async function prepare() {
       const dialog = node(
@@ -1022,7 +1016,7 @@ export function check({
             signal: abort.signal,
             log: (line) => log.lines.push(line),
             save(result) {
-              session.set(resultId(result), result)
+              applyResults(doc, [result])
               if (state.model) state.model = result.model
               updated = true
               done++
