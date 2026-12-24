@@ -113,8 +113,8 @@ export function initializeRules(released = {}) {
   } catch {
     // Selection works in memory when storage is unavailable.
   }
-  for (const [code, { mode, version }] of Object.entries(ruleDefinitions)) {
-    const missing = mode === "model" && released[code] !== version
+  for (const [code, { version }] of Object.entries(ruleDefinitions)) {
+    const missing = released[code] !== version
     if (missing) unpublished.add(code)
     const choice = selection.get(code)
     if (choice === false || (missing && choice !== version)) disabled.add(code)
@@ -332,7 +332,7 @@ export function catalog({ context, view, node, table, lists }) {
         node("p", node("em", explanation)),
       )
       if (unpublished.has(code))
-        item.append(node("p", "Für diese Regelversion sind keine Originalergebnisse freigegeben."))
+        item.append(node("p", "Diese Regelversion ist für die Demo noch nicht freigegeben."))
       items.append(item)
       const list = lists[code]
       if (list?.rows.length) {
