@@ -1,0 +1,188 @@
+import { quantity } from "./normalize.js"
+import { regime } from "./arc-extension.js"
+
+export const RULES = {
+  K04: {
+    version: 2,
+    mode: "local",
+    name: "ARC-Fristen und Grenzwerte",
+    question:
+      "Widersprechen die Fristen für Prüfung, Verlängerung oder Kopieversand den Vorgaben aus Teil-ML?",
+    explanation:
+      "Geprüft werden vorgezogene Prüfungen bei gleichbleibendem Intervall, Anzahl, Dauer und Beginn der Verlängerung sowie der Kopieversand an die Behörde. Unklare Bezugsdaten bleiben offen.",
+  },
+}
+const limits = {
+  reviewAdvance: ["ML.A.901(f)", "Bei unverändertem Prüfintervall sind bis zu 90 Tage Vorziehung zulässig."],
+  arcCopyDeadline: [
+    "ML.A.901(i)",
+    "Die Kopie muss binnen zehn Tagen nach Ausstellung oder Verlängerung an die zuständige Behörde versandt werden.",
+  ],
+  arcExtensionLimit: [
+    "ML.A.902(a)",
+    "Zulässig sind höchstens zwei aufeinanderfolgende Verlängerungen um je ein Jahr.",
+  ],
+  extensionStart: [
+    "ML.A.902(a)",
+    "Mehr als 30 Tage vor Ablauf zählt der Verlängerungstag, sonst das bisherige Ablaufdatum.",
+  ],
+}
+function measure(value, unit, base = "Tag") {
+  const q = quantity(value, unit),
+    scale = quantity("1", base)
+  if (q?.dimension === scale.dimension && q.value > 0) return q.value / scale.value
+}
+function upper(value, max) {
+  return value === undefined ? "open" : value > max ? "finding" : "clear"
+}
+
+function advance(text) {
+  const clause = text
+    .split(/(?<=\.)\s+(?=[A-ZÄÖÜ])/)
+    .find(
+      (s) =>
+        /prüfung/i.test(s) && !/verlängerungsprüfung/i.test(s) && /vor (?:dem )?ablauf|vorgezogen/i.test(s),
+    )
+  if (!clause) return "open"
+  const m = clause.match(
+    /(?:maximal|höchstens|bis zu|nicht mehr als|≤)\s*([\wäöü]+) (tagen?|wochen?|stunden?) (?:vor (?:dem )?ablauf|vorgezogen)/i,
+  )
+  if (
+    !m ||
+    /nicht (?!mehr als)|unterbrechung|verlust/i.test(clause) ||
+    !/unverändert\w* (?:prüf)?intervall|kontinuität|bisherige[rn]? ablauftermin|tag bleibt gleich|unverändert\w* stichtag/i.test(
+      clause,
+    )
+  )
+    return "open"
+  return upper(measure(m[1], m[2]), 90)
+}
+
+function copy(text) {
+  const m = text.match(
+    /(?:innerhalb von|binnen|spätestens) ([\wäöü]+) (tagen?|wochen?|stunden?) nach (?:der )?(?:ausstellung|verlängerung)\b/i,
+  )
+  if (
+    !m ||
+    /\b(?:nicht|kein|ohne)\b|prüfbericht|empfehlung/i.test(text) ||
+    /nach (?:der )?(?:ausstellung|verlängerung) (?:der|des) (?!ARC\b|(?:zuständigen )?Behörde\b)/i.test(
+      text,
+    ) ||
+    !/behörde|\bLBA\b/i.test(text) ||
+    !/vers[ae]nd|versendet|zusend|zugesandt|gesandt|übermittel/i.test(text)
+  )
+    return "open"
+  return upper(measure(m[1], m[2]), 10)
+}
+
+function repetitions(text) {
+  const m = text.match(
+    /^das ARC (?:darf|kann) (?:höchstens |maximal )?(\d+|zwei|drei|vier|ein)-?mal (?:hintereinander |aufeinanderfolgend )?um (?:jeweils |je )?([\wäöü]+) (jahre?|monate?) verlängert werden\.?$/i,
+  )
+  if (!m) {
+    const count = text.match(/^bevor die (\d+)-malige verlängerung des ARC zulässig ist,/i)
+    return count ? upper(Number(count[1]) || undefined, 2) : "open"
+  }
+  const count = Number(m[1]) || ["", "ein", "zwei", "drei", "vier"].indexOf(m[1].toLowerCase())
+  const months = measure(m[2], m[3], "Monat")
+  if (count > 2) return "finding"
+  if (!months || count <= 0) return "open"
+  return months === 12 ? "clear" : "finding"
+}
+
+function start(text) {
+  const first = text.split(/\.\s+\(Beispiel/i)[0]
+  if (/\b(?:nicht|kein|ohne)\b/i.test(first)) return "open"
+  const previous =
+    /bisherige[nmrs]* ablaufdatum|gültigkeitsdatum des aktuellen ARC|bisherige[rn]? ablauftermin/i.test(first)
+  const actual = /datum der (?:verlängerung|prüfung)|verlängerungstag/i.test(first)
+  if (actual === previous) return "open"
+  if (/^bei (?:einer )?(?:ARC-)?verlängerung nach (?:dem )?ablauf/i.test(first))
+    return previous ? "clear" : "finding"
+  const m = first.match(
+    /(mehr als|bis zu|innerhalb von|genau|höchstens|im zeitraum|in einem zeitraum|\+\/-) ([\wäöü]+) (tagen?|wochen?) vor(?:\/nach)? (?:dem )?ablauf/i,
+  )
+  if (!m) return "open"
+  const days = measure(m[2], m[3])
+  if (!days || /\b(?:oder|und) (?:mehr|weniger|genau|bis|\d)/i.test(first)) return "open"
+  if (/^mehr als$/i.test(m[1])) return actual && days >= 30 ? "clear" : "finding"
+  if (/^genau$/i.test(m[1])) {
+    const fromExtension = days > 30
+    return actual === fromExtension ? "clear" : "finding"
+  }
+  return previous && days <= 30 ? "clear" : "finding"
+}
+
+// Require a link from the ARC row of the same table, not a nearby footnote.
+function linkedRow(line, lines) {
+  const note = line.id.match(/^(.+:)note(\d+)$/)
+  if (!note) return
+  return lines.find(
+    (l) =>
+      l.id.startsWith(note[1]) &&
+      /^ARC\s*\|/i.test(l.text) &&
+      new RegExp("\\b" + note[2] + "\\)").test(l.text),
+  )
+}
+
+export function deadlineTasks({ document, lines }, regulations) {
+  if (regulations && (regulations.subject !== "CAE" || regulations.regime !== "EASA")) return []
+  const applies = regime(lines, true),
+    tasks = []
+  for (const line of lines) {
+    const { text, title, section } = line
+    if (!applies(section) || /\?/.test(text)) continue
+    const row = linkedRow(line, lines)
+    const scope = [title, line.context, text, row?.text].join(" ")
+    if (!/\bARC\b/i.test(scope)) continue
+    const blocked =
+      /entwurf|historisch|aufgehoben|früher|beispiel|ausnahme|falls|nicht (?:zulässig|erlaubt|mehr gültig)|darf nicht|keinesfalls|abweichend|nur wenn|nicht (?:innerhalb|binnen|spätestens|bei)|weder|frühestens|mindestens|ungefähr|circa|jedoch|außer/i.test(
+        scope.split(/\.\s+\(Beispiel/i)[0],
+      )
+    function add(term, status) {
+      if (blocked) status = "open"
+      const [norm, limit] = limits[term]
+      const reason =
+        norm +
+        " · " +
+        limit +
+        " " +
+        {
+          open: "Der Bezug oder die Frist ist nicht eindeutig.",
+          clear: "Die genannte Teilangabe ist damit vereinbar.",
+          finding: "Die genannte Regelung widerspricht dieser Vorgabe.",
+        }[status]
+      tasks.push({
+        id: [document.id, "K04", line.id, term].join("/"),
+        rule: "K04",
+        section,
+        term,
+        verdict: status,
+        assessment: { rule: "K04", status, reason, sources: row ? [line, row] : [line] },
+      })
+    }
+    if (
+      /prüfung/i.test(text) &&
+      /vorgezogen|vor (?:dem )?ablauf/i.test(text) &&
+      /prüfung der lufttüchtigkeit|lufttüchtigkeitsprüfung|folgeprüfungen|physische prüfung/i.test(text)
+    )
+      add("reviewAdvance", advance(text))
+    if (
+      (row || /\bARC\b/i.test(text) || /(?:versand|verteilung) (?:des )?ARC/i.test(title)) &&
+      /kopie|ausfertigung|exemplar|ausgestellt und muss/i.test(text) &&
+      /innerhalb|binnen|spätestens/i.test(text) &&
+      /behörde|\bLBA\b/i.test(text)
+    )
+      add("arcCopyDeadline", copy(text))
+    if (/(?:\d+-?|ein|zwei|drei|vier)mal/i.test(text) && /verlänger/i.test(text))
+      add("arcExtensionLimit", repetitions(text))
+    if (
+      /verlängerung des ARC|ARC-Verlängerung/i.test(scope) &&
+      /ablauf/i.test(text) &&
+      /gilt|gültigkeitsdatum|ist die gültigkeit|zählt|beginnt|maßgeblich/i.test(text) &&
+      !/verlängerungsprüfung/i.test(text)
+    )
+      add("extensionStart", start(text))
+  }
+  return tasks
+}

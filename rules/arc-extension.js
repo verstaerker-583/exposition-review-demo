@@ -15,12 +15,16 @@ const employee = /unabhängige[msn]? freigabeberechtigte[msn]? personal/i
 const extension = /verlängerung (?:des |der )?ARC\b|ARC[- ]Verlängerung/i
 
 // Resolve the applicable regime from the nearest section with a legal reference.
-function regime(lines) {
+export function regime(lines, includeReview = false) {
   const scopes = new Map()
   for (const { section, text, title } of lines) {
     const scope = title + " " + text
-    if (ml.test(scope) || partM.test(scope))
-      scopes.set(section, !partM.test(scope) && scopes.get(section) !== false)
+    const excluded =
+      includeReview &&
+      /ausschließlich.{0,80}Teil-ML\b.{0,80}keine Empfehlungen.{0,60}M\.A\.901\b/i.test(scope)
+    const other = !excluded && (partM.test(scope) || (includeReview && /\bM\.A\.90\d\b/i.test(scope)))
+    if (ml.test(scope) || other || (includeReview && /\bML\.A\.90\d\b/i.test(scope)))
+      scopes.set(section, !other && scopes.get(section) !== false)
   }
   return (section) => {
     while (section) {
