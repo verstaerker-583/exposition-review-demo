@@ -853,10 +853,6 @@ export function comparisonCount(rows, metric) {
   return counts[metric]
 }
 
-function revisionsFor(data) {
-  const runs = new Map((data.runs ?? []).map((r) => [r.rule, r]))
-  return (code) => runs.get(code)
-}
 // A technical revision or wording change leaves the evidence unchanged.
 function evidenceKey({ id, edition, date, rule, location, target, resultClass, model, sources }) {
   return JSON.stringify([
@@ -872,11 +868,10 @@ function evidenceKey({ id, edition, date, rule, location, target, resultClass, m
   ])
 }
 
-export function reviewEntries(data, doc, rows, records = []) {
+export function reviewEntries(doc, rows, records = []) {
   const edition = doc.id
   const tasks = taskIndex(doc.checks)
   const sources = (r) => excerpts(tasks, r)
-  const latest = revisionsFor(data)
   const index = new Map(flatten(doc.outline).map(([id], i) => [id, i]))
   const order = (a, b) =>
     index.get(sectionId(a.location)) - index.get(sectionId(b.location)) ||
@@ -894,7 +889,6 @@ export function reviewEntries(data, doc, rows, records = []) {
       date: doc.date,
       rule: r.rule,
       version: ruleVersion(r.rule),
-      revision: latest(r.rule)?.commit ?? "",
       description: rules[r.rule],
       location: r.location,
       target: r.target ?? "",
@@ -909,7 +903,7 @@ export function reviewEntries(data, doc, rows, records = []) {
     return entry
   })
   const byId = new Map(current.map((x) => [x.finding.id, x]))
-  return { current, byId, latest, sources, order }
+  return { current, byId, sources, order }
 }
 
 const identifier = (x) => typeof x === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x)
@@ -919,7 +913,7 @@ const only = (value, keys) => Object.keys(value).every((key) => keys.includes(ke
 function findings(doc, records) {
   const { rows } = prepareChecks({ ...doc, records: [] }, true)
   const tasks = taskIndex(doc.checks)
-  const entries = reviewEntries({}, doc, [
+  const entries = reviewEntries(doc, [
     ...rows.filter((r) => r.direct),
     ...records.map((r) => classified(r, tasks.get(r.id).task)),
   ])
@@ -948,22 +942,13 @@ function currentAssessments(doc, entries) {
   })
 }
 
-export function resultDocument(input, id) {
+export function importResults(doc, source, keyFor, { refresh = false } = {}) {
   if (
-    !only(input, ["documents", "exportedAt"]) ||
-    ("exportedAt" in input && !utc(input.exportedAt)) ||
-    !Array.isArray(input.documents) ||
-    indexById(input.documents).size !== input.documents.length
+    source?.id !== doc.id ||
+    !only(source, ["id", "basis", "records", "local", "assessments"]) ||
+    !Array.isArray(source.records)
   )
-    throw Error("Invalid results")
-  const doc = input.documents.find((d) => d.id === id)
-  if (!doc || !only(doc, ["id", "basis", "records", "local", "assessments"]) || !Array.isArray(doc.records))
     throw Error("Invalid edition")
-  return doc
-}
-
-export function importResults(doc, input, keyFor, { refresh = false } = {}) {
-  const source = resultDocument(input, doc.id)
   const { basis, local = [], assessments = [] } = source
   if (!Array.isArray(local) || !Array.isArray(assessments) || indexById(local).size !== local.length)
     throw Error("Invalid protocol")
@@ -1035,8 +1020,15 @@ export function restoreAssessments(doc, assessments, refresh = true) {
 }
 
 export function loadResults({ documents }, input, keyFor) {
-  if (input.documents?.length !== documents.length) throw Error("Incomplete set of editions")
-  return { documents: documents.map((doc) => importResults(doc, input, keyFor)) }
+  if (
+    !only(input, ["documents", "exportedAt"]) ||
+    ("exportedAt" in input && !utc(input.exportedAt)) ||
+    !Array.isArray(input.documents) ||
+    input.documents.length !== documents.length
+  )
+    throw Error("Invalid results")
+  const sources = indexById(input.documents)
+  return { documents: documents.map((doc) => importResults(doc, sources.get(doc.id), keyFor)) }
 }
 
 export function applyResults(doc, results) {
@@ -1067,7 +1059,7 @@ export function selectChecks(
   let entries
   const scope = documents.flatMap((doc) => {
     const { rows } = prepareChecks(doc, includeModel, { disabled, model })
-    if (book) entries = reviewEntries(review, doc, rows, book.records)
+    if (book) entries = reviewEntries(doc, rows, book.records)
     return filterChecks(doc, rows, { chapter, rule })
   })
   const { byId = new Map(), order } = entries ?? {}

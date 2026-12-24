@@ -436,21 +436,6 @@ let tools, saved, versions
 const storageKey = "exposition-review.protocol"
 try {
   saved = JSON.parse(sessionStorage.getItem(storageKey))
-  // Upgrade open tabs once. Decisions are restored from local storage.
-  if (saved?.documents.some((d) => d.records.some((r) => "key" in r))) {
-    for (const doc of saved.documents) {
-      delete doc.assessments
-      for (const row of doc.records) {
-        row.resultKey = row.key
-        row.version ??= 1
-        if (row.timestamp) row.requestedAt = row.timestamp
-        delete row.key
-        delete row.timestamp
-        delete row.resultClass
-      }
-    }
-    sessionStorage.setItem(storageKey, JSON.stringify(saved))
-  }
 } catch {
   // Browser storage is optional.
 }
@@ -486,7 +471,7 @@ async function results(requested, compare = false) {
       return review
     }),
   )
-  return [ui, { documents, editions, latest, runs: versions.runs }]
+  return [ui, { documents, editions, latest }]
 }
 
 async function render() {

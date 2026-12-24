@@ -9,7 +9,7 @@ import {
   assessment,
   restoreAssessments,
   resultId,
-  resultDocument,
+  indexById,
   exportResults,
   taskIndex,
   reviewBasis,
@@ -35,11 +35,11 @@ import {
 
 export { loadLanguageLists, planDocument } from "./review.js"
 const logs = []
-async function keysFor(documents, input) {
+async function keysFor(documents, sources) {
   const keys = new Map()
-  for (const doc of documents) {
-    const tasks = taskIndex(doc.checks)
-    const { records } = resultDocument(input, doc.id)
+  const docs = indexById(documents)
+  for (const { id, records } of sources) {
+    const tasks = taskIndex(docs.get(id).checks)
     await Promise.all(
       records.map(async (row) => {
         const { task, plan } = tasks.get(row.id) ?? {}
@@ -53,8 +53,7 @@ async function keysFor(documents, input) {
 export async function loadReview(doc, source, bases) {
   const actual = await digest(reviewBasis(doc.checks))
   const basis = bases[actual] ?? actual
-  const input = { documents: [source] }
-  return importResults({ ...doc, basis }, input, await keysFor([doc], input), {
+  return importResults({ ...doc, basis }, source, await keysFor([doc], [source]), {
     refresh: true,
   })
 }
@@ -121,49 +120,55 @@ const books = new Map()
 function bookFor(doc) {
   if (books.has(doc.id)) return books.get(doc.id)
   const key = "exposition-review.v1." + doc.id
-  let migrate = false,
-    raw = null,
+  let raw = null,
+    blocked = false,
+    notes = new Map(),
     records = [],
-    blocked = false
+    source
+  function save() {
+    try {
+      if (blocked || localStorage.getItem(key) !== raw) throw Error()
+      const value = JSON.stringify({ basis: doc.basis, assessments: [...notes.values()] })
+      localStorage.setItem(key, value)
+      raw = value
+    } catch {
+      book.blocked = true
+    }
+  }
   try {
     raw = localStorage.getItem(key)
-    if (raw) {
-      const value = JSON.parse(raw)
-      if (value.basis === doc.basis) {
-        if (value.assessments) records = restoreAssessments(doc, value.assessments)
-        else {
-          migrate = true
-          records = value.records.map(({ updated, ...entry }) => ({ ...entry, updatedAt: updated }))
-        }
-      }
-    }
-    if (
-      !Array.isArray(records) ||
-      records.some(
-        (r) => !r?.finding?.id || !Array.isArray(r.finding.sources) || !Object.hasOwn(ratings, r.rating),
-      )
-    )
-      throw Error()
+    const value = JSON.parse(raw)
+    if (value?.basis === doc.basis) notes = new Map(value.assessments.map((a) => [resultId(a), a]))
   } catch {
     blocked = true
-    records = []
   }
   const book = {
-    records,
     blocked,
-    save(next) {
-      try {
-        if (blocked || localStorage.getItem(key) !== raw) throw Error()
-        const value = JSON.stringify({ basis: doc.basis, assessments: next.map(assessment) })
-        localStorage.setItem(key, value)
-        raw = value
-      } catch {
-        book.blocked = true
+    get records() {
+      if (source !== doc.records) {
+        source = doc.records
+        try {
+          records = restoreAssessments(doc, [...notes.values()])
+        } catch {
+          book.blocked = true
+          records = []
+        }
       }
-      book.records = next
+      return records
+    },
+    update(entry) {
+      const id = resultId(entry.finding)
+      if (entry.rating !== "open" || entry.comment) notes.set(id, assessment(entry))
+      else notes.delete(id)
+      source = null
+      save()
+    },
+    replace(entries) {
+      notes = new Map(entries.map(assessment).map((a) => [resultId(a), a]))
+      source = null
+      save()
     },
   }
-  if (!blocked && migrate) book.save(records)
   books.set(doc.id, book)
   return book
 }
@@ -212,7 +217,7 @@ export function markFindings(manual, nodes, data, node) {
   const doc = data.documents.find((d) => d.id === manual.id)
   if (!doc || manual.versionDate !== doc.date) return
   if (JSON.stringify(manualOutline(manual.sections)) !== JSON.stringify(doc.outline)) return
-  const { current } = reviewEntries(data, doc, prepared(doc).rows)
+  const { current } = reviewEntries(doc, prepared(doc).rows)
   for (const entry of current) {
     const f = entry.finding
     const marked = new Set()
@@ -471,14 +476,12 @@ export function check({
       return
     }
     const { sources, current, byId } =
-      selection?.entries ?? reviewEntries(data, doc, prepared(doc).rows, book.records)
+      selection?.entries ?? reviewEntries(doc, prepared(doc).rows, book.records)
     const focused = byId.get(state.focus)
     if (page === "check" && focused && focused.rating !== "open" && !state.group) state.group = "chapter"
     function edit(entry, values) {
       Object.assign(entry, values, { clientId, updatedAt: new Date().toISOString() })
-      const remaining = book.records.filter((r) => resultId(r.finding) !== resultId(entry.finding))
-      if (entry.rating !== "open" || entry.comment) remaining.push(entry)
-      book.save(remaining)
+      book.update(entry)
       if (book.blocked) root.prepend(warning)
     }
     function comment(entry) {
@@ -503,12 +506,12 @@ export function check({
         file.value = ""
         const input = JSON.parse(await selected.text())
         const all = await allResults()
-        const keys = await keysFor(all.documents, input)
+        const keys = await keysFor(all.documents, input.documents)
         if (!file.isConnected || state.edition !== edition) return
         const { documents } = loadResults(all, input, keys)
         for (const [i, next] of documents.entries()) {
           Object.assign(all.documents[i], next)
-          bookFor(next).save(next.assessments)
+          bookFor(all.documents[i]).replace(next.assessments)
         }
         logs.length = 0
         try {
