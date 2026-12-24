@@ -1,4 +1,3 @@
-import { normalizationProtocol } from "./normalize.js"
 import { diagramEvidence, diagramGraph, diagramCitations } from "./shared.js"
 
 export const RULES = {
@@ -11,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 5,
+    version: 6,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -84,7 +83,7 @@ export function unavailableTarget(target) {
 }
 export const missingTarget = (target) => "Abschnitt " + target + " ist nicht verzeichnet."
 
-export function linkTasks({ document, lines }) {
+export function linkTasks({ document, lines, normalized }) {
   function flatten(sections) {
     return sections.flatMap((s) => [s, ...flatten(s.children ?? [])])
   }
@@ -158,7 +157,10 @@ export function linkTasks({ document, lines }) {
         sourceTitle: index.get(source.section)?.title,
       }
       if ((!dest.text && !dest.diagrams) || section.reviewStatus || section.role) task.verdict = "open"
-      else if (!task.graph) {
+      else if (task.graph) {
+        const branch = exactBranch(task, normalized)
+        if (branch) task.branch = branch
+      } else {
         const assessment = excludedProcedure(source, dest)
         if (assessment) {
           task.assessment = assessment
@@ -228,7 +230,10 @@ export function claimFields(task) {
   const number = (values) => ({ type: "integer", enum: [0, ...values] })
   const all = number(choices(task).map((c) => c.number))
   return {
-    relation: { type: "string", enum: decisions ? ["yes", "no", "unknown"] : relations },
+    relation: {
+      type: "string",
+      enum: task.branch ? [task.branch, "unknown"] : decisions ? ["yes", "no", "unknown"] : relations,
+    },
     first: decisions ? number(decisions) : all,
     second: decisions
       ? number(task.graph.filter((n) => !decisions.includes(n.number)).map((n) => n.number))
@@ -243,19 +248,43 @@ export function claimJob(task) {
     source: task.sources[0].text,
     target: task.sources[1].section,
     choices: choices(task),
-    prompt: conditionalClaim(task)
-      ? "Ordne die Aussage im Quelltext einer Entscheidungsfrage (first) und der für diesen Fall genannten Handlung (second) zu. Verwende deren Nummern. Antworte mit yes, wenn die Bedingung die Frage bejaht, und no, wenn sie sie verneint. Eine fehlende Voraussetzung verneint die Frage nach ihrem Vorliegen. Eine Verneinung in der Handlung ändert die Bedingung nicht. Bei fehlender eindeutiger Zuordnung unknown und zweimal 0. Bewerte das Diagramm nicht."
-      : "Extrahiere ausschließlich die im Quelltext behauptete Beziehung für das genannte Ziel. Die Liste ist ungeordnet. Verwende die Nummern sinngleicher Einträge. before: first geschieht vor second, unabhängig von der Satzreihenfolge. next: first unmittelbar vor second, ohne Zwischenschritt. Auch direkt vor oder direkt nach verlangt next. Bei einer Bedingung ist first die Entscheidungsfrage, second die behauptete Handlung. yes wenn die Bedingung die Frage bejaht, no wenn sie sie verneint (auch bei fehlender Voraussetzung). Beachte genaue Grenzwerte. member: first ist die Funktion, second die ausdrücklich genannte Gruppe. mention nur bei reinem Verweis auf eine benannte Rolle oder einen Schritt, first ist deren Nummer, second ist 0. Bei unklarer Zuordnung unknown und zweimal 0. Keine Bewertung des Diagramms.",
+    prompt: task.branch
+      ? "Die Zahlenbedingung ist bereits berechnet. Die Antwort auf die Entscheidungsfrage lautet " +
+        task.branch +
+        ". Ordne nur die im Quelltext für diesen Fall genannte Handlung zu. Setze first auf die Nummer der Frage, second auf die Nummer der Handlung und relation auf " +
+        task.branch +
+        ". Bei unklarem Bezug unknown und zweimal 0."
+      : conditionalClaim(task)
+        ? "Ordne die Aussage im Quelltext einer Entscheidungsfrage (first) und der für diesen Fall genannten Handlung (second) zu. Verwende deren Nummern. Antworte mit yes, wenn die Bedingung die Frage bejaht, und no, wenn sie sie verneint. Eine fehlende Voraussetzung verneint die Frage nach ihrem Vorliegen. Eine Verneinung in der Handlung ändert die Bedingung nicht. Bei fehlender eindeutiger Zuordnung unknown und zweimal 0. Bewerte das Diagramm nicht."
+        : "Extrahiere ausschließlich die im Quelltext behauptete Beziehung für das genannte Ziel. Die Liste ist ungeordnet. Verwende die Nummern sinngleicher Einträge. before: first geschieht vor second, unabhängig von der Satzreihenfolge. next: first unmittelbar vor second, ohne Zwischenschritt. Auch direkt vor oder direkt nach verlangt next. Bei einer Bedingung ist first die Entscheidungsfrage, second die behauptete Handlung. yes wenn die Bedingung die Frage bejaht, no wenn sie sie verneint (auch bei fehlender Voraussetzung). Beachte genaue Grenzwerte. member: first ist die Funktion, second die ausdrücklich genannte Gruppe. mention nur bei reinem Verweis auf eine benannte Rolle oder einen Schritt, first ist deren Nummer, second ist 0. Bei unklarer Zuordnung unknown und zweimal 0. Keine Bewertung des Diagramms.",
   }
 }
 
-function exactBranch(source, question) {
-  const normalize = normalizationProtocol()
-  const values = normalize(source).amounts.filter((a) => /\bgenau\s+$/iu.test(source.text.slice(0, a.index)))
-  const limits = normalize(question).limits
-  if (values.length !== 1 || limits.length !== 1 || values[0].dimension !== limits[0].dimension) return
-  const x = values[0].value,
-    { operator, value } = limits[0]
+// A unit alone does not distinguish, for example, flight time from storage time.
+function exactBranch(task, normalized) {
+  const decisions = conditionalClaim(task)
+  if (decisions?.length !== 1) return
+  const source = task.sources[0]
+  const question = task.graph[decisions[0] - 1]
+  const { amounts } = normalized(source)
+  const target = normalized(question)
+  if (amounts.length !== 1 || target.amounts.length !== 1 || target.limits.length !== 1) return
+  const [amount] = amounts,
+    [limit] = target.limits
+  if (amount.dimension !== limit.dimension) return
+  const subject = question.text.slice(0, limit.index).trim()
+  if (!/^\p{L}+$/u.test(subject) || !/^\s*\?$/u.test(question.text.slice(limit.index + limit.raw.length)))
+    return
+  const prefix = source.text.slice(0, amount.index)
+  const suffix = source.text.slice(amount.index + amount.raw.length)
+  if (
+    !/\bbei\s+(?:genau|exakt)\s+$/iu.test(prefix) ||
+    /\b(?:nicht|außer|ausgenommen|nur|keinesfalls)\b/iu.test(prefix) ||
+    suffix.match(/^\s+(\p{L}+)(?=[\s,.;:]|$)/u)?.[1].toLowerCase() !== subject.toLowerCase()
+  )
+    return
+  const x = amount.value,
+    { operator, value } = limit
   return { "<": x < value, ">": x > value, "≤": x <= value, "≥": x >= value }[operator] ? "yes" : "no"
 }
 
@@ -301,11 +330,10 @@ export function evaluateClaim(task, answer) {
   if (a.kind !== "process" || b.kind !== "process") return uncertain()
   if (relation === "yes" || relation === "no") {
     if (a.type !== "decision" || a.links.length !== 2) return uncertain()
-    const branch = exactBranch(source, a) ?? relation
     const yes = a.links.find((e) => /^ja$/iu.test(e.label)),
       no = a.links.find((e) => /^nein$/iu.test(e.label))
     if (!yes || !no || yes.to === no.to || ![yes.to, no.to].includes(second)) return uncertain()
-    const edge = branch === "yes" ? yes : no
+    const edge = relation === "yes" ? yes : no
     return judge(
       edge.to === second,
       "Bei „" +
