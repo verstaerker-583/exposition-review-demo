@@ -546,7 +546,7 @@ function readAnswer(task, reply) {
   const answer = normalizeResponse(JSON.parse(reply.content))
   if (reply.finish !== "stop" || answer.taskId !== task.id) throw Error()
   const reason = answer.evidence?.reason ?? answer.reason
-  if (reason !== undefined && (typeof reason !== "string" || reason.length > 300)) throw Error()
+  if (reason !== undefined && typeof reason !== "string") throw Error()
   return answer
 }
 
