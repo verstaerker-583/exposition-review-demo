@@ -1,10 +1,13 @@
+import { cellParts, hasInaccessibleContent } from "./shared.js"
+
 export const RULES = {
   V01: {
-    version: 3,
+    version: 5,
     name: "Arbeitsumfang in der CAE-Rechtematrix",
-    question: "Ordnet die Organisation mindestens einer Luftfahrzeugkategorie ein genehmigtes Recht zu?",
+    question:
+      "Sind die Rechte in der eigenen Rechtematrix den Luftfahrzeugkategorien zeilenweise zugeordnet?",
     explanation:
-      "CAO.A.020(a) und CAO.A.025(a)(2). Geprüft wird die ausdrücklich als eigener Arbeitsumfang ausgewiesene Tabelle. Eine belegte Zuordnung genügt. Weitere Zeilen, Genehmigungsurkunde und Grenzen der Rechte bleiben ungeprüft.",
+      "CAO.A.020(a) und CAO.A.025(a)(2). Die Prüfung umfasst alle Zeilen der ausdrücklich als eigener Arbeitsumfang ausgewiesenen Matrix einschließlich Spaltenzuordnung und Fußnoten. Ausdrückliche Ausschlüsse sind zulässig. Urkunde und materielle Grenzen der Rechte bleiben ungeprüft.",
     mode: "local",
   },
 }
@@ -16,79 +19,203 @@ const declared =
 const uncertain =
   /beantrag|antrag|geplant|beispiel|entwurf|fremd|partner|dienstleister|auftragnehmer|künftig|ehemalig|abgelaufen|widerrufen|nicht |musterbeispiel|vorgesehen|vorläufig|früher|\bkunde|ungültig|historisch|ersetzt|archiv/i
 const right =
-  /^(?:instandhaltung|führung der (?:aufrechterhaltung der )?lufttüchtigkeit|prüfung der lufttüchtigkeit|fluggenehmigung|CAM|AR|PtF)(?:\s*\([^)]+\))?$/i
+  /^(?:instandhaltung|IH|maintenance|führung der (?:aufrechterhaltung der )?lufttüchtigkeit|prüfung der lufttüchtigkeit|airworthiness review|continuing airworthiness management|fluggenehmigung(?:en)?|permit to fly|CAM|AR|PtF)(?:\s*\([^)]+\))?$/i
+const axis =
+  /^(?:rechte\s*\/\s*)?(?:(?:luftfahrzeug|lfz)[- ]?)?(?:kategorie|art|klasse|muster|typ)$|^(?:luftfahrzeug|lfz)$|^aircraft(?: category| class| type)?$/i
 const category =
-  /^(?:(?:motor|segel|leicht)?flugzeuge?|(?:heißluft|gas)?ballone?|motorsegler|hubschrauber|luftschiffe?|drehflügler)(?:\b|\/)/i
-const empty = /^(?:[-–—]+|nein|0|entfällt|keine?|n\/?a)?$/i
+  /^(?:(?:motor|segel|leicht)?flugzeuge?|(?:heißluft|gas)?ballone?|motorsegler|hubschrauber|luftschiffe?|drehflügler|aeroplanes?|balloons?|sailplanes?|helicopters?)(?:\b|\/)/i
+const negative = /^(?:[-–—]+|nein|no|0|entfällt|keine?|n\/?a)$/i
+const mark = /^(?:x|ja|yes|✓|✔)$/i
+const reference = /separat|anlage\b|siehe|anhang|ausgelagert|weitere rechte|verweis/i
+const marker = /(?:\*+\)?|\(\d+\)|\[\d+\]|\d+\)|[¹²³⁴⁵⁶⁷⁸⁹⁰]+|[†‡])$/u
 
-// Interpret only the declared matrix. Never combine rights and categories across rows.
-function assess(row) {
-  const headers = row.context.split(" | ").map((x) => x.trim())
-  const cells = row.text.split(" | ").map((x) => x.trim())
-  if (
-    headers.length !== cells.length ||
-    !/^(?:.*kategorie|luftfahrzeug(?:art)?|klasse|muster)?$/i.test(headers[0]) ||
-    uncertain.test(row.text + " " + row.context)
-  )
-    return "open"
-  let marked = false
-  for (let i = 1; i < headers.length; i++) {
-    if (empty.test(cells[i])) continue
-    if (!right.test(headers[i]) || !/^(?:x|ja|✓)$/i.test(cells[i])) return "open"
-    marked = true
+// Locate leaf columns under spanning headers. Ambiguous layouts remain open.
+function headers(table, width) {
+  if (table.columns) return table.columns
+  if (!table.headerRows) return []
+  const grid = table.headerRows.map(() => [])
+  for (const [i, row] of table.headerRows.entries()) {
+    let j = 0
+    for (const cell of row) {
+      while (j in grid[i]) j++
+      for (let r = i; r < i + (cell?.rowSpan ?? 1); r++) {
+        if (!grid[r]) return []
+        for (let c = j; c < j + (cell?.colSpan ?? 1); c++) {
+          if (c >= width || c in grid[r]) return []
+          grid[r][c] = cell
+        }
+      }
+    }
+    if (grid[i].length !== width || Object.keys(grid[i]).length !== width) return []
   }
-  if (!headers.some((h) => right.test(h))) return "open"
-  if (!marked || empty.test(cells[0])) return "finding"
-  return category.test(cells[0]) ? "clear" : "open"
+  return grid.at(-1)
 }
 
-export function caeScopeTasks({ document, lines, inaccessible }) {
-  const candidates = []
-  for (const [index, lead] of lines.entries()) {
-    if (lead.context || !scope.test(lead.title + " " + lead.text) || !declared.test(lead.text)) continue
-    const next = lines[index + 1]
-    const start = next?.context ? index + 1 : index + 2
-    const first = lines[start]
-    if (!first?.context || first.section !== lead.section || next.section !== lead.section) continue
-    const block = first.id.split(":").slice(0, -1).join(":") + ":"
-    const rows = []
-    for (let i = start; lines[i]?.id.startsWith(block); i++) rows.push(lines[i])
-    if (!rows.every((row) => row.context)) continue
-    const blocked = uncertain.test(
-      lead.title +
-        " " +
-        lines
-          .slice(index, start)
-          .map((x) => x.text)
-          .join(" "),
-    )
-    const statuses = rows.map(assess)
-    const proof = rows[statuses.indexOf("clear")]
-    const status = blocked
-      ? "open"
-      : proof
-        ? "clear"
-        : inaccessible || statuses.includes("open")
-          ? "open"
-          : "finding"
-    candidates.push({ status, sources: [lead, ...(proof ? [proof] : rows)] })
+const noteLine = /^(\*+\)?|\(\d+\)|\[\d+\]|\d+\)|[¹²³⁴⁵⁶⁷⁸⁹⁰]+|[†‡])\s*(.+)$/u
+function assess(table, columns, following, incomplete) {
+  const issues = []
+  const notes = new Map()
+  function add(key, text) {
+    notes.set(key, notes.has(key) ? null : text)
   }
+  for (const n of table.footnotes ?? []) add(n.marker, n.text)
+  for (const line of following) {
+    const part = line.text.match(noteLine)
+    add(part[1], part[2])
+  }
+  function issue(status, where, why) {
+    issues.push({ status, detail: where + " · " + why })
+  }
+  function checkNote(note, where) {
+    if (
+      !note ||
+      uncertain.test(note) ||
+      /kein|ausgenommen|entfällt|erloschen|ruht|except|withdrawn|not approved/i.test(note) ||
+      reference.test(note) ||
+      !/^(?:nur |beschränkt auf |ausschließlich |(?:das )?recht gilt (?:nur |ausschließlich )|gilt nur |gültig (?:nur |für )|only |limited to )/i.test(
+        note,
+      )
+    )
+      issue("open", where, "Fußnote fehlt oder ihr Einfluss auf das Recht ist unklar.")
+  }
+  function value(cell, where) {
+    if (cell?.rowAxis) return cell.rowAxis
+    let text = cellParts(cell?.footnotes ? cell.text : cell)
+      .join(" ")
+      .trim()
+    for (const n of cell?.footnotes ?? []) checkNote(n.text, where)
+    const suffix = text.match(marker)?.[0]
+    if (suffix) {
+      if (!cell?.footnotes?.some((n) => n.marker === suffix)) {
+        const digits = suffix.replace(/[^0-9]/g, "")
+        checkNote(notes.has(suffix) ? notes.get(suffix) : notes.get(digits), where)
+      }
+      text = text.slice(0, -suffix.length).trim()
+    }
+    return text
+  }
+  const width = table.rows[0].length
+  const head = columns.map((cell, i) => value(cell, "Spalte " + (i + 1)))
+  const axes = head.flatMap((h, i) => (axis.test(h) ? [i] : []))
+  const index = axes.length === 1 ? axes[0] : axes.length === 0 && head[0] === "" ? 0 : -1
+  const rights = head.flatMap((h, i) => (right.test(h) ? [i] : []))
+  const unsupported = head.some(
+    (h, i) =>
+      i !== index &&
+      !rights.includes(i) &&
+      !/^(?:bemerkung(?:en)?|hinweise?|einschränkung(?:en)?|remarks?|nr\.?)$/i.test(h),
+  )
+  if (
+    index < 0 ||
+    !rights.length ||
+    unsupported ||
+    head.length !== width ||
+    table.subheaders ||
+    table.colSpans ||
+    new Set(rights.map((i) => head[i].toLowerCase())).size !== rights.length
+  ) {
+    issue("open", "Tabellenkopf", "Kategorie oder Rechtsspalten nicht eindeutig.")
+    return issues
+  }
+  if (issues.length) return issues
+  let active = false
+  for (const [i, row] of table.rows.entries()) {
+    if (table.deletedRows?.includes(i + 1)) continue
+    const where = "Zeile " + (i + 1)
+    const prior = issues.length
+    const cells = row.map((cell, j) => {
+      const span = table.rowSpans?.find(([r, c, n]) => j + 1 === c && i >= r && i < r + n - 1)
+      return value(span ? table.rows[span[0] - 1][j] : cell, where + " · " + head[j])
+    })
+    if (issues.length !== prior) continue
+    const name = cells[index]
+    if (
+      row.length !== width ||
+      cells.some((v, j) => j !== index && !rights.includes(j) && mark.test(v)) ||
+      uncertain.test(cells.join(" ")) ||
+      reference.test(cells.join(" "))
+    ) {
+      issue("open", where, "Geltungsbereich oder Verweis unklar.")
+      continue
+    }
+    const unknown = rights.find((j) => cells[j] && !mark.test(cells[j]) && !negative.test(cells[j]))
+    if (unknown !== undefined) {
+      issue("open", where + " · " + head[unknown], "Markierung „" + cells[unknown] + "“ unklar.")
+    }
+    const marked = rights.some((j) => mark.test(cells[j]))
+    if (!name || negative.test(name)) {
+      if (marked) issue("finding", where, "Markiertes Recht ohne Luftfahrzeugkategorie.")
+    } else if (!category.test(name)) issue("open", where, "Luftfahrzeugkategorie unklar.")
+    else if (marked) active = true
+    else if (rights.every((j) => !cells[j])) issue("finding", where, "Alle Rechtsspalten sind leer.")
+  }
+  // An external document can explain scope but cannot fill a visibly broken row.
+  if (!active && !issues.length) {
+    if (incomplete) issue("open", "Rechtematrix", "Weitere Belege sind nicht sicher auswertbar.")
+    else issue("finding", "Rechtematrix", "Keine Kategorie mit zugeordnetem Recht.")
+  }
+  return issues
+}
+
+export function caeScopeTasks({ document, lines }) {
+  const candidates = []
+  const byId = new Map(lines.map((l) => [l.id, l]))
+  function visit(sections) {
+    for (const section of sections) {
+      if (section.reviewStatus || section.role) continue
+      const blocks = section.blocks ?? []
+      for (const [i, table] of blocks.entries()) {
+        if (table.type !== "table" || table.role || table.reviewStatus) continue
+        const prefix = section.id + ":" + (i + 1) + ":"
+        const before = [i, i - 1].map((n) => byId.get(section.id + ":" + n + ":1"))
+        const lead = before.find(
+          (l) => l && !l.context && scope.test(l.title + " " + l.text) && declared.test(l.text),
+        )
+        if (!lead) continue
+        const columns = headers(table, table.rows[0].length)
+        if (
+          !columns.some((c) => c?.rowAxis || axis.test(c?.text ?? c) || right.test(c?.text ?? c)) &&
+          !scope.test(lead.title)
+        )
+          continue
+        const following = []
+        let redirect = false
+        for (let j = i + 2; j <= blocks.length; j++) {
+          const line = byId.get(section.id + ":" + j + ":1")
+          if (!line || line.context) break
+          if (!noteLine.test(line.text)) {
+            redirect = reference.test(line.text)
+            break
+          }
+          following.push(line)
+        }
+        const context = [lead.title, lead.text, before[0]?.text, table.caption].join(" ")
+        const issues =
+          uncertain.test(context) || hasInaccessibleContent({ sections: [table] })
+            ? [{ status: "open", detail: "Eigener Arbeitsumfang oder Tabelleninhalt unklar." }]
+            : assess(table, columns, following, redirect || hasInaccessibleContent({ sections: [section] }))
+        candidates.push({
+          issues,
+          sources: [lead, ...lines.filter((l) => l.id.startsWith(prefix)), ...following],
+        })
+      }
+      visit(section.children ?? [])
+    }
+  }
+  visit(document.sections)
   if (!candidates.length) return []
-  const { status, sources } =
-    candidates.find((c) => c.status === "clear") ??
-    candidates.find((c) => c.status === "open") ??
-    candidates[0]
-  const verdict =
-    status === "finding" &&
-    lines.some((p) => /separat|anlage\b|siehe|anhang|ausgelagert|weitere rechte|verweis/i.test(p.text))
-      ? "open"
-      : status
-  const reason = {
-    clear: "Die Rechtematrix ordnet einer Luftfahrzeugkategorie mindestens ein Recht zu.",
-    finding:
-      "Die als Arbeitsumfang ausgewiesene Tabelle enthält keine Zuordnung einer Luftfahrzeugkategorie zu einem Recht.",
-    open: "Die Zuordnung in der Rechtematrix lässt sich nicht sicher beurteilen.",
-  }[verdict]
+  const issues = candidates.flatMap((c) => c.issues)
+  const first = issues.find((x) => x.status === "finding") ?? issues[0]
+  const verdict = first?.status ?? "clear"
+  const sources = candidates
+    .filter((c) => !first || c.issues.some((x) => x.status === verdict))
+    .flatMap((c) => c.sources)
+  const reason = first
+    ? issues
+        .filter((x) => x.status === verdict)
+        .map((x) => x.detail)
+        .join(" ")
+    : "Alle ausgewerteten Zeilen sind zugeordnet oder ausdrücklich ausgeschlossen."
   return [
     {
       id: document.id + "/V01/workScope",
