@@ -4,6 +4,8 @@ import { fileStamp, digest, MAX_TOKENS, defaultModel, fetchModels, supportsRevie
 import {
   ruleDefinitions,
   importModelResults,
+  resultId,
+  resultDocument,
   exportModelResults,
   taskIndex,
   reviewBasis,
@@ -31,24 +33,27 @@ import {
 export { loadLanguageLists, planDocument } from "./review.js"
 export const session = new Map()
 const logs = []
-export async function loadReview(doc, records, bases) {
+async function keysFor(doc, records) {
   const tasks = taskIndex(doc.checks)
   const keys = new Map(
     await Promise.all(
       records.map(async ({ id, model }) => {
         const { task, plan } = tasks.get(id) ?? {}
         return [
-          id,
+          resultId({ id, model }),
           task && !task.verdict ? await resultKey(modelJob(task, plan.quantities?.[id]), model) : null,
         ]
       }),
     ),
   )
+  return (task, model) => keys.get(resultId({ id: task.id, model }))
+}
+export async function loadReview(doc, records, bases) {
   const actual = await digest(reviewBasis(doc.checks))
   return {
     ...doc,
     basis: bases[actual] ?? actual,
-    records: importModelResults(doc.checks, records, (t) => keys.get(t.id)),
+    records: importModelResults(doc.checks, records, await keysFor(doc, records)),
   }
 }
 function download(name, data) {
@@ -141,7 +146,7 @@ function bookFor(doc) {
   let imported = null
   try {
     const saved = JSON.parse(sessionStorage.getItem(importKey))
-    if (saved?.basis === doc.basis) imported = new Map(saved.results)
+    if (saved?.basis === doc.basis && Array.isArray(saved.results?.records)) imported = saved.results
   } catch {
     // Local reviews remain available without session storage.
   }
@@ -162,7 +167,7 @@ function bookFor(doc) {
         book.imported = replacement
         try {
           sessionStorage.removeItem(importKey)
-          sessionStorage.setItem(importKey, JSON.stringify({ basis: doc.basis, results: [...replacement] }))
+          sessionStorage.setItem(importKey, JSON.stringify({ basis: doc.basis, results: replacement }))
         } catch {
           book.blocked = true
         }
@@ -176,11 +181,19 @@ function bookFor(doc) {
 }
 
 function prepared(doc) {
-  return prepareChecks(doc, state.includeModel, { session, imported: bookFor(doc).imported, disabled })
+  return prepareChecks(doc, state.includeModel, {
+    session,
+    imported: bookFor(doc).imported,
+    disabled,
+    model: state.model,
+  })
 }
 function route(page, { edition, rule, status, includeModel, chapter, group, filter, focus }) {
   const params = new URLSearchParams()
-  if (includeModel) params.set("model", "1")
+  if (includeModel) {
+    params.set("model", "1")
+    if (state.model) params.set("source", state.model)
+  }
   if (page === "protocol") {
     if (filter) params.set("rating", filter)
   } else {
@@ -310,6 +323,7 @@ export function check({
       ...resultSelection(Object.hasOwn(metrics, result) ? result : "finding"),
       edition: known(edition) ? edition : state.edition,
       includeModel: params.get("model") === "1",
+      model: params.get("source") ?? "",
       chapter: params.get("chapter") ?? "",
       rule: params.get("rule") ?? "",
       filter: Object.hasOwn(ratings, rating) ? rating : "",
@@ -361,6 +375,13 @@ export function check({
     }
     if (!index.has(state.chapter)) state.chapter = ""
     const book = bookFor(doc)
+    const sourcesAvailable = new Set(
+      data.documents.flatMap((d) => (bookFor(d).imported?.records ?? d.records).map((r) => r.model)),
+    )
+    for (const row of session.values())
+      if (row.model && row.key && data.documents.some((d) => row.id.startsWith(d.id + "/")))
+        sourcesAvailable.add(row.model)
+    if (!includeModel || !sourcesAvailable.has(state.model)) state.model = ""
     if (rule && params.get("result") === "auto") {
       params.delete("result")
       state.status = "auto"
@@ -396,6 +417,15 @@ export function check({
       mode.className = "mode"
       bar.append(mode)
     }
+    if (includeModel && sourcesAvailable.size > 1)
+      bar.append(
+        select(
+          "KI-Ergebnisse",
+          [["", "Jeweils neuestes"], ...[...sourcesAvailable].sort().map((m) => [m, m])],
+          state.model,
+          (m) => change({ model: m, focus: "" }),
+        ),
+      )
     const chapters = select(
       "Kapitel",
       [["", "Alle"], ...outline.map(([id, title]) => [id, sectionLabel(id, title)])],
@@ -464,7 +494,7 @@ export function check({
       save(
         book.records.includes(entry)
           ? book.records
-          : [...book.records.filter((r) => r.finding.id !== entry.finding.id), entry],
+          : [...book.records.filter((r) => resultId(r.finding) !== resultId(entry.finding)), entry],
       )
     }
     function comment(entry) {
@@ -489,12 +519,12 @@ export function check({
         file.value = ""
         const input = JSON.parse(await selected.text())
         if (!file.isConnected || state.edition !== edition) return
-        if (typeof input?.edition !== "string" || typeof input.basis !== "string")
-          return draw("Kein gültiges Prüfprotokoll.")
-        if (input.edition !== edition) return draw("Das Protokoll gehört zu einer anderen Handbuchfassung.")
-        if (input.basis !== doc.basis) return draw("Das Protokoll beruht auf einer anderen Prüfgrundlage.")
-        const { records, imported } = readProtocol(data, doc, input)
-        const live = [...session.keys()].filter((id) => id.startsWith(edition + "/"))
+        const source = resultDocument(input, edition)
+        if (source.basis !== undefined && source.basis !== doc.basis)
+          return draw("Das Protokoll beruht auf einer anderen Prüfgrundlage.")
+        const { records, imported } = readProtocol(data, doc, input, await keysFor(doc, source.records))
+        if (!file.isConnected || state.edition !== edition) return
+        const live = [...session].filter(([, row]) => row.id.startsWith(edition + "/")).map(([id]) => id)
         if (
           (book.records.length || book.imported || live.length) &&
           !confirm("Alle Ergebnisse, Einstufungen und Kommentare für " + edition + " ersetzen?")
@@ -507,7 +537,8 @@ export function check({
           filter: "",
           rule: "",
           chapter: "",
-          includeModel: input.results.some((r) => r.model && r.model !== "local"),
+          includeModel: source.records.length > 0,
+          model: "",
         })
         draw()
       } catch {
@@ -524,7 +555,7 @@ export function check({
     if (page === "protocol") {
       syncRoute()
       function saveProtocol() {
-        const report = createProtocol(data, doc, session, book, clientId)
+        const report = createProtocol(data, doc, session, book)
         download(
           "review-protocol_" + edition + "_" + fileStamp(new Date(report.exportedAt)) + ".json",
           report,
@@ -580,7 +611,15 @@ export function check({
           try {
             download(
               "model-results_" + fileStamp() + ".json",
-              exportModelResults(await allResults(), session),
+              exportModelResults(
+                {
+                  documents: (await allResults()).documents.map((d) => ({
+                    id: d.id,
+                    records: bookFor(d).imported?.records ?? d.records,
+                  })),
+                },
+                session,
+              ),
             )
           } catch {
             exports.append(node("small", "KI-Ergebnisse nicht vollständig verfügbar."))
@@ -934,6 +973,7 @@ export function check({
               ". Kosten können abweichen."
             : ""
         }
+        if (state.model) model = state.model
         price.before(
           select(
             "KI-Modell",
@@ -982,7 +1022,8 @@ export function check({
             signal: abort.signal,
             log: (line) => log.lines.push(line),
             save(result) {
-              session.set(result.id, result)
+              session.set(resultId(result), result)
+              if (state.model) state.model = result.model
               updated = true
               done++
               showProgress()
