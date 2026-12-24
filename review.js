@@ -45,6 +45,7 @@ import { RULES as FORMAT, formatTasks } from "./rules/format.js"
 import { RULES as CAE_SCOPE, caeScopeTasks } from "./rules/cae-scope.js"
 import { RULES as PERSONNEL, personnelTasks } from "./rules/personnel.js"
 import { RULES as MANAGEMENT, managementTasks } from "./rules/management.js"
+import { RULES as DECLARATION, declarationTasks } from "./rules/declaration.js"
 import { RULES as FACILITIES, facilityTasks } from "./rules/facilities.js"
 
 export { expandDocument, normalizeResponse }
@@ -85,12 +86,13 @@ const modules = {
     },
   },
   completeness: {
-    rules: { ...CAE_SCOPE, ...PERSONNEL, ...MANAGEMENT, ...FACILITIES },
+    rules: { ...CAE_SCOPE, ...PERSONNEL, ...MANAGEMENT, ...FACILITIES, ...DECLARATION },
     tasks: (input) => [
       ...caeScopeTasks(input),
       ...personnelTasks(input),
       ...managementTasks(input),
       ...facilityTasks(input),
+      ...declarationTasks(input),
     ],
   },
   format: { rules: FORMAT, tasks: formatTasks },
