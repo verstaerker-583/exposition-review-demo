@@ -78,6 +78,7 @@ import { RULES as REPORTING, reportingTasks, reportingResult } from "./rules/rep
 import { RULES as ARC, arcTasks, arcResult } from "./rules/arc-extension.js"
 import { RULES as DEADLINES, deadlineTasks } from "./rules/arc-deadlines.js"
 import { RULES as REQUIRED, requirementTasks, requirementResult } from "./rules/required-content.js"
+import { RULES as OBJECTS, assignmentTasks } from "./rules/object-assignment.js"
 const modules = {
   conditions: {
     rules: ARC,
@@ -97,7 +98,7 @@ const modules = {
     tasks: (input, plan, terminology, regulations) => reportingTasks(input, regulations),
   },
   completeness: {
-    rules: { ...CAE_SCOPE, ...PERSONNEL, ...MANAGEMENT, ...FACILITIES, ...SEMANTIC, ...REQUIRED },
+    rules: { ...CAE_SCOPE, ...PERSONNEL, ...MANAGEMENT, ...FACILITIES, ...SEMANTIC, ...REQUIRED, ...OBJECTS },
     tasks: (input) => [
       ...caeScopeTasks(input),
       ...personnelTasks(input),
@@ -106,6 +107,7 @@ const modules = {
       ...semanticTasks(input, "V05"),
       ...semanticTasks(input, "V06"),
       ...requirementTasks(input),
+      ...assignmentTasks(input),
     ],
   },
   format: { rules: FORMAT, tasks: formatTasks },

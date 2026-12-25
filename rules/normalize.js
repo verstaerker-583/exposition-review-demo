@@ -35,6 +35,10 @@ const UNIT_SCALES = {
   "%": ["%", 1],
 }
 // Integer thousandths of the base unit. Calendar months have no fixed day count.
+export function count(text) {
+  return /^\d+$/.test(text) ? Number(text) : NUMBER_WORDS[text.toLowerCase()]
+}
+
 export function quantity(number, unit) {
   const key = unit
     .toLowerCase()
