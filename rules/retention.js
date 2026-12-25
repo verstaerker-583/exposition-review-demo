@@ -26,7 +26,7 @@ const english = [
   "eleven",
   "twelve",
 ]
-function durations(text) {
+export function durations(text) {
   const hits = []
   for (const m of text.matchAll(
     /(?<![\p{L}\d.,-])(\d+|\p{L}+)(?:\s*\((\d+)\))?\s*(Jahr(?:e[n]?)?|Monat(?:e[n]?)?|years?|months?)\b/giu,
@@ -157,7 +157,13 @@ export function loadRetention(basis) {
   civil = basis
 }
 
-function compare(line, spec, amount) {
+export function compareRetention(
+  line,
+  spec,
+  amount,
+  triggerText = line.text,
+  trigger = topics[spec.id].trigger,
+) {
   const { text } = line
   const topic = topics[spec.id]
   if (
@@ -176,7 +182,7 @@ function compare(line, spec, amount) {
         (issueDate.test(text) && transferDate.test(text)) ||
         (spec.id === "issuerRetention" && previousManager.test(text)))) ||
     amount.conflict ||
-    (topic.trigger && !topic.trigger.test(text)) ||
+    (trigger && !trigger.test(triggerText)) ||
     /\b(?:nicht|kein\p{L}*|oder|or|not|except|unless|if|sofern|falls|beispiel|example|previously|früher|entwurf|draft|bisher|etwa|ca\.|approximately|between|zwischen|alternativ|wahlweise)\b|[?]|\d\s*[-–/]\s*\d/iu.test(
       text,
     )
@@ -215,7 +221,8 @@ export function retentionTasks({ document, lines }, basis = civil) {
     const amounts = durations(text)
     if (!amounts.length || !matches.length) continue
     for (const spec of matches) {
-      const status = matches.length === 1 && amounts.length === 1 ? compare(line, spec, amounts[0]) : "open"
+      const status =
+        matches.length === 1 && amounts.length === 1 ? compareRetention(line, spec, amounts[0]) : "open"
       const reason =
         spec.provision +
         " · " +

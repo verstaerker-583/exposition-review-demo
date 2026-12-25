@@ -207,7 +207,8 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
       pilot ? undefined : { ...requirement, search: input.search ? input.search(term) : subjectSearch(term) },
     )
     if (!sources.length) return []
-    const focus = pilot ? [] : focusEvidence(term, sources)
+    const question = input.questions?.[term]
+    const focus = question ? [question] : pilot ? [] : focusEvidence(term, sources)
     const priority = input.focus?.(term, sources)
     const id = [input.document.id, rule, key, term].join("/")
     const job = {
@@ -230,6 +231,11 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
         ...(method !== code
           ? [
               "Die erste Beleg-ID muss den konkret geprüften Vorgang unmittelbar belegen. Behalte Abkürzungen aus dem Handbuch unverändert bei. Trenne erstmalige Berechtigung und Wiedererlangung.",
+            ]
+          : []),
+        ...(method !== code && method === "K07"
+          ? [
+              "Bei einem Rollenabgleich zwei getrennte Belege derselben Funktion nennen. Zitiere bei der Einordnung zuerst den passenden Knoten des CAMO-Organigramms und dann eine Textstelle. Verbindungen sind ungerichtet. Personalunion ist kein Widerspruch. Bei abweichenden ausdrücklich ausschließlichen Zuordnungen entscheide conflict.",
             ]
           : []),
         ...focus,
@@ -334,7 +340,9 @@ function missingSupervision(task, content, sources) {
 }
 
 // Approval, recognition and authorization are distinct legal acts.
-function statementGap({ rule, term }, content, sources) {
+function statementGap(task, content, sources, evidenceIds) {
+  const { rule, term } = task
+  if (missingRolePair(task, sources, evidenceIds)) return "Zwei zugeordnete Belegstellen fehlen."
   if (rule !== "K05" || content === "uncertain") return
   const principal = sources[0]?.text ?? ""
   if (
@@ -351,8 +359,8 @@ function statementGap({ rule, term }, content, sources) {
     return "Die erste Fundstelle belegt keine Vorabmitteilung."
 }
 
-function prioritizeCitations(proof, priority) {
-  if (!priority) return
+function prioritizeCitations(proof, { priority, method }) {
+  if (!priority || (method === "K05" && priority.includes(proof.evidenceIds[0]))) return
   const cited = new Set(proof.evidenceIds)
   const id = priority.find((value) => cited.has(value))
   const index = proof.sources.findIndex((p) => p.id === id)
@@ -363,10 +371,19 @@ export function requirementResult(task, reply) {
   return assessRequirement(task.semantic.method ? { ...task, rule: task.semantic.method } : task, reply)
 }
 
+function missingRolePair(task, sources, evidenceIds) {
+  if (task.semantic.method !== "K07" || !task.term.startsWith("role")) return false
+  const cited = sources.filter((p) => evidenceIds.includes(p.id))
+  return (
+    cited.length < 2 ||
+    !cited.some((p) => p.title !== "Organigramm") ||
+    (task.term.startsWith("roleChart") && !cited.some((p) => p.title === "Organigramm"))
+  )
+}
 function assessRequirement(task, reply) {
   const proof = readProof(task, reply)
   if (!proof) return
-  prioritizeCitations(proof, task.semantic.priority)
+  prioritizeCitations(proof, task.semantic)
   const { conditionId, applicable, evidenceIds, reason, content, sources } = proof
   const { job, complete } = task.semantic
   const always = job.requirement.when === "always"
@@ -383,7 +400,7 @@ function assessRequirement(task, reply) {
   if (missingSupervision(task, content, sources))
     return open("Die angeführte Stelle belegt die Zuordnung der erstmaligen Prüfaufsicht nicht eindeutig.")
   if (applicable === "no") return { status: "clear", reason: "Nicht anwendbar · " + reason, sources }
-  const gap = statementGap(task, content, sources)
+  const gap = statementGap(task, content, sources, evidenceIds)
   if (gap) return open(gap)
   if (content === "uncertain") return open(reason)
   if (content === "missing" && !complete) return open("Nachweisbereich unvollständig.")
