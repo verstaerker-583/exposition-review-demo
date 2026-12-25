@@ -13,7 +13,7 @@ export const RULES = {
 
 export const STATEMENTS = {
   K05: {
-    version: 3,
+    version: 4,
     mode: "model",
     name: "Bedingungen und Rechtsfolgen",
     question:
@@ -22,7 +22,7 @@ export const STATEMENTS = {
       "Die Prüfung berücksichtigt Anwendungsbereich und Ausnahmen. Eine nicht erwähnte Voraussetzung allein belegt keinen Widerspruch.",
   },
   K07: {
-    version: 3,
+    version: 4,
     mode: "model",
     name: "Zuständigkeiten und Berechtigungen",
     question:
@@ -88,8 +88,8 @@ function comparisonInstructions(code, statement, complete) {
       statementInstruction,
       "Erste ID in evidenceIds ist die unmittelbar verglichene Angabe. Weitere IDs belegen den Kontext.",
       code === "K07"
-        ? "Unterscheide Aufsicht bei der praktischen Prüfung, Anerkennung des Personals und bloße Begleitung. Wenn die einschlägige Rolle offen bleibt, zitiere die betreffende Tätigkeit und antworte uncertain."
-        : "Beginne etwa bei einem vorgeschriebenen Formular mit der Passage zum konkreten Vordruck. Prüfe, ob die Voraussetzung dasselbe Verfahren betrifft.",
+        ? "Wer übt die konkrete Tätigkeit aus und mit welcher Berechtigung? Bei der Prüfaufsicht muss die erste ID die Aufsicht selbst belegen. Die Anerkennung von Prüfpersonal sagt nichts darüber aus, wer die Aufsicht ausübt. Bei bloßer Begleitung ohne eindeutige Aufsichtsrolle zitiere zuerst die Begleitung und antworte uncertain. Bei ausdrücklicher falscher Zuordnung gilt applicable=yes und conflict."
+        : "Anwendbarkeit bezeichnet das Thema der Regelung. Sobald das Handbuch den Vorgang regelt, gilt applicable=yes, auch wenn es die Pflicht verneint, eine Ausnahme zulässt oder die Reihenfolge umkehrt. Bei conflict immer applicable=yes. Nur der ausdrückliche Ausschluss der Tätigkeit selbst erlaubt no. Ein Verzicht auf das Anfordern von Nachweisen ist eine Anweisung an den Prüfer und kein Verzicht auf die Genehmigung. Bei Formularen nenne zuerst die konkrete Formnummer mit ihrer ID.",
     ]
   return [
     "Prüfe nur requirement.text. Eine beschriebene Handlungsfolge ist ein Verfahren. Bei Alternativen genügt eine. Anweisungen zur Prüfung sind keine Handbuchpflichten. Nenne in evidenceIds die IDs zum Inhalt oder zur Lücke. Dieselbe ID ist für beide Teilfragen zulässig.",
@@ -104,7 +104,12 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
   const statement = STATEMENTS[code] ?? (pilot?.aspect === "definitions" ? pilot : undefined)
   const schema = code === "V09" ? objectFormat : statement ? statementFormat : format
   return items.flatMap(({ key, rule, id: term, chapters, related, ...requirement }) => {
-    const { sources, complete } = selectEvidence(input, chapters, related, pilot ? undefined : requirement)
+    const { sources, complete } = selectEvidence(
+      input,
+      chapters,
+      related,
+      pilot ? undefined : { ...requirement, search: input.search?.(term) },
+    )
     if (!sources.length) return []
     const id = [input.document.id, rule, key, term].join("/")
     const job = {
@@ -209,6 +214,15 @@ export function requirementResult(task, reply) {
   if (applicable === "unknown") return open(reason)
   if (always ? applicable !== "yes" || conditionId : !conditionId)
     return open("Anwendbarkeit nicht eindeutig belegt.")
+  if (STATEMENTS[task.rule] && applicable === "no" && content === "conflict")
+    return open("Anwendbarkeit und Widerspruch schließen sich in der Antwort gegenseitig aus.")
+  if (
+    task.rule === "K07" &&
+    task.term === "reviewSupervisor" &&
+    content !== "uncertain" &&
+    !/aufsicht|supervis|unter der (?:leitung|kontrolle)|oversee|oversight/iu.test(sources[0]?.text ?? "")
+  )
+    return open("Die angeführte Stelle belegt keine Prüfaufsicht.")
   if (applicable === "no") return { status: "clear", reason: "Nicht anwendbar · " + reason, sources }
   if (content === "uncertain") return open(reason)
   if (content === "missing" && !complete) return open("Nachweisbereich unvollständig.")

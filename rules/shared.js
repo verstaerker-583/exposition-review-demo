@@ -438,7 +438,10 @@ function rankedEvidence(entries, chapters, related, requirement) {
     entries.filter(({ text }) => identifiers.some((id) => text.includes(id))).map(({ line }) => line.section),
   )
   const parents = new Set([...specific].map((s) => s.split(".").slice(0, -1).join(".")))
-  const weights = entries.map(({ line, text }) => {
+  const weights = entries.map((entry) => {
+    const { line, text } = entry
+    const bonus = requirement.search?.(entry)
+    if (bonus) return bonus
     if (specific.has(line.section)) return identifiers.some((id) => text.includes(id)) ? 16 : 9
     if (parents.has(line.section)) return 12
     if (cited.has(line.section)) return 11
