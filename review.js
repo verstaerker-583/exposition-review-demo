@@ -77,6 +77,7 @@ import { RULES as RETENTION, compileRetention, retentionTasks } from "./rules/re
 import { RULES as REPORTING, reportingTasks, reportingResult } from "./rules/reporting.js"
 import { RULES as ARC, arcTasks, arcResult } from "./rules/arc-extension.js"
 import { RULES as DEADLINES, deadlineTasks } from "./rules/arc-deadlines.js"
+import { RULES as REQUIRED, requirementTasks, requirementResult } from "./rules/required-content.js"
 const modules = {
   conditions: {
     rules: ARC,
@@ -96,7 +97,7 @@ const modules = {
     tasks: (input, plan, terminology, regulations) => reportingTasks(input, regulations),
   },
   completeness: {
-    rules: { ...CAE_SCOPE, ...PERSONNEL, ...MANAGEMENT, ...FACILITIES, ...SEMANTIC },
+    rules: { ...CAE_SCOPE, ...PERSONNEL, ...MANAGEMENT, ...FACILITIES, ...SEMANTIC, ...REQUIRED },
     tasks: (input) => [
       ...caeScopeTasks(input),
       ...personnelTasks(input),
@@ -104,6 +105,7 @@ const modules = {
       ...facilityTasks(input),
       ...semanticTasks(input, "V05"),
       ...semanticTasks(input, "V06"),
+      ...requirementTasks(input),
     ],
   },
   format: { rules: FORMAT, tasks: formatTasks },
@@ -674,7 +676,9 @@ export function modelResult(plan, task, reply) {
           ? reportingResult(task, reply)
           : task.rule === "K03"
             ? arcResult(task, reply)
-            : evidenceResult(task, reply)
+            : task.rule === "V07"
+              ? requirementResult(task, reply)
+              : evidenceResult(task, reply)
     if (detail) {
       const [first, ...rest] = detail.sources
       return {

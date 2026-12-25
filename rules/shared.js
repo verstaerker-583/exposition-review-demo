@@ -401,3 +401,43 @@ export function selectContext(section, limit, fullLimit = limit) {
   if (section.text.length <= fullLimit) return section
   return { ...section, text: section.text.slice(0, limit), incomplete: true }
 }
+
+// Search the mapped chapters, then dependencies and finally the rest of the manual.
+// A chapter mapping is a search hint, never a statement about completeness.
+export function selectEvidence({ lines, source }, chapters, related, limit = 11200) {
+  const within = (roots, id) => roots.some((root) => id === root || id.startsWith(root + "."))
+  const encoder = new TextEncoder()
+  const selected = new Set()
+  let room = limit
+  for (const roots of [chapters, related, null]) {
+    for (const line of lines) {
+      if (selected.has(line) || (roots && !within(roots, line.section))) continue
+      const size = encoder.encode(JSON.stringify(line)).length + 1
+      if (size > room) continue
+      selected.add(line)
+      room -= size
+    }
+    if (room < 100 || selected.size === lines.length) break
+  }
+  const sources = lines.filter((line) => selected.has(line))
+  // Only fully represented text can prove absence. Richer structures need local checks.
+  function represented(sections) {
+    return sections.every(
+      ({ blocks = [], children = [], references }) =>
+        !references &&
+        blocks.every((b) => typeof b === "string" || b.type === "paragraph") &&
+        represented(children),
+    )
+  }
+  const complete =
+    sources.length > 0 &&
+    sources.length === lines.length &&
+    represented(source.sections) &&
+    !hasInaccessibleContent(source) &&
+    !sources.some(({ text }) =>
+      /\b(?:siehe|vgl\.|see(?=\s+(?:section|chapter|part|table|[A-Z]?\.?\d))|refer to|anhang|anlage|appendix|auszug|excerpt)\s/i.test(
+        text,
+      ),
+    )
+  return { sources, complete }
+}
