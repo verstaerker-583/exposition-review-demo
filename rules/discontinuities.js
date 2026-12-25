@@ -733,7 +733,56 @@ function transitionRow(task, { status, reason, refs }) {
   }
 }
 
-function transitionResult(task, response) {
+const administrative =
+  /\b(?:eingang\w*|empfang\w*|antrag\w*|beantrag\w*|eingereicht|einzureichen|vorgelegt|vorzulegen)\b/i
+
+function supportsTransition(task, here, evidence, continuation) {
+  if (!evidence || evidence.section !== task.section) return false
+  const negative =
+    /\b(?:abgelehnt|verweigert|widerrufen|ausstehend|nicht erteilt|nicht genehmigt|keine freigabe)\b/i
+  if (
+    negative.test(evidence.text) ||
+    /\b(?:eingangsbestätigung|eingang|empfang|für andere|nachträglich|später|erst danach)\b/i.test(
+      evidence.text,
+    )
+  )
+    return false
+  if (task.fork)
+    return (
+      task.via.every((v) =>
+        v.text
+          .toLowerCase()
+          .match(/\p{L}{6,}/gu)
+          ?.some((w) => evidence.text.toLowerCase().includes(w)),
+      ) &&
+      /\b(?:sofern|wenn|falls|bei)\b/i.test(evidence.text) &&
+      /\b(?:entfällt|übersprungen|unmittelbar|direkt|verzichtet|ohne erneute)\b/i.test(evidence.text)
+    )
+  if (
+    !here ||
+    (administrative.test(evidence.text) &&
+      !(evidence.id === task.source.id && /erwirken\b/i.test(evidence.text)))
+  )
+    return false
+  if (evidence.index > here.index)
+    return (
+      continuation &&
+      evidence.index - here.index <= 6 &&
+      task.parts.filter(
+        (p) => p.section === task.section && p.index > here.index && p.index <= evidence.index,
+      ).length ===
+        evidence.index - here.index &&
+      /abgeschlossen|bestätigt|freigegeben|unterzeichnet|dokumentiert/i.test(evidence.text)
+    )
+  return (
+    here.index - evidence.index <= 5 &&
+    /(?:erfolgreich\w* (?:kontrolle|prüfung)|nach (?:der )?(?:freigabe|genehmigung|prüfung)|erteilte\w* (?:genehmigung|freigabe)|(?:muss|müssen) .{0,70}erwirken|liegt vor|wurde (?:erteilt|genehmigt|freigegeben))/i.test(
+      evidence.text,
+    )
+  )
+}
+
+function transitionAnswer({ parts }, response) {
   const { proof, requirement, implicit } = response
   if (
     Object.keys(response).length !== 4 ||
@@ -742,61 +791,23 @@ function transitionResult(task, response) {
     !Number.isInteger(requirement) ||
     requirement < 0 ||
     proof < -1 ||
-    requirement > task.parts.length ||
-    proof > task.parts.length ||
+    requirement > parts.length ||
+    proof > parts.length ||
     (implicit && (proof !== 0 || requirement !== 0))
   )
     throw Error("Ungültige H04-Zuordnung")
+  return response
+}
+
+function transitionResult(task, response) {
+  const { proof, requirement, implicit } = transitionAnswer(task, response)
   const required = task.parts[requirement - 1],
     evidence = task.parts[proof - 1]
   const chain = approvalChain(task)
   if (chain) return transitionRow(task, chain)
   const here = task.parts.find((p) => p.id === task.source.id)
-  const same = evidence && evidence.section === task.section
-  const negative =
-    /\b(?:abgelehnt|verweigert|widerrufen|ausstehend|nicht erteilt|nicht genehmigt|keine freigabe)\b/i
-  const administrative =
-    /\b(?:eingang\w*|empfang\w*|antrag\w*|beantrag\w*|eingereicht|einzureichen|vorgelegt|vorzulegen)\b/i
-  const conditional =
-    task.fork &&
-    same &&
-    task.via.every((v) =>
-      v.text
-        .toLowerCase()
-        .match(/\p{L}{6,}/gu)
-        ?.some((w) => evidence.text.toLowerCase().includes(w)),
-    ) &&
-    /\b(?:sofern|wenn|falls|bei)\b/i.test(evidence.text) &&
-    /\b(?:entfällt|übersprungen|unmittelbar|direkt|verzichtet|ohne erneute)\b/i.test(evidence.text)
-  const fragment =
-    here &&
-    same &&
-    /\b(?:auf|und|oder)\s*$/i.test(task.source.text) &&
-    evidence.index > here.index &&
-    evidence.index - here.index <= 6 &&
-    task.parts.filter((p) => p.section === task.section && p.index > here.index && p.index <= evidence.index)
-      .length ===
-      evidence.index - here.index &&
-    /abgeschlossen|bestätigt|freigegeben|unterzeichnet|dokumentiert/i.test(evidence.text)
-  const local =
-    here &&
-    same &&
-    evidence.index <= here.index &&
-    here.index - evidence.index <= 5 &&
-    /(?:erfolgreich\w* (?:kontrolle|prüfung)|nach (?:der )?(?:freigabe|genehmigung|prüfung)|erteilte\w* (?:genehmigung|freigabe)|(?:muss|müssen) .{0,70}erwirken|liegt vor|wurde (?:erteilt|genehmigt|freigegeben))/i.test(
-      evidence.text,
-    )
-  const plausible =
-    same &&
-    !negative.test(evidence.text) &&
-    !/\b(?:eingangsbestätigung|eingang|empfang|für andere|nachträglich|später|erst danach)\b/i.test(
-      evidence.text,
-    ) &&
-    (task.fork
-      ? conditional
-      : (fragment || local) &&
-        (!administrative.test(evidence.text) ||
-          (evidence.id === task.source.id && /erwirken\b/i.test(evidence.text))))
+  const continuation = /\b(?:auf|und|oder)\s*$/i.test(task.source.text)
+  const plausible = supportsTransition(task, here, evidence, continuation)
   const ordinary =
     implicit &&
     !task.fork &&
@@ -812,22 +823,16 @@ function transitionResult(task, response) {
     notice:
       "Unter welcher Bedingung ist dieser Übergang möglich? " +
       (task.incomplete ? "Belegauswahl gekürzt." : "Zuordnung offen."),
-    technical: "Nicht auswertbare Handbuchinhalte verhindern die Prüfung der Anschlussbedingung.",
-    finding:
-      "Der Folgeschritt setzt einen ausdrücklich verlangten Zustand voraus. Der vollständige Text enthält keinen passenden Übergang.",
   }[status]
   const refs = [...(task.fork ? task.via : []), task.source, required, evidence].filter(Boolean)
-  if (evidence && /\b(?:auf|und|oder)\s*$/i.test(task.source.text)) {
-    const start = task.parts.find((p) => p.id === task.source.id)
-    if (start && start.index < evidence.index)
-      refs.splice(
-        1,
-        0,
-        ...task.parts.filter(
-          (p) => p.section === task.section && p.index > start.index && p.index < evidence.index,
-        ),
-      )
-  }
+  if (continuation && evidence && here && here.index < evidence.index)
+    refs.splice(
+      1,
+      0,
+      ...task.parts.filter(
+        (p) => p.section === task.section && p.index > here.index && p.index < evidence.index,
+      ),
+    )
   return transitionRow(task, {
     status,
     reason,

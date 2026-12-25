@@ -145,87 +145,95 @@ function htmlBlock(b, linked = (text) => [text ?? ""]) {
     )
   if (b.type === "paragraph")
     return b.emphasis === "strong" ? node("p", node("b", ...linked(b.text))) : node("p", ...linked(b.text))
-  if (b.type === "list") {
-    const list = node(b.style === "ordered" ? "ol" : "ul")
-    if (b.start) list.start = b.start
-    for (const [i, item] of b.items.entries()) {
-      const li = node(
-        "li",
-        ...linked(item.text ?? item, item.footnoteRefs ? item : undefined),
-        ...(item.children ?? []).map(block),
-      )
-      const marker = item.marker ?? b.marker?.replace(/^1/, String((b.start ?? 1) + i))
-      if (marker) li.dataset.marker = marker === "o" ? "○" : marker === "·" ? "•" : marker
-      if (item.marker && /^\d/.test(item.marker)) li.value = parseInt(item.marker, 10)
-      list.append(li)
-    }
-    return list
-  }
-  if (b.type === "table") {
-    const grid = node("table")
-    if (b.tableRole) grid.dataset.role = b.tableRole
-    if (b.caption) grid.append(node("caption", b.caption))
-    function cell(c, i) {
-      if (typeof c === "boolean") {
-        const mark = node("abbr", c ? (b.uppercaseMarks?.includes(i + 1) ? "X" : "x") : "-")
-        mark.title = c ? "Ja" : "Nein"
-        return [mark]
-      }
-      if (c?.type === "formLine") return [block(c)]
-      if (c?.text === null) return []
-      return c?.blocks ? c.blocks.map(block) : linked(c?.text ?? c, c)
-    }
-    function heading(cells, group = false) {
-      return node(
-        "tr",
-        ...cells.map((c, i) => {
-          const label = c?.rowAxis ? [c.columnAxis, node("br"), c.rowAxis] : cell(c, i)
-          const th = node(c == null || c?.text === null || c?.rowAxis || (group && i) ? "td" : "th", ...label)
-          if (th.tagName === "TH") th.scope = group ? "rowgroup" : c?.colSpan ? "colgroup" : "col"
-          if (c?.colSpan) th.colSpan = c.colSpan
-          if (c?.rowSpan) th.rowSpan = c.rowSpan
-          return th
-        }),
-      )
-    }
-    const heads = b.headerRows ?? (b.columns ? [b.columns] : [])
-    if (heads.length) grid.append(node("thead", ...heads.map((h) => heading(h))))
-    const rows = b.rows.map((cells) =>
-      node(
-        "tr",
-        ...cells.map((c, i) => {
-          const label = b.rowHeader === i + 1 && c != null
-          const values = cell(c, i)
-          const term = label && ["abbreviations", "definitions"].includes(b.tableRole)
-          const td = node(label ? "th" : "td", ...(term ? [node("dfn", ...values)] : values))
-          if (label) td.scope = "row"
-          return td
-        }),
-      ),
+  if (b.type === "list") return htmlList(b, linked, block)
+  if (b.type === "table") return htmlTable(b, linked, block)
+}
+
+function htmlList(b, linked, block) {
+  const list = node(b.style === "ordered" ? "ol" : "ul")
+  if (b.start) list.start = b.start
+  for (const [i, item] of b.items.entries()) {
+    const li = node(
+      "li",
+      ...linked(item.text ?? item, item.footnoteRefs ? item : undefined),
+      ...(item.children ?? []).map(block),
     )
-    for (const n of b.deletedRows ?? [])
-      for (const td of rows[n - 1].cells) {
-        if (td.textContent) td.replaceChildren(node("del", ...td.childNodes))
-      }
-    const cells = rows.map((row) => [...row.cells])
-    for (const [r, c, n] of b.rowSpans ?? []) {
-      const extra = b.subheaders?.filter((h) => h.before > r && h.before < r + n).length ?? 0
-      cells[r - 1][c - 1].rowSpan = n + extra
-      for (let j = r; j < r + n - 1; j++) cells[j][c - 1].remove()
+    const marker = item.marker ?? b.marker?.replace(/^1/, String((b.start ?? 1) + i))
+    if (marker) li.dataset.marker = marker === "o" ? "○" : marker === "·" ? "•" : marker
+    if (item.marker && /^\d/.test(item.marker)) li.value = parseInt(item.marker, 10)
+    list.append(li)
+  }
+  return list
+}
+
+function htmlTable(b, linked, block) {
+  const grid = node("table")
+  if (b.tableRole) grid.dataset.role = b.tableRole
+  if (b.caption) grid.append(node("caption", b.caption))
+  function cell(c, i) {
+    if (typeof c === "boolean") {
+      const mark = node("abbr", c ? (b.uppercaseMarks?.includes(i + 1) ? "X" : "x") : "-")
+      mark.title = c ? "Ja" : "Nein"
+      return [mark]
     }
-    for (const [r, c, n] of b.colSpans ?? []) {
-      cells[r - 1][c - 1].colSpan = n
-      for (let j = c; j < c + n - 1; j++) cells[r - 1][j].remove()
+    if (c?.type === "formLine") return [block(c)]
+    if (c?.text === null) return []
+    return c?.blocks ? c.blocks.map(block) : linked(c?.text ?? c, c)
+  }
+  function heading(cells, group = false) {
+    return node(
+      "tr",
+      ...cells.map((c, i) => {
+        const label = c?.rowAxis ? [c.columnAxis, node("br"), c.rowAxis] : cell(c, i)
+        const th = node(c == null || c?.text === null || c?.rowAxis || (group && i) ? "td" : "th", ...label)
+        if (th.tagName === "TH") th.scope = group ? "rowgroup" : c?.colSpan ? "colgroup" : "col"
+        if (c?.colSpan) th.colSpan = c.colSpan
+        if (c?.rowSpan) th.rowSpan = c.rowSpan
+        return th
+      }),
+    )
+  }
+  const heads = b.headerRows ?? (b.columns ? [b.columns] : [])
+  if (heads.length) grid.append(node("thead", ...heads.map((h) => heading(h))))
+  const rows = b.rows.map((cells) =>
+    node(
+      "tr",
+      ...cells.map((c, i) => {
+        const label = b.rowHeader === i + 1 && c != null
+        const values = cell(c, i)
+        const term = label && ["abbreviations", "definitions"].includes(b.tableRole)
+        const td = node(label ? "th" : "td", ...(term ? [node("dfn", ...values)] : values))
+        if (label) td.scope = "row"
+        return td
+      }),
+    ),
+  )
+  for (const n of b.deletedRows ?? [])
+    for (const td of rows[n - 1].cells) {
+      if (td.textContent) td.replaceChildren(node("del", ...td.childNodes))
     }
-    let body
-    const headers = new Map(b.subheaders?.map((h) => [h.before, h]))
-    rows.forEach((row, i) => {
-      const h = headers.get(i + 1)
-      if (!body || h?.rowGroup) grid.append((body = node("tbody")))
-      if (h) body.append(heading(h.cells, h.rowGroup))
-      body.append(row)
-    })
-    return grid
+  applySpans(b, rows)
+  let body
+  const headers = new Map(b.subheaders?.map((h) => [h.before, h]))
+  rows.forEach((row, i) => {
+    const h = headers.get(i + 1)
+    if (!body || h?.rowGroup) grid.append((body = node("tbody")))
+    if (h) body.append(heading(h.cells, h.rowGroup))
+    body.append(row)
+  })
+  return grid
+}
+
+function applySpans(b, rows) {
+  const cells = rows.map((row) => [...row.cells])
+  for (const [r, c, n] of b.rowSpans ?? []) {
+    const extra = b.subheaders?.filter((h) => h.before > r && h.before < r + n).length ?? 0
+    cells[r - 1][c - 1].rowSpan = n + extra
+    for (let j = r; j < r + n - 1; j++) cells[j][c - 1].remove()
+  }
+  for (const [r, c, n] of b.colSpans ?? []) {
+    cells[r - 1][c - 1].colSpan = n
+    for (let j = c; j < c + n - 1; j++) cells[r - 1][j].remove()
   }
 }
 
