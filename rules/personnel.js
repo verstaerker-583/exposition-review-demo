@@ -48,6 +48,24 @@ const identifier = /(?:nr\.?|nummer|licen[cs]e|lizenz|kennung|personal-id|refere
 const split = (text) => text.split(" | ").map((x) => x.trim())
 const result = (status, term, reason, sources) => ({ status, term, reason, sources })
 
+function personnelColumns(table, amp) {
+  const columns = table.columns.map((c) => (typeof c === "string" ? c.trim() : ""))
+  const indices = (re) => columns.flatMap((c, j) => (re.test(c) ? [j] : []))
+  const names = indices(nameColumn),
+    objects = indices(object),
+    activities = indices(activity),
+    scopes = indices(scopeColumn),
+    ids = indices(identifier)
+  if (names.length !== 1 || (!objects.length && !scopes.length && !(amp && activities.length))) return
+  const positions = new Set([...names, ...objects, ...activities, ...scopes, ...ids])
+  const unknown = columns.some(
+    (h, i) =>
+      !positions.has(i) &&
+      h &&
+      !/^(?:holz|metall|composite|bemerkungen?|gültig bis|datum|standort)$/i.test(h),
+  )
+  return { columns, names, objects, activities, scopes, ids, unknown }
+}
 function check(table, rows, group) {
   const open = (why, sources = rows) => result("open", group.list, why, sources)
   if (
@@ -59,38 +77,23 @@ function check(table, rows, group) {
     hasInaccessibleContent({ sections: [table] })
   )
     return open("Das Tabellenformat oder eine Einschränkung ist nicht eindeutig auswertbar.")
-  const columns = table.columns.map((c) => (typeof c === "string" ? c.trim() : ""))
-  const indices = (re) => columns.flatMap((c, j) => (re.test(c) ? [j] : []))
-  const names = indices(nameColumn),
-    objects = indices(object),
-    activities = indices(activity),
-    scopes = indices(scopeColumn),
-    ids = indices(identifier)
   const amp = group.list === "ampPersonnelList"
-  if (names.length !== 1 || (!objects.length && !scopes.length && !(amp && activities.length)))
-    return open("Personen- oder Berechtigungsspalten nicht eindeutig.")
-  const positions = new Set([...names, ...objects, ...activities, ...scopes, ...ids])
-  const unknown = columns.some(
-    (h, i) =>
-      !positions.has(i) &&
-      h &&
-      !/^(?:holz|metall|composite|bemerkungen?|gültig bis|datum|standort)$/i.test(h),
-  )
-  const failures = [],
-    unclear = []
-  let count = 0
-  for (const row of rows) {
-    const cells = split(row.text)
-    if (
+  const layout = personnelColumns(table, amp)
+  if (!layout) return open("Personen- oder Berechtigungsspalten nicht eindeutig.")
+  const { columns, names, objects, activities, scopes, ids, unknown } = layout
+  const activityOnly = amp && !objects.length && !scopes.length
+  function ambiguous(row, cells) {
+    return (
       cells.length !== columns.length ||
       excluded.test(row.text) ||
       cells.some((v, j) => v && !columns[j]) ||
       /\b(?:kein|keine|nicht|no|not)\s+\p{L}|siehe |gemäß |\bAnlage\b|\*|[¹²³]|\[\d+\]/iu.test(row.text) ||
       cells.some((c) => pending.test(c))
-    ) {
-      unclear.push(row)
-      continue
-    }
+    )
+  }
+  function checkRow(row) {
+    const cells = split(row.text)
+    if (ambiguous(row, cells)) return
     const name = cells[names[0]]
     const marked = (js) => js.some((j) => mark.test(cells[j]))
     const free = scopes.some((j) =>
@@ -99,43 +102,44 @@ function check(table, rows, group) {
       ),
     )
     const any = marked(objects) || marked(activities) || free
-    let term, detail
     if (blank.test(name)) {
-      if (any && !unknown && !ids.some((j) => !blank.test(cells[j]))) {
-        term = group.list
-        detail = "Berechtigung ohne zugeordnete Person."
-      } else {
-        unclear.push(row)
-        continue
-      }
-    } else if (
+      if (any && !unknown && !ids.some((j) => !blank.test(cells[j])))
+        return { row, term: group.list, detail: "Berechtigung ohne zugeordnete Person." }
+      return
+    }
+    if (
       !/\p{L}/u.test(name) ||
       mark.test(name) ||
       unknown ||
       [...objects, ...activities].some((j) => !blank.test(cells[j]) && !mark.test(cells[j])) ||
       scopes.some((j) => !blank.test(cells[j]) && !free)
-    ) {
-      unclear.push(row)
-      continue
-    } else if (amp && activities.length && !marked(activities)) {
-      term = group.scope
-      detail = "Weder Erstellung noch Genehmigung eines AMP zugeordnet."
-    } else if (
-      !free &&
-      !marked(objects) &&
-      !(amp && !objects.length && !scopes.length && marked(activities))
-    ) {
-      term =
-        group.authorization &&
-        !ids.some((j) => /berechtig|erlaubnis|authori/i.test(columns[j]) && !blank.test(cells[j]))
-          ? group.authorization
-          : group.scope
-      detail =
-        term === group.authorization
-          ? "Keine individuelle ARS-Erlaubnis zugeordnet."
-          : "Kein individueller Berechtigungsumfang angegeben."
-    } else count++
-    if (term) failures.push({ row, term, detail })
+    )
+      return
+    if (amp && activities.length && !marked(activities))
+      return { row, term: group.scope, detail: "Weder Erstellung noch Genehmigung eines AMP zugeordnet." }
+    if (free || marked(objects) || (activityOnly && marked(activities))) return { row }
+    return missingScope(row, cells)
+  }
+  function missingScope(row, cells) {
+    const term =
+      group.authorization &&
+      !ids.some((j) => /berechtig|erlaubnis|authori/i.test(columns[j]) && !blank.test(cells[j]))
+        ? group.authorization
+        : group.scope
+    const detail =
+      term === group.authorization
+        ? "Keine individuelle ARS-Erlaubnis zugeordnet."
+        : "Kein individueller Berechtigungsumfang angegeben."
+    return { row, term, detail }
+  }
+  const failures = [],
+    unclear = []
+  let count = 0
+  for (const row of rows) {
+    const outcome = checkRow(row)
+    if (!outcome) unclear.push(row)
+    else if (outcome.term) failures.push(outcome)
+    else count++
   }
   if (failures.length)
     return result(

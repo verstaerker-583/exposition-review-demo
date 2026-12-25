@@ -688,7 +688,7 @@ export function check({
     return container
   }
 
-  function draw(message = "", role = "alert") {
+  function viewSelection() {
     if (!ruleEnabled(state.rule, true, disabled)) state.rule = ""
     const rule = page === "check" ? state.rule : ""
     if (rule && ruleDefinitions[rule]?.mode !== "local") state.includeModel = true
@@ -698,11 +698,6 @@ export function check({
     const doc = data.documents.find((d) => d.id === edition)
     const outline = flatten(doc.outline)
     const titles = new Map(outline)
-    function locationLabel(value) {
-      return locationParts(value)
-        .map((id) => sectionLabel(id, titles.get(id) ?? id, true))
-        .join(" · ")
-    }
     if (!titles.has(state.chapter)) state.chapter = ""
     const book = page === "comparison" ? null : bookFor(doc)
     const sourcesAvailable = availableModels(data)
@@ -713,8 +708,16 @@ export function check({
     }
     const selection = page === "check" ? selectChecks(data, state, { disabled, book }) : null
     if (selection && state.status === "auto") Object.assign(state, resultSelection(selection.status))
-    const { chapter, status } = state
-
+    return { rule, doc, outline, titles, book, sourcesAvailable, selection }
+  }
+  function draw(message = "", role = "alert") {
+    const { rule, doc, outline, titles, book, sourcesAvailable, selection } = viewSelection()
+    const { edition, includeModel, chapter, status } = state
+    function locationLabel(value) {
+      return locationParts(value)
+        .map((id) => sectionLabel(id, titles.get(id) ?? id, true))
+        .join(" · ")
+    }
     const bar = div("row")
     if (!rule) {
       const mode = div(
@@ -798,7 +801,9 @@ export function check({
 
     const transfer = protocolTransfer(doc, book)
     bar.append(transfer)
-    if (page === "protocol") {
+    if (page === "protocol") drawProtocol()
+    else drawChecks()
+    function drawProtocol() {
       syncRoute()
       controls.append(picker)
       transfer.append(
@@ -854,216 +859,222 @@ export function check({
           ),
         )
       if (logs.length) root.append(exports)
-      return
     }
-
-    const focused = byId.get(state.focus)
-    if (focused && focused.rating !== "open" && !state.group) state.group = "chapter"
-    syncRoute()
-    if (noneActive) {
-      controls.append(picker)
-      root.append(empty())
-      return
-    }
-    const { group } = state
-    const { scope, counts, total, ids, count } = selection
-    const visible = group ? selection.matches : selection.active
-    controls.append(
-      picker,
-      chapterPicker(),
-      select(
-        "Gruppierung",
-        [
-          ["", "–"],
-          ["chapter", "Kapitel"],
-          ["rule", "Prüfdimensionen"],
-        ],
-        group,
-        (value) => change({ group: value, focus: "" }),
-      ),
-    )
-    const summary = div("actions metrics")
-    if (rule) {
-      const reset = button("Regel " + rule + " ×", () => change({ rule: "", focus: "" }), true)
-      reset.className = "ruleFilter"
-      reset.setAttribute("aria-label", "Regel " + rule + " – Filter entfernen")
-      reset.title = "Regelfilter entfernen"
-      summary.append(reset)
-    }
-    for (const [key, name] of Object.entries(metrics)) {
-      if (!counts[key] && key !== status) continue
-      const label = name + " · " + counts[key]
-      const choice = button(label, () => change(resultSelection(key)), status === key)
-      choice.value = key
-      summary.append(choice)
-    }
-    if (count) {
-      const label = status === "all" ? "Alle prüfen" : status === "pending" ? "Prüfen" : "Erneut prüfen"
-      const title = label + " · " + count
-      const action = button(title, () => {
-        if (selection.jobs.length) return prepare(doc, selection, runLocal)
-        runLocal()
-        action.textContent = "Geprüft · " + selection.localCount
-        setTimeout(() => {
-          action.textContent = title
-        }, 1500)
-      })
-      action.setAttribute("aria-live", "polite")
-      action.className = "run"
-      summary.append(action)
-    }
-    root.append(summary)
-    if (total) root.append(progress(ids.length, total))
-    if (!visible.length) {
-      if (total) {
-        const link = anchor("Prüfprotokoll →", route("protocol", { ...state, filter: "" }))
-        root.append(node("p", "Keine offenen Auffälligkeiten für diese Auswahl. ", link))
-      } else {
-        root.append(
-          node(
-            "p",
-            !scope.length
-              ? "Keine Prüfungen für diese Auswahl."
-              : status !== "finding"
-                ? "Keine Ergebnisse für diesen Filter."
-                : counts.pending || counts.failed || counts.technical
-                  ? "Bisher keine Auffälligkeiten."
-                  : "Keine Auffälligkeiten.",
+    function drawChecks() {
+      const focused = byId.get(state.focus)
+      if (focused && focused.rating !== "open" && !state.group) state.group = "chapter"
+      syncRoute()
+      if (noneActive) {
+        controls.append(picker)
+        root.append(empty())
+        return
+      }
+      const { group } = state
+      const { scope, counts, total, ids, count } = selection
+      const visible = group ? selection.matches : selection.active
+      drawSummary()
+      if (!visible.length) return drawEmpty()
+      drawCases(group, visible)
+      function drawSummary() {
+        controls.append(
+          picker,
+          chapterPicker(),
+          select(
+            "Gruppierung",
+            [
+              ["", "–"],
+              ["chapter", "Kapitel"],
+              ["rule", "Prüfdimensionen"],
+            ],
+            group,
+            (value) => change({ group: value, focus: "" }),
           ),
         )
+        const summary = div("actions metrics")
+        if (rule) {
+          const reset = button("Regel " + rule + " ×", () => change({ rule: "", focus: "" }), true)
+          reset.className = "ruleFilter"
+          reset.setAttribute("aria-label", "Regel " + rule + " – Filter entfernen")
+          reset.title = "Regelfilter entfernen"
+          summary.append(reset)
+        }
+        for (const [key, name] of Object.entries(metrics)) {
+          if (!counts[key] && key !== status) continue
+          const label = name + " · " + counts[key]
+          const choice = button(label, () => change(resultSelection(key)), status === key)
+          choice.value = key
+          summary.append(choice)
+        }
+        if (count) {
+          const label = status === "all" ? "Alle prüfen" : status === "pending" ? "Prüfen" : "Erneut prüfen"
+          const title = label + " · " + count
+          const action = button(title, () => {
+            if (selection.jobs.length) return prepare(doc, selection, runLocal)
+            runLocal()
+            action.textContent = "Geprüft · " + selection.localCount
+            setTimeout(() => {
+              action.textContent = title
+            }, 1500)
+          })
+          action.setAttribute("aria-live", "polite")
+          action.className = "run"
+          summary.append(action)
+        }
+        root.append(summary)
+        if (total) root.append(progress(ids.length, total))
+        function runLocal() {
+          applyResults(doc, selection.runLocal())
+        }
       }
-      return
-    }
-    const boxes = new Map()
-    function reveal(id) {
-      const box = boxes.get(id)
-      state.focus = id
-      for (let el = box; el; el = el.parentElement) if (el.tagName === "DETAILS") el.open = true
-      box.firstChild.focus({ preventScroll: true })
-      box.scrollIntoView({ block: "start" })
-    }
-    function evaluate(r, box, item) {
-      const actions = div("actions")
-      for (const [key, label] of Object.entries({
-        confirmed: "Bestätigen",
-        dismissed: "Verwerfen",
-        ignored: "Ausblenden",
-      })) {
-        const active = key === item.rating
-        actions.append(
-          button(
-            label,
-            () => {
-              edit(item, { rating: active ? "open" : key })
-              change({ focus: active ? r.id : (selection.next(r.id) ?? (group ? r.id : "")) })
-            },
-            active,
-          ),
-        )
+      function drawEmpty() {
+        if (total) {
+          const link = anchor("Prüfprotokoll →", route("protocol", { ...state, filter: "" }))
+          root.append(node("p", "Keine offenen Auffälligkeiten für diese Auswahl. ", link))
+        } else {
+          root.append(
+            node(
+              "p",
+              !scope.length
+                ? "Keine Prüfungen für diese Auswahl."
+                : status !== "finding"
+                  ? "Keine Ergebnisse für diesen Filter."
+                  : counts.pending || counts.failed || counts.technical
+                    ? "Bisher keine Auffälligkeiten."
+                    : "Keine Auffälligkeiten.",
+            ),
+          )
+        }
       }
-      box.append(comment(item), actions)
     }
+    function drawCases(group, visible) {
+      const boxes = new Map()
+      function reveal(id) {
+        const box = boxes.get(id)
+        state.focus = id
+        for (let el = box; el; el = el.parentElement) if (el.tagName === "DETAILS") el.open = true
+        box.firstChild.focus({ preventScroll: true })
+        box.scrollIntoView({ block: "start" })
+      }
+      function evaluate(r, box, item) {
+        const actions = div("actions")
+        for (const [key, label] of Object.entries({
+          confirmed: "Bestätigen",
+          dismissed: "Verwerfen",
+          ignored: "Ausblenden",
+        })) {
+          const active = key === item.rating
+          actions.append(
+            button(
+              label,
+              () => {
+                edit(item, { rating: active ? "open" : key })
+                change({ focus: active ? r.id : (selection.next(r.id) ?? (group ? r.id : "")) })
+              },
+              active,
+            ),
+          )
+        }
+        box.append(comment(item), actions)
+      }
 
-    function details(code) {
-      const { question, explanation, mode } = ruleDefinitions[code]
-      const box = node("details", node("summary", "Prüfdetails · " + code), node("p", question))
-      box.className = "ruleText"
-      const models = selection.modelsByRule.get(code) ?? []
-      box.append(node("small", [methods[mode], ...models].join(" · ")))
-      box.append(node("p", node("em", explanation)))
-      if (!rule) {
-        const link = anchor("Nur diese Regel", ruleLink(code))
-        box.append(link)
+      function details(code) {
+        const { question, explanation, mode } = ruleDefinitions[code]
+        const box = node("details", node("summary", "Prüfdetails · " + code), node("p", question))
+        box.className = "ruleText"
+        const models = selection.modelsByRule.get(code) ?? []
+        box.append(node("small", [methods[mode], ...models].join(" · ")))
+        box.append(node("p", node("em", explanation)))
+        if (!rule) {
+          const link = anchor("Nur diese Regel", ruleLink(code))
+          box.append(link)
+        }
+        return box
       }
-      return box
-    }
-    function caseView(r) {
-      const badge = node("span", r.pending ? metrics.pending : metrics[r.resultClass])
-      badge.className = r.pending ? "pending" : "status " + r.resultClass
-      const target = [...new Set(locationParts(r.target))]
-        .filter((t) => titles.has(t) && t !== sectionId(r.location))
-        .map(locationLabel)
-        .join(", ")
-      const title =
-        (r.term ? r.term + " · " : "") +
-        locationLabel(sectionId(r.location)) +
-        (target ? (r.scope === "contradictions" ? " ↔ " : " → ") + target : "")
-      const box = node("details", node("summary", title + " · ", badge))
-      const item = byId.get(r.id)
-      const rating = item?.rating
-      if (rating && rating !== "open") box.firstChild.append(" · " + ratings[rating])
-      box.dataset.path = r.id
-      box.className = "case"
-      if (!group) box.name = "worklist"
-      boxes.set(r.id, box)
-      box.ontoggle = () => {
-        if (!box.open || box.children.length > 1) return
-        box.append(node("h3", ruleDefinitions[r.rule].name))
-        const quotes = sources(r)
-        if (r.reason) box.append(node("p", r.reason))
-        if (quotes.length) {
-          const excerpts = node("details", node("summary", "Textstellen"))
-          excerpts.open = r.resultClass === "finding"
-          for (const s of quotes) {
-            const where = s.location ?? s.section
-            const link = anchor(locationLabel(where), "#" + sourceAnchor(edition, where))
-            link.title = "Im Handbuch öffnen"
-            link.onclick = () => {
-              state.focus = r.id
-              syncRoute()
+      function caseView(r) {
+        const badge = node("span", r.pending ? metrics.pending : metrics[r.resultClass])
+        badge.className = r.pending ? "pending" : "status " + r.resultClass
+        const target = [...new Set(locationParts(r.target))]
+          .filter((t) => titles.has(t) && t !== sectionId(r.location))
+          .map(locationLabel)
+          .join(", ")
+        const title =
+          (r.term ? r.term + " · " : "") +
+          locationLabel(sectionId(r.location)) +
+          (target ? (r.scope === "contradictions" ? " ↔ " : " → ") + target : "")
+        const box = node("details", node("summary", title + " · ", badge))
+        const item = byId.get(r.id)
+        const rating = item?.rating
+        if (rating && rating !== "open") box.firstChild.append(" · " + ratings[rating])
+        box.dataset.path = r.id
+        box.className = "case"
+        if (!group) box.name = "worklist"
+        boxes.set(r.id, box)
+        box.ontoggle = () => {
+          if (!box.open || box.children.length > 1) return
+          box.append(node("h3", ruleDefinitions[r.rule].name))
+          const quotes = sources(r)
+          if (r.reason) box.append(node("p", r.reason))
+          if (quotes.length) {
+            const excerpts = node("details", node("summary", "Textstellen"))
+            excerpts.open = r.resultClass === "finding"
+            for (const s of quotes) {
+              const where = s.location ?? s.section
+              const link = anchor(locationLabel(where), "#" + sourceAnchor(edition, where))
+              link.title = "Im Handbuch öffnen"
+              link.onclick = () => {
+                state.focus = r.id
+                syncRoute()
+              }
+              excerpts.append(node("small", link), quote(s, doc, titles))
             }
-            excerpts.append(node("small", link), quote(s, doc, titles))
-          }
-          box.append(excerpts)
-        } else box.append(node("small", locationLabel(r.location)))
-        if (group !== "rule") box.append(details(r.rule))
-        if (item) evaluate(r, box, item)
-      }
-      box.firstChild.onclick = () => {
-        state.focus = r.id
-      }
-      return box
-    }
-    function branch(parent, title) {
-      const box = node("details", node("summary", title))
-      box.className = "branch"
-      parent.append(box)
-      return box
-    }
-    if (group === "rule") {
-      function nest(parent, chapters) {
-        for (const c of chapters) {
-          const b = branch(parent, sectionLabel(c.id, c.title))
-          b.append(...c.own.map(caseView))
-          nest(b, c.nested)
+            box.append(excerpts)
+          } else box.append(node("small", locationLabel(r.location)))
+          if (group !== "rule") box.append(details(r.rule))
+          if (item) evaluate(r, box, item)
         }
+        box.firstChild.onclick = () => {
+          state.focus = r.id
+        }
+        return box
       }
-      for (const d of checkTree(doc, visible)) {
-        const parent = branch(root, d.name)
-        for (const area of d.areas) {
-          const sub = branch(parent, area.name)
-          for (const item of area.rules) {
-            const b = branch(
-              sub,
-              item.code + " · " + ruleDefinitions[item.code].name + " (" + item.count + ")",
-            )
-            b.dataset.path = item.code
-            b.append(details(item.code))
-            nest(b, item.chapters)
+      function branch(parent, title) {
+        const box = node("details", node("summary", title))
+        box.className = "branch"
+        parent.append(box)
+        return box
+      }
+      if (group === "rule") {
+        function nest(parent, chapters) {
+          for (const c of chapters) {
+            const b = branch(parent, sectionLabel(c.id, c.title))
+            b.append(...c.own.map(caseView))
+            nest(b, c.nested)
           }
         }
-      }
-    } else if (group === "chapter") {
-      const sections = rowsBySection(visible)
-      for (const [id, title] of outline) {
-        const list = sections.get(id)
-        if (list) branch(root, sectionLabel(id, title)).append(...list.map(caseView))
-      }
-    } else root.append(...visible.map(caseView))
-    if (boxes.has(state.focus)) reveal(state.focus)
-    else if (!group) boxes.get(visible[0].id).open = true
-    function runLocal() {
-      applyResults(doc, selection.runLocal())
+        for (const d of checkTree(doc, visible)) {
+          const parent = branch(root, d.name)
+          for (const area of d.areas) {
+            const sub = branch(parent, area.name)
+            for (const item of area.rules) {
+              const b = branch(
+                sub,
+                item.code + " · " + ruleDefinitions[item.code].name + " (" + item.count + ")",
+              )
+              b.dataset.path = item.code
+              b.append(details(item.code))
+              nest(b, item.chapters)
+            }
+          }
+        }
+      } else if (group === "chapter") {
+        const sections = rowsBySection(visible)
+        for (const [id, title] of outline) {
+          const list = sections.get(id)
+          if (list) branch(root, sectionLabel(id, title)).append(...list.map(caseView))
+        }
+      } else root.append(...visible.map(caseView))
+      if (boxes.has(state.focus)) reveal(state.focus)
+      else if (!group) boxes.get(visible[0].id).open = true
     }
   }
   draw()

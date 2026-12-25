@@ -296,19 +296,18 @@ function planFor(input, scope, { regulations, terminology }) {
 
 export function evaluateResponses({ plan, responses }) {
   if (!Array.isArray(responses)) throw new TypeError("Antwortliste erwartet")
-  const { documentId, dimension, subdimension, sections, rules: planRules, tasks } = plan
+  const { tasks, dimension, subdimension } = plan
   const gapDetails = []
   const pending = indexById(tasks)
   const checked = new Set()
   const findings = []
-  for (const task of tasks) {
-    if (!task.verdict) continue
+  function localResult(task) {
     pending.delete(task.id)
     if (task.verdict !== "open") checked.add(task.id)
     if (task.assessment) {
       gapDetails.push({ ...task.assessment, resultClass: classify(task.assessment.status, task) })
       if (task.verdict === "finding") findings.push(task.assessment)
-      continue
+      return
     }
     if (task.verdict === "finding")
       findings.push({
@@ -319,11 +318,29 @@ export function evaluateResponses({ plan, responses }) {
         reason: missingTarget(task.target),
       })
   }
-  for (const value of responses) {
-    const response = normalizeResponse(value)
+  function comparisonResult(task, response) {
+    const { taskId } = response
+    const quantity = plan.quantities?.[taskId]
+    const outcome = decision(task, response, quantity)
+    if (outcome !== "open") checked.add(taskId)
+    if (outcome === "finding")
+      findings.push({
+        rule: task.rule,
+        reason:
+          response.reason +
+          (quantity ? " Unvereinbare Werte: " + quantity.measures.map((m) => m.term).join(" / ") + "." : ""),
+        sources: (quantity?.sources ?? task.sources).map(({ section, location, text }) => ({
+          section,
+          location,
+          quote: text,
+        })),
+      })
+  }
+  function recordResponse(response) {
     const { taskId, verdict } = response
     const task = pending.get(taskId)
-    if (task?.graph || task?.rule === "H04" || (["H02", "S02", "S03"].includes(task?.rule) && task.parts)) {
+    if (!pending.delete(taskId)) throw new Error("Unbekannte, doppelte oder ungültige Antwort")
+    if (task.graph || task.rule === "H04" || (["H02", "S02", "S03"].includes(task.rule) && task.parts)) {
       const evaluate = {
         C04: evaluateClaim,
         H04: transitionResult,
@@ -332,7 +349,6 @@ export function evaluateResponses({ plan, responses }) {
         S03: abbreviationResult,
       }[task.rule]
       const row = evaluate(task, response)
-      pending.delete(taskId)
       gapDetails.push({ ...row, resultClass: classify(row.status, task) })
       if (
         row.status === "clear" ||
@@ -341,82 +357,68 @@ export function evaluateResponses({ plan, responses }) {
       )
         checked.add(taskId)
       if (row.status === "finding") findings.push(row)
-      continue
+      return
     }
-    if (task?.mode) {
-      const quantity = plan.quantities?.[taskId]
-      const outcome = decision(task, response, quantity)
-      pending.delete(taskId)
-      if (outcome !== "open") checked.add(taskId)
-      if (outcome === "finding")
-        findings.push({
-          rule: task.rule,
-          reason:
-            response.reason +
-            (quantity
-              ? " Unvereinbare Werte: " + quantity.measures.map((m) => m.term).join(" / ") + "."
-              : ""),
-          sources: (quantity?.sources ?? task.sources).map(({ section, location, text }) => ({
-            section,
-            location,
-            quote: text,
-          })),
-        })
-      continue
-    }
-    if (!task || !["clear", "finding", "open"].includes(verdict))
+    if (task.mode) return comparisonResult(task, response)
+    if (!["clear", "finding", "open"].includes(verdict))
       throw new Error("Unbekannte, doppelte oder ungültige Antwort")
-    const evidence = task.rule === "C04" ? linkEvidence(task, response) : response.evidence
-    if (task.sources && (subdimension === "gaps" || verdict === "finding" || evidence !== undefined)) {
-      if (
-        typeof evidence?.conclusion !== "string" ||
-        outcomes(task)[evidence.conclusion] !== verdict ||
-        typeof evidence.reason !== "string" ||
-        !evidence.reason.trim() ||
-        !Array.isArray(evidence.quotes) ||
-        (verdict !== "finding" && evidence.quotes.length)
-      )
-        throw new Error("Schlussfolgerung, Belege und Urteil sind unvollständig oder widersprüchlich")
-    }
-    pending.delete(taskId)
-    if (verdict === "open") continue
-    if (verdict === "finding") {
-      if (task.sources) {
-        const { quotes, reason } = evidence ?? {}
-
-        if (
-          !Array.isArray(quotes) ||
-          quotes.length !== 2 ||
-          typeof reason !== "string" ||
-          !reason.trim() ||
-          quotes.some((q, i) => typeof q !== "string" || !q.trim() || !task.sources[i].text.includes(q)) ||
-          quotes[0].trim() === quotes[1].trim()
-        )
-          throw new Error("Zwei unterschiedliche Originalzitate und Begründung erforderlich")
-        findings.push({
-          rule: task.rule,
-          reason,
-          sources: task.sources.map(({ section, location }, i) => ({
-            section,
-            location,
-            quote: quotes[i],
-          })),
-        })
-        checked.add(taskId)
-        continue
-      }
-      const fields = ["location", "quote", "reason"]
-      if (dimension === "compliance") fields.push("provision")
-      if (!fields.every((key) => typeof evidence?.[key] === "string" && evidence[key].trim()))
-        throw new Error("Unvollständiger Beleg")
-      findings.push({
-        rule: task.rule,
-        section: task.section,
-        ...Object.fromEntries(fields.map((key) => [key, evidence[key]])),
-      })
-    }
+    const evidence = validatedEvidence(task, response, subdimension)
+    if (verdict === "open") return
+    if (verdict === "finding") findings.push(responseFinding(task, evidence, dimension))
     checked.add(taskId)
   }
+  for (const task of tasks) if (task.verdict) localResult(task)
+  for (const value of responses) recordResponse(normalizeResponse(value))
+  return responseReport(plan, checked, findings, gapDetails)
+}
+function validatedEvidence(task, response, subdimension) {
+  const { verdict } = response
+  const evidence = task.rule === "C04" ? linkEvidence(task, response) : response.evidence
+  if (task.sources && (subdimension === "gaps" || verdict === "finding" || evidence !== undefined)) {
+    if (
+      typeof evidence?.conclusion !== "string" ||
+      outcomes(task)[evidence.conclusion] !== verdict ||
+      typeof evidence.reason !== "string" ||
+      !evidence.reason.trim() ||
+      !Array.isArray(evidence.quotes) ||
+      (verdict !== "finding" && evidence.quotes.length)
+    )
+      throw new Error("Schlussfolgerung, Belege und Urteil sind unvollständig oder widersprüchlich")
+  }
+  return evidence
+}
+function responseFinding(task, evidence, dimension) {
+  if (task.sources) {
+    const { quotes, reason } = evidence ?? {}
+
+    if (
+      quotes.length !== 2 ||
+      quotes.some((q, i) => typeof q !== "string" || !q.trim() || !task.sources[i].text.includes(q)) ||
+      quotes[0].trim() === quotes[1].trim()
+    )
+      throw new Error("Zwei unterschiedliche Originalzitate und Begründung erforderlich")
+    return {
+      rule: task.rule,
+      reason,
+      sources: task.sources.map(({ section, location }, i) => ({
+        section,
+        location,
+        quote: quotes[i],
+      })),
+    }
+  }
+  const fields = ["location", "quote", "reason"]
+  if (dimension === "compliance") fields.push("provision")
+  if (!fields.every((key) => typeof evidence?.[key] === "string" && evidence[key].trim()))
+    throw new Error("Unvollständiger Beleg")
+  return {
+    rule: task.rule,
+    section: task.section,
+    ...Object.fromEntries(fields.map((key) => [key, evidence[key]])),
+  }
+}
+function responseReport(plan, checked, findings, gapDetails) {
+  const { documentId, dimension, subdimension, sections, rules: planRules, tasks } = plan
   const summarize = (selected) => coverage(sections, selected, (id) => !checked.has(id))
   const byRule = Object.fromEntries(
     planRules.map((rule) => [

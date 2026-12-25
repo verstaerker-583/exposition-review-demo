@@ -576,101 +576,110 @@ export function linkTasks({ document, lines, normalized }) {
     return { ...dest, ...selectContext(parts, source.text, limit) }
   }
   const tasks = []
+  const key = document.id + "/"
+  function existence(source, id, section, suffix, { book, indirect }) {
+    const parent = index.get(id.slice(0, id.lastIndexOf(".")))
+    const uncertain =
+      parent && (parent.reviewStatus || /formular|formbl[aä]|vorlagen|verzeichnis/i.test(parent.title))
+    const form = !book && !section && indirect && forms.get(id)
+    const verdict = form || book || section ? "clear" : uncertain ? "open" : "finding"
+    tasks.push({
+      id: key + "C03" + suffix,
+      rule: "C03",
+      section: source.section,
+      source,
+      target: id,
+      verdict,
+      ...(form && {
+        assessment: {
+          rule: "C03",
+          status: verdict,
+          reason: "Die mitgenannte Nummer " + id + " ist im Formularverzeichnis erfasst.",
+          sources: [source, form],
+        },
+      }),
+      ...(book && {
+        assessment: {
+          rule: "C03",
+          status: verdict,
+          reason:
+            "Externer Verweis auf " +
+            book +
+            " · " +
+            id +
+            ". Die Existenz des externen Ziels wurde nicht geprüft.",
+          sources: [source],
+        },
+      }),
+    })
+  }
+  function checkText(task, source, id, dest) {
+    const assessment = excludedProcedure(source, dest)
+    if (assessment) {
+      task.assessment = assessment
+      task.verdict = assessment.status
+      return
+    }
+    if (document.source?.imageReview?.some((g) => g.section === id && g.kind === "facilityPlan"))
+      task.prompt +=
+        " Die Bildprüfung bestätigt einen Lageplan im Ziel. Einzelheiten des Plans sind nicht im Text belegt."
+    const scope = linkScope(source, dest, index, lines) + registerContext(source, dest, lines)
+    if (scope) task.prompt += " " + scope
+    forward(task, source, id, dest)
+  }
+  function forward(task, source, id, dest) {
+    const next = [
+      ...new Set(
+        [
+          ...dest.text.matchAll(
+            /(?:gemäß|wird in|siehe auch|siehe) (?:Kapitel|Abschnitt)\s+([A-E](?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)/gu,
+          ),
+        ]
+          .map((m) => m[1])
+          .filter((ref) => ref !== id && ref !== source.section && index.has(ref)),
+      ),
+    ]
+    if (next.length === 1) {
+      const limit = Math.min(8000, 8500 - dest.text.length - source.text.length)
+      const via = context(next[0], source, Math.max(0, limit))
+      if (target(next[0]).text && !dest.diagrams)
+        task.forwarded = {
+          section: via.section,
+          title: via.title,
+          text: via.text,
+          incomplete: via.incomplete,
+        }
+    }
+  }
+  function content(source, id, section, suffix) {
+    const dest = context(id, source, 8000)
+    const task = {
+      id: key + "C04" + suffix,
+      rule: "C04",
+      section: source.section,
+      sources: [source, dest],
+      ...(dest.diagrams ? { graph: graphs.get(id) } : { prompt: "" }),
+      sourceTitle: index.get(source.section)?.title,
+    }
+    if ((!dest.text && !dest.diagrams) || section.reviewStatus || section.role) task.verdict = "open"
+    else if (namedEntry(source, dest) || confirmsRegister(source, dest)) task.verdict = "clear"
+    else if (task.graph) {
+      const branch = exactBranch(task, normalized)
+      if (branch) task.branch = branch
+      else if (!conditionalClaim(task)) {
+        const order = sequenceClaim(task)
+        if (order) task.order = order
+      }
+    } else checkText(task, source, id, dest)
+    if (!task.graph) task.prompt = linkPrompt(dest, pairedEvidence(task)) + task.prompt
+    tasks.push(task)
+  }
   for (const source of lines) {
-    for (const [id, { book, contentCheck, indirect }] of referencesIn(source.text, numericOutline)) {
-      const key = document.id + "/"
+    for (const [id, reference] of referencesIn(source.text, numericOutline)) {
       const suffix = "/" + source.id + "/" + id
       const section = index.get(id)
-      const parent = index.get(id.slice(0, id.lastIndexOf(".")))
-      const uncertain =
-        parent && (parent.reviewStatus || /formular|formbl[aä]|vorlagen|verzeichnis/i.test(parent.title))
-      const form = !book && !section && indirect && forms.get(id)
-      const verdict = form || book || section ? "clear" : uncertain ? "open" : "finding"
-      tasks.push({
-        id: key + "C03" + suffix,
-        rule: "C03",
-        section: source.section,
-        source,
-        target: id,
-        verdict,
-        ...(form && {
-          assessment: {
-            rule: "C03",
-            status: verdict,
-            reason: "Die mitgenannte Nummer " + id + " ist im Formularverzeichnis erfasst.",
-            sources: [source, form],
-          },
-        }),
-        ...(book && {
-          assessment: {
-            rule: "C03",
-            status: verdict,
-            reason:
-              "Externer Verweis auf " +
-              book +
-              " · " +
-              id +
-              ". Die Existenz des externen Ziels wurde nicht geprüft.",
-            sources: [source],
-          },
-        }),
-      })
-      if (book || !contentCheck || !section) continue
-      const dest = context(id, source, 8000)
-      const task = {
-        id: key + "C04" + suffix,
-        rule: "C04",
-        section: source.section,
-        sources: [source, dest],
-        ...(dest.diagrams ? { graph: graphs.get(id) } : { prompt: "" }),
-        sourceTitle: index.get(source.section)?.title,
-      }
-      if ((!dest.text && !dest.diagrams) || section.reviewStatus || section.role) task.verdict = "open"
-      else if (namedEntry(source, dest) || confirmsRegister(source, dest)) task.verdict = "clear"
-      else if (task.graph) {
-        const branch = exactBranch(task, normalized)
-        if (branch) task.branch = branch
-        else if (!conditionalClaim(task)) {
-          const order = sequenceClaim(task)
-          if (order) task.order = order
-        }
-      } else {
-        const assessment = excludedProcedure(source, dest)
-        if (assessment) {
-          task.assessment = assessment
-          task.verdict = assessment.status
-        } else {
-          if (document.source?.imageReview?.some((g) => g.section === id && g.kind === "facilityPlan"))
-            task.prompt +=
-              " Die Bildprüfung bestätigt einen Lageplan im Ziel. Einzelheiten des Plans sind nicht im Text belegt."
-          const scope = linkScope(source, dest, index, lines) + registerContext(source, dest, lines)
-          if (scope) task.prompt += " " + scope
-          const next = [
-            ...new Set(
-              [
-                ...dest.text.matchAll(
-                  /(?:gemäß|wird in|siehe auch|siehe) (?:Kapitel|Abschnitt)\s+([A-E](?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)/gu,
-                ),
-              ]
-                .map((m) => m[1])
-                .filter((ref) => ref !== id && ref !== source.section && index.has(ref)),
-            ),
-          ]
-          if (next.length === 1) {
-            const limit = Math.min(8000, 8500 - dest.text.length - source.text.length)
-            const via = context(next[0], source, Math.max(0, limit))
-            if (target(next[0]).text && !dest.diagrams)
-              task.forwarded = {
-                section: via.section,
-                title: via.title,
-                text: via.text,
-                incomplete: via.incomplete,
-              }
-          }
-        }
-      }
-      if (!task.graph) task.prompt = linkPrompt(dest, pairedEvidence(task)) + task.prompt
-      tasks.push(task)
+      existence(source, id, section, suffix, reference)
+      if (!reference.book && reference.contentCheck && section) content(source, id, section, suffix)
     }
   }
   return tasks

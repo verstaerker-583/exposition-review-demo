@@ -342,6 +342,81 @@ function compareScope(document, a, b, tasks) {
   return true
 }
 
+function sameDeadlineTopic(a, b, size, code) {
+  return (
+    size <= 8 &&
+    (code ||
+      (a.timing & b.timing &&
+        [...a.words].some(
+          (w) => w.length >= 6 && [...b.words].some((v) => v.includes(w) || (v.length >= 6 && w.includes(v))),
+        )))
+  )
+}
+function exclusiveDelivery(a, b, size) {
+  return (
+    size <= 10 &&
+    a.exclusive &&
+    b.exclusive &&
+    (a.copy & b.copy ||
+      [a, b].every((e) =>
+        /versand|übermittlung|übermitteln|versenden|gesendet|per\s|mittels\s/i.test(e.source.text),
+      ))
+  )
+}
+function matchesTopic(a, b, size, shared, numeric, scaled) {
+  const pair = a.directive && b.directive
+  const facts = a.assignment && b.assignment
+  const similar = shared.length >= 0.6 * size
+  const sameTopic = shared.length >= 2 || (shared[0]?.length >= 6 && size <= 2)
+  if (!sameTopic) return false
+  if (scaled && !numeric) return true
+  return (
+    (numeric && (size <= 2 || similar || shared.length >= 3)) ||
+    (facts && !pair && similar && (shared.length >= 2 || /\d/.test(a.source.text + b.source.text)))
+  )
+}
+function sameResponsibility(a, b, size) {
+  return size <= 6 && a.responsibility && b.responsibility && (a.exclusive || b.exclusive)
+}
+function differentCopies(a, b) {
+  return a.documents & b.documents && a.recipient & b.recipient && a.copy && b.copy && a.copy !== b.copy
+}
+function differentMeasures(a, b) {
+  return a.measure && a.measure.dimension === b.measure?.dimension && a.measure.value !== b.measure.value
+}
+function shouldCompare(a, b) {
+  const numeric = a.values && b.values && a.values !== b.values
+  const quantity = numeric && a.units & b.units
+  if (quantity || differentCopies(a, b)) return true
+  const size = Math.max(a.words.size, b.words.size)
+  const code = a.codes.some((id) => b.codes.includes(id))
+  if (numeric && sameDeadlineTopic(a, b, size, code)) return true
+  const scaled = differentMeasures(a, b)
+  if (scaled && code) return true
+  const owner = sameResponsibility(a, b, size)
+  const exclusiveFact = exclusiveDelivery(a, b, size)
+  if (!exclusiveFact && !scaled && !numeric && !(a.assignment && b.assignment) && !owner) return false
+  const shared = [...a.words].filter((word) => b.words.has(word))
+  function sameAssignment() {
+    if (
+      exclusiveFact &&
+      (code ||
+        shared.some(
+          (w) =>
+            w.length >= 6 &&
+            !/^(?:original|abschrift|erhält|verbleibt|versand|übermittlung|übermitteln|versenden|gesendet|versandt)$/.test(
+              w,
+            ),
+        ))
+    )
+      return true
+    return (
+      owner &&
+      (code || shared.length >= 2 || (a.exclusive && b.exclusive && shared.some((w) => w.length >= 6)))
+    )
+  }
+  return sameAssignment() || matchesTopic(a, b, size, shared, numeric, scaled)
+}
 function comparisons({ document, lines, normalized }, quantities) {
   const entries = lines.map(features)
   for (const entry of entries) {
@@ -354,69 +429,15 @@ function comparisons({ document, lines, normalized }, quantities) {
       const b = entries[j]
       if (a.source.text === b.source.text) continue
       if (a.limit && b.limit && compareScope(document, a, b, tasks)) continue
-      const numeric = a.values && b.values && a.values !== b.values
-      const pair = a.directive && b.directive
-      const facts = a.assignment && b.assignment
-      const quantity = numeric && a.units & b.units
-      const allocation =
-        a.documents & b.documents && a.recipient & b.recipient && a.copy && b.copy && a.copy !== b.copy
-      const size = Math.max(a.words.size, b.words.size)
-      const code = a.codes.some((id) => b.codes.includes(id))
-      const duration =
-        numeric &&
-        size <= 8 &&
-        (code ||
-          (a.timing & b.timing &&
-            [...a.words].some(
-              (w) =>
-                w.length >= 6 && [...b.words].some((v) => v.includes(w) || (v.length >= 6 && w.includes(v))),
-            )))
-      const owner = size <= 6 && a.responsibility && b.responsibility && (a.exclusive || b.exclusive)
-      const scaled =
-        a.measure && a.measure.dimension === b.measure?.dimension && a.measure.value !== b.measure.value
-      const exclusiveFact =
-        size <= 10 &&
-        a.exclusive &&
-        b.exclusive &&
-        (a.copy & b.copy ||
-          [a, b].every((e) =>
-            /versand|übermittlung|übermitteln|versenden|gesendet|per\s|mittels\s/i.test(e.source.text),
-          ))
-      if (!exclusiveFact && !scaled && !numeric && !facts && !allocation && !owner) continue
-      const shared = [...a.words].filter((word) => b.words.has(word))
-      const similar = shared.length >= 0.6 * size
-      const sameTopic = shared.length >= 2 || (shared[0]?.length >= 6 && size <= 2)
-      if (
-        (exclusiveFact &&
-          (code ||
-            shared.some(
-              (w) =>
-                w.length >= 6 &&
-                !/^(?:original|abschrift|erhält|verbleibt|versand|übermittlung|übermitteln|versenden|gesendet|versandt)$/.test(
-                  w,
-                ),
-            ))) ||
-        (scaled && (code || (sameTopic && !numeric))) ||
-        duration ||
-        (owner &&
-          (code ||
-            shared.length >= 2 ||
-            (a.exclusive && b.exclusive && shared.some((w) => w.length >= 6)))) ||
-        quantity ||
-        allocation ||
-        (sameTopic &&
-          ((numeric && (size <= 2 || similar || shared.length >= 3)) ||
-            (facts && !pair && similar && (shared.length >= 2 || /\d/.test(a.source.text + b.source.text)))))
-      ) {
-        const task = {
-          id: [document.id, "C01", a.source.id, b.source.id].join("/"),
-          rule: "C01",
-          sources: [a.source, b.source],
-          prompt: undefined,
-        }
-        structuredTask(task, quantities)
-        tasks.push(task)
+      if (!shouldCompare(a, b)) continue
+      const task = {
+        id: [document.id, "C01", a.source.id, b.source.id].join("/"),
+        rule: "C01",
+        sources: [a.source, b.source],
+        prompt: undefined,
       }
+      structuredTask(task, quantities)
+      tasks.push(task)
     }
   }
   return tasks

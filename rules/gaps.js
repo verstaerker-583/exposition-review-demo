@@ -82,86 +82,98 @@ function announcedUnits(document, lines) {
     const images = document.source?.imageReview?.some((g) => g.section === s.id)
     for (const [i, cell] of cells.entries()) {
       if (!cell.source || cell.block.type !== "paragraph" || cell.unsafe) continue
-      const { source } = cell,
-        text = source.text.trim()
-      if (
-        /\b(?:beispielsweise|mindestens|höchstens|maximal|optional|etwa|bis zu|unter anderem|nicht(?!-)|keine|oder alternativ)\b|z\.\s?B\.|\?$/i.test(
-          text,
-        )
+      checkAnnouncement(s, cell.source, cells, i, images)
+    }
+    s.children?.forEach(visit)
+  }
+  function checkAnnouncement(s, source, cells, i, images) {
+    const text = source.text.trim()
+    if (
+      /\b(?:beispielsweise|mindestens|höchstens|maximal|optional|etwa|bis zu|unter anderem|nicht(?!-)|keine|oder alternativ)\b|z\.\s?B\.|\?$/i.test(
+        text,
       )
-        continue
-      const task = { id: [document.id, "H01", source.id].join("/"), rule: "H01", section: s.id, source }
-      const refs = [cite(s.id, source.location, source.text)]
-      function finish(status, reason) {
-        tasks.push({
-          ...task,
-          verdict: status === "technical" || status === "notice" ? "open" : status,
-          assessment: { rule: "H01", status, title: s.id + " · " + s.title, reason, sources: refs },
-        })
-      }
-      const rest = cells.slice(i + 1),
-        next = rest[0]?.block
-      if (images && /nachfolgend\w* .*?(?:Beispiel|Formblätter)/i.test(text)) {
-        finish(
-          "technical",
-          "Die angekündigten Beispiele sind nur als Bild erfasst und nicht maschinell prüfbar.",
-        )
-        continue
-      }
-      const counts = [
-        ...text.matchAll(
-          /(?<![\p{L}.\d-])(\d{1,2}|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)\s+(?:\p{Ll}+\s+)?(\p{Lu}\p{L}+)/gu,
-        ),
-      ]
-      const match = counts.at(-1)
-      const diagram =
-        match &&
-        /^(?:(?:Flussdiagramme|Ablaufdiagramme|Diagramme|Schaubilder)n?)$/.test(match[2]) &&
-        /nachfolgend|folgend|hierzu|untenstehend/i.test(text)
-      const list =
-        match &&
-        /:\s*$/.test(text) &&
-        /beschreibt|nennt|umfasst|besteht aus|folgend|gliedert|enthält|unterscheidet|führt|zeigt/i.test(text)
-      const tableIndex = next?.type === "paragraph" && !/Tabelle|:$/.test(next.text) ? 1 : 0
-      const tableCell = rest[tableIndex]
-      const table = /(?:nachfolgend|folgend)\w* Tabelle\b/i.test(text) && tableCell?.block.type === "table"
-      if (!diagram && !list && !table) continue
-      const expected = match && (Number(match[1]) || numbers.indexOf(match[1]))
-      if (list || diagram) {
-        if (
-          counts.length !== 1 ||
-          expected < 2 ||
-          /^(?:Tage|Jahre|Monate|Stunden|Personen|Minuten|Wochen)/.test(match[2])
-        )
-          continue
-        const units = diagram ? rest.filter((c) => c.block.type === "flowchart") : rest.slice(0, 1)
-        if (!diagram && next?.type !== "list") continue
-        const items = diagram
-          ? units.map((c) => c.block.title ?? s.title)
-          : next.items.map((x) => (typeof x === "string" ? x : x.text))
-        if (
+    )
+      return
+    const rest = cells.slice(i + 1),
+      next = rest[0]?.block
+    const task = { id: [document.id, "H01", source.id].join("/"), rule: "H01", section: s.id, source }
+    const refs = [cite(s.id, source.location, source.text)]
+    function finish(status, reason) {
+      tasks.push({
+        ...task,
+        verdict: status === "technical" || status === "notice" ? "open" : status,
+        assessment: { rule: "H01", status, title: s.id + " · " + s.title, reason, sources: refs },
+      })
+    }
+    if (images && /nachfolgend\w* .*?(?:Beispiel|Formblätter)/i.test(text)) {
+      finish(
+        "technical",
+        "Die angekündigten Beispiele sind nur als Bild erfasst und nicht maschinell prüfbar.",
+      )
+      return
+    }
+    const counts = [
+      ...text.matchAll(
+        /(?<![\p{L}.\d-])(\d{1,2}|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)\s+(?:\p{Ll}+\s+)?(\p{Lu}\p{L}+)/gu,
+      ),
+    ]
+    const match = counts.at(-1)
+    const diagram =
+      match &&
+      /^(?:(?:Flussdiagramme|Ablaufdiagramme|Diagramme|Schaubilder)n?)$/.test(match[2]) &&
+      /nachfolgend|folgend|hierzu|untenstehend/i.test(text)
+    const list =
+      match &&
+      /:\s*$/.test(text) &&
+      /beschreibt|nennt|umfasst|besteht aus|folgend|gliedert|enthält|unterscheidet|führt|zeigt/i.test(text)
+    if (list || diagram) return checkCount()
+    const tableIndex = next?.type === "paragraph" && !/Tabelle|:$/.test(next.text) ? 1 : 0
+    const tableCell = rest[tableIndex]
+    const table = /(?:nachfolgend|folgend)\w* Tabelle\b/i.test(text) && tableCell?.block.type === "table"
+    if (table) checkTable()
+    function checkCount() {
+      const expected = Number(match[1]) || numbers.indexOf(match[1])
+      if (
+        counts.length !== 1 ||
+        expected < 2 ||
+        /^(?:Tage|Jahre|Monate|Stunden|Personen|Minuten|Wochen)/.test(match[2])
+      )
+        return
+      const units = diagram ? rest.filter((c) => c.block.type === "flowchart") : rest.slice(0, 1)
+      if (!diagram && next?.type !== "list") return
+      const items = diagram
+        ? units.map((c) => c.block.title ?? s.title)
+        : next.items.map((x) => (typeof x === "string" ? x : x.text))
+      function unreadable() {
+        return (
           images ||
           rest.some(
             (c) => c.unsafe || (c.block.type === "flowchart" && c.block.reviewStatus !== "sourceVerified"),
           ) ||
           (diagram && units.some((c) => !c.block.nodes?.length)) ||
           (!diagram && /"role":|"reviewStatus":|\[field\]/.test(JSON.stringify(next)))
-        ) {
-          finish("technical", "Die angekündigte Einheit enthält nicht auswertbare oder ungeprüfte Inhalte.")
-          continue
-        }
-        if (
-          !items.length ||
-          items.some((x) => !x?.trim()) ||
-          (!diagram &&
-            (next.start > 1 || next.items.some((x) => x.children?.length) || rest[1]?.block.type === "list"))
-        ) {
-          finish("notice", "Die Grenzen oder Gliederung der angekündigten Einheit sind nicht eindeutig.")
-          continue
-        }
-        for (const [j, name] of items.entries())
-          refs.push(cite(s.id, diagram ? units[j].location : units[0].location + " · Punkt " + (j + 1), name))
-        const ambiguous =
+        )
+      }
+      if (unreadable()) {
+        finish("technical", "Die angekündigte Einheit enthält nicht auswertbare oder ungeprüfte Inhalte.")
+        return
+      }
+      if (
+        !items.length ||
+        items.some((x) => !x?.trim()) ||
+        (!diagram &&
+          (next.start > 1 || next.items.some((x) => x.children?.length) || rest[1]?.block.type === "list"))
+      ) {
+        finish("notice", "Die Grenzen oder Gliederung der angekündigten Einheit sind nicht eindeutig.")
+        return
+      }
+      for (const [j, name] of items.entries())
+        refs.push(cite(s.id, diagram ? units[j].location : units[0].location + " · Punkt " + (j + 1), name))
+      reportCount(items, units, expected)
+    }
+    function reportCount(items, units, expected) {
+      function unclearCount() {
+        return (
           items.length > expected ||
           items.some((x) => /^(?:siehe|vgl\.)|\bweitere siehe\b/i.test(x)) ||
           (diagram
@@ -172,94 +184,92 @@ function announcedUnits(document, lines) {
             (s.children?.length ||
               rest.some((c) => !diagram && c.block !== next) ||
               (!diagram && (next.style !== "ordered" || items.some((x) => /\b(?:und|sowie)\b|;/.test(x))))))
-        if (ambiguous || items.length !== expected) {
-          finish(
-            ambiguous ? "notice" : "finding",
-            "Angekündigt sind " +
-              expected +
-              ", erfasst sind " +
-              items.length +
-              (diagram ? " Diagrammblöcke." : " Haupteinträge.") +
-              (ambiguous ? " Die Zuordnung ist unklar." : ""),
-          )
-        } else if (diagram) {
-          finish(
-            "clear",
-            "Wie angekündigt sind " +
-              expected +
-              " Diagramme vorhanden." +
-              (units.some((c) => continuation(c.block))
-                ? " Die Fortsetzungen sind mit dem jeweils vorherigen Diagramm verknüpft."
-                : ""),
-          )
-        } else finish("clear", "Die Liste enthält wie angekündigt " + expected + " Haupteinträge.")
-        continue
-      }
-      if (table) {
-        const { columns, rows } = tableCell.block
-        if (!columns?.length || !rows.length || /sofern|gegebenenfalls|falls zutreffend|ggf\./i.test(text))
-          continue
-        const words = text.toLowerCase().split(/[^\p{L}\d]+/u)
-        const fields = columns.flatMap((name, j) =>
-          j &&
-          typeof name === "string" &&
-          name.length >= 3 &&
-          words.some((w) =>
-            [name.toLowerCase(), name.toLowerCase() + "en", name.toLowerCase() + "n"].includes(w),
-          )
-            ? [j]
-            : [],
         )
-        if (!fields.length) continue
-        if (new Set(columns).size !== columns.length) {
-          finish("notice", "Die Spalten sind nicht eindeutig bezeichnet.")
-          continue
-        }
-        if (
-          tableCell.unsafe ||
-          rest[0].unsafe ||
-          images ||
-          /"role":|"reviewStatus":|\[field\]/.test(JSON.stringify(rows))
-        ) {
-          finish("technical", "Die Tabelle enthält nicht auswertbare Felder oder Bildteile.")
-          continue
-        }
-        const names = fields.map((j) => columns[j]).join(", ")
-        const blanks = [],
-          uncertain = []
-        for (const [k, row] of rows.entries()) {
-          if (
-            !row[0]?.trim?.() ||
-            row.length !== columns.length ||
-            row.some((x) => x != null && typeof x !== "string")
-          ) {
-            uncertain.push(k)
-            continue
-          }
-          for (const j of fields) {
-            if (!row[j]?.trim()) blanks.push(k)
-            else if (/^(?:[-–—]|N\.?N\.?|\?)$/i.test(row[j].trim())) uncertain.push(k)
-          }
-        }
-        const affected = [...new Set([...blanks, ...uncertain])]
-        for (const k of affected)
-          refs.push(cite(s.id, tableCell.location + " · Zeile " + (k + 1), rows[k].map(cellText).join(" | ")))
-        refs.push(cite(s.id, tableCell.location, columns.join(" | ")))
-        if (
-          uncertain.length ||
-          (blanks.length &&
-            (!/\b(?:je|jede\w*|alle\w*)\b/i.test(text) ||
-              rest.length !== tableIndex + 1 ||
-              s.children?.length))
-        )
-          finish("notice", "Zuordnung oder Ausnahme für " + names + " in den markierten Zeilen klären.")
-        else if (blanks.length)
-          finish("finding", "Für jede Zeile angekündigt, aber nicht durchgehend ausgefüllt: " + names + ".")
-        else finish("clear", "In allen " + rows.length + " Zeilen ist „" + names + "“ ausgefüllt.")
-        continue
       }
+      const ambiguous = unclearCount()
+      if (ambiguous || items.length !== expected) {
+        finish(
+          ambiguous ? "notice" : "finding",
+          "Angekündigt sind " +
+            expected +
+            ", erfasst sind " +
+            items.length +
+            (diagram ? " Diagrammblöcke." : " Haupteinträge.") +
+            (ambiguous ? " Die Zuordnung ist unklar." : ""),
+        )
+      } else if (diagram) {
+        finish(
+          "clear",
+          "Wie angekündigt sind " +
+            expected +
+            " Diagramme vorhanden." +
+            (units.some((c) => continuation(c.block))
+              ? " Die Fortsetzungen sind mit dem jeweils vorherigen Diagramm verknüpft."
+              : ""),
+        )
+      } else finish("clear", "Die Liste enthält wie angekündigt " + expected + " Haupteinträge.")
     }
-    s.children?.forEach(visit)
+    function checkTable() {
+      const { columns, rows } = tableCell.block
+      if (!columns?.length || !rows.length || /sofern|gegebenenfalls|falls zutreffend|ggf\./i.test(text))
+        return
+      const words = text.toLowerCase().split(/[^\p{L}\d]+/u)
+      const fields = columns.flatMap((name, j) =>
+        j &&
+        typeof name === "string" &&
+        name.length >= 3 &&
+        words.some((w) =>
+          [name.toLowerCase(), name.toLowerCase() + "en", name.toLowerCase() + "n"].includes(w),
+        )
+          ? [j]
+          : [],
+      )
+      if (!fields.length) return
+      if (new Set(columns).size !== columns.length) {
+        finish("notice", "Die Spalten sind nicht eindeutig bezeichnet.")
+        return
+      }
+      if (
+        tableCell.unsafe ||
+        rest[0].unsafe ||
+        images ||
+        /"role":|"reviewStatus":|\[field\]/.test(JSON.stringify(rows))
+      ) {
+        finish("technical", "Die Tabelle enthält nicht auswertbare Felder oder Bildteile.")
+        return
+      }
+      const names = fields.map((j) => columns[j]).join(", ")
+      const blanks = [],
+        uncertain = []
+      function inspectRow(row, k) {
+        if (
+          !row[0]?.trim?.() ||
+          row.length !== columns.length ||
+          row.some((x) => x != null && typeof x !== "string")
+        ) {
+          uncertain.push(k)
+          return
+        }
+        for (const j of fields) {
+          if (!row[j]?.trim()) blanks.push(k)
+          else if (/^(?:[-–—]|N\.?N\.?|\?)$/i.test(row[j].trim())) uncertain.push(k)
+        }
+      }
+      rows.forEach(inspectRow)
+      const affected = [...new Set([...blanks, ...uncertain])]
+      for (const k of affected)
+        refs.push(cite(s.id, tableCell.location + " · Zeile " + (k + 1), rows[k].map(cellText).join(" | ")))
+      refs.push(cite(s.id, tableCell.location, columns.join(" | ")))
+      if (
+        uncertain.length ||
+        (blanks.length &&
+          (!/\b(?:je|jede\w*|alle\w*)\b/i.test(text) || rest.length !== tableIndex + 1 || s.children?.length))
+      )
+        finish("notice", "Zuordnung oder Ausnahme für " + names + " in den markierten Zeilen klären.")
+      else if (blanks.length)
+        finish("finding", "Für jede Zeile angekündigt, aber nicht durchgehend ausgefüllt: " + names + ".")
+      else finish("clear", "In allen " + rows.length + " Zeilen ist „" + names + "“ ausgefüllt.")
+    }
   }
   document.sections.forEach(visit)
   return tasks
