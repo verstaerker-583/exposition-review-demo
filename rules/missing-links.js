@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 17,
+    version: 18,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -130,10 +130,44 @@ function tableHint(phrase, source, dest) {
 
 // Bind the occurrence to its own phrase before comparing it with the destination.
 // Leave the complete original passages intact for citation and contradiction checks.
-function linkScope(source, dest, index) {
+function linkScope(source, dest, index, lines) {
   const { text } = source
   const id = dest.section
   const notes = []
+  for (const match of text.matchAll(/\b([A-E](?:\.\d+)+)\s+([a-z])\)/gu)) {
+    if (match[1] !== id) continue
+    const sub = id + "." + match[2]
+    if (!index.has(sub)) continue
+    const parts = lines.filter((p) => p.section === sub && p.text && dest.text.includes(p.text))
+    if (parts.length)
+      notes.push(
+        "Die Gliederung bestätigt " +
+          match[0] +
+          " als " +
+          sub +
+          " „" +
+          index.get(sub).title +
+          "“. Eckige Nummern sind nur Zitatmarken. Prüfe den Inhalt des Unterpunkts: " +
+          parts
+            .map((p) => p.text)
+            .join(" ")
+            .slice(0, 1600),
+      )
+  }
+  for (const name of text.matchAll(/(?:Vorlage|Formblatt|Muster) „([^“]+)“/gu)) {
+    const row = dest.text
+      .split("\n")
+      .find(
+        (line) =>
+          line.includes("|") && line.split("|").some((cell) => cell.trim().split(" (")[0] === name[1]),
+      )
+    if (row && row.length <= 500)
+      notes.push(
+        "Katalogzeile: „" +
+          row +
+          "“. Bei einem Verweis auf die Verfügbarkeit einer Vorlage genügt ihr Eintrag im Verzeichnis. Prüfe auch Titelzusätze und etwaige ausdrücklich zugesagte Inhalte.",
+      )
+  }
   for (const match of text.matchAll(/\(([^()]+)\)/gu)) {
     if (!match[1].match(/(?:[A-E]|0)(?:\.\d+)+(?:\.[a-z])?/gu)?.includes(id)) continue
     const before = text
@@ -144,6 +178,10 @@ function linkScope(source, dest, index) {
       .split(/\s+/u)
       .slice(-9)
       .join(" ")
+    if (/\bin (?:der|dem) \p{L}+(?:akte|buch|register|verzeichnis)$/iu.test(before))
+      notes.push(
+        "Die Klammer bezeichnet den Ablageort. Prüfe, ob das Ziel das passende Register für diese Art von Nachweis beschreibt. Die Ablagepflicht steht schon im Quellsatz. Ein Oberbegriff im Register genügt, sofern er den Nachweis umfasst. Beachte ausdrückliche Ausschlüsse.",
+      )
     const hint = tableHint(before, source, dest)
     if (hint) notes.push(hint)
     // Distinguish a decision about an activity from a request for its procedure.
@@ -530,7 +568,7 @@ export function linkTasks({ document, lines, normalized }) {
           if (document.source?.imageReview?.some((g) => g.section === id && g.kind === "facilityPlan"))
             task.prompt +=
               " Die Bildprüfung bestätigt einen Lageplan im Ziel. Einzelheiten des Plans sind nicht im Text belegt."
-          const scope = linkScope(source, dest, index) + registerContext(source, dest, lines)
+          const scope = linkScope(source, dest, index, lines) + registerContext(source, dest, lines)
           if (scope) task.prompt += " " + scope
           const next = [
             ...new Set(

@@ -6,14 +6,34 @@
   <header>
     <div class="wrap">
       <div class="identity">
-        <a
-          class="brand"
-          href="index.html?start"
-          aria-label="Exposition Review – alles zurücksetzen"
-          title="Alle lokalen Projektdaten ohne Rückfrage löschen und neu starten"
-          >Exposition Review</a
-        >
-        <small><time datetime="2026-12-25T08:09:58.999Z" title="Build"></time></small>
+        <span class="brand">Exposition Review</span>
+        <!-- Temporary dev tools: release timestamp and reset. -->
+        <small
+          ><a href="index.html?start" title="Alle lokalen Projektdaten ohne Rückfrage löschen und neu starten"
+            ><time datetime="2026-12-25T08:20:16.019Z"></time></a
+        ></small>
+        <script>
+          const build = document.querySelector("time")
+          build.textContent = new Date(build.dateTime).toLocaleString("de-DE", {
+            dateStyle: "short",
+            timeStyle: "short",
+          })
+          if (new URLSearchParams(location.search).has("start"))
+            history.replaceState(null, "", location.pathname)
+          build.closest("a").onclick = (event) => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            try {
+              for (const storage of [localStorage, sessionStorage])
+                for (const key of Object.keys(storage))
+                  if (key.startsWith("exposition-review.")) storage.removeItem(key)
+            } catch {
+              window.alert("Browserdaten konnten nicht vollständig gelöscht werden.")
+              return
+            }
+            location.replace("index.html?start=" + Date.now())
+          }
+        </script>
       </div>
       <nav aria-label="Ansicht">
         <a href="#check">Prüfen</a>
@@ -29,25 +49,6 @@
     <div id="view">Ansicht wird geladen …</div>
   </main>
   <script>
-    const build = document.querySelector("time")
-    build.textContent = new Date(build.dateTime).toLocaleString("de-DE", {
-      dateStyle: "short",
-      timeStyle: "short",
-    })
-    if (new URLSearchParams(location.search).has("start")) history.replaceState(null, "", location.pathname)
-    document.querySelector(".brand").onclick = (event) => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-      event.preventDefault()
-      try {
-        for (const storage of [localStorage, sessionStorage])
-          for (const key of Object.keys(storage))
-            if (key.startsWith("exposition-review.")) storage.removeItem(key)
-      } catch {
-        window.alert("Browserdaten konnten nicht vollständig gelöscht werden.")
-        return
-      }
-      location.replace("index.html?start=" + Date.now())
-    }
     async function start() {
       const response = await fetch("assets.json", { cache: "no-cache" })
       if (!response.ok) throw new Error("assets.json")

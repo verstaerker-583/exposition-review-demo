@@ -133,7 +133,7 @@ function linkNotes(image, chart, noteId) {
   if (image.querySelectorAll("a").length !== refs.length) throw Error("Fußnoten")
 }
 
-async function draw(figure, chart, steps, noteId) {
+async function draw(figure, chart, noteId, placeholder) {
   const api = await mermaid()
   if (!figure.isConnected) return
   const { svg } = await api.render("chart" + ++serial, mermaidSource(chart))
@@ -143,13 +143,14 @@ async function draw(figure, chart, steps, noteId) {
   // Mermaid sets an inline !important fill on filled circles.
   for (const path of image.querySelectorAll(".junction path, .connector path"))
     path.style.removeProperty("fill")
-  steps.before(image)
+  placeholder.before(image)
   try {
     linkNotes(image, chart, noteId)
   } catch (error) {
     image.remove()
     throw error
   }
+  placeholder.remove()
   figure.classList.remove("loading")
 }
 
@@ -162,36 +163,25 @@ export function diagram(chart, node, noteId) {
       return node("sup", a)
     })
   }
-  const separator = chart.directed === false ? " – " : " → "
-  const steps = node("ul")
-  const figure = node("figure", steps)
-  if (chart.title) steps.before(node("figcaption", chart.title, ...linksFor(chart)))
-  if (chart.lane) steps.before(node("p", chart.lane))
-  const lanes = new Map((chart.lanes ?? []).map((lane) => [lane.text ?? lane, lane]))
-  const names = new Map(
-    chart.nodes.map((n) => [
-      n.id,
-      nodeLabel(n) || (n.footnoteRefs ? "Fußnote " + n.footnoteRefs.join(", ") : "Verbindung " + n.id),
-    ]),
-  )
-  for (const n of chart.nodes) {
-    const group = chart.groups?.find((g) => g.members.includes(n.id) || g.parent === n.id)
-    const links = chart.edges
-      .filter((e) => e.from === n.id)
-      .map((e) =>
-        [e.label, e.lineStyle === "dashed" ? "gestrichelt" : "", names.get(e.to)]
-          .filter(Boolean)
-          .join(separator),
-      )
-    steps.append(
-      node(
-        "li",
-        [n.lane || group?.label, names.get(n.id), links.join(" · ")].filter(Boolean).join(separator),
-      ),
-    )
-  }
+  const figure = node("figure")
+  if (chart.title) figure.append(node("figcaption", chart.title, ...linksFor(chart)))
+  if (chart.lane) figure.append(node("p", chart.lane))
+  const placeholder = node("p")
+  figure.append(placeholder)
   for (const text of chart.annotations ?? []) figure.append(node("p", text))
-  if (!globalThis.IntersectionObserver) return figure
+  function render() {
+    draw(figure, chart, noteId, placeholder).catch((error) => {
+      console.warn("Diagramm konnte nicht angezeigt werden.", error)
+      figure.classList.remove("loading")
+      const refs = [...chart.nodes, ...(chart.lanes ?? [])].flatMap(linksFor)
+      placeholder.append("Diagramm nicht verfügbar.", ...refs)
+    })
+  }
+  figure.className = "loading"
+  if (!globalThis.IntersectionObserver) {
+    render()
+    return figure
+  }
   observer ??= new IntersectionObserver((entries) => {
     for (const { isIntersecting, target } of entries) {
       if (!isIntersecting || !target.isConnected) continue
@@ -200,18 +190,7 @@ export function diagram(chart, node, noteId) {
       pending.delete(target)
     }
   })
-  figure.className = "loading"
-  steps.className = "chartText"
-  pending.set(figure, () =>
-    draw(figure, chart, steps, noteId).catch((error) => {
-      console.warn("Diagramm konnte nicht angezeigt werden.", error)
-      figure.classList.remove("loading")
-      steps.classList.remove("chartText")
-      chart.nodes.forEach((n, i) =>
-        steps.children[i].append(...linksFor(n), ...linksFor(lanes.get(n.lane) ?? {})),
-      )
-    }),
-  )
+  pending.set(figure, render)
   observer.observe(figure)
   return figure
 }

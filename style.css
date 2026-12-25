@@ -69,11 +69,8 @@ a {
   color: var(--ink);
   text-underline-offset: 3px;
 }
-.brand,
 nav a {
   text-decoration: none;
-}
-nav a {
   display: inline-block;
   padding: 17px 0;
   margin-inline: clamp(5px, 1vw, 14px);
@@ -375,7 +372,6 @@ main a[href] {
   }
   .brand {
     font-size: clamp(15px, 4.4vw, 17px);
-    gap: 5px;
   }
   nav {
     width: 100%;
@@ -613,14 +609,6 @@ main a[href] {
 }
 .manual figure.loading {
   min-height: 10em;
-}
-.manual .chartText {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 .manual figure > svg {
   display: block;
