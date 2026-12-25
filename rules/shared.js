@@ -373,7 +373,7 @@ export function quotedFormat(name) {
   }
 }
 
-export function quotedAnswer(task, reply, text = task.sources[0].text) {
+export function quotedAnswer(task, reply) {
   if (reply.finish !== "stop" || reply.taskId !== task.id) return
   let value
   try {
@@ -385,6 +385,7 @@ export function quotedAnswer(task, reply, text = task.sources[0].text) {
   const { answer } = value
   if (!["ja", "nein", "unklar"].includes(answer)) return
   const quote = value.quote.trim().replace(/[.;:]$/, "")
+  const text = task.sources[0].text
   if ((quote && !text.includes(quote)) || (answer !== "unklar" && quote.length < 3)) return
   return { quote, answer }
 }
