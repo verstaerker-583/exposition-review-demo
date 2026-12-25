@@ -13,7 +13,7 @@ export const RULES = {
 
 export const STATEMENTS = {
   K05: {
-    version: 6,
+    version: 7,
     mode: "model",
     name: "Bedingungen und Rechtsfolgen",
     question:
@@ -22,7 +22,7 @@ export const STATEMENTS = {
       "Die Prüfung berücksichtigt Anwendungsbereich und Ausnahmen. Eine nicht erwähnte Voraussetzung allein belegt keinen Widerspruch.",
   },
   K07: {
-    version: 6,
+    version: 7,
     mode: "model",
     name: "Zuständigkeiten und Berechtigungen",
     question:
@@ -167,7 +167,7 @@ const focusByTerm = {
   reviewSupervisor: {
     signal:
       /(?:review|prüfung).{0,55}(?:under (?:the )?supervision|unter aufsicht)|(?:aufsicht|supervis|begleitung).{0,90}(?:prüfung|review|kandidat|candidate)/iu,
-    exclude: /restore|reactivat|renewal|wiedererlang|erneuerung/iu,
+    exclude: /restore|restorati|reactivat|renewal|wiedererlang|wiederherstell|erneuerung/iu,
     question:
       "Wer beaufsichtigt die erstmalige praktische Lufttüchtigkeitsprüfung? Bei einer bloßen Begleitung oder Aufsicht ohne Angabe der Aufsichtsperson gilt uncertain. Nenne in diesem Fall die ID der Begleitung oder Aufsicht. Eine Benennung, Anerkennung, Reaktivierung oder Überwachung anderer Aufgaben belegt diese Aufsicht nicht.",
   },
@@ -306,13 +306,41 @@ function readProof(task, reply) {
   return { ...value, sources }
 }
 
+// A later renewal cannot supply the actor missing from the initial assessment.
 function missingSupervision(task, content, sources) {
-  return (
-    task.rule === "K07" &&
-    task.term === "reviewSupervisor" &&
-    content !== "uncertain" &&
-    !/aufsicht|supervis|unter der (?:leitung|kontrolle)|oversee|oversight/iu.test(sources[0]?.text ?? "")
+  if (task.rule !== "K07" || task.term !== "reviewSupervisor" || content === "uncertain") return false
+  const supervision = /aufsicht|supervis|unter der (?:leitung|kontrolle)|oversee|oversight/iu
+  if (!supervision.test(sources[0]?.text ?? "")) return true
+  if (content !== "consistent") return false
+  const actor =
+    /behörde|\bLBA\b|luftfahrt.bundesamt|competent authority|\bARS\b|review staff|lufttüchtigkeitsprüf(?:er|personal)/iu
+  const anonymous =
+    /under (?:the )?supervision(?! (?:of|by)\b)|unter (?:der )?aufsicht(?! (?:der|des|durch|von|einer|eines)\b)/iu
+  return !sources.some(
+    ({ text }) =>
+      !focusByTerm.reviewSupervisor.exclude.test(text) &&
+      text
+        .split(/[.!?;]\s+/u)
+        .some((sentence) => actor.test(sentence) && supervision.test(sentence.replace(anonymous, ""))),
   )
+}
+
+// Approval, recognition and authorization are distinct legal acts.
+function statementGap({ rule, term }, content, sources) {
+  if (rule !== "K05" || content === "uncertain") return
+  const principal = sources[0]?.text ?? ""
+  if (
+    term === "reviewFormalRecognition" &&
+    !/anerkenn|anerkannt|erkennt.{0,80}als|recognition|recogni[sz]e|formally accept/iu.test(principal)
+  )
+    return "Die erste Fundstelle belegt keine förmliche Anerkennung."
+  if (
+    term === "priorNotice" &&
+    /inkrafttreten|sonstige änderungen|nachträgliche meldung/iu.test(principal) &&
+    !/vorab|vorher|vor (?:der|ihrer)|105\s*\(a\)/iu.test(principal) &&
+    content === "consistent"
+  )
+    return "Die erste Fundstelle belegt keine Vorabmitteilung."
 }
 
 export function requirementResult(task, reply) {
@@ -332,8 +360,10 @@ export function requirementResult(task, reply) {
   if (STATEMENTS[task.rule] && applicable === "no" && content === "conflict")
     return open("Anwendbarkeit und Widerspruch schließen sich in der Antwort gegenseitig aus.")
   if (missingSupervision(task, content, sources))
-    return open("Die angeführte Stelle belegt keine Prüfaufsicht.")
+    return open("Die angeführte Stelle belegt die Zuordnung der erstmaligen Prüfaufsicht nicht eindeutig.")
   if (applicable === "no") return { status: "clear", reason: "Nicht anwendbar · " + reason, sources }
+  const gap = statementGap(task, content, sources)
+  if (gap) return open(gap)
   if (content === "uncertain") return open(reason)
   if (content === "missing" && !complete) return open("Nachweisbereich unvollständig.")
   if (task.rule === "V09" && !complete) return open("Die vollständige Objektmenge ist nicht belegt.")
