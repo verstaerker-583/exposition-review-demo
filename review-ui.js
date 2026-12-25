@@ -472,6 +472,7 @@ export function check({
         })
         draw("Prüfprotokoll geladen.", "status")
       } catch (error) {
+        if (stale()) return
         draw(
           error.message === "Invalid basis"
             ? "Das Protokoll beruht auf einer anderen Prüfgrundlage."
@@ -702,7 +703,7 @@ export function check({
         .join(" · ")
     }
     if (!titles.has(state.chapter)) state.chapter = ""
-    const book = bookFor(doc)
+    const book = page === "comparison" ? null : bookFor(doc)
     const sourcesAvailable = availableModels(data)
     if (!includeModel || !sourcesAvailable.has(state.model)) state.model = ""
     if (rule && params.get("result") === "auto") {
@@ -731,12 +732,13 @@ export function check({
           (m) => change({ model: m, focus: "" }),
         ),
       )
-    const chapters = select(
-      "Kapitel",
-      [["", "Alle"], ...outline.map(([id, title]) => [id, sectionLabel(id, title)])],
-      chapter,
-      (chapter) => change({ chapter, focus: "" }),
-    )
+    const chapterPicker = () =>
+      select(
+        "Kapitel",
+        [["", "Alle"], ...outline.map(([id, title]) => [id, sectionLabel(id, title)])],
+        chapter,
+        (chapter) => change({ chapter, focus: "" }),
+      )
     const controls = div("checkFilters")
     root.replaceChildren(controls, bar)
     if (message) {
@@ -754,7 +756,7 @@ export function check({
       state.rule = state.focus = ""
       syncRoute()
       controls.append(
-        chapters,
+        chapterPicker(),
         select(
           "Ergebnis",
           Object.entries(metrics).filter(([id]) => includeModel || id !== "pending"),
@@ -867,7 +869,7 @@ export function check({
     const visible = group ? selection.matches : selection.active
     controls.append(
       picker,
-      chapters,
+      chapterPicker(),
       select(
         "Gruppierung",
         [
