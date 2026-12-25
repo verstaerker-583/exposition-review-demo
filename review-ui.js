@@ -621,7 +621,7 @@ export function check({
           filters.append(button(label + " · " + n, () => change({ filter: key }), state.filter === key))
       }
       const open = current.filter((e) => e.rating === "open").length
-      if (!noneActive) root.append(progress(open, current.length), filters)
+      if (!noneActive) root.append(filters, progress(open, current.length))
       const entries = current.filter((x) => !state.filter || state.filter === x.rating)
       if (entries.length)
         root.append(
@@ -743,20 +743,15 @@ export function check({
       action.className = jobs.length ? "run paid" : "run"
       summary.append(action)
     }
-    const panel = node("aside", node("h2", "Prüfumfang"), controls, bar, summary)
-    const results = node("div", ...root.children)
-    results.className = "results"
-    const workspace = node("div", panel, results)
-    workspace.className = "workspace"
-    root.append(workspace)
-    if (total) results.append(progress(ids.length, total))
+    root.append(summary)
+    if (total) root.append(progress(ids.length, total))
     if (!visible.length) {
       if (total) {
         const link = node("a", "Prüfprotokoll →")
         link.href = route("protocol", { ...state, filter: "" })
-        results.append(node("p", "Keine offenen Auffälligkeiten für diese Auswahl. ", link))
+        root.append(node("p", "Keine offenen Auffälligkeiten für diese Auswahl. ", link))
       } else {
-        results.append(
+        root.append(
           node(
             "p",
             !scope.length
@@ -922,7 +917,7 @@ export function check({
         }
       }
       for (const d of checkTree(doc, visible)) {
-        const parent = branch(results, d.name)
+        const parent = branch(root, d.name)
         for (const area of d.areas) {
           const sub = branch(parent, area.name)
           for (const item of area.rules) {
@@ -940,9 +935,9 @@ export function check({
       const sections = rowsBySection(visible)
       for (const [id, title] of outline) {
         const list = sections.get(id)
-        if (list) branch(results, sectionLabel(id, title)).append(...list.map(entry))
+        if (list) branch(root, sectionLabel(id, title)).append(...list.map(entry))
       }
-    } else results.append(...visible.map(entry))
+    } else root.append(...visible.map(entry))
     if (boxes.has(state.focus)) reveal(state.focus)
     else if (!group) boxes.get(visible[0].id).open = true
     function runLocal() {

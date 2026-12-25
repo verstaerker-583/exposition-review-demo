@@ -74,8 +74,10 @@ nav a {
   font-weight: 500;
   border-bottom: 2px solid transparent;
 }
-nav a[aria-current],
 nav a:hover {
+  color: var(--accent);
+}
+nav a[aria-current] {
   color: var(--accent);
   border-color: currentColor;
 }
@@ -177,11 +179,6 @@ button:disabled {
   grid-auto-flow: column;
   justify-content: start;
   align-items: end;
-  gap: 10px;
-}
-.checkFilters > :only-child {
-  display: flex;
-  align-items: center;
   gap: 10px;
 }
 .checkFilters select {
@@ -336,70 +333,6 @@ progress {
 .protocol td a {
   color: var(--accent);
 }
-.workspace aside > h2 {
-  margin: 0;
-  font-size: 18px;
-}
-@media (min-width: 920px) {
-  .workspace {
-    display: grid;
-    grid-template-columns: 19rem minmax(0, 1fr);
-    gap: clamp(24px, 3vw, 48px);
-    padding-top: 16px;
-  }
-  .workspace aside {
-    padding: 18px;
-    background: var(--surface);
-    border-radius: 10px;
-    align-self: start;
-    position: sticky;
-    top: 12px;
-    max-height: calc(100vh - 24px);
-    overflow: auto;
-  }
-  .workspace .checkFilters {
-    grid-auto-flow: row;
-    justify-content: stretch;
-  }
-  .workspace .checkFilters > :only-child {
-    display: grid;
-  }
-  .workspace .row,
-  .workspace .metrics {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-    margin: 16px 0 0;
-  }
-  .workspace .mode button {
-    flex: 1;
-  }
-  .workspace .metrics {
-    border-top: 1px solid var(--line);
-    padding-top: 12px;
-  }
-  .metrics button[value] {
-    text-align: left;
-  }
-  .metrics button[value][aria-pressed="false"] {
-    background: transparent;
-    border-color: transparent;
-  }
-  .metrics button[value]:hover {
-    text-decoration: underline;
-  }
-  .metrics .run {
-    margin: 8px 0 0;
-  }
-  .results > .progress {
-    margin: 0 0 16px;
-  }
-}
-@media (max-width: 919px) {
-  .workspace aside > h2 {
-    display: none;
-  }
-}
 @media (max-width: 680px) {
   header .wrap {
     gap: 0;
@@ -442,7 +375,7 @@ progress {
   .branch {
     margin: 0;
   }
-  .metrics button {
+  .checks > .actions > button[aria-pressed] {
     flex: 1 1 45%;
   }
   .metrics .run {
