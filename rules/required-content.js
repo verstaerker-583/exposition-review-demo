@@ -22,7 +22,7 @@ export const STATEMENTS = {
       "Die Prüfung berücksichtigt Anwendungsbereich und Ausnahmen. Eine nicht erwähnte Voraussetzung allein belegt keinen Widerspruch.",
   },
   K07: {
-    version: 5,
+    version: 6,
     mode: "model",
     name: "Zuständigkeiten und Berechtigungen",
     question:
@@ -88,7 +88,7 @@ function comparisonInstructions(code, statement, complete) {
       statementInstruction,
       "Erste ID in evidenceIds ist die unmittelbar verglichene Angabe. Weitere IDs belegen den Kontext.",
       code === "K07"
-        ? "Benenne Tätigkeit und Rolle. Trenne Anerkennung, erstmalige praktische Prüfung und Wiedererlangung einer Berechtigung. Bei der Prüfaufsicht belege die erstmalige Aufsicht selbst. Eine Anerkennung oder spätere Wiedererlangung belegt sie nicht. Wenn nur eine praktische Begleitung beschrieben ist, setze content=uncertain und gib die ID dieser Begleitung als erste evidenceId an. Auch bei applicable=unknown muss evidenceIds die nächstliegende konkrete Tätigkeit enthalten, sofern vorhanden. Direkter Zugang kann neben weiteren Meldewegen bestehen. Eine Aufgabendelegation überträgt nicht automatisch Verantwortung. Bei ausdrücklicher falscher Zuordnung gilt applicable=yes und conflict."
+        ? "Vergleiche die Rolle, Aufgabe und Befugnis desselben Akteurs. Nenne zuerst die ID der konkreten Zuordnung in evidenceIds, auch wenn sie mehrdeutig ist. Die conditionId allein genügt nicht. Bei einer ausdrücklichen falschen Zuordnung gilt applicable=yes und conflict. Delegation einzelner Aufgaben überträgt nicht automatisch Verantwortung."
         : "Anwendbarkeit bezeichnet das Thema der Regelung. Sobald das Handbuch den Vorgang regelt, gilt applicable=yes, auch wenn es die Pflicht verneint, eine Ausnahme zulässt oder die Reihenfolge umkehrt. Bei conflict immer applicable=yes. Nur der ausdrückliche Ausschluss der Tätigkeit selbst erlaubt no. Ein Verzicht auf das Anfordern von Nachweisen ist eine Anweisung an den Prüfer und kein Verzicht auf die Genehmigung. Bei Formularen nenne zuerst die konkrete Formnummer mit ihrer ID. Bei Fristen und fortlaufenden Voraussetzungen zitiere zuerst die maßgebliche Verlängerungsbedingung einschließlich einschlägiger Definitionen in Fußnoten, dann Kontrollschritte. Schreibe dem Text keine Zulassung oder Norm zu, die er nicht nennt. Eine interne Einschränkung zulässiger Alternativen ist kein Widerspruch. Bei der förmlichen Anerkennung ist die zuständige Stelle entscheidend. Eine Antragsprüfung allein belegt die Anerkennung nicht.",
     ]
   return [
@@ -109,6 +109,37 @@ function subjectSearch(term) {
   return pattern && (({ text }) => (pattern.test(text) ? 20 : 0))
 }
 
+// Prioritize the actor and activity together, retaining every selected passage as context.
+const roleFocus = {
+  reviewSupervisor: {
+    signal:
+      /(?:review|prüfung).{0,55}(?:under (?:the )?supervision|unter aufsicht)|(?:aufsicht|supervis|begleitung).{0,90}(?:prüfung|review|kandidat|candidate)/iu,
+    exclude: /restore|reactivat|renewal|wiedererlang|erneuerung/iu,
+    question:
+      "Wer beaufsichtigt die erstmalige praktische Lufttüchtigkeitsprüfung? Bei einer bloßen Begleitung oder Aufsicht ohne Angabe der Aufsichtsperson gilt uncertain. Nenne in diesem Fall die ID der Begleitung oder Aufsicht. Eine Benennung, Anerkennung, Reaktivierung oder Überwachung anderer Aufgaben belegt diese Aufsicht nicht.",
+  },
+  directAccess: {
+    signal:
+      /(?:direct access|reports? directly|direkte[nr]? zugang).{0,45}(?:accountable manager|\bAM\b|betriebsleiter)/iu,
+    question:
+      "Welche zuständige Person kann sich direkt an den verantwortlichen Betriebsleiter wenden? Beachte die Richtung. Der Zugang des Betriebsleiters zu anderen Personen beantwortet die Frage nicht.",
+  },
+  reviewStaff: {
+    signal:
+      /(?:review staff|\bARS\b).{0,140}(?:may start|may only|shall be authori[sz]ed|must be approved)|(?:upon|after) approval.{0,90}(?:\bARS\b|review staff)/iu,
+    question:
+      "Welche Festlegung erlaubt dem Prüfpersonal nach Qualifikation und Berechtigung die Aufnahme der Tätigkeit? Zitiere zuerst den Schritt der Berechtigung, dann die Qualifikationen.",
+  },
+}
+
+function focusRoles(term, sources) {
+  const focus = roleFocus[term]
+  if (!focus) return []
+  const matches = ({ text }) => focus.signal.test(text) && !focus.exclude?.test(text)
+  sources.sort((a, b) => Number(matches(b)) - Number(matches(a)))
+  return [focus.question]
+}
+
 export function requirementTasks(input, code = "V07", items = catalog, pilot) {
   items = items.filter((item) => item.rule === code)
   const statement = STATEMENTS[code] ?? (pilot?.aspect === "definitions" ? pilot : undefined)
@@ -121,6 +152,7 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
       pilot ? undefined : { ...requirement, search: input.search ? input.search(term) : subjectSearch(term) },
     )
     if (!sources.length) return []
+    const focus = rule === "K07" ? focusRoles(term, sources) : []
     const id = [input.document.id, rule, key, term].join("/")
     const job = {
       id,
@@ -139,6 +171,7 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
               "Belege die Anwendbarkeit mit einer konkreten Handlung oder Festlegung im Text. Überschriften, Verzeichnisse und Normverweise allein genügen nicht. Keine Analogien zu anderen Vorgängen.",
             ]),
         ...comparisonInstructions(code, statement, complete),
+        ...focus,
       ].join(" "),
       complete,
       passages: sources.map(({ id: lineId, title, context, text }) => ({ id: lineId, title, context, text })),
