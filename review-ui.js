@@ -292,11 +292,15 @@ export function catalog({ context, view, node, table, lists }) {
   let group
   for (const area of dimensions) {
     const codes = rulesFor(area.id)
-    if (!codes.length) continue
     if (group !== area.group) root.append(node("h2", (group = area.group)))
     const items = node("ul")
     items.setAttribute("role", "list")
-    root.append(node("h3", area.label), items)
+    root.append(node("h3", area.label))
+    if (!codes.length) {
+      root.append(node("p", "Geplant. Noch keine ausführbare Regel."))
+      continue
+    }
+    root.append(items)
     for (const code of codes) {
       const { name, question, explanation, mode } = ruleDefinitions[code]
       const box = node("input")

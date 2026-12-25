@@ -61,7 +61,10 @@ const DIMENSIONS = [
   ["standardization", "Standardisierung", "language", "Sprache"],
   ["standardization", "Standardisierung", "format", "Format"],
   ["compliance", "Compliance", "completeness", "Vollständigkeit", "evidence"],
-  ["compliance", "Compliance", "conformity", "Vorschriftenkonformität", "statement"],
+  ["compliance", "Compliance", "conditions", "Bedingungen und Rechtsfolgen", "statement"],
+  ["compliance", "Compliance", "limits", "Fristen und Grenzwerte", "statement"],
+  ["compliance", "Compliance", "roles", "Rollen und Rechte", "statement"],
+  ["compliance", "Compliance", "definitions", "Begriffsdefinitionen", "statement"],
 ].map(([dimension, group, id, label, mode]) => ({
   dimension,
   group,
@@ -75,16 +78,22 @@ import { RULES as REPORTING, reportingTasks, reportingResult } from "./rules/rep
 import { RULES as ARC, arcTasks, arcResult } from "./rules/arc-extension.js"
 import { RULES as DEADLINES, deadlineTasks } from "./rules/arc-deadlines.js"
 const modules = {
-  conformity: {
-    rules: { ...RETENTION, ...REPORTING, ...ARC, ...DEADLINES },
+  conditions: {
+    rules: ARC,
+    tasks: (input, plan, terminology, regulations) => arcTasks(input, regulations),
+  },
+  limits: {
+    rules: { ...RETENTION, ...DEADLINES },
     tasks(input, plan, terminology, regulations) {
       return [
         ...retentionTasks(input, regulations ? compileRetention(regulations, resolveMapping) : undefined),
-        ...reportingTasks(input, regulations),
-        ...arcTasks(input, regulations),
         ...deadlineTasks(input, regulations),
       ]
     },
+  },
+  roles: {
+    rules: REPORTING,
+    tasks: (input, plan, terminology, regulations) => reportingTasks(input, regulations),
   },
   completeness: {
     rules: { ...CAE_SCOPE, ...PERSONNEL, ...MANAGEMENT, ...FACILITIES, ...SEMANTIC },
@@ -273,7 +282,7 @@ function planFor(input, scope, { regulations, terminology }) {
   if (
     !scope ||
     (regulations !== undefined &&
-      scope.id !== "conformity" &&
+      scope.mode !== "statement" &&
       (regulations?.subject !== "CAE" ||
         regulations.regime !== "EASA" ||
         !regulations.referenceIndex?.documents))
