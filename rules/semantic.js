@@ -20,6 +20,8 @@ const questions = {
       "Zitiere die Genehmigung derselben Änderung durch die Behörde, deren Beantragung oder eine ausdrücklich geregelte interne Genehmigung. Eine bloße Schlussfreigabe, Unterschrift oder Freigabe zur Verteilung ist nur für owner relevant. Fehlt der Genehmigungsweg, lasse approval leer.",
   },
 }
+const otherProcedure =
+  /erstausgabe|erste ausgabe|erstgenehmigung|erstantrag|erweiterung (?:der berechtigungen|des genehmigungsumfangs)|initial (?:issue|approval)/i
 export function semanticRequest(rule, source, complete = false) {
   const document = expandDocument(source)
   return requestFor(rule, document, passages(document.sections), complete)
@@ -42,6 +44,25 @@ function requestFor(rule, document, lines, complete) {
       context,
       text,
     })),
+  }
+  // Omit only wholly unrelated passages from the model input. Keep the
+  // original numbering and check completeness against the entire document.
+  if (rule === "V06" && complete) {
+    const relevant = job.passages.filter(
+      (p) =>
+        !p.text
+          .split(/(?<=[.!?])\s+/)
+          .every((t) => otherProcedure.test(t) && !/änderung|revision|neuausgabe|amendment|reissue/i.test(t)),
+    )
+    if (relevant.length) job.passages = relevant
+    if (job.passages.some((p) => /freigegeben|durch Unterschrift|wird .+ verteilt/i.test(p.text))) {
+      job.questions = {
+        ...job.questions,
+        owner:
+          job.questions.owner +
+          " Bei passiver Formulierung ohne Nennung der Funktion (z. B. wird durch Unterschrift freigegeben) muss owner leer bleiben.",
+      }
+    }
   }
   if (rule === "V06" && !complete) {
     job.instruction =
@@ -112,12 +133,13 @@ export const semanticEngine = {
           return (
             p.context &&
             intro?.section === p.section &&
+            intro.number + 1 === p.number &&
             intro.text === p.context &&
             (p.context + " " + p.text).includes(quote)
           )
         })
         if (line) {
-          const intro = job.passages[line.number - 2]
+          const intro = job.passages[job.passages.indexOf(line) - 1]
           if (!sources.includes(intro)) sources.push(intro)
         }
       }
@@ -140,6 +162,14 @@ export const semanticEngine = {
       !declaration &&
       /freigabe|freigegeben|gibt .+ frei|unterschrift|release for distribution/i.test(proof.approval) &&
       !/genehmig|zustimmung|approv/i.test(proof.approval)
+    )
+      return result("open", term)
+    if (!declaration && [proof.owner, proof.approval].some((q) => otherProcedure.test(q)))
+      return result("open", term)
+    if (
+      !declaration &&
+      /freigegeben/i.test(proof.owner) &&
+      !/\bdurch (?:die|den) |\bvom |\bvon |\bAM\b|leitung|leiter/i.test(proof.owner)
     )
       return result("open", term)
     if (!declaration && !complete && sources.some((p) => p.section !== sources[0].section))
@@ -171,7 +201,7 @@ export const RULES = {
       "CAO.A.025(a)(1). Das Modell zitiert die Bindung an Teil-CAO und CAE sowie den Zeichnungsvermerk. Ohne eindeutigen Vermerk bleibt die Zeichnung offen. Keine Echtheitsprüfung.",
   },
   V06: {
-    version: 10,
+    version: 11,
     name: "Änderungsverfahren des Handbuchs",
     mode: "model",
     question: "Sind Ablauf, Zuständigkeit und Genehmigungsweg für dieselbe Handbuchänderung beschrieben?",
