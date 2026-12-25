@@ -1,4 +1,4 @@
-import { diagramEvidence, diagramGraph, diagramCitations } from "./shared.js"
+import { selectContext, diagramEvidence, diagramGraph, diagramCitations } from "./shared.js"
 
 export const RULES = {
   C03: {
@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 18,
+    version: 19,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -134,6 +134,17 @@ function linkScope(source, dest, index, lines) {
   const { text } = source
   const id = dest.section
   const notes = []
+  if (dest.text.length > 6000 && !dest.incomplete) {
+    const headings = [...index.values()]
+      .filter(
+        (s) =>
+          s.id.startsWith(id + ".") &&
+          lines.some((p) => p.section === s.id && p.text && dest.text.includes(p.text)),
+      )
+      .map((s) => s.id + " " + s.title)
+    if (headings.length)
+      notes.push("Unterpunkte im Auszug in Dokumentreihenfolge: " + headings.join(" / ").slice(0, 700))
+  }
   for (const match of text.matchAll(/\b([A-E](?:\.\d+)+)\s+([a-z])\)/gu)) {
     if (match[1] !== id) continue
     const sub = id + "." + match[2]
@@ -310,18 +321,22 @@ function passages(task) {
   )
 }
 
+export function incompleteLink(task) {
+  return task.sources[1].incomplete || !!task.forwarded?.incomplete
+}
+
 export function linkJob(task) {
   const parts = passages(task)
+  let prompt = task.prompt
+  if (task.forwarded)
+    prompt +=
+      " Lies auch forwarded. Verweist das Ziel für den gesuchten Vorgang ausdrücklich weiter, zählt ein passender Beleg dort als Erfüllung. Verlange keine Wiederholung im Zwischenziel. Bei unvollständiger Weiterleitung ohne Beleg open. Belege für finding nur aus sources wählen. Begründe knapp in höchstens zwei Sätzen."
+  if (incompleteLink(task))
+    prompt +=
+      " Der Kontext ist unvollständig. Prüfe zuerst das direkte Ziel. Die Anweisung der Quelle muss dort nicht wiederholt sein. Bei positivem Beleg clear/compatible, sonst open/uncertain. Immer quotes: []."
   return {
     ...task,
-    ...(task.forwarded && {
-      prompt:
-        task.prompt +
-        " Lies auch forwarded. Verweist das Ziel für den gesuchten Vorgang ausdrücklich weiter, zählt ein passender Beleg dort als Erfüllung. Verlange keine Wiederholung im Zwischenziel. Bei unvollständiger Weiterleitung ohne Beleg open. Belege für finding nur aus sources wählen. Begründe knapp in höchstens zwei Sätzen." +
-        (task.forwarded.incomplete
-          ? " Der Zusatztext ist gekürzt. Prüfe zuerst das direkte Ziel. Bezieht sich der Verweis auf eine Person, Unterlage oder Leistung, genügt deren Zuordnung dort. Eigenständige Anweisungen oder Fristen des Quellsatzes müssen dort nicht stehen. Ist der Bezug nicht belegbar, verwende open/uncertain, niemals finding."
-          : ""),
-    }),
+    prompt,
     sources: task.sources.map((source, i) => ({
       ...source,
       text: parts[i].map((p) => "[" + p.number + "] " + p.text).join("\n"),
@@ -330,8 +345,7 @@ export function linkJob(task) {
 }
 
 export function linkEvidence(task, answer) {
-  if (answer.verdict === "finding" && (task.sources[1].incomplete || task.forwarded?.incomplete))
-    throw Error("Unvollständiges Verweisziel")
+  if (answer.verdict === "finding" && incompleteLink(task)) throw Error("Unvollständiges Verweisziel")
   if (!answer.evidence || Object.keys(answer).length !== 3 || Object.keys(answer.evidence).length !== 3)
     throw Error("Ungültige Verweisantwort")
   const { quotes } = answer.evidence
@@ -480,8 +494,8 @@ export function linkTasks({ document, lines, normalized }) {
       section: id,
       title: section.title,
       location: id,
-      text: text.slice(0, 6000),
-      incomplete: text.length > 6000 || !!section.reviewStatus || !!section.role,
+      text,
+      incomplete: !!section.reviewStatus || !!section.role,
     }
     const charts = evidence.charts.filter((c) => c.section === id)
     if (charts.length) {
@@ -499,6 +513,12 @@ export function linkTasks({ document, lines, normalized }) {
       result.incomplete = true
     targets.set(id, result)
     return result
+  }
+  function context(id, source, limit) {
+    const dest = target(id)
+    if (dest.text.length <= limit) return dest
+    const parts = lines.filter((p) => p.section === id || p.section.startsWith(id + "."))
+    return { ...dest, ...selectContext(parts, source.text, limit) }
   }
   const tasks = []
   for (const source of lines) {
@@ -541,7 +561,7 @@ export function linkTasks({ document, lines, normalized }) {
         }),
       })
       if (book || !contentCheck || !section) continue
-      const dest = target(id)
+      const dest = context(id, source, 8000)
       const task = {
         id: key + "C04" + suffix,
         rule: "C04",
@@ -582,14 +602,14 @@ export function linkTasks({ document, lines, normalized }) {
             ),
           ]
           if (next.length === 1) {
-            const via = target(next[0])
-            const limit = 8000 - dest.text.length - source.text.length
-            if (via.text && limit > 0 && !dest.diagrams)
+            const limit = Math.min(8000, 8500 - dest.text.length - source.text.length)
+            const via = context(next[0], source, Math.max(0, limit))
+            if (target(next[0]).text && !dest.diagrams)
               task.forwarded = {
                 section: via.section,
                 title: via.title,
-                text: via.text.slice(0, limit),
-                incomplete: via.incomplete || via.text.length > limit,
+                text: via.text,
+                incomplete: via.incomplete,
               }
           }
         }
