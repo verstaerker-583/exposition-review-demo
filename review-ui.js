@@ -289,6 +289,7 @@ export function catalog({ context, view, node, table, lists }) {
   view.replaceChildren(root)
   const warning = node("p", "Änderungen im Browser nicht gespeichert.")
   warning.setAttribute("role", "alert")
+  root.append(node("p", "Prüfdimension → Prüfaspekt → Prüfregel"))
   let group
   for (const area of dimensions) {
     const codes = rulesFor(area.id)
@@ -646,7 +647,7 @@ export function check({
       }
     }
     return matrix.length
-      ? table(["Prüfdimension", "Regel", ...documents.map((d) => d.id)], matrix, edition)
+      ? table(["Prüfdimension (Prüfaspekt)", "Prüfregel", ...documents.map((d) => d.id)], matrix, edition)
       : empty("Keine Ergebnisse für diesen Filter.")
   }
 

@@ -131,12 +131,12 @@ export const ruleDefinitions = Object.fromEntries(
   DIMENSIONS.flatMap(({ dimension, id }) =>
     Object.entries(modules[id]?.rules ?? {}).map(([code, rule]) => [
       code,
-      { ...rule, dimension, subdimension: id },
+      { ...rule, dimension, aspect: id },
     ]),
   ),
 )
 export const ruleVersion = (code) => ruleDefinitions[code].version
-export const ruleSubdimension = (code) => ruleDefinitions[code]?.subdimension
+export const ruleAspect = (code) => ruleDefinitions[code]?.aspect
 export function rulesFor(id) {
   return Object.keys(modules[id]?.rules ?? {})
 }
@@ -254,7 +254,7 @@ export function responseFormat(task) {
 // Share the expanded source only within one review. Each plan owns its tasks.
 function prepareDocument(source) {
   if (!source?.id || !source.sections?.length)
-    throw new TypeError("Ungültige Prüfgrundlage oder Unterdimension")
+    throw new TypeError("Ungültige Prüfgrundlage oder ungültiger Prüfaspekt")
   const document = expandDocument(source)
   const sections = inventory(document.sections)
   const lines = passages(document.sections)
@@ -270,10 +270,10 @@ function prepareDocument(source) {
   }
 }
 
-export function generateTasks({ document, subdimension, ...options }) {
+export function generateTasks({ document, aspect, ...options }) {
   return planFor(
     prepareDocument(document),
-    DIMENSIONS.find((d) => d.id === subdimension),
+    DIMENSIONS.find((d) => d.id === aspect),
     options,
   )
 }
@@ -287,24 +287,24 @@ function planFor(input, scope, { regulations, terminology }) {
         regulations.regime !== "EASA" ||
         !regulations.referenceIndex?.documents))
   )
-    throw new TypeError("Ungültige Prüfgrundlage oder Unterdimension")
+    throw new TypeError("Ungültige Prüfgrundlage oder ungültiger Prüfaspekt")
 
-  const { dimension, id: subdimension } = scope
+  const { dimension, id: aspect } = scope
   const plan = {
     documentId: input.document.id,
     dimension,
-    subdimension,
+    aspect,
     sections: input.sections.slice(),
-    rules: rulesFor(subdimension),
+    rules: rulesFor(aspect),
     tasks: [],
   }
-  plan.tasks = modules[subdimension]?.tasks(input, plan, terminology, regulations) ?? []
+  plan.tasks = modules[aspect]?.tasks(input, plan, terminology, regulations) ?? []
   return plan
 }
 
 export function evaluateResponses({ plan, responses }) {
   if (!Array.isArray(responses)) throw new TypeError("Antwortliste erwartet")
-  const { tasks, dimension, subdimension } = plan
+  const { tasks, dimension, aspect } = plan
   const gapDetails = []
   const pending = indexById(tasks)
   const checked = new Set()
@@ -370,7 +370,7 @@ export function evaluateResponses({ plan, responses }) {
     if (task.mode) return comparisonResult(task, response)
     if (!["clear", "finding", "open"].includes(verdict))
       throw new Error("Unbekannte, doppelte oder ungültige Antwort")
-    const evidence = validatedEvidence(task, response, subdimension)
+    const evidence = validatedEvidence(task, response, aspect)
     if (verdict === "open") return
     if (verdict === "finding") findings.push(responseFinding(task, evidence, dimension))
     checked.add(taskId)
@@ -379,10 +379,10 @@ export function evaluateResponses({ plan, responses }) {
   for (const value of responses) recordResponse(normalizeResponse(value))
   return responseReport(plan, checked, findings, gapDetails)
 }
-function validatedEvidence(task, response, subdimension) {
+function validatedEvidence(task, response, aspect) {
   const { verdict } = response
   const evidence = task.rule === "C04" ? linkEvidence(task, response) : response.evidence
-  if (task.sources && (subdimension === "gaps" || verdict === "finding" || evidence !== undefined)) {
+  if (task.sources && (aspect === "gaps" || verdict === "finding" || evidence !== undefined)) {
     if (
       typeof evidence?.conclusion !== "string" ||
       outcomes(task)[evidence.conclusion] !== verdict ||
@@ -426,7 +426,7 @@ function responseFinding(task, evidence, dimension) {
   }
 }
 function responseReport(plan, checked, findings, gapDetails) {
-  const { documentId, dimension, subdimension, sections, rules: planRules, tasks } = plan
+  const { documentId, dimension, aspect, sections, rules: planRules, tasks } = plan
   const summarize = (selected) => coverage(sections, selected, (id) => !checked.has(id))
   const byRule = Object.fromEntries(
     planRules.map((rule) => [
@@ -440,13 +440,13 @@ function responseReport(plan, checked, findings, gapDetails) {
   const report = {
     documentId,
     dimension,
-    subdimension,
+    aspect,
     rules: planRules,
     coverage: summarize(tasks),
     findings,
     byRule,
   }
-  if (["gaps", "discontinuities", "language", "format"].includes(subdimension)) {
+  if (["gaps", "discontinuities", "language", "format"].includes(aspect)) {
     const rows = gapDetails
     const counts = (list) =>
       Object.fromEntries(
@@ -464,7 +464,7 @@ function responseReport(plan, checked, findings, gapDetails) {
     for (const row of rows) byRule[row.rule].resultCounts[row.resultClass]++
     return summarizeResults(report)
   }
-  if (subdimension === "missingLinks" && gapDetails.length) report.details = gapDetails
+  if (aspect === "missingLinks" && gapDetails.length) report.details = gapDetails
   return report
 }
 
@@ -589,7 +589,7 @@ export function modelJob(job, quantity) {
 export function jobResult({ job, quantity, localTask }, reply) {
   return modelResult(
     {
-      subdimension: ruleSubdimension(job.rule),
+      aspect: ruleAspect(job.rule),
       rules: [job.rule],
       ...(quantity && { quantities: { [job.id]: quantity } }),
     },
@@ -871,7 +871,7 @@ export function prepareChecks(doc, includeModel = false, { disabled = new Set(),
         ...(direct && result && { checkedAt: result.checkedAt }),
         ...(task.term && { term: task.term }),
         doc: doc.id,
-        scope: plan.subdimension,
+        scope: plan.aspect,
         pending,
       })
     }
