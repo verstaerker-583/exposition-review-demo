@@ -740,7 +740,7 @@ export function check({
         }, 1500)
       })
       action.setAttribute("aria-live", "polite")
-      action.className = jobs.length ? "run paid" : "run"
+      action.className = "run"
       summary.append(action)
     }
     root.append(summary)

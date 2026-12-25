@@ -27,8 +27,6 @@ function mermaid() {
       themeVariables: {
         fontFamily: "Arial, sans-serif",
         fontSize: "15px",
-        lineColor: "#475e6e",
-        edgeLabelBackground: "#ffffff",
       },
     })
     return api
@@ -96,14 +94,7 @@ function mermaidSource(chart) {
     const label = e.label ? '|"' + escapeLabel(e.label) + '"|' : ""
     lines.push(ids.get(e.from) + " " + arrow + label + " " + ids.get(e.to))
   }
-  return [
-    ...lines,
-    "classDef decision fill:#fff3ce,stroke:#94620c,color:#402d0e",
-    "classDef documents fill:#eaf3ff,stroke:#52749a,color:#16385a",
-    "classDef junction fill:#2b485b,stroke:#2b485b",
-    "classDef start,terminal,connector fill:#154762,stroke:#154762,color:#fff",
-    "classDef subroutine,process fill:#e0f6f0,stroke:#247465,color:#0a413b",
-  ].join("\n")
+  return lines.join("\n")
 }
 
 let serial = 0
@@ -149,6 +140,9 @@ async function draw(figure, chart, steps, noteId) {
   if (!figure.isConnected) return
   const image = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement
   if (image.localName !== "svg" || image.querySelector("script,foreignObject,a")) throw Error("SVG")
+  // Mermaid sets an inline !important fill on filled circles.
+  for (const path of image.querySelectorAll(".junction path, .connector path"))
+    path.style.removeProperty("fill")
   steps.before(image)
   try {
     linkNotes(image, chart, noteId)
