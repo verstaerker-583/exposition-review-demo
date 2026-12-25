@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 18,
+    version: 25,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -26,6 +26,39 @@ function linkPrompt(target) {
     "clear/compatible bei passendem Beleg. finding/incompatible nur bei eindeutig fehlender oder abweichender Information im vollständigen Ziel. Bei unklarem Bezug oder unvollständiger Grundlage open/uncertain. Für finding wähle in quotes genau zwei Abschnittsnummern als ganze Zahlen aus den eckigen Klammern, zuerst aus sources[0], dann aus sources[1]. Bei clear und open immer []. Keine Zitate abschreiben. Ziel ist " +
     target.section +
     "."
+  )
+}
+
+// A record may be filed under a broader class. Nearby prose identifies the
+// record, but only the destination can establish the applicable retention rule.
+function recordScope(source, lines) {
+  const preceding = lines.filter((p) => p.section === source.section)
+  const position = preceding.indexOf(source)
+  const context = preceding
+    .slice(Math.max(0, position - 4), Math.max(0, position))
+    .map((p) => p.text)
+    .join(" ")
+  const form = source.text.match(/\b(?:[A-Z]{2,8}[- ])?Form(?:blatt)?[- ]+\d+[a-z]?\b/u)?.[0]
+  const normalize = (text) => text.replace(/[- ]+/gu, " ").toLowerCase()
+  const labels = form
+    ? lines
+        .filter(
+          (p) =>
+            p.text.length <= 180 &&
+            p.text.split("|").some((cell) => normalize(cell.trim()) === normalize(form)) &&
+            p.text.includes("|"),
+        )
+        .slice(0, 2)
+        .map((p) => p.section + " " + p.text)
+    : []
+  return (
+    " Prüfe die Aufbewahrung in zwei Schritten. Was dokumentiert die Unterlage laut Quelle? Welche Tabellenzeile umfasst diesen Nachweis nach Zweck und Geltungsbereich? Ein passender Sammelbegriff genügt auch ohne Formularnummer. Beachte Einschränkungen der Zeile und den Bezug zum Herkunftskapitel einschließlich seiner Unterpunkte. Ein Rückverweis allein genügt nicht. Bei plausibler, aber unbelegter Zuordnung open. Bei eindeutig anderem Geltungsbereich ohne passende Zeile finding. Begründe knapp in höchstens zwei Sätzen." +
+    (labels.length
+      ? " Formularzeilen aus dem Handbuch zur Identifikation: " + labels.join(" / ") + "."
+      : "") +
+    (context && context.length <= 900
+      ? " Vorheriger Quelltext nur zur Einordnung der Unterlage: „" + context + "“."
+      : "")
   )
 }
 
@@ -574,7 +607,9 @@ export function linkTasks({ document, lines, normalized }) {
   }
   function content(source, id, section, suffix) {
     const original = target(id)
-    const dest = selectContext(original, 6000)
+    const records =
+      original.text.includes("|") && /aufbewahrung|archivierung|retention/iu.test(original.title)
+    const dest = selectContext(original, 6000, records ? 8000 : 6000)
     const task = {
       id: key + "C04" + suffix,
       rule: "C04",
@@ -592,7 +627,10 @@ export function linkTasks({ document, lines, normalized }) {
         const order = sequenceClaim(task)
         if (order) task.order = order
       }
-    } else checkText(task, source, id, dest)
+    } else {
+      checkText(task, source, id, dest)
+      if (records && !task.verdict && !dest.incomplete) task.prompt += recordScope(source, lines)
+    }
     if (!task.graph) task.prompt = linkPrompt(dest) + task.prompt
     tasks.push(task)
   }
