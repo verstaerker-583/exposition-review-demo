@@ -442,9 +442,11 @@ main a[href] {
   white-space: nowrap;
   margin-left: 8px;
 }
+:is(.protocol, .comparison) table {
+  white-space: normal;
+}
 .protocol table {
   table-layout: fixed;
-  white-space: normal;
 }
 .protocol th:first-child {
   width: 32%;
@@ -455,27 +457,52 @@ main a[href] {
 .protocol th:nth-child(3) {
   width: 26%;
 }
+.comparison .selectedEdition {
+  color: var(--ink);
+  font-weight: 700;
+}
 @media (max-width: 850px) {
-  .protocol :is(table, tbody) {
+  :is(.protocol, .comparison) :is(table, tbody) {
     display: block;
   }
-  .protocol thead {
+  :is(.protocol, .comparison) thead {
     display: none;
   }
-  .protocol tr {
+  :is(.protocol, .comparison) tr {
     display: grid;
-    grid-template-columns: 1fr auto;
-    border-bottom: 1px solid var(--line);
+    gap: 12px;
     padding: 12px;
-    gap: 10px;
+    border-bottom: 1px solid var(--line);
   }
-  .protocol td {
+  :is(.protocol, .comparison) td {
     min-width: 0;
-    border: 0;
     padding: 0;
+    border: 0;
+  }
+  :is(.protocol, .comparison) td:first-child {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  :is(.protocol, .comparison) td:nth-child(2) {
+    font-weight: 650;
+  }
+  .protocol tr {
+    grid-template-columns: 1fr auto;
   }
   .protocol td:nth-child(n + 3) {
     grid-column: 1/-1;
+  }
+  .comparison td:nth-child(n + 3) {
+    display: flex;
+    justify-content: space-between;
+  }
+  .comparison td:nth-child(n + 3)::before {
+    content: attr(data-label);
+  }
+  .comparison td a {
+    flex: 1;
+    text-align: right;
+    padding-inline: 8px;
   }
 }
 
@@ -660,50 +687,6 @@ main a[href] {
 }
 .manual figcaption {
   font-weight: 600;
-}
-.comparison .selectedEdition {
-  color: var(--ink);
-  font-weight: 700;
-}
-.comparison table {
-  white-space: normal;
-}
-@media (max-width: 850px) {
-  .comparison :is(table, tbody) {
-    display: block;
-  }
-  .comparison thead {
-    display: none;
-  }
-  .comparison tr {
-    display: block;
-    padding: 14px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .comparison td {
-    display: block;
-    padding: 6px 0;
-    border: none;
-  }
-  .comparison td:first-child {
-    font-size: 14px;
-    color: var(--muted);
-  }
-  .comparison td:nth-child(2) {
-    font-weight: 650;
-  }
-  .comparison td:nth-child(n + 3) {
-    display: flex;
-    justify-content: space-between;
-  }
-  .comparison td:nth-child(n + 3)::before {
-    content: attr(data-label);
-  }
-  .comparison td a {
-    flex: 1;
-    text-align: right;
-    padding-inline: 8px;
-  }
 }
 .manual article sup {
   line-height: 0;
