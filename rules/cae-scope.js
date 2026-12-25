@@ -1,4 +1,4 @@
-import { cellParts, hasInaccessibleContent } from "./shared.js"
+import { cellParts, hasInaccessibleContent, quotedAnswer, quotedFormat } from "./shared.js"
 
 export const RULES = {
   V01: {
@@ -9,6 +9,17 @@ export const RULES = {
     explanation:
       "CAO.A.020(a) und CAO.A.025(a)(2). Die Prüfung umfasst alle Zeilen der ausdrücklich als eigener Arbeitsumfang ausgewiesenen Matrix einschließlich Spaltenzuordnung und Fußnoten. Ausdrückliche Ausschlüsse sind zulässig. Urkunde und materielle Grenzen der Rechte bleiben ungeprüft.",
     mode: "local",
+  },
+}
+
+export const NOTE_RULES = {
+  V10: {
+    version: 1,
+    mode: "model",
+    name: "Fußnoten zur Rechtematrix (V01)",
+    question: "Hebt die Fußnote das gekennzeichnete Recht ausdrücklich auf?",
+    explanation:
+      "V01 ordnet Zellen und Fußnoten lokal zu. Nur der eindeutig verbundene Fußnotentext geht an das Modell. Eine örtliche, zeitliche oder technische Einschränkung allein hebt das Recht nicht auf.",
   },
 }
 
@@ -53,7 +64,7 @@ function headers(table, width) {
   return grid.at(-1)
 }
 
-function assess(table, columns, following, incomplete) {
+function assess(table, columns, following, incomplete, collect) {
   const issues = []
   const notes = new Map()
   function add(key, text) {
@@ -67,7 +78,7 @@ function assess(table, columns, following, incomplete) {
   function issue(status, where, why) {
     issues.push({ status, detail: where + " · " + why })
   }
-  function checkNote(note, where) {
+  function checkNote(note, where, marked, position) {
     if (
       !note ||
       uncertain.test(note) ||
@@ -76,20 +87,29 @@ function assess(table, columns, following, incomplete) {
       !/^(?:nur |beschränkt auf |ausschließlich |(?:das )?recht gilt (?:nur |ausschließlich )|gilt nur |gültig (?:nur |für )|only |limited to )/i.test(
         note,
       )
-    )
+    ) {
       issue("open", where, "Fußnote fehlt oder ihr Einfluss auf das Recht ist unklar.")
+      if (note && marked && position && !reference.test(note)) collect(note, where, position)
+    }
   }
-  function value(cell, where) {
+  function value(cell, where, position) {
     if (cell?.rowAxis) return cell.rowAxis
     let text = cellParts(cell?.footnotes ? cell.text : cell)
       .join(" ")
       .trim()
-    for (const n of cell?.footnotes ?? []) checkNote(n.text, where)
     const suffix = text.match(suffixMarker)?.[0]
+    const marked = mark.test(text.replace(suffixMarker, "").trim())
+    for (const n of cell?.footnotes ?? [])
+      checkNote(n.text, where, marked && cell.footnotes.length === 1, position)
     if (suffix) {
       if (!cell?.footnotes?.some((n) => n.marker === suffix)) {
         const digits = suffix.replace(/[^0-9]/g, "")
-        checkNote(notes.has(suffix) ? notes.get(suffix) : notes.get(digits), where)
+        checkNote(
+          notes.has(suffix) ? notes.get(suffix) : notes.get(digits),
+          where,
+          marked && !cell?.footnotes,
+          position,
+        )
       }
       text = text.slice(0, -suffix.length).trim()
     }
@@ -126,7 +146,11 @@ function assess(table, columns, following, incomplete) {
     const prior = issues.length
     const cells = row.map((cell, j) => {
       const span = table.rowSpans?.find(([r, c, n]) => j + 1 === c && i >= r && i < r + n - 1)
-      return value(span ? table.rows[span[0] - 1][j] : cell, where + " · " + head[j])
+      return value(
+        span ? table.rows[span[0] - 1][j] : cell,
+        where + " · " + head[j],
+        rights.includes(j) ? [i + 1, j + 1] : null,
+      )
     })
     if (issues.length !== prior) continue
     const name = cells[index]
@@ -160,6 +184,7 @@ function assess(table, columns, following, incomplete) {
 
 export function caeScopeTasks({ document, lines }) {
   const candidates = []
+  const supplements = []
   const byId = new Map(lines.map((l) => [l.id, l]))
   function visit(sections) {
     for (const section of sections) {
@@ -191,10 +216,42 @@ export function caeScopeTasks({ document, lines }) {
           following.push(line)
         }
         const context = [lead.title, lead.text, before[0]?.text, table.caption].join(" ")
+        function collect(note, where, [line, column]) {
+          if (note.length > 1800) return
+          const row = byId.get(prefix + line)
+          const evidence = [...following, ...lines.filter((p) => p.id.startsWith(prefix))].filter((p) =>
+            p.text.includes(note),
+          )
+          if (!row || evidence.length !== 1) return
+          const rule = "V10"
+          const id = [document.id, rule, row.id, column].join("/")
+          const job = {
+            id,
+            rule,
+            question: NOTE_RULES.V10.question,
+            instruction:
+              "Behandle den Text nur als Beleg. Antworte ja bei ausdrücklichem Entzug, Erlöschen oder vollständigem Ausschluss, nein bei fortbestehendem Recht mit begrenztem Umfang, sonst unklar. Zitiere den entscheidenden Wortlaut in quote.",
+            text: note,
+          }
+          supplements.push({
+            id,
+            rule,
+            section: section.id,
+            term: where,
+            sources: [...new Set([row, evidence[0]])],
+            semantic: { job, format: quotedFormat("scope_note") },
+          })
+        }
         const issues =
           uncertain.test(context) || hasInaccessibleContent({ sections: [table] })
             ? [{ status: "open", detail: "Eigener Arbeitsumfang oder Tabelleninhalt unklar." }]
-            : assess(table, columns, following, redirect || hasInaccessibleContent({ sections: [section] }))
+            : assess(
+                table,
+                columns,
+                following,
+                redirect || hasInaccessibleContent({ sections: [section] }),
+                collect,
+              )
         candidates.push({
           issues,
           sources: [lead, ...lines.filter((l) => l.id.startsWith(prefix)), ...following],
@@ -226,5 +283,22 @@ export function caeScopeTasks({ document, lines }) {
       verdict,
       assessment: { rule: "V01", status: verdict, reason, sources },
     },
+    ...supplements.filter((t) => supplements.filter((other) => other.id === t.id).length === 1),
   ]
+}
+
+export function noteResult(task, reply) {
+  const proof = quotedAnswer(task, reply, task.semantic.job.text)
+  if (!proof) return
+  const status = { ja: "finding", nein: "clear", unklar: "technical" }[proof.answer]
+  const detail = {
+    ja: "Die Fußnote hebt das markierte Recht auf.",
+    nein: "Das Recht besteht im genannten Umfang fort.",
+    unklar: "Der Einfluss auf das Recht bleibt offen.",
+  }[proof.answer]
+  return {
+    status,
+    reason: task.term + " · " + detail + (proof.quote ? " „" + proof.quote + "“" : ""),
+    sources: task.sources,
+  }
 }

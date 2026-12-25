@@ -43,7 +43,7 @@ import {
   abbreviationResult,
 } from "./rules/language.js"
 import { RULES as FORMAT, formatTasks } from "./rules/format.js"
-import { RULES as CAE_SCOPE, caeScopeTasks } from "./rules/cae-scope.js"
+import { RULES as CAE_SCOPE, NOTE_RULES, caeScopeTasks, noteResult } from "./rules/cae-scope.js"
 import { RULES as PERSONNEL, personnelTasks } from "./rules/personnel.js"
 import { RULES as MANAGEMENT, managementTasks } from "./rules/management.js"
 import { RULES as SEMANTIC, semanticTasks, evidenceResult } from "./rules/semantic.js"
@@ -109,7 +109,16 @@ const modules = {
     tasks: (input, plan, terminology, regulations) => reportingTasks(input, regulations),
   },
   completeness: {
-    rules: { ...CAE_SCOPE, ...PERSONNEL, ...MANAGEMENT, ...FACILITIES, ...SEMANTIC, ...REQUIRED, ...OBJECTS },
+    rules: {
+      ...CAE_SCOPE,
+      ...PERSONNEL,
+      ...MANAGEMENT,
+      ...FACILITIES,
+      ...SEMANTIC,
+      ...REQUIRED,
+      ...OBJECTS,
+      ...NOTE_RULES,
+    },
     tasks: (input) => [
       ...caeScopeTasks(input),
       ...personnelTasks(input),
@@ -685,15 +694,17 @@ function readAnswer(task, reply) {
 export function modelResult(plan, task, reply) {
   if (task.semantic && !reply.error) {
     const detail =
-      task.rule === "V04"
-        ? facilityResult(task, reply)
-        : task.rule === "K02"
-          ? reportingResult(task, reply)
-          : task.rule === "K03"
-            ? arcResult(task, reply)
-            : REQUIRED[task.rule] || STATEMENTS[task.rule]
-              ? requirementResult(task, reply)
-              : evidenceResult(task, reply)
+      task.rule === "V10"
+        ? noteResult(task, reply)
+        : task.rule === "V04"
+          ? facilityResult(task, reply)
+          : task.rule === "K02"
+            ? reportingResult(task, reply)
+            : task.rule === "K03"
+              ? arcResult(task, reply)
+              : task.semantic.job.requirement && task.semantic.job.basis
+                ? requirementResult(task, reply)
+                : evidenceResult(task, reply)
     if (detail) {
       const [first, ...rest] = detail.sources
       return {
