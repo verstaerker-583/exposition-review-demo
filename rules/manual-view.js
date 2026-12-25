@@ -1,3 +1,20 @@
+import { expandDocument, inventory, passages, passageIndex } from "./shared.js"
+import { normalizationProtocol } from "./normalize.js"
+
+export function prepareManual(source, options) {
+  const document = expandDocument(source)
+  const sections = inventory(document.sections)
+  const lines = passages(document.sections)
+  return {
+    source,
+    document,
+    sections,
+    lines,
+    index: passageIndex(lines),
+    normalized: normalizationProtocol(lines, options),
+  }
+}
+
 // Search cues only. Preserve the wording, including negations and competing statements.
 export const cues = {
   action:
@@ -9,31 +26,17 @@ export const cues = {
     /\b(?:LBA|Luftfahrt-Bundesamt|CAO|Betriebsleiter|Leiter Instandhaltung|zuständige[nr]? Behörde|ARS)\b/giu,
 }
 
-// One index per run. Rules and the read-only view share the original passage objects.
-export function passageIndex(lines) {
-  let byId, bySection
-  return {
-    get byId() {
-      return (byId ??= new Map(lines.map((line) => [line.id, line])))
-    },
-    get bySection() {
-      return (bySection ??= Map.groupBy(lines, (line) => line.section))
-    },
-  }
-}
-
 export function passageView(
-  { document, lines, sections, normalized },
+  { document, lines, sections, normalized, index },
   { cues: patterns, references, changeNotice, arcDispatch, linkedRow },
 ) {
   const numeric = sections.some((id) => /^\d+\.\d+/.test(id))
-  let index
+  const entries = new WeakMap()
   class Passage {
     documentId = document.id
     #links
     #row
     #mentions
-    #values
     constructor(source) {
       this.source = source
     }
@@ -44,7 +47,10 @@ export function passageView(
       return (this.#row ??= linkedRow?.(this.source, lines) ?? null)
     }
     get quantities() {
-      return (this.#values ??= normalized(this.source))
+      return normalized(this.source)
+    }
+    get durations() {
+      return normalized.durations(this.source)
     }
     get changeNotice() {
       return changeNotice(this.source)
@@ -60,20 +66,22 @@ export function passageView(
         .sort((a, b) => a.index - b.index))
     }
   }
-  function entries() {
-    return (index ??= new Map(lines.map((line) => [line.id, new Passage(line)])))
+  function entry(line) {
+    return entries.getOrInsertComputed(line, (source) => new Passage(source))
   }
   return {
     documentId: document.id,
     get(id) {
-      return entries().get(id)
+      const line = index.byId.get(id)
+      return line && entry(line)
     },
     find(predicate, section) {
-      return entries()
+      return index.byId
         .values()
         .filter(
-          ({ source }) => !section || source.section === section || source.section.startsWith(section + "."),
+          (source) => !section || source.section === section || source.section.startsWith(section + "."),
         )
+        .map(entry)
         .filter(predicate)
         .toArray()
     },

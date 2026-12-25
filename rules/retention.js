@@ -1,4 +1,4 @@
-import { quantity } from "./normalize.js"
+import { durations, normalizationProtocol } from "./normalize.js"
 
 export const RULES = {
   K01: {
@@ -11,40 +11,6 @@ export const RULES = {
   },
 }
 
-const english = [
-  "zero",
-  "one",
-  "two",
-  "three",
-  "four",
-  "five",
-  "six",
-  "seven",
-  "eight",
-  "nine",
-  "ten",
-  "eleven",
-  "twelve",
-]
-export function durations(text) {
-  const hits = []
-  for (const m of text.matchAll(
-    /(?<![\p{L}\d.,-])(\d+|\p{L}+)(?:\s*\((\d+)\))?\s*(Jahr(?:e[n]?)?|Monat(?:e[n]?)?|years?|months?)\b/giu,
-  )) {
-    const word = english.indexOf(m[1].toLowerCase())
-    const n = word < 0 ? m[1] : String(word)
-    const unit = /^year/i.test(m[3]) ? "Jahr" : /^month/i.test(m[3]) ? "Monat" : m[3]
-    const q = quantity(n, unit)
-    if (q)
-      hits.push({
-        months: q.value / 1000,
-        before: text.slice(0, m.index),
-        raw: m[0],
-        conflict: m[2] !== undefined && quantity(m[2], unit)?.value !== q.value,
-      })
-  }
-  return hits
-}
 const issueDate =
   /(?:ab|nach|seit) (?:dem Datum )?(?:der )?(?:Erteilung|Ausstellung)|(?:from|after|following) (?:the )?(?:date of )?(?:issue|issuance)\b/i
 const transferDate =
@@ -198,14 +164,14 @@ export function compareRetention(
   if (amount.months > spec.months && !spec.minimum) return "open"
   return "clear"
 }
-export function retentionTasks({ document, lines }, basis = civil) {
+export function retentionTasks({ document, lines, normalized = normalizationProtocol() }, basis = civil) {
   if (!basis) throw new Error("Prüfgrundlage für Aufbewahrungsfristen fehlt")
   const tasks = []
   for (const line of lines) {
     const text = line.text
     if (
       /(?:valid for|gültig für)\s+(?:\d+|\p{L}+)\s+(?:years?|Jahre?|months?|Monate?)/iu.test(text) &&
-      durations(text).length === 1
+      normalized.durations(line).length === 1
     )
       continue
     if (
@@ -218,7 +184,7 @@ export function retentionTasks({ document, lines }, basis = civil) {
       const topic = topics[spec.id]
       return topic.subject.test(text) && (!topic.applies || topic.applies(text, spec))
     })
-    const amounts = durations(text)
+    const amounts = normalized.durations(line)
     if (!amounts.length || !matches.length) continue
     for (const spec of matches) {
       const status =

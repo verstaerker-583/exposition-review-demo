@@ -1,12 +1,10 @@
 import { createCaeView } from "./rules/cae-view.js"
-import { normalizationProtocol } from "./rules/normalize.js"
+import { prepareManual } from "./rules/manual-view.js"
 import {
   expandDocument,
   hasInaccessibleContent,
-  inventory,
   normalizeResponse,
   decodeReply,
-  passages,
   classify,
   emptyResults,
   summarizeResults,
@@ -279,19 +277,11 @@ export function responseFormat(task) {
 function prepareDocument(source) {
   if (!source?.id || !source.sections?.length)
     throw new TypeError("Ungültige Prüfgrundlage oder ungültiger Prüfaspekt")
-  const document = expandDocument(source)
-  const sections = inventory(document.sections)
-  const lines = passages(document.sections)
+  const input = prepareManual(source)
+  const { sections, document } = input
   if (new Set(sections).size !== sections.length || sections.some((id) => !id))
     throw new Error("Abschnittskennungen fehlen oder sind mehrdeutig")
-  const input = {
-    source,
-    document,
-    sections,
-    lines,
-    normalized: normalizationProtocol(lines),
-    inaccessible: hasInaccessibleContent(document),
-  }
+  input.inaccessible = hasInaccessibleContent(document)
   input.view = createCaeView(input)
   return input
 }

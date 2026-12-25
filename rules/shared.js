@@ -402,11 +402,9 @@ export function selectContext(section, limit, fullLimit = limit) {
   return { ...section, text: section.text.slice(0, limit), incomplete: true }
 }
 
-const evidenceIndex = new WeakMap()
-function indexEvidence(lines) {
-  if (evidenceIndex.has(lines)) return evidenceIndex.get(lines)
-  const encoder = new TextEncoder()
-  const entries = lines.map((line) => ({
+const encoder = new TextEncoder()
+function evidenceRecord(line) {
+  return {
     line,
     size: encoder.encode(JSON.stringify(line)).length + 1,
     text: line.text.toLowerCase(),
@@ -415,9 +413,28 @@ function indexEvidence(lines) {
       .replaceAll(" ", "")
       .toLowerCase(),
     links: line.text.match(/\b(?:[A-Z]|\d+)\.\d+(?:\.\d+)*(?:\.[a-z])?\b/g) ?? [],
-  }))
-  evidenceIndex.set(lines, entries)
-  return entries
+  }
+}
+
+// One index per run. Rules and the read-only view share the original passage objects.
+export function passageIndex(lines) {
+  let byId, bySection
+  const selections = new WeakMap()
+  const records = new WeakMap()
+  return {
+    // A rule may prepend chart evidence. Reuse text analysis while keeping each ordering intact.
+    evidence(selection = lines) {
+      return selections.getOrInsertComputed(selection, (rows) =>
+        rows.map((line) => records.getOrInsertComputed(line, evidenceRecord)),
+      )
+    },
+    get byId() {
+      return (byId ??= new Map(lines.map((line) => [line.id, line])))
+    },
+    get bySection() {
+      return (bySection ??= Map.groupBy(lines, (line) => line.section))
+    },
+  }
 }
 
 // Rank explicit norm references and distinctive words across the whole manual.
@@ -476,8 +493,14 @@ function rankedEvidence(entries, chapters, related, requirement) {
 }
 
 // Chapter mappings guide the search. Only complete coverage can prove absence.
-export function selectEvidence({ lines, source }, chapters, related, requirement, limit = 11200) {
-  const entries = indexEvidence(lines)
+export function selectEvidence(
+  { lines, source, index = passageIndex(lines) },
+  chapters,
+  related,
+  requirement,
+  limit = 11200,
+) {
+  const entries = index.evidence(lines)
   const selected = new Set()
   let room = limit
   const ranked = requirement && entries.reduce((sum, e) => sum + e.size, 0) > limit

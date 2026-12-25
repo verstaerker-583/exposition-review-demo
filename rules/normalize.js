@@ -104,11 +104,59 @@ function scan({ text, id, location }) {
   return { id, location, amounts, limits }
 }
 
+const units = { day: "Tag", hour: "Stunde", week: "Woche", month: "Monat", year: "Jahr", minute: "Minute" }
+const numbers = "zero one two three four five six seven eight nine ten eleven twelve".split(" ")
+function timeNumber(raw) {
+  const i = numbers.indexOf(raw.toLowerCase())
+  return i < 0 ? raw : String(i)
+}
+function timeUnit(raw) {
+  return units[raw.toLowerCase().replace(/s$/, "")] ?? raw
+}
+
+// Retention also needs the trigger context and conflicting parenthetical figures.
+export function durations(text) {
+  const hits = []
+  for (const m of text.matchAll(
+    /(?<![\p{L}\d.,-])(\d+|\p{L}+)(?:\s*\((\d+)\))?\s*(Jahr(?:e[n]?)?|Monat(?:e[n]?)?|years?|months?)\b/giu,
+  )) {
+    const unit = timeUnit(m[3])
+    const q = quantity(timeNumber(m[1]), unit)
+    if (q)
+      hits.push({
+        months: q.value / 1000,
+        before: text.slice(0, m.index),
+        raw: m[0],
+        conflict: m[2] !== undefined && quantity(m[2], unit)?.value !== q.value,
+      })
+  }
+  return hits
+}
+
+function bilingualScan(source) {
+  const record = scan(source)
+  for (const m of source.text.matchAll(
+    /(?<![\p{L}\d.,-])(\d+|[a-z]+)\s+((?:day|hour|week|month|year|minute)s?)\b/giu,
+  )) {
+    const number = timeNumber(m[1])
+    if (!/^\d+$/.test(number)) continue
+    const amount = quantity(number, timeUnit(m[2]))
+    if (amount) record.amounts.push({ ...amount, number: m[1], unit: m[2], raw: m[0], index: m.index })
+  }
+  record.amounts.sort((a, b) => a.index - b.index)
+  return record
+}
+
 // Cache per source object, never on a document, exported plan or model payload.
-export function normalizationProtocol(lines = []) {
+export function normalizationProtocol(lines = [], { englishTime = false } = {}) {
   const records = new WeakMap()
-  const normalized = (source) => records.getOrInsertComputed(source, scan)
-  normalized.indicators = indicators(lines, normalized)
+  const periods = new WeakMap()
+  const parse = englishTime ? bilingualScan : scan
+  const normalized = (source) => records.getOrInsertComputed(source, parse)
+  normalized.durations = (source) => periods.getOrInsertComputed(source, (line) => durations(line.text))
+  let styles
+  Object.defineProperty(normalized, "indicators", { get: () => (styles ??= indicators(lines, normalized)) })
+
   return normalized
 }
 
