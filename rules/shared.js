@@ -433,8 +433,22 @@ function rankedEvidence(entries, chapters, related, requirement) {
   const norms = query.match(/\b[a-z]+\.a\.\d+\([a-z]\)/g) ?? []
   for (const { line, norm } of entries) if (norm && norms.includes(norm)) cited.add(line.section)
   const referenced = [...links]
+  const identifiers = requirement.text.toLowerCase().match(/\b\d+[a-z]\b/g) ?? []
+  const specific = new Set(
+    entries.filter(({ text }) => identifiers.some((id) => text.includes(id))).map(({ line }) => line.section),
+  )
+  const parents = new Set([...specific].map((s) => s.split(".").slice(0, -1).join(".")))
   const weights = entries.map(({ line, text }) => {
+    if (specific.has(line.section)) return identifiers.some((id) => text.includes(id)) ? 16 : 9
+    if (parents.has(line.section)) return 12
     if (cited.has(line.section)) return 11
+    if (
+      specific.size &&
+      !within(chapters, line.section) &&
+      !within(referenced, line.section) &&
+      !within(related, line.section)
+    )
+      return 0
 
     let score = within(chapters, line.section) ? 5 : within(related, line.section) ? 3 : 0
     if (within(referenced, line.section)) score += 2
@@ -450,7 +464,7 @@ function rankedEvidence(entries, chapters, related, requirement) {
     .filter(
       ({ entry: { text }, score }) =>
         score > 0 &&
-        !/^\[?(?:(?:amc|gm)\d* )?[a-z]+\.a\.\d+(?: *\([a-z0-9]+\))*\]?\s*[„“"][^“"]+[“"](?: *\([a-z]+\))?$/.test(
+        !/^(?:\[[^\]]+\]|(?:amc\d* )?[a-z]+\.a\.\d+(?: *\([a-z0-9]+\))*)[^„“"\n]{0,20}[„“"][^“"]+[“"](?: *\([a-z]+\))?$/.test(
           text,
         ),
     )

@@ -2,7 +2,7 @@ import { decodeReply, selectEvidence } from "./shared.js"
 
 export const RULES = {
   V07: {
-    version: 3,
+    version: 4,
     name: "Pflichtinhalt belegen",
     mode: "model",
     question: "Ist der geforderte Inhalt unter den genannten Voraussetzungen belegt?",
@@ -13,7 +13,7 @@ export const RULES = {
 
 export const STATEMENTS = {
   K05: {
-    version: 2,
+    version: 3,
     mode: "model",
     name: "Bedingungen und Rechtsfolgen",
     question:
@@ -22,7 +22,7 @@ export const STATEMENTS = {
       "Die Prüfung berücksichtigt Anwendungsbereich und Ausnahmen. Eine nicht erwähnte Voraussetzung allein belegt keinen Widerspruch.",
   },
   K07: {
-    version: 2,
+    version: 3,
     mode: "model",
     name: "Zuständigkeiten und Berechtigungen",
     question:
@@ -80,6 +80,25 @@ const objectFormat = responseFormat("assignment", {
 const statementInstruction =
   "Vergleiche nur ausdrückliche Festlegungen mit requirement.text. Berücksichtige Bedingungen, Ausnahmen und Alternativen. Schweigen, eine unvollständige Aufzählung oder ein fehlender Nachweis belegen keinen Widerspruch. Nenne in evidenceIds die IDs der konkreten Aussage. Entscheide conflict bei ausdrücklichem Widerspruch, consistent bei übereinstimmender Aussage, sonst uncertain."
 
+function comparisonInstructions(code, statement, complete) {
+  if (code === "V09") return []
+  if (code === "K09") return [statementInstruction]
+  if (statement)
+    return [
+      statementInstruction,
+      "Erste ID in evidenceIds ist die unmittelbar verglichene Angabe. Weitere IDs belegen den Kontext.",
+      code === "K07"
+        ? "Unterscheide Aufsicht bei der praktischen Prüfung, Anerkennung des Personals und bloße Begleitung. Wenn die einschlägige Rolle offen bleibt, zitiere die betreffende Tätigkeit und antworte uncertain."
+        : "Beginne etwa bei einem vorgeschriebenen Formular mit der Passage zum konkreten Vordruck. Prüfe, ob die Voraussetzung dasselbe Verfahren betrifft.",
+    ]
+  return [
+    "Prüfe nur requirement.text. Eine beschriebene Handlungsfolge ist ein Verfahren. Bei Alternativen genügt eine. Anweisungen zur Prüfung sind keine Handbuchpflichten. Nenne in evidenceIds die IDs zum Inhalt oder zur Lücke. Dieselbe ID ist für beide Teilfragen zulässig.",
+    complete
+      ? "Alle Passagen des vollständigen Nachweisbereichs liegen vor. Entscheide present, wenn der Inhalt beschrieben ist, missing, wenn er fehlt oder ausdrücklich ausgeschlossen wird. Bei fehlendem Inhalt die einschlägige Passage zitieren. Nur bei mehrdeutigem Inhalt uncertain."
+      : "Auszug. Nur belegte Inhalte mit present bewerten, sonst uncertain.",
+  ]
+}
+
 export function requirementTasks(input, code = "V07", items = catalog, pilot) {
   items = items.filter((item) => item.rule === code)
   const statement = STATEMENTS[code] ?? (pilot?.aspect === "definitions" ? pilot : undefined)
@@ -99,24 +118,12 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
         requirement.when === "always"
           ? "Die Pflicht gilt unbedingt. Setze applicable=yes und conditionId auf eine leere Zeichenfolge."
           : "Welche Passage belegt die Voraussetzung when? Übernimm ihre id in conditionId. Setze applicable=yes bei belegter Voraussetzung, no bei ausdrücklichem Ausschluss, sonst unknown mit leerer conditionId.",
-        ...(pilot ? [] : ["Ein Normverweis oder eine Überschrift allein genügt nicht als Beleg."]),
-        ...(schema === objectFormat
+        ...(pilot
           ? []
-          : statement
-            ? [
-                statementInstruction,
-                ...(pilot
-                  ? []
-                  : [
-                      "Belege die konkrete Regelung. Eine Liste von Berechtigten beantwortet keine Frage zur Aufsicht oder zum Verfahren.",
-                    ]),
-              ]
-            : [
-                "Prüfe nur requirement.text. Eine beschriebene Handlungsfolge ist ein Verfahren. Bei Alternativen genügt eine. Anweisungen zur Prüfung sind keine Handbuchpflichten. Nenne in evidenceIds die IDs zum Inhalt oder zur Lücke. Dieselbe ID ist für beide Teilfragen zulässig.",
-                complete
-                  ? "Alle Passagen des vollständigen Nachweisbereichs liegen vor. Entscheide present, wenn der Inhalt beschrieben ist, missing, wenn er fehlt oder ausdrücklich ausgeschlossen wird. Bei fehlendem Inhalt die einschlägige Passage zitieren. Nur bei mehrdeutigem Inhalt uncertain."
-                  : "Auszug. Nur belegte Inhalte mit present bewerten, sonst uncertain.",
-              ]),
+          : [
+              "Belege die Anwendbarkeit mit einer konkreten Handlung oder Festlegung im Text. Überschriften, Verzeichnisse und Normverweise allein genügen nicht. Keine Analogien zu anderen Vorgängen.",
+            ]),
+        ...comparisonInstructions(code, statement, complete),
       ].join(" "),
       complete,
       passages: sources.map(({ id: lineId, title, context, text }) => ({ id: lineId, title, context, text })),
@@ -133,6 +140,9 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
     ]
   })
 }
+
+const emptyField =
+  /^(?:[-–—]+|(?:left )?blank|no (?:entry|information|details|data)|not (?:provided|recorded|specified|listed|stated|entered|given)|unspecified|omitted|missing|vacant|tbd|tbc|offen|fehlt|unbesetzt|vakant|keine angabe|nicht (?:angegeben|benannt|eingetragen|festgelegt))\.?$/iu
 
 // Require a verbatim link within one sentence. Derive the verdict from the pairs.
 function objectProof(pairs, lines, content) {
@@ -152,7 +162,7 @@ function objectProof(pairs, lines, content) {
     objects.add(object)
   }
   if (content === "uncertain") return content
-  if (pairs.length) return pairs.some((p) => !p.value) ? "missing" : "present"
+  if (pairs.length) return pairs.some((p) => !p.value || emptyField.test(p.value)) ? "missing" : "present"
 }
 
 function readProof(task, reply) {
@@ -172,7 +182,10 @@ function readProof(task, reply) {
     return
   const ids = new Set(evidenceIds)
   if (conditionId) ids.add(conditionId)
-  const sources = task.sources.filter((p) => ids.has(p.id))
+  // Lead with the compared statement. Keep the condition as a separate supporting passage.
+  const sources = STATEMENTS[task.rule]
+    ? [...ids].map((id) => task.sources.find((p) => p.id === id)).filter(Boolean)
+    : task.sources.filter((p) => ids.has(p.id))
   if (sources.length !== ids.size) return
   if (schema.properties.pairs) {
     const verdict = objectProof(value.pairs, sources, content)
