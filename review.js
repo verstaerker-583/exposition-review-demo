@@ -77,24 +77,35 @@ import { RULES as RETENTION, compileRetention, retentionTasks } from "./rules/re
 import { RULES as REPORTING, reportingTasks, reportingResult } from "./rules/reporting.js"
 import { RULES as ARC, arcTasks, arcResult } from "./rules/arc-extension.js"
 import { RULES as DEADLINES, deadlineTasks } from "./rules/arc-deadlines.js"
-import { RULES as REQUIRED, requirementTasks, requirementResult } from "./rules/required-content.js"
+import {
+  RULES as REQUIRED,
+  STATEMENTS,
+  requirementTasks,
+  requirementResult,
+} from "./rules/required-content.js"
 import { RULES as OBJECTS, assignmentTasks } from "./rules/object-assignment.js"
+import { RULES as OPERATING, operatingTasks, compileOperatingLimits } from "./rules/operating-limits.js"
 const modules = {
   conditions: {
-    rules: ARC,
+    rules: { ...ARC, K05: STATEMENTS.K05 },
     tasks: (input, plan, terminology, regulations) => arcTasks(input, regulations),
   },
   limits: {
-    rules: { ...RETENTION, ...DEADLINES },
+    rules: { ...RETENTION, ...DEADLINES, ...OPERATING },
     tasks(input, plan, terminology, regulations) {
       return [
         ...retentionTasks(input, regulations ? compileRetention(regulations, resolveMapping) : undefined),
         ...deadlineTasks(input, regulations),
+        ...(!regulations
+          ? operatingTasks(input)
+          : regulations.subject === "CAE" && regulations.regime === "EASA"
+            ? operatingTasks(input, compileOperatingLimits(regulations))
+            : []),
       ]
     },
   },
   roles: {
-    rules: REPORTING,
+    rules: { ...REPORTING, K07: STATEMENTS.K07 },
     tasks: (input, plan, terminology, regulations) => reportingTasks(input, regulations),
   },
   completeness: {
@@ -106,7 +117,6 @@ const modules = {
       ...facilityTasks(input),
       ...semanticTasks(input, "V05"),
       ...semanticTasks(input, "V06"),
-      ...requirementTasks(input),
       ...assignmentTasks(input),
     ],
   },
@@ -303,6 +313,9 @@ function planFor(input, scope, { regulations, terminology }) {
     tasks: [],
   }
   plan.tasks = modules[aspect]?.tasks(input, plan, terminology, regulations) ?? []
+  if (!regulations || (regulations.subject === "CAE" && regulations.regime === "EASA"))
+    for (const code of plan.rules)
+      if (REQUIRED[code] || STATEMENTS[code]) plan.tasks.push(...requirementTasks(input, code))
   return plan
 }
 
@@ -678,7 +691,7 @@ export function modelResult(plan, task, reply) {
           ? reportingResult(task, reply)
           : task.rule === "K03"
             ? arcResult(task, reply)
-            : task.rule === "V07"
+            : REQUIRED[task.rule] || STATEMENTS[task.rule]
               ? requirementResult(task, reply)
               : evidenceResult(task, reply)
     if (detail) {
