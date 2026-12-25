@@ -200,6 +200,15 @@ function readProof(task, reply) {
   return { ...value, sources }
 }
 
+function missingSupervision(task, content, sources) {
+  return (
+    task.rule === "K07" &&
+    task.term === "reviewSupervisor" &&
+    content !== "uncertain" &&
+    !/aufsicht|supervis|unter der (?:leitung|kontrolle)|oversee|oversight/iu.test(sources[0]?.text ?? "")
+  )
+}
+
 export function requirementResult(task, reply) {
   const proof = readProof(task, reply)
   if (!proof) return
@@ -216,12 +225,7 @@ export function requirementResult(task, reply) {
     return open("Anwendbarkeit nicht eindeutig belegt.")
   if (STATEMENTS[task.rule] && applicable === "no" && content === "conflict")
     return open("Anwendbarkeit und Widerspruch schließen sich in der Antwort gegenseitig aus.")
-  if (
-    task.rule === "K07" &&
-    task.term === "reviewSupervisor" &&
-    content !== "uncertain" &&
-    !/aufsicht|supervis|unter der (?:leitung|kontrolle)|oversee|oversight/iu.test(sources[0]?.text ?? "")
-  )
+  if (missingSupervision(task, content, sources))
     return open("Die angeführte Stelle belegt keine Prüfaufsicht.")
   if (applicable === "no") return { status: "clear", reason: "Nicht anwendbar · " + reason, sources }
   if (content === "uncertain") return open(reason)
