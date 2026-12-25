@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 21,
+    version: 22,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -256,6 +256,22 @@ function linkScope(source, dest, index, lines) {
   for (const group of text.matchAll(/[A-E0](?:\.\d+)+(?:\s*(?:,|und|bzw\.|oder)\s*[A-E0](?:\.\d+)+)+/gu)) {
     const ids = group[0].match(/[A-E0](?:\.\d+)+/gu)
     if (!ids.includes(id)) continue
+    const cell = text.slice(0, group.index).split("|").at(-1).trim()
+    if (text.includes("|") && / aus (?:Kapitel|Abschnitt)$/iu.test(cell) && / und /u.test(group[0])) {
+      const topic = cell.replace(/ aus (?:Kapitel|Abschnitt)$/iu, "")
+      const back = dest.text
+        .split("\n")
+        .find((line) => line.includes("Kapitel " + source.section + ".") && line.length < 400)
+      notes.push(
+        "Getrennte Tabellenverweise. Prüfe nur „" +
+          topic +
+          " aus " +
+          id +
+          "“. Die anderen Kapitel werden separat geprüft, ihre Nachweise dürfen hier fehlen. Vorgaben der Nachbarspalte gehören zur Quelle. Beschreibt das Ziel den eigenen Vorgang und wie er dokumentiert wird? Auch ein anders benanntes Formblatt kann der gesuchte Nachweis sein." +
+          (back ? " Rückverweis: „" + back + "“." : ""),
+      )
+      continue
+    }
     const headings = ids.filter((k) => index.has(k)).map((k) => k + " " + index.get(k).title)
     notes.push(
       "Mehrfachverweis: " +
@@ -361,7 +377,7 @@ export function linkJob(task) {
     const subject = source.text.match(
       /(\p{L}+(?: (?:zu|für) \p{L}+)?) (?:aus|gemäß) Kapitel [A-E][.\d]+ (?:und|oder) [A-E][.\d]+/u,
     )?.[1]
-    if (subject) {
+    if (subject && !source.text.includes("|")) {
       const back = target.text
         .split("\n")
         .find((line) => line.includes("Kapitel " + source.section + ".") && line.length < 400)
