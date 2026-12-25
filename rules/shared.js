@@ -353,3 +353,39 @@ export {
   summarizeResults,
   coverage,
 }
+
+export function quotedFormat(name) {
+  return {
+    type: "json_schema",
+    json_schema: {
+      name,
+      strict: true,
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["quote", "answer"],
+        properties: {
+          quote: { type: "string" },
+          answer: { type: "string", enum: ["ja", "nein", "unklar"] },
+        },
+      },
+    },
+  }
+}
+
+export function quotedAnswer(task, reply) {
+  if (reply.finish !== "stop" || reply.taskId !== task.id) return
+  let value
+  try {
+    value = normalizeResponse(JSON.parse(reply.content))
+  } catch {
+    return
+  }
+  if (!value || Object.keys(value).length !== 2 || typeof value.quote !== "string") return
+  const { answer } = value
+  if (!["ja", "nein", "unklar"].includes(answer)) return
+  const quote = value.quote.trim().replace(/[.;:]$/, "")
+  const text = task.sources[0].text
+  if ((quote && !text.includes(quote)) || (answer !== "unklar" && quote.length < 3)) return
+  return { quote, answer }
+}

@@ -1,4 +1,4 @@
-import { normalizeResponse } from "./shared.js"
+import { quotedFormat, quotedAnswer } from "./shared.js"
 
 export const RULES = {
   K03: {
@@ -146,22 +146,7 @@ export function arcTasks({ document, lines }, regulations) {
         context: line.context,
         text: line.text,
       }
-      const format = {
-        type: "json_schema",
-        json_schema: {
-          name: "arc",
-          strict: true,
-          schema: {
-            type: "object",
-            additionalProperties: false,
-            required: ["quote", "answer"],
-            properties: {
-              quote: { type: "string" },
-              answer: { type: "string", enum: ["ja", "nein", "unklar"] },
-            },
-          },
-        },
-      }
+      const format = quotedFormat("arc")
       tasks.push({
         id: taskId,
         rule: "K03",
@@ -176,20 +161,10 @@ export function arcTasks({ document, lines }, regulations) {
 }
 
 export function arcResult(task, reply) {
-  if (reply.finish !== "stop" || reply.taskId !== task.id) return
-  let value
-  try {
-    value = normalizeResponse(JSON.parse(reply.content))
-  } catch {
-    return
-  }
-  if (!value || Object.keys(value).length !== 2 || typeof value.quote !== "string") return
+  const value = quotedAnswer(task, reply)
+  if (!value) return
+  const { answer, quote } = value
   const condition = conditions.find((c) => c.term === task.term)
-  const { answer } = value
-  if (!["ja", "nein", "unklar"].includes(answer)) return
-  const quote = value.quote.trim().replace(/[.;:]$/, "")
-  const text = task.sources[0].text
-  if ((quote && !text.includes(quote)) || (answer !== "unklar" && quote.length < 3)) return
   const status = answer === "unklar" ? "technical" : answer === "ja" ? "finding" : "clear"
   const reason =
     "ML.A.902(b) · " +

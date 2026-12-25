@@ -70,7 +70,7 @@ const DIMENSIONS = [
 }))
 
 import { RULES as RETENTION, compileRetention, retentionTasks } from "./rules/retention.js"
-import { RULES as REPORTING, reportingTasks } from "./rules/reporting.js"
+import { RULES as REPORTING, reportingTasks, reportingResult } from "./rules/reporting.js"
 import { RULES as ARC, arcTasks, arcResult } from "./rules/arc-extension.js"
 import { RULES as DEADLINES, deadlineTasks } from "./rules/arc-deadlines.js"
 const modules = {
@@ -650,7 +650,12 @@ function readAnswer(task, reply) {
 
 export function modelResult(plan, task, reply) {
   if (task.semantic && !reply.error) {
-    const detail = task.rule === "K03" ? arcResult(task, reply) : evidenceResult(task, reply)
+    const detail =
+      task.rule === "K02"
+        ? reportingResult(task, reply)
+        : task.rule === "K03"
+          ? arcResult(task, reply)
+          : evidenceResult(task, reply)
     if (detail) {
       const [first, ...rest] = detail.sources
       return {

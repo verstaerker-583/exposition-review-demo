@@ -75,7 +75,7 @@ nav a {
 }
 nav a[aria-current],
 nav a:hover {
-  border-color: var(--green);
+  border-color: light-dark(var(--green), #73df98);
 }
 main {
   padding: 24px 0;
@@ -264,12 +264,20 @@ td a {
 .original td {
   padding: 5px;
 }
-.checks dialog {
+.confirm {
+  width: min(28rem, 94vw);
+}
+.confirm button + button {
+  margin-left: 8px;
+  background: #ad2424;
+  color: white;
+}
+dialog {
   border: 0;
   border-radius: 4px;
   padding: 24px;
 }
-.checks dialog::backdrop {
+dialog::backdrop {
   background: #0006;
 }
 .checks dialog button {
@@ -297,12 +305,26 @@ textarea {
   header .wrap {
     gap: 0;
   }
+  .identity {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 4px;
+    width: 100%;
+    padding-block: 6px;
+  }
+  #reset {
+    grid-area: 1 / 2 / 3;
+  }
   .brand {
-    font-size: 17px;
+    font-size: clamp(15px, 4.4vw, 17px);
+    gap: 5px;
   }
   header img {
-    width: 40px;
-    height: 40px;
+    width: 24px;
+    height: 24px;
+  }
+  .identity:has(img:not([hidden])) small {
+    padding-left: 29px;
   }
   nav {
     width: 100%;

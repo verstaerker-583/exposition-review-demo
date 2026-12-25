@@ -395,7 +395,7 @@ export function check({
     Object.assign(state, values)
     draw()
   }
-  function draw(message = "") {
+  function draw(message = "", role = "alert") {
     if (!ruleEnabled(state.rule, true, disabled)) state.rule = ""
     const rule = page === "check" ? state.rule : ""
     if (rule && ruleDefinitions[rule]?.mode !== "local") state.includeModel = true
@@ -474,9 +474,9 @@ export function check({
     root.replaceChildren()
     root.append(controls, bar)
     if (message) {
-      const error = node("p", message)
-      error.setAttribute("role", "alert")
-      root.append(error)
+      const notice = node("p", message)
+      notice.setAttribute("role", role)
+      root.append(notice)
     }
     const noneActive = !Object.keys(ruleDefinitions).some((code) => !disabled.has(code))
     function empty(message) {
@@ -557,6 +557,15 @@ export function check({
         const keys = await keysFor(all.documents, input.documents)
         if (!file.isConnected || state.edition !== edition) return
         const { documents } = loadResults(all, input, keys)
+        if (
+          !(await context.confirmChange(
+            "Arbeitsstand ersetzen?",
+            "Das Laden ersetzt die Ergebnisse, Bewertungen und Kommentare aller Fassungen. Die bisherigen KI-Rohantworten im Tab gehen verloren.",
+            "Ersetzen",
+          ))
+        )
+          return
+        if (!file.isConnected || state.edition !== edition) return
         for (const [i, next] of documents.entries()) {
           Object.assign(all.documents[i], next)
           bookFor(all.documents[i]).replace(next.assessments)
@@ -575,7 +584,7 @@ export function check({
           includeModel: doc.records.length > 0,
           model: "",
         })
-        draw()
+        draw("Prüfprotokoll geladen.", "status")
       } catch (error) {
         draw(
           error.message === "Invalid basis"
@@ -699,8 +708,9 @@ export function check({
     const summary = node("div")
     summary.className = "actions metrics"
     if (rule) {
-      const reset = button("Regel " + rule, () => change({ rule: "", focus: "" }), true)
+      const reset = button("Regel " + rule + " ×", () => change({ rule: "", focus: "" }), true)
       reset.className = "ruleFilter"
+      reset.setAttribute("aria-label", "Regel " + rule + " – Filter entfernen")
       reset.title = "Regelfilter entfernen"
       summary.append(reset)
     }

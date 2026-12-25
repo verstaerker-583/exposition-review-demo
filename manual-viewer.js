@@ -1,5 +1,5 @@
 import { diagram, stopCharts } from "./flowcharts.js"
-const context = {}
+const context = { confirmChange }
 function compareManuals(a, b) {
   const name = (id) => id.replace(/-[^-]+$/, "")
   return name(a).localeCompare(name(b), "de")
@@ -15,6 +15,30 @@ function node(tag, ...children) {
   const element = document.createElement(tag)
   element.append(...children)
   return element
+}
+
+function confirmChange(question, description, action) {
+  const cancel = node("button", "Abbrechen")
+  cancel.autofocus = true
+  cancel.className = "neutral"
+  const accept = node("button", action)
+  accept.value = "accept"
+  const form = node("form", node("h2", question), node("p", description), cancel, accept)
+  form.method = "dialog"
+  const dialog = node("dialog", form)
+  dialog.className = "confirm"
+  form.firstChild.id = "question"
+  dialog.setAttribute("aria-labelledby", "question")
+  form.querySelector("p").id = "consequences"
+  dialog.setAttribute("aria-describedby", "consequences")
+  document.body.append(dialog)
+  return new Promise((resolve) => {
+    dialog.onclose = () => {
+      dialog.remove()
+      resolve(dialog.returnValue === "accept")
+    }
+    dialog.showModal()
+  })
 }
 
 function select(label, options, value, change) {
@@ -488,6 +512,7 @@ async function render() {
     return
   }
   stopCharts()
+  const previous = document.querySelector("nav a[aria-current]")
   title.textContent = {
     manual: "Handbuch",
     catalog: "Regelkatalog",
@@ -497,6 +522,8 @@ async function render() {
   }[page]
   for (const link of document.querySelectorAll("nav a"))
     link.ariaCurrent = link.hash === "#" + page ? "page" : null
+  document.title = title.textContent + " · Exposition Review · CAE"
+  if (previous && previous.hash !== "#" + page) title.focus({ preventScroll: true })
   if (page === "manual") return manual(selection[0])
   view.replaceChildren("Ansicht wird geladen …")
   try {
@@ -538,6 +565,30 @@ async function render() {
 
 export function start(metadata) {
   versions = metadata
+  const reset = document.querySelector("#reset")
+  reset.disabled = false
+  reset.onclick = async () => {
+    if (
+      !(await confirmChange(
+        "Arbeitsstand zurücksetzen?",
+        "Bewertungen und Kommentare aller Fassungen, Einstellungen und Browser-ID werden im Browser gelöscht, Importe im aktuellen Tab entfernt. Exportdateien bleiben erhalten.",
+        "Zurücksetzen",
+      ))
+    )
+      return
+    try {
+      for (const storage of [localStorage, sessionStorage])
+        for (const key of Object.keys(storage))
+          if (key.startsWith("exposition-review.")) storage.removeItem(key)
+    } catch {
+      const warning = node("p", "Browserdaten konnten nicht vollständig gelöscht werden.")
+      warning.setAttribute("role", "alert")
+      reset.replaceWith(warning)
+      return
+    }
+    location.replace("index.html?start=" + Date.now())
+  }
+
   window.onhashchange = render
   render()
 }
