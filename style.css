@@ -12,8 +12,9 @@
   --line: light-dark(#e0e2e6, #32353b);
   --control: light-dark(#7d838c, #808793);
   --soft: light-dark(#eff1f4, #252830);
-  --accent: light-dark(var(--green), #87dca8);
-  --selected: light-dark(#eaf5ee, #163426);
+  --accent: light-dark(var(--green), var(--ink));
+  --decision: light-dark(var(--paper), #d0d4da);
+  --decision-text: light-dark(var(--ink), var(--paper));
   --cost: light-dark(#ffbd70, #ffb45c);
   --cost-ink: light-dark(var(--ink), var(--paper));
   --cost-edge: light-dark(#995009, var(--cost));
@@ -22,7 +23,7 @@
   --shade: #0007;
   color: var(--ink);
   background: var(--paper);
-  accent-color: var(--accent);
+  accent-color: var(--green);
 }
 body {
   margin: 0;
@@ -157,9 +158,12 @@ button {
 }
 button.run {
   margin-left: auto;
-  background: var(--accent);
+}
+button.run,
+button[aria-pressed="true"] {
+  background: var(--green);
   border-color: var(--accent);
-  color: var(--paper);
+  color: var(--white);
 }
 button.paid {
   background: var(--cost);
@@ -167,9 +171,6 @@ button.paid {
   color: var(--cost-ink);
 }
 button[aria-pressed="true"] {
-  background: var(--selected);
-  color: var(--accent);
-  border-color: currentColor;
   font-weight: 600;
 }
 .ruleText > a:hover,
@@ -341,10 +342,10 @@ progress::-webkit-progress-bar {
   background: var(--field);
 }
 progress::-webkit-progress-value {
-  background: var(--accent);
+  background: var(--green);
 }
 progress::-moz-progress-bar {
-  background: var(--accent);
+  background: var(--green);
 }
 .case > summary {
   padding: 14px 0;
@@ -425,7 +426,7 @@ main a[href] {
   vertical-align: middle;
   margin: 0 0.5rem 0 -1.75rem;
 }
-.catalog input:not(:checked, :focus-visible) {
+.catalog input:not(:focus-visible) {
   outline: 1px solid var(--control);
   outline-offset: -1px;
   border-radius: 3px;
@@ -605,12 +606,16 @@ main a[href] {
   --stroke: var(--muted);
 }
 #view .manual figure svg .decision {
-  --stroke: var(--accent);
+  --fill: var(--decision);
+  --label: var(--decision-text);
+  --ref: var(--green);
+  --stroke: var(--green);
 }
 #view .manual figure svg :is(.start, .terminal) {
   --fill: var(--green);
   --stroke: var(--accent);
   --label: var(--white);
+  --ref: var(--white);
 }
 #view .manual figure svg :is(.junction, .connector) {
   --fill: var(--muted);
@@ -643,7 +648,7 @@ main a[href] {
   opacity: 0;
 }
 #view .manual figure svg .reference {
-  fill: var(--label, var(--accent));
+  fill: var(--ref, var(--accent));
   font-size: 1.2em;
   font-weight: bold;
   text-decoration: underline;

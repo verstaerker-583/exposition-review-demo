@@ -502,9 +502,9 @@ export function check({
       const matrix = []
       for (const area of dimensions) {
         for (const code of rulesFor(area.id)) {
-          if (!sets.some((byRule) => byRule.has(code))) continue
-          const cells = sets.map((byRule, i) => {
-            const count = comparisonCount(byRule.get(code) ?? [], status)
+          const counts = sets.map((byRule) => comparisonCount(byRule.get(code) ?? [], status))
+          if (!counts.some((count) => count > 0)) continue
+          const cells = counts.map((count, i) => {
             if (count === null) return "–"
             const d = documents[i].id
             const link = node("a", count)
@@ -512,13 +512,14 @@ export function check({
             link.ariaLabel = [d, code, metrics[status], link.textContent].join(" · ")
             return link
           })
-          matrix.push([area.label, code + " · " + ruleDefinitions[code].name, ...cells])
+          const dimension = node("span", node("strong", area.group), " (" + area.label + ")")
+          matrix.push([dimension, code + " · " + ruleDefinitions[code].name, ...cells])
         }
       }
       root.append(
         matrix.length
-          ? table(["Unterdimension", "Regel", ...documents.map((d) => d.id)], matrix, edition)
-          : empty("Keine Prüfungen für diese Auswahl."),
+          ? table(["Prüfdimension", "Regel", ...documents.map((d) => d.id)], matrix, edition)
+          : empty("Keine Ergebnisse für diesen Filter."),
       )
       return
     }
