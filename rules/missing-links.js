@@ -455,9 +455,10 @@ export const missingTarget = (target) => "Abschnitt " + target + " ist nicht ver
 // Bind an owner only to the adjoining citation. Never carry it across a sentence or a table cell.
 const foreignBook = String.raw`(?:OM[\s‑–-]?[A-D]|OMM|AMM|CMM|GMM|SRM|AFM|FCOM|MEL|MOE|operations manual(?: part [A-D])?|betriebshandbuch(?: teil [A-D])?|(?:(?:aircraft|component|general|structural) )?maintenance manual|(?:wartungs|instandhaltungs|flug)handbuch)`
 const locator = String.raw`(?:chapters?|sections?|paragraphs?|parts?|kapitel|abschnitte?|teil|ziffer|§)`
-const appendix = String.raw`(?:(?:appendix|annex|anhang|anlage)\s+[A-Z\d]+\s*[,:–-]?\s*)?`
+const separator = String.raw`\s*(?:[,:–-]\s*)?`
+const appendix = String.raw`(?:(?:appendix|annex|anhang|anlage)\s+[A-Z\d]+${separator})?`
 const foreignBefore = new RegExp(
-  String.raw`\b(${foreignBook})\b(?: des Herstellers)?\s*[,:–-]?\s*${appendix}(?:${locator}\s+)?$`,
+  String.raw`\b(${foreignBook})\b(?: des Herstellers)?${separator}${appendix}(?:${locator}\s+)?$`,
   "iu",
 )
 const foreignAfter = new RegExp(
@@ -468,7 +469,7 @@ const moreTargets = /^(?:(?:\s*[,]\s*|\s+(?:and|und|or|oder)\s+)(?:[A-E]|\d+)(?:
 const ownAfter =
   /^\s*(?:of this (?:exposition|manual|CAME|CAE)|dieses (?:Handbuchs|Handbuches|CAE|CAME)|im vorliegenden Handbuch)\b/iu
 const ownBefore =
-  /\b(?:CAE|CAME|this (?:exposition|manual)|dieses Handbuch)\s*[:,]?\s*(?:chapters?|sections?|parts?|kapitel|abschnitte?)?\s*$/iu
+  /\b(?:CAE|CAME|this (?:exposition|manual)|dieses Handbuch)\s*(?:[:,]\s*)?(?:(?:chapters?|sections?|parts?|kapitel|abschnitte?)\s*)?$/iu
 const explicitNumber = new RegExp(String.raw`\b${locator}\s+$`, "iu")
 
 function referencesIn(text, numericOutline) {
@@ -688,7 +689,7 @@ function conditionalClaim(task) {
   const decisions = task.graph.filter((n) => n.type === "decision")
   if (!decisions.length) return
   const text = task.sources[0].text
-  if (!/\b(?:wenn|falls|sofern|sobald|bei|ohne)\b|^(?:liegt|fehlt|ist)\s+[^,]+,/iu.test(text)) return
+  if (!/\b(?:wenn|falls|sofern|sobald|bei|ohne)\b|^(?:liegt|fehlt|ist)\s[^,]+,/iu.test(text)) return
   return decisions.map((n) => n.number)
 }
 // A fronted temporal phrase can name the later step first.
@@ -696,7 +697,7 @@ function sequenceClaim(task) {
   if (!task.graph.every((n) => n.kind === "process")) return
   const text = task.sources[0].text
   const parts = text.match(
-    /^(?:(direkt|unmittelbar)\s+)?(vor|nach)\s+(?:dem|der)\s+([^,;:!?]+?)\s+(?:ist|sind|muss|müssen|wird|werden|folgt)\s+(.+)$/iu,
+    /^(?:(direkt|unmittelbar)\s+)?(vor|nach)\s+(?:dem|der)\s+([^\s,;:!?](?:[^,;:!?]*?[^\s,;:!?])?)\s+(?:ist|sind|muss|müssen|wird|werden|folgt)\s+(\S.*)$/iu,
   )
   if (!parts || /\b(?:nicht|kein\p{L}*|oder|falls|sofern|wenn|erst|spätestens|frühestens)\b/iu.test(text))
     return

@@ -56,13 +56,17 @@ function entry(line) {
       return { name: cells[name], value: cells[col] }
     return
   }
-  const ref = text.match(/^(.*?)\s+(siehe\s+.+)$/i)
+  const ref = text.match(/^(.*?\S)\s+(siehe\s+\S.*)$/i)
   if (ref && !/[:;–—-]$/.test(ref[1])) return { name: ref[1], value: ref[2] }
-  const parts = text.match(/^(.+?)(?:\s*[:;]\s*|\s+[-–—]\s*|,\s+)(.*)$/)
-  if (!parts) return { name: text, value: null }
+  const separator = /(?<=.)(?:[:;]|\s[-–—]|,\s)/.exec(text)
+  if (!separator) return { name: text, value: null }
   return {
-    name: parts[1].trim(),
-    value: parts[2].replace(/^(?:standort|ort|anschrift|adresse)\s*:\s*/i, "").trim(),
+    name: text.slice(0, separator.index).trimEnd(),
+    value: text
+      .slice(separator.index + separator[0].length)
+      .trimStart()
+      .replace(/^(?:standort|ort|anschrift|adresse)\s*:\s*/i, "")
+      .trim(),
   }
 }
 
@@ -439,7 +443,7 @@ export function facilityTasks(input, basis) {
     }
     if (/^ort der betriebsstätte\s*\|/i.test(t)) {
       add("location", line, address.test(t) ? "clear" : "open")
-      const rooms = scope.filter((l) => /^(?:werkstatt|hangar|büro)\s*\|.*\d+\s*m[²2]/i.test(l.text))
+      const rooms = scope.filter((l) => /^(?:werkstatt|hangar|büro)\s*\|.*\d\s*m[²2]/i.test(l.text))
       if (
         !tasks.some((task) => task.id === [document.id, "V04", rooms[0]?.id, "facilities"].join("/")) &&
         rooms.length &&

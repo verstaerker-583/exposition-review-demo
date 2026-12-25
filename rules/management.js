@@ -37,8 +37,8 @@ export function organization(document) {
   const citations = diagramCitations(graph)
   const nodes = graph.nodes.map((node) => {
     const text = node.text.trim()
-    const named = text.match(/^(.+?)\s+\(([^()]+)\)$/)
-    const role = roleOf(text) ?? (named ? roleOf(named[2]) : undefined)
+    const named = text.match(/\s\(([^()]+)\)$/)
+    const role = roleOf(text) ?? (named ? roleOf(named[1]) : undefined)
     return {
       node,
       role,

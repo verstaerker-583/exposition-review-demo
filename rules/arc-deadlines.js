@@ -69,7 +69,7 @@ function copy(text) {
       text,
     ) ||
     !/behörde|\bLBA\b/i.test(text) ||
-    !/vers[ae]nd|versendet|zusend|zugesandt|gesandt|übermittel/i.test(text)
+    !/vers[ae]nd|zusend|zugesandt|gesandt|übermittel/i.test(text)
   )
     return "open"
   return upper(measure(m[1], m[2]), 10)

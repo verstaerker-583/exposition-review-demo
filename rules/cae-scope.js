@@ -2,7 +2,7 @@ import { cellParts, hasInaccessibleContent } from "./shared.js"
 
 export const RULES = {
   V01: {
-    version: 5,
+    version: 6,
     name: "Arbeitsumfang in der CAE-Rechtematrix",
     question:
       "Sind die Rechte in der eigenen Rechtematrix den Luftfahrzeugkategorien zeilenweise zugeordnet?",
@@ -27,7 +27,9 @@ const category =
 const negative = /^(?:[-–—]+|nein|no|0|entfällt|keine?|n\/?a)$/i
 const mark = /^(?:x|ja|yes|✓|✔)$/i
 const reference = /separat|anlage\b|siehe|anhang|ausgelagert|weitere rechte|verweis/i
-const marker = /(?:\*+\)?|\(\d+\)|\[\d+\]|\d+\)|[¹²³⁴⁵⁶⁷⁸⁹⁰]+|[†‡])$/u
+const marker = /(?:\*+\)?|\(\d+\)|\[\d+\]|\d+\)|[¹²³⁴⁵⁶⁷⁸⁹⁰]+|[†‡])/u
+const suffixMarker = new RegExp(marker.source + "$", "u")
+const noteMarker = new RegExp("^" + marker.source, "u")
 
 // Locate leaf columns under spanning headers. Ambiguous layouts remain open.
 function headers(table, width) {
@@ -51,7 +53,6 @@ function headers(table, width) {
   return grid.at(-1)
 }
 
-const noteLine = /^(\*+\)?|\(\d+\)|\[\d+\]|\d+\)|[¹²³⁴⁵⁶⁷⁸⁹⁰]+|[†‡])\s*(.+)$/u
 function assess(table, columns, following, incomplete) {
   const issues = []
   const notes = new Map()
@@ -60,8 +61,8 @@ function assess(table, columns, following, incomplete) {
   }
   for (const n of table.footnotes ?? []) add(n.marker, n.text)
   for (const line of following) {
-    const part = line.text.match(noteLine)
-    add(part[1], part[2])
+    const key = line.text.match(noteMarker)[0]
+    add(key, line.text.slice(key.length).trimStart())
   }
   function issue(status, where, why) {
     issues.push({ status, detail: where + " · " + why })
@@ -84,7 +85,7 @@ function assess(table, columns, following, incomplete) {
       .join(" ")
       .trim()
     for (const n of cell?.footnotes ?? []) checkNote(n.text, where)
-    const suffix = text.match(marker)?.[0]
+    const suffix = text.match(suffixMarker)?.[0]
     if (suffix) {
       if (!cell?.footnotes?.some((n) => n.marker === suffix)) {
         const digits = suffix.replace(/[^0-9]/g, "")
@@ -183,7 +184,7 @@ export function caeScopeTasks({ document, lines }) {
         for (let j = i + 2; j <= blocks.length; j++) {
           const line = byId.get(section.id + ":" + j + ":1")
           if (!line || line.context) break
-          if (!noteLine.test(line.text)) {
+          if (!noteMarker.test(line.text)) {
             redirect = reference.test(line.text)
             break
           }

@@ -203,7 +203,7 @@ export function retentionTasks({ document, lines }, basis = civil) {
     )
       continue
     if (
-      !/aufbewahr|bewahrt?.{0,240}\bauf\b|archivier|gespeichert|\b(?:retain(?:s|ed)?|retention|keep|kept|stored?|preserved?)\b/i.test(
+      !/aufbewahr|bewahrt?.{1,240}\bauf\b|archivier|gespeichert|\b(?:retain(?:s|ed)?|retention|keep|kept|stored?|preserved?)\b/i.test(
         text + " " + (line.context ?? ""),
       )
     )

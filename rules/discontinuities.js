@@ -161,7 +161,7 @@ function processPaths({ document, lines: context }, tasks) {
           open.includes(target) &&
           target?.type === "connector" &&
           /\b(?:zurück|rücksprung|wiederhol|erneut)/.test(normalize(edge.label || target.text)) &&
-          /\b(?:entscheidung|prüfung)\b.{0,55}\b(?:wiederhol|erneut|nochmals)/.test(txt) &&
+          /\b(?:entscheidung|prüfung)\b.{1,55}\b(?:wiederhol|erneut|nochmals)/.test(txt) &&
           !/\b(?:seite|s\.)\s*\d/.test(txt)
         ) {
           breach = {
@@ -293,7 +293,7 @@ function transitionTasks(input) {
   const trigger =
     /\b(?:antrag\p{L}*|beantrag\p{L}*|eingereicht|einzureichen|vorzulegen|vorgelegt|angefordert|zur (?:prüfung|genehmigung|freigabe)|erst nach|nur nach|voraussetzung\p{L}*|bedarf (?:der|einer)|erforder(?:t|n)|setzt .{1,60} voraus)\b/iu
   const state =
-    /\b(?:nach (?:der |dem |erfolgter |erfolgreicher |positiver |Erhalt der )*(?:\p{L}*genehmigung|freigabe|prüfung|abnahme|bestätigung|auditierung)|(?:nun |jetzt |anschließend |danach |daraufhin )(?:(?:mit |nach |gemäß )?de[nmrs] )?(?:genehmigt|freigegeben|geprüft|bestätigt)\p{L}*|(?:(?<!auch |erst |immer )dann|danach|daraufhin|anschließend|sodann|im anschluss|unmittelbar|direkt danach|nun|jetzt|anschliessend|hierauf|in der folge|nach diesem schritt|im nächsten schritt)\b[^.!?]{0,100}?(?:beginn|begonn|start|arbeit|einbau|eingebaut|(?:durch|aus)(?:ge)?führ|führ\p{L}*\b[^.!?]{0,80}\b(?:aus|durch)\b|montier|entn(?:ehm|imm)|nutz|in betrieb (?:nehm|genomm)|erteil|verwend|flug|flieg|freigabe))/iu
+    /\b(?:nach (?:der |dem |erfolgter |erfolgreicher |positiver |Erhalt der )*(?:\p{L}*genehmigung|freigabe|prüfung|abnahme|bestätigung|auditierung)|(?:nun |jetzt |anschließend |danach |daraufhin )(?:(?:mit |nach |gemäß )?de[nmrs] )?(?:genehmigt|freigegeben|geprüft|bestätigt)\p{L}*|(?:(?<!auch |erst |immer )dann|danach|daraufhin|anschließend|sodann|im anschluss|unmittelbar|direkt danach|nun|jetzt|anschliessend|hierauf|in der folge|nach diesem schritt|im nächsten schritt)\b[^.!?]{1,100}?(?:beginn|begonn|start|arbeit|einbau|eingebaut|(?:durch|aus)(?:ge)?führ|führ\p{L}*\b[^.!?]{0,80}\b(?:aus|durch)\b|montier|entn(?:ehm|imm)|nutz|in betrieb (?:nehm|genomm)|erteil|verwend|flug|flieg|freigabe))/iu
   for (const [i, source] of lines.entries()) {
     const match = state.exec(source.text) ?? splitExecution(source.text)
     if (!match) continue
@@ -402,7 +402,7 @@ function approvalChain(task) {
   const permit =
     /\b(?:erteilt\w*|liegt vor|vorliegt|genehmigt|freigegeben|bewilligt|abzuwarten|abgewartet|nach (?:der )?(?:freigabe|genehmigung|zustimmung)|bis .+ gesperrt|erst .+ löst .+ aus)\b/
   const administrative =
-    /\b(?:eingang\w*|eingangsbestätigung|empfang\w*|antragsdatum|kopie des antrags|antragskopie|aktenzeichen|eingangsnummer|vorgangsnummer|registriernummer|\p{L}+eingang|annahme der (?:unterlagen|dokumente)|vollständigkeit der (?:unterlagen|dokumente))\b/u
+    /\b(?:eingang\w*|eingangsbestätigung|empfang\w*|antragsdatum|kopie des antrags|antragskopie|aktenzeichen|vorgangsnummer|registriernummer|\p{L}+eingang|annahme der (?:unterlagen|dokumente)|vollständigkeit der (?:unterlagen|dokumente))\b/u
   const before = local.slice(0, end)
   const approvedRequest = (t) =>
     /\bantrag\b/.test(t) &&

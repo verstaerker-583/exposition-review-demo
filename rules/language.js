@@ -645,7 +645,7 @@ function contextReason(term, left, right, column, company) {
   if (term === company && /^(?:contract|vertrag|reference)$/iu.test(column))
     return "Firmenkennung im zugehörigen Vertrag oder Verweis."
   if (
-    /^(?:software|product|produkt|anwendung)\s*:?\s*$/iu.test(left.trim()) ||
+    /^(?:software|product|produkt|anwendung)(?:\s*:)?$/iu.test(left.trim()) ||
     /^\s+(?:software|application|Anwendung)\b/iu.test(right)
   )
     return "Ausdrückliche Software- oder Produktbezeichnung."
@@ -661,14 +661,14 @@ function contextReason(term, left, right, column, company) {
     /^(?:AC Types?|Aircraft Types?|Baumuster|Muster|Type|Kennzeichen|Registration)$/iu.test(column) ||
     (/^[-‐‑]\s*[A-Z]?\d{2,}/u.test(right) &&
       (/(?:\b\p{Lu}[\p{L}-]+ |^|,\s*)$/u.test(left) ||
-        /(?:S\/N|model|type|Muster|Kennzeichen|numbered|Nummer)\s*:?\s*$/iu.test(left) ||
+        /(?:S\/N|model|type|Muster|Kennzeichen|numbered|Nummer)\s*(?::\s*)?$/iu.test(left) ||
         /(?:addition of|Aufnahme von)\s+$/iu.test(left)))
   )
     return "Muster- oder Kennzeichenangabe."
   if (
     /\b(?:Teil|Part|Subpart|Abschnitt|Section|Kapitel|Chapter)[ -]$/iu.test(left) ||
     /^\s+Form(?:ular)?\s+(?:One\b|\d)/iu.test(right) ||
-    /^\s+(?:[A-Z]{2,3} )?\d{3,5}(?:[-:]\d+|[-‐‑]\p{L}+|\b(?=[.,;)]|$))/u.test(right) ||
+    /^\s+(?:[A-Z]{2,3} )?\d{3,5}(?:[-:]\d+|[-‐‑]\p{L}+|(?=[.,;)]|$))/u.test(right) ||
     (/^\s+\d{3,5}/u.test(right) && /\b[A-Z]{2,3} $/u.test(left))
   )
     return "Regelwerks-, Norm- oder Formularverweis."

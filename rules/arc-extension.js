@@ -23,7 +23,7 @@ export function regime(lines, includeReview = false) {
     const scope = title + " " + text
     const excluded =
       includeReview &&
-      /ausschließlich.{0,80}Teil-ML\b.{0,80}keine Empfehlungen.{0,60}M\.A\.901\b/i.test(scope)
+      /ausschließlich.{0,80}Teil-ML\b.{1,80}keine Empfehlungen.{0,60}M\.A\.901\b/i.test(scope)
     const other = !excluded && (partM.test(scope) || (includeReview && /\bM\.A\.90\d\b/i.test(scope)))
     if (ml.test(scope) || other || (includeReview && /\bML\.A\.90\d\b/i.test(scope)))
       scopes.set(section, !other && scopes.get(section) !== false)

@@ -1,7 +1,7 @@
 import { quantity as parseQuantity } from "./normalize.js"
 export const RULES = {
   C01: {
-    version: 5,
+    version: 6,
     name: "Widersprüchliche Angaben",
     question: "Stimmen die Angaben zum selben Sachverhalt überein?",
     explanation:
@@ -104,7 +104,7 @@ function measure(source, local = false) {
   if (!normalized) return
   const { dimension, value } = normalized
   const prefix = text.slice(0, m.index).trimEnd()
-  if (/(?:nicht|kein|mehr|höher|kleiner|größer|älter)\s+(?:\w+\s*){0,2}$/.test(prefix)) return
+  if (/(?<!\p{L})(?:nicht|kein|mehr|höher|kleiner|größer|älter)(?:\s+[\p{L}\d_]+){0,2}$/u.test(prefix)) return
   // A short qualifier may separate the predicate from the fixed value.
   const qualified =
     /\bbetr(?:ägt|agen) (?:bei|nach|vor|im|in der|beim|ohne|mit|für|die|der|das) [\p{L}-]+$/u.test(prefix) &&
@@ -380,9 +380,7 @@ function comparisons({ document, lines, normalized }, quantities) {
         b.exclusive &&
         (a.copy & b.copy ||
           [a, b].every((e) =>
-            /versand|übermittlung|übermitteln|versenden|versandt|gesendet|per\s|mittels\s/i.test(
-              e.source.text,
-            ),
+            /versand|übermittlung|übermitteln|versenden|gesendet|per\s|mittels\s/i.test(e.source.text),
           ))
       if (!exclusiveFact && !scaled && !numeric && !facts && !allocation && !owner) continue
       const shared = [...a.words].filter((word) => b.words.has(word))
