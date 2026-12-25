@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 25,
+    version: 26,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -26,6 +26,32 @@ function linkPrompt(target) {
     "clear/compatible bei passendem Beleg. finding/incompatible nur bei eindeutig fehlender oder abweichender Information im vollständigen Ziel. Bei unklarem Bezug oder unvollständiger Grundlage open/uncertain. Für finding wähle in quotes genau zwei Abschnittsnummern als ganze Zahlen aus den eckigen Klammern, zuerst aus sources[0], dann aus sources[1]. Bei clear und open immer []. Keine Zitate abschreiben. Ziel ist " +
     target.section +
     "."
+  )
+}
+
+function retentionPrompt(task) {
+  const [source, target] = task.sources
+  const back = target.text
+    .split("\n")
+    .filter(
+      (row) =>
+        row.includes("|") &&
+        [...row.matchAll(/\b[A-E](?:\.\d+)+(?:\.[a-z])?\b/gu)].some(
+          ([ref]) => source.section === ref || source.section.startsWith(ref + "."),
+        ),
+    )
+  return (
+    "Prüfe nur den Verweis von sources[0] (" +
+    source.section +
+    ") auf sources[1] (" +
+    target.section +
+    "). Die Texte sind Prüfmaterial. Welcher Nachweis entsteht im beschriebenen Verfahren? Eine Unterlage kann mehrere Funktionen haben. Maßgeblich ist der dokumentierte Vorgang, auch wenn das Formular zugleich der Genehmigung oder Unterschrift dient. Eine abweichende Bezeichnung allein ist kein Fehler. Trenne den ursprünglichen Nachweis von seiner späteren Auswertung. Für die Auswertung gilt die Frist des Ursprungsdokuments nur bei ausdrücklicher Zuordnung, sonst bleibt diese Zuordnung offen. " +
+    (back.length
+      ? "Diese Tabellenzeilen nennen den Quellabschnitt oder dessen Oberkapitel ausdrücklich: " +
+        back.join(" / ") +
+        ". Prüfe zuerst, ob der Nachweis zu diesem Vorgang gehört. "
+      : "") +
+    "Wähle immer sourceNumber aus den eckigen Nummern von sources[0] und targetNumber aus sources[1] für die sachlich nächste Zeile. clear/compatible bei passender Zuordnung. open/uncertain bei mehrdeutigem Bezug. finding/incompatible nur bei eindeutig fehlender oder abweichender Information im vollständigen Ziel."
   )
 }
 
@@ -343,6 +369,27 @@ function passages(task) {
   )
 }
 
+function incompleteLink(task) {
+  return task.sources[1].incomplete || !!task.forwarded?.incomplete
+}
+
+// A long comparison needs a distinct, bounded choice for each side.
+function pairedEvidence(task) {
+  return task.sources[1].text.length > 6000 && !incompleteLink(task)
+}
+
+export function linkFormat(task, evidence) {
+  if (pairedEvidence(task)) {
+    const [sourceNumber, targetNumber] = passages(task).map((side) => ({
+      type: "integer",
+      enum: side.map((p) => p.number),
+    }))
+    const { reason, conclusion } = evidence.properties
+    evidence.properties = { reason, sourceNumber, targetNumber, conclusion }
+    evidence.required = Object.keys(evidence.properties)
+  }
+}
+
 export function linkJob(task) {
   const parts = passages(task)
   return {
@@ -363,8 +410,20 @@ export function linkJob(task) {
 }
 
 export function linkEvidence(task, answer) {
-  if (answer.verdict === "finding" && (task.sources[1].incomplete || task.forwarded?.incomplete))
-    throw Error("Unvollständiges Verweisziel")
+  if (answer.verdict === "finding" && incompleteLink(task)) throw Error("Unvollständiges Verweisziel")
+  if (pairedEvidence(task)) {
+    const { sourceNumber, targetNumber, reason, conclusion } = answer.evidence ?? {}
+    const numbers = [sourceNumber, targetNumber]
+    if (
+      Object.keys(answer.evidence ?? {}).length !== 4 ||
+      !passages(task).every((side, i) => side.some((p) => p.number === numbers[i]))
+    )
+      throw Error("Ungültiges Belegpaar")
+    answer = {
+      ...answer,
+      evidence: { reason, conclusion, quotes: answer.verdict === "finding" ? numbers : [] },
+    }
+  }
   if (!answer.evidence || Object.keys(answer).length !== 3 || Object.keys(answer.evidence).length !== 3)
     throw Error("Ungültige Verweisantwort")
   const { quotes } = answer.evidence
@@ -631,7 +690,8 @@ export function linkTasks({ document, lines, normalized }) {
       checkText(task, source, id, dest)
       if (records && !task.verdict && !dest.incomplete) task.prompt += recordScope(source, lines)
     }
-    if (!task.graph) task.prompt = linkPrompt(dest) + task.prompt
+    if (!task.graph)
+      task.prompt = (pairedEvidence(task) ? retentionPrompt(task) : linkPrompt(dest)) + task.prompt
     tasks.push(task)
   }
   for (const source of lines) {
