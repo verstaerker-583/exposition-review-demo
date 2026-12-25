@@ -3,9 +3,11 @@
 }
 :root {
   color-scheme: light dark;
-  --ink: light-dark(#000, #fff);
+  --ink: light-dark(#19231f, #f1f5f2);
   --paper: light-dark(#fff, #000);
-  --muted: light-dark(#555, #aaa);
+  --muted: light-dark(#54605b, #b2bdb8);
+  --accent: light-dark(var(--green), #91dfaf);
+  --surface: light-dark(#f5f7f6, #141a17);
   --green: #006225;
   --line: color-mix(in srgb, currentColor 20%, transparent);
   --soft: color-mix(in srgb, currentColor 8%, transparent);
@@ -25,7 +27,8 @@ body {
   overflow-wrap: anywhere;
 }
 .wrap {
-  margin-inline: min(3%, 1.5rem);
+  width: min(94%, 1280px);
+  margin-inline: auto;
 }
 header {
   border-bottom: 1px solid var(--line);
@@ -66,13 +69,15 @@ nav a {
 }
 nav a {
   display: inline-block;
-  padding: 14px 0;
+  padding: 17px 0;
   margin-inline: clamp(5px, 1vw, 14px);
+  font-weight: 500;
   border-bottom: 2px solid transparent;
 }
 nav a[aria-current],
 nav a:hover {
-  border-color: light-dark(var(--green), #73df98);
+  color: var(--accent);
+  border-color: currentColor;
 }
 main {
   padding: 8px 0 24px;
@@ -115,10 +120,9 @@ textarea {
   min-width: 0;
   color: var(--ink);
   background: var(--paper);
-  border: 0;
-  border-bottom: 1px solid var(--muted);
-  border-radius: 0;
-  padding: 9px 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 9px;
 }
 select {
   contain: paint;
@@ -132,8 +136,8 @@ button {
 button {
   border: 1px solid var(--line);
   padding: 8px 12px;
-  border-radius: 4px;
-  background: transparent;
+  border-radius: 6px;
+  background: var(--paper);
   color: var(--ink);
   cursor: pointer;
   font:
@@ -151,7 +155,7 @@ button.paid {
 }
 button[aria-pressed="true"] {
   background: light-dark(#e8f3eb, #143623);
-  color: light-dark(var(--green), #99edb8);
+  color: var(--accent);
   border-color: currentColor;
   font-weight: 600;
 }
@@ -236,7 +240,8 @@ td a {
 }
 .case h3 {
   margin: 8px 0;
-  font-size: 18px;
+  font-size: clamp(19px, 2vw, 23px);
+  letter-spacing: -0.02em;
 }
 .manual article .warning strong,
 .status.failed,
@@ -253,8 +258,9 @@ td a {
 .checks blockquote,
 .original {
   margin: 8px 0 18px;
-  padding: 4px 14px;
-  border-left: 3px solid var(--line);
+  padding: 12px 16px;
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
   white-space: pre-wrap;
 }
 .original table {
@@ -299,6 +305,100 @@ textarea {
 }
 .rating {
   font-size: 0;
+}
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+progress {
+  accent-color: var(--green);
+  height: 10px;
+  max-width: 40%;
+}
+.case > summary {
+  padding: 14px 0;
+}
+.case[open] > summary {
+  color: var(--muted);
+  font-size: 14px;
+}
+.case[open] {
+  padding-bottom: 12px;
+}
+.case[open] > p {
+  max-width: 76ch;
+  margin: 8px 0;
+}
+.case small a,
+.catalog a[href],
+.protocol td a {
+  color: var(--accent);
+}
+.workspace aside > h2 {
+  margin: 0;
+  font-size: 18px;
+}
+@media (min-width: 920px) {
+  .workspace {
+    display: grid;
+    grid-template-columns: 19rem minmax(0, 1fr);
+    gap: clamp(24px, 3vw, 48px);
+    padding-top: 16px;
+  }
+  .workspace aside {
+    padding: 18px;
+    background: var(--surface);
+    border-radius: 10px;
+    align-self: start;
+    position: sticky;
+    top: 12px;
+    max-height: calc(100vh - 24px);
+    overflow: auto;
+  }
+  .workspace .checkFilters {
+    grid-auto-flow: row;
+    justify-content: stretch;
+  }
+  .workspace .checkFilters > :only-child {
+    display: grid;
+  }
+  .workspace .row,
+  .workspace .metrics {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    margin: 16px 0 0;
+  }
+  .workspace .mode button {
+    flex: 1;
+  }
+  .workspace .metrics {
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
+  .metrics button[value] {
+    text-align: left;
+  }
+  .metrics button[value][aria-pressed="false"] {
+    background: transparent;
+    border-color: transparent;
+  }
+  .metrics button[value]:hover {
+    text-decoration: underline;
+  }
+  .metrics .run {
+    margin: 8px 0 0;
+  }
+  .results > .progress {
+    margin: 0 0 16px;
+  }
+}
+@media (max-width: 919px) {
+  .workspace aside > h2 {
+    display: none;
+  }
 }
 @media (max-width: 680px) {
   header .wrap {

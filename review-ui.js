@@ -598,6 +598,13 @@ export function check({
     function progress(open, total) {
       const p = node("p", open + " von " + total + " offen")
       p.className = "progress"
+      if (total) {
+        const meter = node("progress")
+        meter.max = total
+        meter.value = total - open
+        meter.setAttribute("aria-label", "Bearbeitete Befunde")
+        p.append(meter)
+      }
       return p
     }
     if (page === "protocol") {
@@ -736,15 +743,20 @@ export function check({
       action.className = jobs.length ? "run paid" : "run"
       summary.append(action)
     }
-    root.append(summary)
-    if (total) root.append(progress(ids.length, total))
+    const panel = node("aside", node("h2", "Prüfumfang"), controls, bar, summary)
+    const results = node("div", ...root.children)
+    results.className = "results"
+    const workspace = node("div", panel, results)
+    workspace.className = "workspace"
+    root.append(workspace)
+    if (total) results.append(progress(ids.length, total))
     if (!visible.length) {
       if (total) {
         const link = node("a", "Prüfprotokoll →")
         link.href = route("protocol", { ...state, filter: "" })
-        root.append(node("p", "Keine offenen Auffälligkeiten für diese Auswahl. ", link))
+        results.append(node("p", "Keine offenen Auffälligkeiten für diese Auswahl. ", link))
       } else {
-        root.append(
+        results.append(
           node(
             "p",
             !scope.length
@@ -910,7 +922,7 @@ export function check({
         }
       }
       for (const d of checkTree(doc, visible)) {
-        const parent = branch(root, d.name)
+        const parent = branch(results, d.name)
         for (const area of d.areas) {
           const sub = branch(parent, area.name)
           for (const item of area.rules) {
@@ -928,9 +940,9 @@ export function check({
       const sections = rowsBySection(visible)
       for (const [id, title] of outline) {
         const list = sections.get(id)
-        if (list) branch(root, sectionLabel(id, title)).append(...list.map(entry))
+        if (list) branch(results, sectionLabel(id, title)).append(...list.map(entry))
       }
-    } else root.append(...visible.map(entry))
+    } else results.append(...visible.map(entry))
     if (boxes.has(state.focus)) reveal(state.focus)
     else if (!group) boxes.get(visible[0].id).open = true
     function runLocal() {
