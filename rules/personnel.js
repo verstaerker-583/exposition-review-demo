@@ -163,7 +163,7 @@ function indirect(group, lines, local) {
   if (group.list !== "ampPersonnelList") return
   const text = local.map((l) => l.text).join(" ")
   if (!/Entwicklung|Erstellung/i.test(text) || !/Genehmigung/i.test(text)) return
-  const targets = new Set([...text.matchAll(/\b[A-Z]\.\d+(?:\.\d+)*/g)].map((m) => m[0]))
+  const targets = new Set(text.match(/\b[A-Z]\.\d+(?:\.\d+)*/g))
   for (const row of lines) {
     if (
       !targets.has(row.section) ||

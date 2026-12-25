@@ -181,8 +181,7 @@ function lists(document, sections) {
           reason = `„${marker}“ weicht vom bisherigen Muster ab. Nach ${preferred.count} gleich formatierten Punkten wäre „${preferred.style.replace("#", label)}“ einheitlich.`
           evidence.push(preferred.source)
         }
-        if (!run.styles.has(style)) run.styles.set(style, { style, count: 0, source })
-        run.styles.get(style).count++
+        run.styles.getOrInsertComputed(style, () => ({ style, count: 0, source })).count++
         run.last = value
         prior = { kind, value, source, marker, jump }
         tasks.push(

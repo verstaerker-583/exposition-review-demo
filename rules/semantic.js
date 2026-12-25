@@ -286,7 +286,7 @@ export function evidenceResult(task, reply) {
   const norm = task.rule === "V05" ? "CAO.A.025(a)(1)" : "CAO.A.025(a)(11)"
   const citations = new Map()
   for (const [k, v] of Object.entries(row.proof)) {
-    if (v && v !== "?") citations.set(v, [...(citations.get(v) ?? []), labels[k]])
+    if (v && v !== "?") citations.getOrInsertComputed(v, () => []).push(labels[k])
   }
   const quotes = Array.from(citations, ([v, names]) => names.join(", ") + " · „" + v + "“")
   const missing = Object.entries(row.proof)

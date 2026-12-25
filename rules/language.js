@@ -705,7 +705,7 @@ function explanationScope(term, occurrences, titles) {
         !!(prefix || suffix) &&
         before.endsWith(prefix) &&
         after.startsWith(suffix) &&
-        !/[\p{L}\p{N}_-]/u.test(before[before.length - prefix.length - 1] ?? "") &&
+        !/[\p{L}\p{N}_-]/u.test(before.at(-prefix.length - 1) ?? "") &&
         !/[\p{L}\p{N}_-]/u.test(after[suffix.length] ?? "")
       )
     })
@@ -973,7 +973,7 @@ export function abbreviationResult(task, response) {
 
 // Compare like-language evidence only. Similar word forms are search keys, not findings.
 function snippet(text, m) {
-  return text.slice(Math.max(0, m.index - 145), m.index + m[0].length + 145)
+  return text.substring(m.index - 145, m.index + m[0].length + 145)
 }
 
 // Look for substitutions in parallel passages without a static terminology list.

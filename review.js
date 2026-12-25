@@ -791,12 +791,11 @@ export function planDocument(manual) {
 // Plans are immutable. Reuse the same task index for imports, protocols and excerpts.
 const indexes = new WeakMap()
 export function taskIndex(checks) {
-  if (!indexes.has(checks)) {
+  return indexes.getOrInsertComputed(checks, () => {
     const tasks = new Map()
     for (const plan of checks.plans) for (const task of plan.tasks) tasks.set(task.id, { task, plan })
-    indexes.set(checks, tasks)
-  }
-  return indexes.get(checks)
+    return tasks
+  })
 }
 function excerpts(tasks, r) {
   const { task, plan } = tasks.get(r.id)

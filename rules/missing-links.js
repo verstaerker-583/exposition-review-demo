@@ -515,7 +515,7 @@ function referencesIn(text, numericOutline) {
   for (const m of text.matchAll(/(?<![\p{L}\d.])(?:[A-E]|\d+)(?:\.\d+)+(?:\.[a-z])?(?![\p{L}\d]|\.\d)/gu)) {
     const id = m[0],
       end = m.index + id.length
-    const left = text.slice(Math.max(0, m.index - 140), m.index),
+    const left = text.substring(m.index - 140, m.index),
       right = text.slice(end, end + 120)
     // Do not silently shorten a nested numeric reference such as 1.3.(b).2.
     if (/^\d/.test(id) && /^(?:\.?\s*\([a-z0-9]+\)|-\d|\s+[a-z]\))/iu.test(right)) continue

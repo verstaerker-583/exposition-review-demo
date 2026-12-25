@@ -447,7 +447,7 @@ export function facilityTasks(input, basis) {
         rooms.length &&
         scope.filter((l) => /^ort der betriebsstätte/i.test(l.text)).length === 1
       )
-        add("facilities", rooms[0], "clear", [line, ...rooms.slice(1)])
+        add("facilities", rooms[0], "clear", rooms.with(0, line))
     }
     if (/^instandhaltungstätigkeiten werden am standort /i.test(t)) {
       const sites = scope.filter((l) => /^ort der betriebsstätte/i.test(l.text) && address.test(l.text))

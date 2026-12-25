@@ -80,9 +80,8 @@ const QUANTITY_PATTERN =
   /(?<![\p{L}\d.,+-])(\d+(?:,\d{1,3})?|ein(?:e[mnr]?)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf)\s*(jahr(?:en|e)?|monat(?:en|e)?|tag(?:en|e)?|stunden?|wochen?|kg|g|mm|cm|km|m|bar|%)(?![\p{L}\d²³/])/giu
 function measure(source, local = false) {
   const text = source.text.toLowerCase()
-  const matches = [...text.matchAll(QUANTITY_PATTERN)]
-  if (matches.length !== 1) return
-  const [m] = matches
+  const [m, second] = text.matchAll(QUANTITY_PATTERN)
+  if (!m || second) return
   const clause = local
     ? text
         .slice(0, m.index)
@@ -125,9 +124,8 @@ function measure(source, local = false) {
 }
 // Classify a single, explicit time reference. Multiple clocks need semantic review.
 function timeRole({ text, context = "" }) {
-  const values = [...text.matchAll(QUANTITY_PATTERN)]
-  if (values.length !== 1 || !/^(?:jahr|monat|woche|tag|stunde)/i.test(values[0][2])) return
-  const match = values[0]
+  const [match, second] = text.matchAll(QUANTITY_PATTERN)
+  if (!match || second || !/^(?:jahr|monat|woche|tag|stunde)/i.test(match[2])) return
   const before = text.slice(0, match.index),
     after = text.slice(match.index + match[0].length)
   const near = before.slice(-80) + " [WERT] " + after.slice(0, 65)
