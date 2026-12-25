@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 16,
+    version: 17,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -105,6 +105,29 @@ function registerContext(source, dest, lines) {
     : ""
 }
 
+// Rank complete rows, without turning a matching phrase or a backlink into a verdict.
+function tableHint(phrase, source, dest) {
+  const rows = dest.text.split("\n").filter((row) => row.includes("|"))
+  if (rows.length < 3) return
+  const tokens = (text) => new Set(text.toLowerCase().match(/\p{L}{5,}/gu))
+  const terms = tokens(phrase)
+  const ranked = rows
+    .map((row) => {
+      const words = tokens(row)
+      const common = [...terms].filter((term) => words.has(term)).length
+      const back = row.match(/[A-E](?:\.\d+)+(?:\.[a-z])?/gu)?.includes(source.section)
+      return { row, common, score: common + (back ? 1 : 0) }
+    })
+    .sort((a, b) => b.score - a.score)
+  const [best, second] = ranked
+  if (best.common < 2 || best.score < 4 || best.score === second.score || best.row.length > 900) return
+  return (
+    "Prüfe besonders diese Tabellenzeile im Ziel: „" +
+    best.row +
+    "“. Entscheidend ist der konkrete Inhalt, nicht die bloße Wortübereinstimmung oder ein Rückverweis. Berücksichtige auch die übrigen Zeilen."
+  )
+}
+
 // Bind the occurrence to its own phrase before comparing it with the destination.
 // Leave the complete original passages intact for citation and contradiction checks.
 function linkScope(source, dest, index) {
@@ -121,6 +144,8 @@ function linkScope(source, dest, index) {
       .split(/\s+/u)
       .slice(-9)
       .join(" ")
+    const hint = tableHint(before, source, dest)
+    if (hint) notes.push(hint)
     // Distinguish a decision about an activity from a request for its procedure.
     const after = text.slice(match.index + match[0].length)
     const activity = before.match(

@@ -247,6 +247,15 @@ function route(page, { edition, rule, status, includeModel, chapter, group, filt
   }
   return "#" + page + (page === "comparison" ? "" : "/" + edition) + (params.size ? "?" + params : "")
 }
+function ruleLink(rule, status = "finding", edition = state.edition) {
+  return route("check", {
+    edition,
+    chapter: state.chapter,
+    rule,
+    ...resultSelection(status),
+    includeModel: state.includeModel,
+  })
+}
 function findingLink({ edition, id }) {
   return route("check", {
     edition,
@@ -298,13 +307,7 @@ export function catalog({ context, view, node, table, lists }) {
       box.checked = !disabled.has(code)
       box.setAttribute("aria-label", code + " · " + name)
       const link = node("a", code + " · " + name)
-      const url = route("check", {
-        edition: context.edition || state.edition,
-        chapter: state.chapter,
-        rule: code,
-        ...resultSelection("auto"),
-        includeModel: state.includeModel,
-      })
+      const url = ruleLink(code, "auto", context.edition || state.edition)
       if (box.checked) link.href = url
       box.onchange = () => {
         if (box.checked) {
@@ -380,8 +383,7 @@ export function check({
   if (!edition && known(context.edition) && state.edition !== context.edition)
     Object.assign(state, { edition: context.edition, chapter: "", rule: "", focus: "", filter: "" })
   state.edition ||= data.latest
-  const root = node("div")
-  root.className = "checks " + page
+  const root = div("checks " + page)
   view.append(root)
   const warning = node("p", "Änderungen im Browser nicht gespeichert.")
   warning.setAttribute("role", "alert")
@@ -395,154 +397,37 @@ export function check({
     Object.assign(state, values)
     draw()
   }
-  function draw(message = "", role = "alert") {
-    if (!ruleEnabled(state.rule, true, disabled)) state.rule = ""
-    const rule = page === "check" ? state.rule : ""
-    if (rule && ruleDefinitions[rule]?.mode !== "local") state.includeModel = true
-    const { edition, includeModel } = state
-    if (!rule && !includeModel && state.status === "pending") Object.assign(state, resultSelection("finding"))
-    context.edition = edition
-    const doc = data.documents.find((d) => d.id === edition)
-    function ruleLink(code, result = "finding", editionId = edition) {
-      return route("check", {
-        edition: editionId,
-        chapter: state.chapter,
-        rule: code,
-        ...resultSelection(result),
-        includeModel,
-      })
-    }
-    const outline = flatten(doc.outline)
-    const index = new Map(outline.map(([id], i) => [id, i]))
-    function locationLabel(value) {
-      return locationParts(value)
-        .map((id) => sectionLabel(id, outline[index.get(id)]?.[1] ?? id, true))
-        .join(" · ")
-    }
-    if (!index.has(state.chapter)) state.chapter = ""
-    const book = bookFor(doc)
-    const sourcesAvailable = availableModels(data)
-    if (!includeModel || !sourcesAvailable.has(state.model)) state.model = ""
-    if (rule && params.get("result") === "auto") {
-      params.delete("result")
-      state.status = "auto"
-    }
-    const selection = page === "check" ? selectChecks(data, state, { disabled, book }) : null
-    if (selection && state.status === "auto") Object.assign(state, resultSelection(selection.status))
-    const { chapter, status } = state
-    function syncRoute() {
-      const hash = route(page, state)
-      if (location.hash !== hash) history.replaceState(null, "", hash)
-    }
-    const picker = select(
-      "Fassung",
-      data.editions.map((id) => [id, id]),
-      edition,
-      (v) => {
-        context.edition = v
-        location.hash = route(page, { ...state, edition: v, chapter: "", rule: "", focus: "", filter: "" })
-      },
-    )
-    const bar = node("div")
-    bar.className = "row"
-    if (!rule) {
-      const mode = node(
-        "div",
-        button("Lokal", () => change({ includeModel: false, rule: "", focus: "" }), !includeModel),
-        button("Lokal + KI", () => change({ includeModel: true }), includeModel),
-      )
-      mode.className = "mode"
-      bar.append(mode)
-    }
-    if (includeModel && sourcesAvailable.size > 1)
-      bar.append(
-        select(
-          "KI-Ergebnisse",
-          [["", "Jeweils neuestes"], ...[...sourcesAvailable].sort().map((m) => [m, m])],
-          state.model,
-          (m) => change({ model: m, focus: "" }),
-        ),
-      )
-    const chapters = select(
-      "Kapitel",
-      [["", "Alle"], ...outline.map(([id, title]) => [id, sectionLabel(id, title)])],
-      chapter,
-      (chapter) => change({ chapter, focus: "" }),
-    )
-    const controls = node("div")
-    controls.className = "checkFilters"
-    root.replaceChildren()
-    root.append(controls, bar)
-    if (message) {
-      const notice = node("p", message)
-      notice.setAttribute("role", role)
-      root.append(notice)
-    }
-    const noneActive = !Object.keys(ruleDefinitions).some((code) => !disabled.has(code))
-    function empty(message) {
-      if (!noneActive) return node("p", message)
-      const link = node("a", "Regelkatalog")
-      link.href = "#catalog"
-      return node("p", "Keine Regel aktiv. ", link)
-    }
-    if (page === "comparison") {
-      state.rule = state.focus = ""
-      syncRoute()
-      controls.append(
-        chapters,
-        select(
-          "Ergebnis",
-          Object.entries(metrics).filter(([id]) => includeModel || id !== "pending"),
-          status,
-          (status) => change(resultSelection(status)),
-        ),
-      )
-      const documents = data.documents
-      const sets = documents.map((d) => rowsByRule(filterChecks(d, prepared(d).rows, { chapter })))
-      const matrix = []
-      for (const area of dimensions) {
-        for (const code of rulesFor(area.id)) {
-          const counts = sets.map((byRule) => comparisonCount(byRule.get(code) ?? [], status))
-          if (!counts.some((count) => count > 0)) continue
-          const cells = counts.map((count, i) => {
-            if (count === null) return "–"
-            const d = documents[i].id
-            const link = node("a", count)
-            link.href = ruleLink(code, status, d)
-            link.ariaLabel = [d, code, metrics[status], link.textContent].join(" · ")
-            return link
-          })
-          const dimension = node("span", node("strong", area.group), " (" + area.label + ")")
-          matrix.push([dimension, code + " · " + ruleDefinitions[code].name, ...cells])
-        }
-      }
-      root.append(
-        matrix.length
-          ? table(["Prüfdimension", "Regel", ...documents.map((d) => d.id)], matrix, edition)
-          : empty("Keine Ergebnisse für diesen Filter."),
-      )
-      return
-    }
-    const { sources, current, byId } =
-      selection?.entries ?? reviewEntries(doc, prepared(doc).rows, book.records)
-    const focused = byId.get(state.focus)
-    if (page === "check" && focused && focused.rating !== "open" && !state.group) state.group = "chapter"
-    function edit(entry, values) {
-      Object.assign(entry, values, { clientId, updatedAt: new Date().toISOString() })
-      book.update(entry)
-      if (book.blocked) root.prepend(warning)
-    }
-    function comment(entry) {
-      const field = node("textarea")
-      field.rows = 2
-      field.value = entry.comment
-      field.placeholder = "Kommentar"
-      field.setAttribute("aria-label", "Kommentar zu " + locationLabel(entry.finding.location))
-      field.oninput = () => edit(entry, { comment: field.value })
-      return field
-    }
-    if (book.blocked) root.prepend(warning)
+  function div(className, ...children) {
+    const el = node("div", ...children)
+    el.className = className
+    return el
+  }
+  function anchor(label, href) {
+    const a = node("a", label)
+    a.href = href
+    return a
+  }
+  function syncRoute() {
+    const hash = route(page, state)
+    if (location.hash !== hash) history.replaceState(null, "", hash)
+  }
 
+  function progress(open, total) {
+    const p = node("p", open + " von " + total + " offen")
+    p.className = "progress"
+    if (total) {
+      const meter = node("progress")
+      meter.max = total
+      meter.value = total - open
+      meter.setAttribute("aria-label", "Bearbeitete Befunde")
+      p.append(meter)
+    }
+    return p
+  }
+
+  function protocolTransfer(doc, book) {
+    const { id: edition } = doc
+    const stale = () => !file.isConnected || state.edition !== edition
     const file = node("input")
     file.type = "file"
     file.accept = ".json,application/json"
@@ -556,7 +441,7 @@ export function check({
         const all = await allResults()
         selectProtocol(input, all.documents)
         const keys = await keysFor(all.documents, input.documents)
-        if (!file.isConnected || state.edition !== edition) return
+        if (stale()) return
         const { documents } = loadResults(all, input, keys)
         if (
           !(await context.confirmChange(
@@ -566,7 +451,7 @@ export function check({
           ))
         )
           return
-        if (!file.isConnected || state.edition !== edition) return
+        if (stale()) return
         for (const [i, next] of documents.entries()) {
           Object.assign(all.documents[i], next)
           bookFor(all.documents[i]).replace(next.assessments)
@@ -594,25 +479,322 @@ export function check({
         )
       }
     }
-    const transfer = node(
-      "div",
+    return div(
+      "actions",
       button("Laden", () => file.click()),
       file,
     )
-    transfer.className = "actions"
-    bar.append(transfer)
-    function progress(open, total) {
-      const p = node("p", open + " von " + total + " offen")
-      p.className = "progress"
-      if (total) {
-        const meter = node("progress")
-        meter.max = total
-        meter.value = total - open
-        meter.setAttribute("aria-label", "Bearbeitete Befunde")
-        p.append(meter)
-      }
-      return p
+  }
+
+  async function prepare(doc, { jobs, localCount }, runLocal) {
+    const { rule, status, chapter } = state
+    const dialog = node(
+      "dialog",
+      node("h2", [doc.id, rule].filter(Boolean).join(" · ") + " prüfen"),
+      node(
+        "p",
+        (localCount ? localCount + " lokal · " : "") +
+          jobs.length +
+          (jobs.length === 1 ? " KI-Anfrage" : " KI-Anfragen"),
+      ),
+    )
+    root.append(dialog)
+    dialog.showModal()
+    const abort = new AbortController()
+    const cancel = () => abort.abort()
+    for (const event of ["hashchange", "pagehide", "popstate"])
+      window.addEventListener(event, cancel, { signal: abort.signal })
+    dialog.oncancel = cancel
+    const stop = button("Schließen", () => {
+      cancel()
+      dialog.close()
+    })
+    stop.className = "neutral"
+    let updated = false
+    dialog.onclose = () => {
+      cancel()
+      dialog.remove()
+      if ((updated || dialog.returnValue) && root.isConnected) draw(dialog.returnValue)
     }
+    const price = node("p", "Modellpreise werden geladen …")
+    const key = node("input")
+    key.type = "password"
+    key.autocomplete = "off"
+    const start = button("Prüfung starten", run)
+    start.disabled = true
+    dialog.append(
+      node("p", metrics[status] + (chapter ? " · Kapitel " + chapter : " · alle Kapitel")),
+      price,
+      start,
+      stop,
+    )
+    let batch
+    try {
+      const response = await fetchModels(abort.signal)
+      if (!response.ok) throw Error()
+      const models = (await response.json()).data.filter(supportsReview)
+      const size = jobs.reduce(
+        (n, j) => n + JSON.stringify(j.job).length + JSON.stringify(j.format).length,
+        0,
+      )
+      function estimate(id) {
+        model = id
+        const p = models.find((m) => m.id === id)?.pricing
+        start.disabled = !p
+        try {
+          batch = p && prepareModel(jobs, id)
+        } catch (error) {
+          start.disabled = true
+          price.textContent = modelError(error)
+          return
+        }
+        start.classList.toggle("paid", !!p && (+p.prompt > 0 || +p.completion > 0 || +p.request > 0))
+        price.textContent = p
+          ? "Geschätzt " +
+            money(
+              (size / 3) * p.prompt + jobs.length * (MAX_TOKENS * p.completion + Number(p.request ?? 0)),
+            ) +
+            ". Kosten können abweichen."
+          : ""
+      }
+      if (state.model) model = state.model
+      price.before(
+        select("KI-Modell", [["", "Modell auswählen"], ...models.map((m) => [m.id, m.id])], model, estimate),
+      )
+      price.after(
+        node(
+          "p",
+          "OpenRouter übermittelt Textstellen und Prüfaufträge an den KI-Anbieter. Bei Abbruch können Kosten für gesendete Anfragen anfallen.",
+        ),
+        node("label", "API-Schlüssel für OpenRouter", key),
+      )
+      estimate(model)
+    } catch {
+      price.textContent = "Modellpreise nicht verfügbar."
+    }
+    async function run() {
+      const token = key.value.trim()
+      if (!token) {
+        key.required = true
+        key.value = ""
+        key.reportValidity()
+        return
+      }
+      key.value = ""
+      key.disabled = start.disabled = true
+      const picker = dialog.querySelector("select")
+      if (picker) picker.disabled = true
+      stop.textContent = "Abbrechen"
+      const progress = node("p")
+      dialog.append(progress)
+      runLocal()
+      const log = { stamp: fileStamp(), lines: [] }
+      logs.push(log)
+      let done = 0
+      const showProgress = () => {
+        progress.textContent = done + " von " + jobs.length + " Antworten verarbeitet"
+      }
+      showProgress()
+      try {
+        await runModel(engine, batch, {
+          key: token,
+          signal: abort.signal,
+          log: (line) => log.lines.push(line),
+          save(result) {
+            applyResults(doc, [result])
+            if (state.model) state.model = result.model
+            updated = true
+            done++
+            showProgress()
+          },
+        })
+      } catch (error) {
+        if (dialog.open) {
+          dialog.close("KI-Prüfung gestoppt. " + modelError(error) + ". " + progress.textContent + ".")
+        }
+        return
+      }
+      if (status === "pending") state.status = "all"
+      dialog.close()
+    }
+  }
+
+  function comparison(empty) {
+    const { chapter, status, edition } = state
+    const documents = data.documents
+    const sets = documents.map((d) => rowsByRule(filterChecks(d, prepared(d).rows, { chapter })))
+    const matrix = []
+    for (const area of dimensions) {
+      for (const code of rulesFor(area.id)) {
+        const counts = sets.map((byRule) => comparisonCount(byRule.get(code) ?? [], status))
+        if (!counts.some((count) => count > 0)) continue
+        const cells = counts.map((count, i) => {
+          if (count === null) return "–"
+          const d = documents[i].id
+          const link = anchor(count, ruleLink(code, status, d))
+          link.ariaLabel = [d, code, metrics[status], link.textContent].join(" · ")
+          return link
+        })
+        const dimension = node("span", node("strong", area.group), " (" + area.label + ")")
+        matrix.push([dimension, code + " · " + ruleDefinitions[code].name, ...cells])
+      }
+    }
+    return matrix.length
+      ? table(["Prüfdimension", "Regel", ...documents.map((d) => d.id)], matrix, edition)
+      : empty("Keine Ergebnisse für diesen Filter.")
+  }
+
+  function quote(source, doc, titles) {
+    const text = source.quote || source.text
+    const parts = source.incomplete === false && doc.checks.layout?.[source.section]
+    if (!parts) return node("blockquote", text)
+    const container = div("original")
+    let offset = 0,
+      last = "",
+      sectionId = "",
+      part
+    const flush = () => {
+      if (part) container.append(htmlBlock(part))
+      part = null
+    }
+    for (const [id, length, tag, key] of parts) {
+      if (last !== key + tag || sectionId !== id) flush()
+      if (sectionId !== id) {
+        sectionId = id
+        const title = titles.get(id)
+        if (title)
+          container.append(
+            node(
+              id === source.section ? "h3" : "h4",
+              id === source.section ? title : sectionLabel(id, title),
+            ),
+          )
+      }
+      const line = text.slice(offset, offset + length)
+      offset += length + 1
+      if (tag === "p") container.append(htmlBlock(line))
+      else if (tag === "li") {
+        part ??= { type: "list", items: [] }
+        part.items.push(line)
+      } else {
+        part ??= { type: "table", rows: [] }
+        part.rows.push(line.split(" | "))
+      }
+      last = key + tag
+    }
+    flush()
+    return container
+  }
+
+  function draw(message = "", role = "alert") {
+    if (!ruleEnabled(state.rule, true, disabled)) state.rule = ""
+    const rule = page === "check" ? state.rule : ""
+    if (rule && ruleDefinitions[rule]?.mode !== "local") state.includeModel = true
+    const { edition, includeModel } = state
+    if (!rule && !includeModel && state.status === "pending") Object.assign(state, resultSelection("finding"))
+    context.edition = edition
+    const doc = data.documents.find((d) => d.id === edition)
+    const outline = flatten(doc.outline)
+    const titles = new Map(outline)
+    function locationLabel(value) {
+      return locationParts(value)
+        .map((id) => sectionLabel(id, titles.get(id) ?? id, true))
+        .join(" · ")
+    }
+    if (!titles.has(state.chapter)) state.chapter = ""
+    const book = bookFor(doc)
+    const sourcesAvailable = availableModels(data)
+    if (!includeModel || !sourcesAvailable.has(state.model)) state.model = ""
+    if (rule && params.get("result") === "auto") {
+      params.delete("result")
+      state.status = "auto"
+    }
+    const selection = page === "check" ? selectChecks(data, state, { disabled, book }) : null
+    if (selection && state.status === "auto") Object.assign(state, resultSelection(selection.status))
+    const { chapter, status } = state
+
+    const bar = div("row")
+    if (!rule) {
+      const mode = div(
+        "mode",
+        button("Lokal", () => change({ includeModel: false, rule: "", focus: "" }), !includeModel),
+        button("Lokal + KI", () => change({ includeModel: true }), includeModel),
+      )
+      bar.append(mode)
+    }
+    if (includeModel && sourcesAvailable.size > 1)
+      bar.append(
+        select(
+          "KI-Ergebnisse",
+          [["", "Jeweils neuestes"], ...[...sourcesAvailable].sort().map((m) => [m, m])],
+          state.model,
+          (m) => change({ model: m, focus: "" }),
+        ),
+      )
+    const chapters = select(
+      "Kapitel",
+      [["", "Alle"], ...outline.map(([id, title]) => [id, sectionLabel(id, title)])],
+      chapter,
+      (chapter) => change({ chapter, focus: "" }),
+    )
+    const controls = div("checkFilters")
+    root.replaceChildren(controls, bar)
+    if (message) {
+      const notice = node("p", message)
+      notice.setAttribute("role", role)
+      root.append(notice)
+    }
+    const noneActive = !Object.keys(ruleDefinitions).some((code) => !disabled.has(code))
+    function empty(message) {
+      if (!noneActive) return node("p", message)
+      const link = anchor("Regelkatalog", "#catalog")
+      return node("p", "Keine Regel aktiv. ", link)
+    }
+    if (page === "comparison") {
+      state.rule = state.focus = ""
+      syncRoute()
+      controls.append(
+        chapters,
+        select(
+          "Ergebnis",
+          Object.entries(metrics).filter(([id]) => includeModel || id !== "pending"),
+          status,
+          (status) => change(resultSelection(status)),
+        ),
+      )
+      root.append(comparison(empty))
+      return
+    }
+    const picker = select(
+      "Fassung",
+      data.editions.map((id) => [id, id]),
+      edition,
+      (v) => {
+        context.edition = v
+        location.hash = route(page, { ...state, edition: v, chapter: "", rule: "", focus: "", filter: "" })
+      },
+    )
+    const { sources, current, byId } =
+      selection?.entries ?? reviewEntries(doc, prepared(doc).rows, book.records)
+
+    function edit(entry, values) {
+      Object.assign(entry, values, { clientId, updatedAt: new Date().toISOString() })
+      book.update(entry)
+      if (book.blocked) root.prepend(warning)
+    }
+    function comment(entry) {
+      const field = node("textarea")
+      field.rows = 2
+      field.value = entry.comment
+      field.placeholder = "Kommentar"
+      field.setAttribute("aria-label", "Kommentar zu " + locationLabel(entry.finding.location))
+      field.oninput = () => edit(entry, { comment: field.value })
+      return field
+    }
+    if (book.blocked) root.prepend(warning)
+
+    const transfer = protocolTransfer(doc, book)
+    bar.append(transfer)
     if (page === "protocol") {
       syncRoute()
       controls.append(picker)
@@ -628,30 +810,26 @@ export function check({
       bar.after(
         node("small", "Gespeichert werden alle Ergebnisse, Einstufungen und Kommentare aller Fassungen."),
       )
-      const filters = node(
-        "div",
-        button("Alle · " + current.length, () => change({ filter: "" }), !state.filter),
-      )
-      filters.className = "actions"
-      for (const [key, label] of Object.entries(ratings)) {
-        const n = current.filter((e) => e.rating === key).length
-        if (n || state.filter === key)
+      const filters = div("actions")
+      const groups = Map.groupBy(current, (entry) => entry.rating)
+      groups.set("", current)
+      for (const [key, label] of Object.entries({ "": "Alle", ...ratings })) {
+        const n = groups.get(key)?.length ?? 0
+        if (!key || n || state.filter === key)
           filters.append(button(label + " · " + n, () => change({ filter: key }), state.filter === key))
       }
-      const open = current.filter((e) => e.rating === "open").length
-      if (!noneActive) root.append(filters, progress(open, current.length))
-      const entries = current.filter((x) => !state.filter || state.filter === x.rating)
+      if (!noneActive) root.append(filters, progress(groups.get("open")?.length ?? 0, current.length))
+      const entries = groups.get(state.filter) ?? []
       if (entries.length)
         root.append(
           table(
             ["Fundstelle", "Regel", "Einstufung", "Kommentar"],
             entries.map((entry) => {
               const f = entry.finding
-              const a = node(
-                "a",
+              const a = anchor(
                 locationLabel(f.location) + (f.target ? " → " + locationLabel(f.target) : ""),
+                findingLink(f),
               )
-              a.href = findingLink(f)
               const choice = select("Einstufung", Object.entries(ratings), entry.rating, (rating) => {
                 edit(entry, { rating })
                 draw()
@@ -665,8 +843,7 @@ export function check({
         root.append(
           empty(state.filter ? "Keine Auffälligkeiten mit dieser Einstufung." : "Keine Auffälligkeiten."),
         )
-      const exports = node("div")
-      exports.className = "actions"
+      const exports = div("actions")
       for (const log of logs)
         exports.append(
           button("KI-Log " + log.stamp, () =>
@@ -677,6 +854,8 @@ export function check({
       return
     }
 
+    const focused = byId.get(state.focus)
+    if (focused && focused.rating !== "open" && !state.group) state.group = "chapter"
     syncRoute()
     if (noneActive) {
       controls.append(picker)
@@ -684,21 +863,8 @@ export function check({
       return
     }
     const { group } = state
-    const {
-      scope,
-      counts,
-      matches,
-      active,
-      total,
-      ids,
-      next,
-      jobs,
-      localCount,
-      count,
-      runLocal: localResults,
-      modelsByRule,
-    } = selection
-    const visible = group ? matches : active
+    const { scope, counts, total, ids, count } = selection
+    const visible = group ? selection.matches : selection.active
     controls.append(
       picker,
       chapters,
@@ -713,8 +879,7 @@ export function check({
         (group) => change({ group, focus: "" }),
       ),
     )
-    const summary = node("div")
-    summary.className = "actions metrics"
+    const summary = div("actions metrics")
     if (rule) {
       const reset = button("Regel " + rule + " ×", () => change({ rule: "", focus: "" }), true)
       reset.className = "ruleFilter"
@@ -733,9 +898,9 @@ export function check({
       const label = status === "all" ? "Alle prüfen" : status === "pending" ? "Prüfen" : "Erneut prüfen"
       const title = label + " · " + count
       const action = button(title, () => {
-        if (jobs.length) return prepare()
+        if (selection.jobs.length) return prepare(doc, selection, runLocal)
         runLocal()
-        action.textContent = "Geprüft · " + localCount
+        action.textContent = "Geprüft · " + selection.localCount
         setTimeout(() => {
           action.textContent = title
         }, 1500)
@@ -748,8 +913,7 @@ export function check({
     if (total) root.append(progress(ids.length, total))
     if (!visible.length) {
       if (total) {
-        const link = node("a", "Prüfprotokoll →")
-        link.href = route("protocol", { ...state, filter: "" })
+        const link = anchor("Prüfprotokoll →", route("protocol", { ...state, filter: "" }))
         root.append(node("p", "Keine offenen Auffälligkeiten für diese Auswahl. ", link))
       } else {
         root.append(
@@ -776,8 +940,7 @@ export function check({
       box.scrollIntoView({ block: "start" })
     }
     function evaluate(r, box, item) {
-      const actions = node("div")
-      actions.className = "actions"
+      const actions = div("actions")
       for (const [key, label] of Object.entries({
         confirmed: "Bestätigen",
         dismissed: "Verwerfen",
@@ -789,7 +952,7 @@ export function check({
             label,
             () => {
               edit(item, { rating: active ? "open" : key })
-              change({ focus: active ? r.id : (next(r.id) ?? (group ? r.id : "")) })
+              change({ focus: active ? r.id : (selection.next(r.id) ?? (group ? r.id : "")) })
             },
             active,
           ),
@@ -797,60 +960,16 @@ export function check({
       }
       box.append(comment(item), actions)
     }
-    function quote(source) {
-      const text = source.quote || source.text
-      const parts = source.incomplete === false && doc.checks.layout?.[source.section]
-      if (!parts) return node("blockquote", text)
-      const container = node("div")
-      container.className = "original"
-      let offset = 0,
-        last = "",
-        sectionId = "",
-        part
-      const flush = () => {
-        if (part) container.append(htmlBlock(part))
-        part = null
-      }
-      for (const [id, length, tag, key] of parts) {
-        if (last !== key + tag || sectionId !== id) flush()
-        if (sectionId !== id) {
-          sectionId = id
-          const title = outline[index.get(id)]?.[1]
-          if (title)
-            container.append(
-              node(
-                id === source.section ? "h3" : "h4",
-                id === source.section ? title : sectionLabel(id, title),
-              ),
-            )
-        }
-        const line = text.slice(offset, offset + length)
-        offset += length + 1
-        if (tag === "p") container.append(htmlBlock(line))
-        else if (tag === "li") {
-          part ??= { type: "list", items: [] }
-          part.items.push(line)
-        } else {
-          part ??= { type: "table", rows: [] }
-          part.rows.push(line.split(" | "))
-        }
-        last = key + tag
-      }
-      flush()
-      return container
-    }
 
     function details(code) {
       const { question, explanation, mode } = ruleDefinitions[code]
       const box = node("details", node("summary", "Prüfdetails · " + code), node("p", question))
       box.className = "ruleText"
-      const method = methods[mode]
-      const models = modelsByRule.get(code) ?? []
-      box.append(node("small", [method, ...models].join(" · ")))
+      const models = selection.modelsByRule.get(code) ?? []
+      box.append(node("small", [methods[mode], ...models].join(" · ")))
       box.append(node("p", node("em", explanation)))
       if (!rule) {
-        const link = node("a", "Nur diese Regel")
-        link.href = ruleLink(code)
+        const link = anchor("Nur diese Regel", ruleLink(code))
         box.append(link)
       }
       return box
@@ -859,7 +978,7 @@ export function check({
       const badge = node("span", r.pending ? metrics.pending : metrics[r.resultClass])
       badge.className = r.pending ? "pending" : "status " + r.resultClass
       const target = [...new Set(locationParts(r.target))]
-        .filter((t) => index.has(t) && t !== sectionId(r.location))
+        .filter((t) => titles.has(t) && t !== sectionId(r.location))
         .map(locationLabel)
         .join(", ")
       const title =
@@ -884,14 +1003,13 @@ export function check({
           excerpts.open = r.resultClass === "finding"
           for (const s of quotes) {
             const where = s.location ?? s.section
-            const link = node("a", locationLabel(where))
-            link.href = "#" + sourceAnchor(edition, where)
+            const link = anchor(locationLabel(where), "#" + sourceAnchor(edition, where))
             link.title = "Im Handbuch öffnen"
             link.onclick = () => {
               state.focus = r.id
               syncRoute()
             }
-            excerpts.append(node("small", link), quote(s))
+            excerpts.append(node("small", link), quote(s, doc, titles))
           }
           box.append(excerpts)
         } else box.append(node("small", locationLabel(r.location)))
@@ -942,151 +1060,7 @@ export function check({
     if (boxes.has(state.focus)) reveal(state.focus)
     else if (!group) boxes.get(visible[0].id).open = true
     function runLocal() {
-      applyResults(doc, localResults())
-    }
-    async function prepare() {
-      const dialog = node(
-        "dialog",
-        node("h2", [doc.id, rule].filter(Boolean).join(" · ") + " prüfen"),
-        node(
-          "p",
-          (localCount ? localCount + " lokal · " : "") +
-            jobs.length +
-            (jobs.length === 1 ? " KI-Anfrage" : " KI-Anfragen"),
-        ),
-      )
-      root.append(dialog)
-      dialog.showModal()
-      const abort = new AbortController()
-      const cancel = () => abort.abort()
-      for (const event of ["hashchange", "pagehide", "popstate"])
-        window.addEventListener(event, cancel, { signal: abort.signal })
-      dialog.oncancel = cancel
-      const stop = button("Schließen", () => {
-        cancel()
-        dialog.close()
-      })
-      stop.className = "neutral"
-      let updated = false
-      dialog.onclose = () => {
-        abort.abort()
-        dialog.remove()
-        if ((updated || dialog.returnValue) && root.isConnected) draw(dialog.returnValue)
-      }
-      const price = node("p", "Modellpreise werden geladen …")
-      const key = node("input")
-      key.type = "password"
-      key.autocomplete = "off"
-      const start = button("Prüfung starten", run)
-      start.disabled = true
-      dialog.append(
-        node("p", metrics[status] + (chapter ? " · Kapitel " + chapter : " · alle Kapitel")),
-        price,
-        start,
-        stop,
-      )
-      let batch
-      try {
-        const response = await fetchModels(abort.signal)
-        if (!response.ok) throw Error()
-        const models = (await response.json()).data.filter(supportsReview)
-        const size = jobs.reduce(
-          (n, j) => n + JSON.stringify(j.job).length + JSON.stringify(j.format).length,
-          0,
-        )
-        function estimate(id) {
-          model = id
-          const p = models.find((m) => m.id === id)?.pricing
-          start.disabled = !p
-          try {
-            batch = p && prepareModel(jobs, id)
-          } catch (error) {
-            start.disabled = true
-            price.textContent = modelError(error)
-            return
-          }
-          start.classList.toggle("paid", !!p && (+p.prompt > 0 || +p.completion > 0 || +p.request > 0))
-          price.textContent = p
-            ? "Geschätzt " +
-              money(
-                (size / 3) * p.prompt + jobs.length * (MAX_TOKENS * p.completion + Number(p.request ?? 0)),
-              ) +
-              ". Kosten können abweichen."
-            : ""
-        }
-        if (state.model) model = state.model
-        price.before(
-          select(
-            "KI-Modell",
-            [["", "Modell auswählen"], ...models.map((m) => [m.id, m.id])],
-            model,
-            estimate,
-          ),
-        )
-        price.after(
-          node(
-            "p",
-            "OpenRouter übermittelt Textstellen und Prüfaufträge an den KI-Anbieter. Bei Abbruch können Kosten für gesendete Anfragen anfallen.",
-          ),
-          node("label", "API-Schlüssel für OpenRouter", key),
-        )
-        estimate(model)
-      } catch {
-        price.textContent = "Modellpreise nicht verfügbar."
-      }
-      async function run() {
-        const token = key.value.trim()
-        if (!token) {
-          key.required = true
-          key.value = ""
-          key.reportValidity()
-          return
-        }
-        key.value = ""
-        key.disabled = start.disabled = true
-        const picker = dialog.querySelector("select")
-        if (picker) picker.disabled = true
-        stop.textContent = "Abbrechen"
-        const progress = node("p")
-        dialog.append(progress)
-        runLocal()
-        const log = { stamp: fileStamp(), lines: [] }
-        logs.push(log)
-        let done = 0
-        const showProgress = () => {
-          progress.textContent = done + " von " + jobs.length + " Antworten verarbeitet"
-        }
-        showProgress()
-        try {
-          await runModel(engine, batch, {
-            key: token,
-            signal: abort.signal,
-            log: (line) => log.lines.push(line),
-            save(result) {
-              applyResults(doc, [result])
-              if (state.model) state.model = result.model
-              updated = true
-              done++
-              showProgress()
-            },
-          })
-        } catch (error) {
-          if (dialog.open) {
-            dialog.close(
-              "KI-Prüfung gestoppt. " +
-                modelError(error) +
-                ". " +
-                done +
-                " von " +
-                jobs.length +
-                " Antworten verarbeitet.",
-            )
-          }
-          return
-        }
-        if (status === "pending") state.status = "all"
-        dialog.close()
-      }
+      applyResults(doc, selection.runLocal())
     }
   }
   draw()
