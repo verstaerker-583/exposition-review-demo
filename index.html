@@ -11,16 +11,9 @@
           href="index.html?start"
           aria-label="Exposition Review – alles zurücksetzen"
           title="Alle lokalen Projektdaten ohne Rückfrage löschen und neu starten"
-          ><img
-            src="https://t60.com/media/site/b2442427db-1796834744/t60-symbol.png"
-            alt=""
-            onerror="this.hidden = true"
-            width="48"
-            height="48"
-            referrerpolicy="no-referrer"
-          />Exposition Review</a
+          >Exposition Review</a
         >
-        <small><time datetime="2026-12-25T02:04:19.696Z" title="Build"></time></small>
+        <small><time datetime="2026-12-25T02:09:26.665Z" title="Build"></time></small>
       </div>
       <nav aria-label="Ansicht">
         <a href="#check">Prüfen</a>
@@ -39,7 +32,7 @@
     const build = document.querySelector("time")
     build.textContent = new Date(build.dateTime).toLocaleString("de-DE", {
       dateStyle: "short",
-      timeStyle: "medium",
+      timeStyle: "short",
     })
     if (new URLSearchParams(location.search).has("start")) history.replaceState(null, "", location.pathname)
     document.querySelector(".brand").onclick = (event) => {
