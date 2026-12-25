@@ -51,7 +51,6 @@ function titleMatches(title, section) {
 
 function contents(document, sections) {
   const tasks = [],
-    levels = new Map(),
     index = new Map()
   for (const s of sections) {
     s.blocks.forEach((block, i) => {
@@ -68,19 +67,18 @@ function contents(document, sections) {
     })
   }
   if (!index.size) return tasks
-  for (const { id } of sections) {
-    if (!id.includes(".")) continue
-    const depth = id.split(".").length
-    if (!levels.has(depth)) levels.set(depth, [])
-    levels.get(depth).push(id)
-  }
+  const depth = (id) => id.split(".").length
+  const levels = Map.groupBy(
+    sections.map((s) => s.id).filter((id) => id.includes(".")),
+    depth,
+  )
   for (const s of sections) {
     const { id, title } = s
     if (!title) continue
     const heading = { section: id, location: id, text: title }
     const entries = index.get(id)
     if (!entries) {
-      const peers = levels.get(id.split(".").length)
+      const peers = levels.get(depth(id))
       if (!peers || peers.length < 10) continue
       const listed = peers.filter((k) => index.has(k))
       if (listed.length < 0.9 * peers.length) continue

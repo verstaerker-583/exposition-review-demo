@@ -103,7 +103,7 @@ function check(table, rows, group) {
     )
     const any = marked(objects) || marked(activities) || free
     if (blank.test(name)) {
-      if (any && !unknown && !ids.some((j) => !blank.test(cells[j])))
+      if (any && !unknown && ids.every((j) => blank.test(cells[j])))
         return { row, term: group.list, detail: "Berechtigung ohne zugeordnete Person." }
       return
     }

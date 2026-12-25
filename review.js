@@ -899,17 +899,8 @@ export function outline(sections) {
   return sections.map((s) => [s.id, s.title, outline(s.children ?? [])])
 }
 
-function groupRows(rows, key) {
-  const groups = new Map()
-  for (const row of rows) {
-    const id = key(row)
-    if (!groups.has(id)) groups.set(id, [])
-    groups.get(id).push(row)
-  }
-  return groups
-}
-export const rowsByRule = (rows) => groupRows(rows, (r) => r.rule)
-export const rowsBySection = (rows) => groupRows(rows, (r) => sectionId(r.location))
+export const rowsByRule = (rows) => Map.groupBy(rows, (r) => r.rule)
+export const rowsBySection = (rows) => Map.groupBy(rows, (r) => sectionId(r.location))
 
 export function checkTree(doc, visible) {
   const byRule = rowsByRule(visible)

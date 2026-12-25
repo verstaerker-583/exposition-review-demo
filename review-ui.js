@@ -204,7 +204,7 @@ function bookFor(doc) {
       save()
     },
     replace(entries) {
-      notes = new Map(entries.map(assessment).map((a) => [resultId(a), a]))
+      notes = new Map(entries.map((entry) => [resultId(entry.finding), assessment(entry)]))
       source = null
       save()
     },
@@ -750,7 +750,7 @@ export function check({
       notice.setAttribute("role", role)
       root.append(notice)
     }
-    const noneActive = !Object.keys(ruleDefinitions).some((code) => !disabled.has(code))
+    const noneActive = Object.keys(ruleDefinitions).every((code) => disabled.has(code))
     function empty(text) {
       if (!noneActive) return node("p", text)
       const link = anchor("Regelkatalog", "#catalog")

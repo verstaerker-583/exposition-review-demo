@@ -293,7 +293,7 @@ export function evidenceResult(task, reply) {
   for (const [k, v] of Object.entries(row.proof)) {
     if (v && v !== "?") citations.set(v, [...(citations.get(v) ?? []), labels[k]])
   }
-  const quotes = [...citations].map(([v, names]) => names.join(", ") + " · „" + v + "“")
+  const quotes = Array.from(citations, ([v, names]) => names.join(", ") + " · „" + v + "“")
   const missing = Object.entries(row.proof)
     .filter(([k, v]) => !v && !["signed", "unsigned"].includes(k))
     .map(([k]) => labels[k])

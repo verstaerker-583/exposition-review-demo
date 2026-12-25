@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 22,
+    version: 23,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -644,21 +644,19 @@ export function linkTasks({ document, lines, normalized }) {
     forward(task, source, id, dest)
   }
   function forward(task, source, id, dest) {
-    const next = [
-      ...new Set(
-        [
-          ...dest.text.matchAll(
-            /(?:gemäß|wird in|siehe auch|siehe) (?:Kapitel|Abschnitt)\s+([A-E](?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)/gu,
-          ),
-        ]
-          .map((m) => m[1])
-          .filter((ref) => ref !== id && ref !== source.section && index.has(ref)),
-      ),
-    ]
-    if (next.length === 1) {
+    const next = new Set()
+    for (const [, ref, letter] of dest.text.matchAll(
+      /(?:gemäß|wird in|siehe auch|siehe) (?:Kapitel|Abschnitt)\s+([A-E](?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)(?:\s+([a-z])\s*\))?/gu,
+    )) {
+      const child = letter && ref + "." + letter
+      const section = child && index.has(child) ? child : ref
+      if (section !== id && section !== source.section && index.has(section)) next.add(section)
+    }
+    if (next.size === 1) {
+      const [ref] = next
       const limit = Math.min(8000, 8500 - dest.text.length - source.text.length)
-      const via = context(next[0], source, Math.max(0, limit))
-      if (target(next[0]).text && !dest.diagrams)
+      const via = context(ref, source, Math.max(0, limit))
+      if (target(ref).text && !dest.diagrams)
         task.forwarded = {
           section: via.section,
           title: via.title,
