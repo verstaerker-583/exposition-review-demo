@@ -2,7 +2,7 @@ import { decodeReply, selectEvidence } from "./shared.js"
 
 export const RULES = {
   V07: {
-    version: 5,
+    version: 6,
     name: "Pflichtinhalt belegen",
     mode: "model",
     question: "Ist der geforderte Inhalt unter den genannten Voraussetzungen belegt?",
@@ -13,7 +13,7 @@ export const RULES = {
 
 export const STATEMENTS = {
   K05: {
-    version: 5,
+    version: 6,
     mode: "model",
     name: "Bedingungen und Rechtsfolgen",
     question:
@@ -89,10 +89,10 @@ function comparisonInstructions(code, statement, complete) {
       "Erste ID in evidenceIds ist die unmittelbar verglichene Angabe. Weitere IDs belegen den Kontext.",
       code === "K07"
         ? "Vergleiche die Rolle, Aufgabe und Befugnis desselben Akteurs. Nenne zuerst die ID der konkreten Zuordnung in evidenceIds, auch wenn sie mehrdeutig ist. Die conditionId allein genügt nicht. Bei einer ausdrücklichen falschen Zuordnung gilt applicable=yes und conflict. Delegation einzelner Aufgaben überträgt nicht automatisch Verantwortung."
-        : "Anwendbarkeit bezeichnet das Thema der Regelung. Sobald das Handbuch den Vorgang regelt, gilt applicable=yes, auch wenn es die Pflicht verneint, eine Ausnahme zulässt oder die Reihenfolge umkehrt. Bei conflict immer applicable=yes. Nur der ausdrückliche Ausschluss der Tätigkeit selbst erlaubt no. Ein Verzicht auf das Anfordern von Nachweisen ist eine Anweisung an den Prüfer und kein Verzicht auf die Genehmigung. Bei Formularen nenne zuerst die konkrete Formnummer mit ihrer ID. Bei Fristen und fortlaufenden Voraussetzungen zitiere zuerst die maßgebliche Verlängerungsbedingung einschließlich einschlägiger Definitionen in Fußnoten, dann Kontrollschritte. Schreibe dem Text keine Zulassung oder Norm zu, die er nicht nennt. Eine interne Einschränkung zulässiger Alternativen ist kein Widerspruch. Bei der förmlichen Anerkennung ist die zuständige Stelle entscheidend. Eine Antragsprüfung allein belegt die Anerkennung nicht.",
+        : "Beurteile die zwei Felder getrennt. Sobald die Passage den Vorgang regelt, ist applicable=yes. Nur der Ausschluss des Vorgangs selbst erlaubt no. Prüfe dann: Lässt das Handbuch etwas zu, das die Anforderung verbietet, oder hebt es eine Pflicht auf? Dann immer content=conflict, auch wenn nur ein Teilfall betroffen ist. Expliziter Verzicht, Umkehrung der zeitlichen Reihenfolge und unzulässige Ausnahme sind Widersprüche. Gib nie consistent zurück, wenn du einen Verstoß beschreibst.",
     ]
   return [
-    "Prüfe nur requirement.text. Eine beschriebene Handlungsfolge ist ein Verfahren. Bei Alternativen genügt eine. Anweisungen zur Prüfung sind keine Handbuchpflichten. Nenne in evidenceIds die IDs zum Inhalt oder zur Lücke. Dieselbe ID ist für beide Teilfragen zulässig. Nenne in evidenceIds zuerst die erste konkrete Festlegung des geforderten Verfahrens oder Inhalts. Eine bloße Aufzählung von Rechten, ein Verzeichnis oder eine Überschrift genügt dafür nicht. Bei einer bedingten Pflicht kann die einleitende Festlegung im Verfahren selbst die Voraussetzung und den Einstieg belegen.",
+    "Prüfe nur requirement.text. Eine beschriebene Handlungsfolge ist ein Verfahren. Bei Alternativen genügt eine. Anweisungen zur Prüfung sind keine Handbuchpflichten. Nenne in evidenceIds die IDs zum Inhalt oder zur Lücke. Die erste ID in evidenceIds soll das Verfahren selbst belegen. Überschriften, Inhaltsverzeichnisse und eine bloße Aufzählung von Rechten genügen nicht. Wenn das Verfahren mit der Festlegung des Anwendungsfalls beginnt, nenne diesen Einstieg zuerst.",
     complete
       ? "Alle Passagen des vollständigen Nachweisbereichs liegen vor. Entscheide present, wenn der Inhalt beschrieben ist, missing, wenn er fehlt oder ausdrücklich ausgeschlossen wird. Bei fehlendem Inhalt die einschlägige Passage zitieren. Nur bei mehrdeutigem Inhalt uncertain."
       : "Auszug. Nur belegte Inhalte mit present bewerten, sonst uncertain.",
@@ -100,6 +100,8 @@ function comparisonInstructions(code, statement, complete) {
 }
 
 const subjects = {
+  awayMaintenance:
+    /arbeiten an anderen orten|instandhaltung.{0,80}(?:außerhalb|anderen orten)|(?:außerhalb|anderen orten).{0,80}instandhaltung/iu,
   managerAuthority: /finanzier|finanziell|geldmittel|mittelbereitstellung/iu,
   reviewFormalRecognition: /anerkenn|anerkannt|erkennt.{0,70}als|prüft formell/iu,
 }
@@ -110,7 +112,58 @@ function subjectSearch(term) {
 }
 
 // Prioritize the actor and activity together, retaining every selected passage as context.
-const roleFocus = {
+const focusByTerm = {
+  priorNotice: {
+    signal: /vor (?:der|ihrer) (?:umsetzung|durchführung)|vorherige[nr]? genehmigung/iu,
+    question:
+      "Vor der Umsetzung oder erst danach? Eine erstmalige Meldung nach Umsetzung widerspricht der Vorabpflicht. Unterscheide Meldungen sonstiger Änderungen.",
+  },
+  arcForm: {
+    signal:
+      /(?:arc|bescheinigung).{0,80}(?:form|vordruck).{0,40}ausgestellt|(?:ausstell|ausfüll).{0,80}form(?:blatt)? ?15/iu,
+    question:
+      "Zitiere die genaue Formnummer bei der Ausstellung nach der Prüfung. Eine Übersicht der Rechte ist nachrangig.",
+  },
+  arcAirworthiness: {
+    signal: /unairworth|not airworthy|luftuntüchtig/iu,
+    question:
+      "Bereits begründete Zweifel sperren die Verlängerung. Ist die Verlängerung trotz Zweifeln erlaubt?",
+  },
+  arcControlPeriod: {
+    signal: /no change of|has not changed|without (?:a )?change|wechsel der organisation/iu,
+    question:
+      "Muss dieselbe Organisation seit Ausstellung durchgehend zuständig gewesen sein? Ein erlaubter Wechsel nach Ausstellung unterbricht diese Kontinuität. Belege zuerst die konkrete Bedingung, auch in einer Fußnote, dann ihre Kontrolle.",
+  },
+  arcMaintenance: {
+    signal: /maintained by|pilot.owner|unapproved/iu,
+    question:
+      "Prüfe, ob die Verlängerung trotz Arbeiten eines nicht genehmigten Betriebs zulässig sein soll. Außerhalb der ausdrücklichen Ausnahme ist das ein Widerspruch. Nenne nur ausdrücklich belegte Genehmigungen.",
+  },
+  reviewFormalRecognition: {
+    signal: /anerkennung durch|erkennt.{0,75}als|prüft formell/iu,
+    question:
+      "Wer erkennt die Person förmlich an? Eine Prüfung des Antrags oder eine interne Bestellung allein belegt keine behördliche Anerkennung.",
+  },
+  changeControl: {
+    signal: /vier.?.?augen|änderungen.{0,70}(?:abgewickelt|kontrolliert|geprüft)/iu,
+    question:
+      "Zitiere zuerst den konkreten Kontrollschritt oder die Verfahrensverweisung für sonstige Änderungen. Eine Änderungsliste allein genügt nicht.",
+  },
+  reviewProcedure: {
+    signal: /documented review|inspection of.{0,45}records|prüfung der aufzeichnungen/iu,
+    question:
+      "Wo beginnt der tatsächliche Ablauf der Aktenprüfung und physischen Prüfung? Nenne die erste Verfahrensanweisung vor Überblick und Berechtigungen.",
+  },
+  staffPlanning: {
+    signal: /(?:plan|analys).{0,80}(?:updated|staff|personnel)|(?:manpower|staff).{0,70}(?:analys|plan)/iu,
+    question:
+      "Zitiere zuerst die Planung oder Anpassung des Personaleinsatzes. Eine reine Bestandsangabe ist kein Verfahren.",
+  },
+  staffResources: {
+    signal: /employ sufficient|(?:available|current).{0,40}(?:staff|personnel)|resources.{0,45}available/iu,
+    question:
+      "Zitiere die allgemeine Aussage über die verfügbaren personellen Ressourcen vor einzelnen Planungsmaßnahmen.",
+  },
   reviewSupervisor: {
     signal:
       /(?:review|prüfung).{0,55}(?:under (?:the )?supervision|unter aufsicht)|(?:aufsicht|supervis|begleitung).{0,90}(?:prüfung|review|kandidat|candidate)/iu,
@@ -132,8 +185,8 @@ const roleFocus = {
   },
 }
 
-function focusRoles(term, sources) {
-  const focus = roleFocus[term]
+function focusEvidence(term, sources) {
+  const focus = focusByTerm[term]
   if (!focus) return []
   const matches = ({ text }) => focus.signal.test(text) && !focus.exclude?.test(text)
   sources.sort((a, b) => Number(matches(b)) - Number(matches(a)))
@@ -152,7 +205,7 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
       pilot ? undefined : { ...requirement, search: input.search ? input.search(term) : subjectSearch(term) },
     )
     if (!sources.length) return []
-    const focus = rule === "K07" ? focusRoles(term, sources) : []
+    const focus = pilot ? [] : focusEvidence(term, sources)
     const id = [input.document.id, rule, key, term].join("/")
     const job = {
       id,
@@ -213,6 +266,14 @@ function objectProof(pairs, lines, content) {
   if (pairs.length) return pairs.some((p) => !p.value || emptyField.test(p.value)) ? "missing" : "present"
 }
 
+// Keep a procedure's opening condition with its steps, unless it comes from another section.
+function leadWithEntry(sources, conditionId) {
+  const index = sources.findIndex((p) => p.id === conditionId)
+  if (index > 0 && sources[index].section === sources[0].section) {
+    sources.unshift(...sources.splice(index, 1))
+  }
+}
+
 function readProof(task, reply) {
   if (reply.taskId !== task.id) return
   const { value } = decodeReply(reply)
@@ -236,6 +297,7 @@ function readProof(task, reply) {
       ? [...ids].map((id) => task.sources.find((p) => p.id === id)).filter(Boolean)
       : task.sources.filter((p) => ids.has(p.id))
   if (sources.length !== ids.size) return
+  if (task.rule === "V07" && conditionId) leadWithEntry(sources, conditionId)
   if (schema.properties.pairs) {
     const verdict = objectProof(value.pairs, sources, content)
     if (!verdict) return
