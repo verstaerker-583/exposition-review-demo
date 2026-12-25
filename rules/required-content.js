@@ -2,7 +2,7 @@ import { decodeReply, selectEvidence } from "./shared.js"
 
 export const RULES = {
   V07: {
-    version: 2,
+    version: 3,
     name: "Pflichtinhalt belegen",
     mode: "model",
     question: "Ist der geforderte Inhalt unter den genannten Voraussetzungen belegt?",
@@ -13,7 +13,7 @@ export const RULES = {
 
 export const STATEMENTS = {
   K05: {
-    version: 1,
+    version: 2,
     mode: "model",
     name: "Bedingungen und Rechtsfolgen",
     question:
@@ -22,7 +22,7 @@ export const STATEMENTS = {
       "Die Prüfung berücksichtigt Anwendungsbereich und Ausnahmen. Eine nicht erwähnte Voraussetzung allein belegt keinen Widerspruch.",
   },
   K07: {
-    version: 1,
+    version: 2,
     mode: "model",
     name: "Zuständigkeiten und Berechtigungen",
     question:
@@ -63,9 +63,10 @@ const statementFormat = responseFormat("statement", {
   ...fields,
   content: { type: "string", enum: ["consistent", "conflict", "uncertain"] },
 })
-const pairKeys = ["object", "objectId", "value", "valueId"]
+const pairKeys = ["object", "value", "id"]
 const objectFormat = responseFormat("assignment", {
   ...fields,
+  content: { type: "string", enum: ["enumerated", "uncertain"] },
   pairs: {
     type: "array",
     items: {
@@ -84,7 +85,7 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
   const statement = STATEMENTS[code] ?? (pilot?.aspect === "definitions" ? pilot : undefined)
   const schema = code === "V09" ? objectFormat : statement ? statementFormat : format
   return items.flatMap(({ key, rule, id: term, chapters, related, ...requirement }) => {
-    const { sources, complete } = selectEvidence(input, chapters, related)
+    const { sources, complete } = selectEvidence(input, chapters, related, pilot ? undefined : requirement)
     if (!sources.length) return []
     const id = [input.document.id, rule, key, term].join("/")
     const job = {
@@ -98,14 +99,24 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
         requirement.when === "always"
           ? "Die Pflicht gilt unbedingt. Setze applicable=yes und conditionId auf eine leere Zeichenfolge."
           : "Welche Passage belegt die Voraussetzung when? Übernimm ihre id in conditionId. Setze applicable=yes bei belegter Voraussetzung, no bei ausdrücklichem Ausschluss, sonst unknown mit leerer conditionId.",
-        ...(statement
-          ? [statementInstruction]
-          : [
-              "Prüfe nur requirement.text. Eine beschriebene Handlungsfolge ist ein Verfahren. Bei Alternativen genügt eine. Anweisungen zur Prüfung sind keine Handbuchpflichten. Nenne in evidenceIds die IDs zum Inhalt oder zur Lücke. Dieselbe ID ist für beide Teilfragen zulässig.",
-              complete
-                ? "Alle Passagen des vollständigen Nachweisbereichs liegen vor. Entscheide present, wenn der Inhalt beschrieben ist, missing, wenn er fehlt oder ausdrücklich ausgeschlossen wird. Bei fehlendem Inhalt die einschlägige Passage zitieren. Nur bei mehrdeutigem Inhalt uncertain."
-                : "Auszug. Nur belegte Inhalte mit present bewerten, sonst uncertain.",
-            ]),
+        ...(pilot ? [] : ["Ein Normverweis oder eine Überschrift allein genügt nicht als Beleg."]),
+        ...(schema === objectFormat
+          ? []
+          : statement
+            ? [
+                statementInstruction,
+                ...(pilot
+                  ? []
+                  : [
+                      "Belege die konkrete Regelung. Eine Liste von Berechtigten beantwortet keine Frage zur Aufsicht oder zum Verfahren.",
+                    ]),
+              ]
+            : [
+                "Prüfe nur requirement.text. Eine beschriebene Handlungsfolge ist ein Verfahren. Bei Alternativen genügt eine. Anweisungen zur Prüfung sind keine Handbuchpflichten. Nenne in evidenceIds die IDs zum Inhalt oder zur Lücke. Dieselbe ID ist für beide Teilfragen zulässig.",
+                complete
+                  ? "Alle Passagen des vollständigen Nachweisbereichs liegen vor. Entscheide present, wenn der Inhalt beschrieben ist, missing, wenn er fehlt oder ausdrücklich ausgeschlossen wird. Bei fehlendem Inhalt die einschlägige Passage zitieren. Nur bei mehrdeutigem Inhalt uncertain."
+                  : "Auszug. Nur belegte Inhalte mit present bewerten, sonst uncertain.",
+              ]),
       ].join(" "),
       complete,
       passages: sources.map(({ id: lineId, title, context, text }) => ({ id: lineId, title, context, text })),
@@ -123,28 +134,25 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
   })
 }
 
-// Ground every assignment in one row or an explicit repetition of the object.
+// Require a verbatim link within one sentence. Derive the verdict from the pairs.
 function objectProof(pairs, lines, content) {
-  if (!Array.isArray(pairs)) return false
-  let gap = false
+  if (!Array.isArray(pairs)) return
+  const objects = new Set()
   for (const pair of pairs) {
     if (
       !pair ||
       Object.keys(pair).length !== pairKeys.length ||
       !pairKeys.every((k) => typeof pair[k] === "string")
     )
-      return false
-    const { object, objectId, value, valueId } = pair
-    if (!object.trim() || !lines.find((l) => l.id === objectId)?.text.includes(object)) return false
-    if (value === "" && valueId === "") {
-      gap = true
-      continue
-    }
-    const line = lines.find((l) => l.id === valueId)
-    if (!value.trim() || !line?.text.includes(value) || !line.text.includes(object)) return false
+      return
+    const { object, value, id } = pair
+    if (!object.trim() || objects.has(object) || object === value || value !== value.trim()) return
+    const line = lines.find((l) => l.id === id)
+    if (!line?.text.split(/[.!?]\s+/).some((s) => s.includes(object) && s.includes(value))) return
+    objects.add(object)
   }
-  if (content === "uncertain") return true
-  return pairs.length > 0 && gap === (content === "missing")
+  if (content === "uncertain") return content
+  if (pairs.length) return pairs.some((p) => !p.value) ? "missing" : "present"
 }
 
 function readProof(task, reply) {
@@ -166,7 +174,11 @@ function readProof(task, reply) {
   if (conditionId) ids.add(conditionId)
   const sources = task.sources.filter((p) => ids.has(p.id))
   if (sources.length !== ids.size) return
-  if (schema.properties.pairs && !objectProof(value.pairs, sources, content)) return
+  if (schema.properties.pairs) {
+    const verdict = objectProof(value.pairs, sources, content)
+    if (!verdict) return
+    return { ...value, content: verdict, sources }
+  }
   return { ...value, sources }
 }
 

@@ -402,18 +402,80 @@ export function selectContext(section, limit, fullLimit = limit) {
   return { ...section, text: section.text.slice(0, limit), incomplete: true }
 }
 
-// Search the mapped chapters, then dependencies and finally the rest of the manual.
-// A chapter mapping is a search hint, never a statement about completeness.
-export function selectEvidence({ lines, source }, chapters, related, limit = 11200) {
-  const within = (roots, id) => roots.some((root) => id === root || id.startsWith(root + "."))
+const evidenceIndex = new WeakMap()
+function indexEvidence(lines) {
+  if (evidenceIndex.has(lines)) return evidenceIndex.get(lines)
   const encoder = new TextEncoder()
+  const entries = lines.map((line) => ({
+    line,
+    size: encoder.encode(JSON.stringify(line)).length + 1,
+    text: line.text.toLowerCase(),
+    norm: line.text
+      .match(/^\[?([A-Z]+\.A\.\d+ *\([a-z]\))/)?.[1]
+      .replaceAll(" ", "")
+      .toLowerCase(),
+    links: line.text.match(/\b(?:[A-Z]|\d+)\.\d+(?:\.\d+)*(?:\.[a-z])?\b/g) ?? [],
+  }))
+  evidenceIndex.set(lines, entries)
+  return entries
+}
+
+// Rank explicit norm references and distinctive words across the whole manual.
+// Keep adjacent context and one hop of chapter links. Never infer applicability from rank.
+function rankedEvidence(entries, chapters, related, requirement) {
+  const within = (roots, id) => roots.some((root) => id === root || id.startsWith(root + "."))
+  const links = new Set()
+  for (const { line, links: targets } of entries)
+    if (within(chapters, line.section)) for (const target of targets) links.add(target)
+  const query = [requirement.text, requirement.when, ...requirement.anchors].join(" ").toLowerCase()
+  const terms = new Set(query.match(/\b[a-z]+\.a\.\d+\b|\b\d+[a-z]\b|\p{L}{7,}/gu))
+  const cited = new Set()
+  const norms = query.match(/\b[a-z]+\.a\.\d+\([a-z]\)/g) ?? []
+  for (const { line, norm } of entries) if (norm && norms.includes(norm)) cited.add(line.section)
+  const referenced = [...links]
+  const weights = entries.map(({ line, text }) => {
+    if (cited.has(line.section)) return 11
+
+    let score = within(chapters, line.section) ? 5 : within(related, line.section) ? 3 : 0
+    if (within(referenced, line.section)) score += 2
+    for (const term of terms) if (text.includes(term)) score += /\d/.test(term) ? 9 : 2
+    return score
+  })
+  function priority({ line }, i) {
+    const nearby = [i - 1, i + 1].filter((j) => entries[j]?.line.section === line.section)
+    return Math.max(weights[i], ...nearby.map((j) => weights[j] * 0.6))
+  }
+  return entries
+    .map((entry, i) => ({ entry, score: priority(entry, i) }))
+    .filter(
+      ({ entry: { text }, score }) =>
+        score > 0 &&
+        !/^\[?(?:(?:amc|gm)\d* )?[a-z]+\.a\.\d+(?: *\([a-z0-9]+\))*\]?\s*[„“"][^“"]+[“"](?: *\([a-z]+\))?$/.test(
+          text,
+        ),
+    )
+    .sort((a, b) => b.score - a.score)
+    .map(({ entry }) => entry)
+}
+
+// Chapter mappings guide the search. Only complete coverage can prove absence.
+export function selectEvidence({ lines, source }, chapters, related, requirement, limit = 11200) {
+  const entries = indexEvidence(lines)
   const selected = new Set()
   let room = limit
-  for (const roots of [chapters, related, null]) {
-    for (const line of lines) {
-      if (selected.has(line) || (roots && !within(roots, line.section))) continue
-      const size = encoder.encode(JSON.stringify(line)).length + 1
-      if (size > room) continue
+  const ranked = requirement && entries.reduce((sum, e) => sum + e.size, 0) > limit
+  const groups = ranked
+    ? [rankedEvidence(entries, chapters, related, requirement)]
+    : [chapters, related, null].map((roots) =>
+        roots
+          ? entries.filter(({ line }) =>
+              roots.some((root) => line.section === root || line.section.startsWith(root + ".")),
+            )
+          : entries,
+      )
+  for (const group of groups) {
+    for (const { line, size } of group) {
+      if (selected.has(line) || size > room) continue
       selected.add(line)
       room -= size
     }

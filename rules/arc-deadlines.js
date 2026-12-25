@@ -3,7 +3,7 @@ import { regime } from "./arc-extension.js"
 
 export const RULES = {
   K04: {
-    version: 2,
+    version: 3,
     mode: "local",
     name: "ARC-Fristen und Grenzwerte",
     question:
@@ -59,6 +59,8 @@ function advance(text) {
 }
 
 function copy(text) {
+  // A second time span may qualify or replace the first deadline.
+  if ((text.match(/\b[\wäöü]+ (?:tagen?|wochen?|stunden?)\b/gi) ?? []).length !== 1) return "open"
   const m = text.match(
     /(?:innerhalb von|binnen|spätestens) ([\wäöü]+) (tagen?|wochen?|stunden?) nach (?:der )?(?:ausstellung|verlängerung)\b/i,
   )
