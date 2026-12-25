@@ -565,30 +565,6 @@ async function render() {
 
 export function start(metadata) {
   versions = metadata
-  const reset = document.querySelector("#reset")
-  reset.disabled = false
-  reset.onclick = async () => {
-    if (
-      !(await confirmChange(
-        "Arbeitsstand zurücksetzen?",
-        "Bewertungen und Kommentare aller Fassungen, Einstellungen und Browser-ID werden im Browser gelöscht, Importe im aktuellen Tab entfernt. Exportdateien bleiben erhalten.",
-        "Zurücksetzen",
-      ))
-    )
-      return
-    try {
-      for (const storage of [localStorage, sessionStorage])
-        for (const key of Object.keys(storage))
-          if (key.startsWith("exposition-review.")) storage.removeItem(key)
-    } catch {
-      const warning = node("p", "Browserdaten konnten nicht vollständig gelöscht werden.")
-      warning.setAttribute("role", "alert")
-      reset.replaceWith(warning)
-      return
-    }
-    location.replace("index.html?start=" + Date.now())
-  }
-
   window.onhashchange = render
   render()
 }

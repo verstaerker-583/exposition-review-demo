@@ -306,14 +306,9 @@ textarea {
     gap: 0;
   }
   .identity {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 0 4px;
     width: 100%;
+    justify-content: space-between;
     padding-block: 6px;
-  }
-  #reset {
-    grid-area: 1 / 2 / 3;
   }
   .brand {
     font-size: clamp(15px, 4.4vw, 17px);
@@ -322,9 +317,6 @@ textarea {
   header img {
     width: 24px;
     height: 24px;
-  }
-  .identity:has(img:not([hidden])) small {
-    padding-left: 29px;
   }
   nav {
     width: 100%;
