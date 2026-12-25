@@ -176,6 +176,27 @@ export const semanticEngine = {
       return result("open", term)
     if (required.some((k) => proof[k] === "?")) return result("open", term)
     if (required.some((k) => !proof[k])) return result(complete ? "finding" : "open", term)
+    // A submission or certificate label alone is not an approval rule.
+    // In a checklist excerpt, require a unique explicit obligation in the same section.
+    if (
+      !declaration &&
+      !complete &&
+      /send|gesandt|versand|übermittel|einzureichen|genehmigungsurkunde/i.test(proof.approval) &&
+      !/\bgenehmigung\b|genehmigt|zustimmung|approv/i.test(proof.approval)
+    ) {
+      const rules = job.passages.filter(
+        (p) =>
+          p.section === sources[0]?.section &&
+          /handbuch|\bCAE\b/i.test(p.text) &&
+          /änderung|revision/i.test(p.text) &&
+          /bedürfen der (?:vorherigen )?(?:Genehmigung|Zustimmung)/i.test(p.text) &&
+          /behörde|aufsicht|\bLBA\b/i.test(p.text) &&
+          !/\b(?:nicht|kein|ohne|früher|beispiel|entwurf)\b/i.test(p.text),
+      )
+      if (rules.length !== 1 || !/handbuch|\bCAE\b/i.test(proof.process)) return result("open", term)
+      proof.approval = rules[0].text.replace(/[.:;]$/, "")
+      if (!sources.includes(rules[0])) sources.push(rules[0])
+    }
     if (declaration) {
       const { signed, unsigned } = proof
       if (signed === "?" || unsigned === "?" || !!signed === !!unsigned) return result("open", "signature")
@@ -201,7 +222,7 @@ export const RULES = {
       "CAO.A.025(a)(1). Das Modell zitiert die Bindung an Teil-CAO und CAE sowie den Zeichnungsvermerk. Ohne eindeutigen Vermerk bleibt die Zeichnung offen. Keine Echtheitsprüfung.",
   },
   V06: {
-    version: 11,
+    version: 12,
     name: "Änderungsverfahren des Handbuchs",
     mode: "model",
     question: "Sind Ablauf, Zuständigkeit und Genehmigungsweg für dieselbe Handbuchänderung beschrieben?",
