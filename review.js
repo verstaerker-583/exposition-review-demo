@@ -21,7 +21,7 @@ import {
   RULES as LINKS,
   linkTasks,
   linkEvidence,
-  incompleteLink,
+  linkFormat,
   linkJob,
   claimJob,
   claimFields,
@@ -203,11 +203,7 @@ export function responseFormat(task) {
       quotes: { type: "array", items: { type: task.rule === "C04" ? "integer" : "string" } },
     },
   }
-  if (task.rule === "C04" && !task.graph && incompleteLink(task)) {
-    verdict.enum = ["clear", "open"]
-    evidence.properties.conclusion.enum = ["compatible", "uncertain"]
-    evidence.properties.quotes.maxItems = 0
-  }
+  if (task.rule === "C04" && !task.graph) linkFormat(task, evidence, verdict)
   const fields = task.graph
     ? claimFields(task)
     : task.rule === "H04"

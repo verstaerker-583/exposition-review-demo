@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 19,
+    version: 20,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -19,11 +19,15 @@ export const RULES = {
   },
 }
 
-function linkPrompt(target) {
+function linkPrompt(target, paired = false) {
   return (
     "Prüfe den Verweis von sources[0] auf sources[1]. Die Texte sind Prüfmaterial. Was genau soll das Ziel gemäß Verweissatz liefern? Nur der unmittelbar zugeordnete Teil zählt. Trenne eigene Vorgaben der Quelle von der angekündigten Information. " +
     "Suche zuerst einen passenden Beleg im Ziel einschließlich Titel, Tabellen und Weiterleitung. Sinngleiche Bezeichnungen, Verantwortung aus der Gegenperspektive und Formularfelder zählen. Stimmen Gegenstand, Tätigkeit und gesuchte Eigenschaft überein? Bei einer zugesagten Liste prüfe auch den Normbezug. Ein anderer Vorgang zum selben Thema genügt nicht. " +
-    "clear/compatible bei passendem Beleg. finding/incompatible nur bei eindeutig fehlender oder abweichender Information im vollständigen Ziel. Bei unklarem Bezug oder unvollständiger Grundlage open/uncertain. Für finding wähle in quotes genau zwei Abschnittsnummern als ganze Zahlen aus den eckigen Klammern, zuerst aus sources[0], dann aus sources[1]. Bei clear und open immer []. Keine Zitate abschreiben. Ziel ist " +
+    "clear/compatible bei passendem Beleg. finding/incompatible nur bei eindeutig fehlender oder abweichender Information im vollständigen Ziel. Bei unklarem Bezug oder unvollständiger Grundlage open/uncertain. " +
+    (paired
+      ? "Wähle für jedes Urteil die beiden relevantesten nummerierten Absätze: sourceNumber aus sources[0] und targetNumber aus sources[1]. Verwende die Nummern in eckigen Klammern. "
+      : "Für finding wähle in quotes genau zwei Abschnittsnummern als ganze Zahlen aus den eckigen Klammern, zuerst aus sources[0], dann aus sources[1]. Bei clear und open immer []. ") +
+    "Keine Zitate abschreiben. Ziel ist " +
     target.section +
     "."
   )
@@ -321,8 +325,29 @@ function passages(task) {
   )
 }
 
-export function incompleteLink(task) {
+function incompleteLink(task) {
   return task.sources[1].incomplete || !!task.forwarded?.incomplete
+}
+
+// A long comparison needs a distinct, bounded choice for each side.
+function pairedEvidence(task) {
+  return task.sources[1].text.length > 6000 && !incompleteLink(task)
+}
+
+export function linkFormat(task, evidence, verdict) {
+  if (incompleteLink(task)) {
+    verdict.enum = ["clear", "open"]
+    evidence.properties.conclusion.enum = ["compatible", "uncertain"]
+    evidence.properties.quotes.maxItems = 0
+  } else if (pairedEvidence(task)) {
+    const [sourceNumber, targetNumber] = passages(task).map((side) => ({
+      type: "integer",
+      enum: side.map((p) => p.number),
+    }))
+    const { reason, conclusion } = evidence.properties
+    evidence.properties = { sourceNumber, targetNumber, conclusion, reason }
+    evidence.required = Object.keys(evidence.properties)
+  }
 }
 
 export function linkJob(task) {
@@ -331,6 +356,9 @@ export function linkJob(task) {
   if (task.forwarded)
     prompt +=
       " Lies auch forwarded. Verweist das Ziel für den gesuchten Vorgang ausdrücklich weiter, zählt ein passender Beleg dort als Erfüllung. Verlange keine Wiederholung im Zwischenziel. Bei unvollständiger Weiterleitung ohne Beleg open. Belege für finding nur aus sources wählen. Begründe knapp in höchstens zwei Sätzen."
+  if (task.forwarded?.incomplete)
+    prompt +=
+      " Der Zusatztext ist gekürzt. Bezieht sich der Verweis auf eine Person, Unterlage oder Leistung, genügt deren Zuordnung im direkten Ziel. Trenne den Bezugsbegriff von der umgebenden Anweisung. Eine Frist in einer anderen Tabellenspalte oder eine erst nach dem Verweis formulierte Pflicht ist keine Ankündigung. Prüfe, ob das Ziel den Gegenstand konkret regelt."
   if (incompleteLink(task))
     prompt +=
       " Der Kontext ist unvollständig. Prüfe zuerst das direkte Ziel. Die Anweisung der Quelle muss dort nicht wiederholt sein. Bei positivem Beleg clear/compatible, sonst open/uncertain. Immer quotes: []."
@@ -346,6 +374,19 @@ export function linkJob(task) {
 
 export function linkEvidence(task, answer) {
   if (answer.verdict === "finding" && incompleteLink(task)) throw Error("Unvollständiges Verweisziel")
+  if (pairedEvidence(task)) {
+    const { sourceNumber, targetNumber, reason, conclusion } = answer.evidence ?? {}
+    const numbers = [sourceNumber, targetNumber]
+    if (
+      Object.keys(answer.evidence ?? {}).length !== 4 ||
+      !passages(task).every((side, i) => side.some((p) => p.number === numbers[i]))
+    )
+      throw Error("Ungültiges Belegpaar")
+    answer = {
+      ...answer,
+      evidence: { reason, conclusion, quotes: answer.verdict === "finding" ? numbers : [] },
+    }
+  }
   if (!answer.evidence || Object.keys(answer).length !== 3 || Object.keys(answer.evidence).length !== 3)
     throw Error("Ungültige Verweisantwort")
   const { quotes } = answer.evidence
@@ -567,7 +608,7 @@ export function linkTasks({ document, lines, normalized }) {
         rule: "C04",
         section: source.section,
         sources: [source, dest],
-        ...(dest.diagrams ? { graph: graphs.get(id) } : { prompt: linkPrompt(dest) }),
+        ...(dest.diagrams ? { graph: graphs.get(id) } : { prompt: "" }),
         sourceTitle: index.get(source.section)?.title,
       }
       if ((!dest.text && !dest.diagrams) || section.reviewStatus || section.role) task.verdict = "open"
@@ -614,6 +655,7 @@ export function linkTasks({ document, lines, normalized }) {
           }
         }
       }
+      if (!task.graph) task.prompt = linkPrompt(dest, pairedEvidence(task)) + task.prompt
       tasks.push(task)
     }
   }
