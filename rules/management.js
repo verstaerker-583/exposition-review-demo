@@ -114,14 +114,13 @@ export function chartLabel(node, role) {
     .trim()
 }
 
-export function managementTasks({ document, lines }) {
-  const entries = appointments(lines)
+export function managementTasks({ document, lines, view }) {
+  const entries = view.roles
   if (!entries.length) return []
-  const chart = organization(document)
-  return entries.map(({ role, name, line }) => {
+  const chart = view.chart
+  return entries.map(({ role, name, line, duty }) => {
     const matches = chart.nodes.filter((n) => role && n.role === role)
     const node = matches.length === 1 ? matches[0] : null
-    const duty = role && dutyEvidence(lines, role)
     const sources = [line, ...(duty ? [duty] : []), ...(node ? [node.source] : [])]
     if (role !== "am" && chart.root.length === 1) sources.push(chart.root[0].source)
     function answer(status, term, reason) {

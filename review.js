@@ -1,3 +1,4 @@
+import { createCaeView } from "./rules/cae-view.js"
 import { normalizationProtocol } from "./rules/normalize.js"
 import {
   expandDocument,
@@ -283,7 +284,7 @@ function prepareDocument(source) {
   const lines = passages(document.sections)
   if (new Set(sections).size !== sections.length || sections.some((id) => !id))
     throw new Error("Abschnittskennungen fehlen oder sind mehrdeutig")
-  return {
+  const input = {
     source,
     document,
     sections,
@@ -291,6 +292,12 @@ function prepareDocument(source) {
     normalized: normalizationProtocol(lines),
     inaccessible: hasInaccessibleContent(document),
   }
+  input.view = createCaeView(input)
+  return input
+}
+
+export function caeView(source) {
+  return prepareDocument(source).view
 }
 
 export function generateTasks({ document, aspect, ...options }) {

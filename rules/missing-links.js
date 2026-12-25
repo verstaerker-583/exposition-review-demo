@@ -418,7 +418,7 @@ const ownBefore =
   /\b(?:CAE|CAME|this (?:exposition|manual)|dieses Handbuch)\s*(?:[:,]\s*)?(?:(?:chapters?|sections?|parts?|kapitel|abschnitte?)\s*)?$/iu
 const explicitNumber = new RegExp(String.raw`\b${locator}\s+$`, "iu")
 
-function referencesIn(text, numericOutline) {
+export function referencesIn(text, numericOutline) {
   const refs = new Map()
   let prior
   for (const m of text.matchAll(/(?<![\p{L}\d.])(?:[A-E]|\d+)(?:\.\d+)+(?:\.[a-z])?(?![\p{L}\d]|\.\d)/gu)) {
@@ -458,7 +458,7 @@ function referencesIn(text, numericOutline) {
   return refs
 }
 
-export function linkTasks({ document, lines, normalized }) {
+export function linkTasks({ document, lines, normalized, view }) {
   function flatten(sections) {
     return sections.flatMap((s) => [s, ...flatten(s.children ?? [])])
   }
@@ -471,7 +471,6 @@ export function linkTasks({ document, lines, normalized }) {
     const code = p.text.split(" | ")[0]
     if (/^\d+(?:\.\d+)+$/u.test(code) && code.startsWith(p.section + ".")) forms.set(code, p)
   }
-  const numericOutline = index.keys().some((id) => /^\d+\.\d+/.test(id))
   const evidence = diagramEvidence(document)
   function target(id) {
     if (targets.has(id)) return targets.get(id)
@@ -598,7 +597,7 @@ export function linkTasks({ document, lines, normalized }) {
     tasks.push(task)
   }
   for (const source of lines) {
-    for (const [id, reference] of referencesIn(source.text, numericOutline)) {
+    for (const [id, reference] of view.get(source.id).references) {
       const suffix = "/" + source.id + "/" + id
       const section = index.get(id)
       existence(source, id, section, suffix, reference)

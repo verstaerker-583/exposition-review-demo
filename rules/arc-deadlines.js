@@ -116,7 +116,7 @@ function start(text) {
 }
 
 // Require a link from the ARC row of the same table, not a nearby footnote.
-function linkedRow(line, lines) {
+export function linkedRow(line, lines) {
   const note = line.id.match(/^(.+:)note(\d+)$/)
   if (!note) return
   return lines.find(
@@ -127,14 +127,25 @@ function linkedRow(line, lines) {
   )
 }
 
-export function deadlineTasks({ document, lines }, regulations) {
+export function arcDispatch(line, row) {
+  const { title, text } = line
+  return (
+    (row || /\bARC\b/i.test(text) || /(?:versand|verteilung) (?:des )?ARC/i.test(title)) &&
+    /kopie|ausfertigung|exemplar|ausgestellt und muss/i.test(text) &&
+    /innerhalb|binnen|spätestens/i.test(text) &&
+    /behörde|\bLBA\b/i.test(text)
+  )
+}
+
+export function deadlineTasks({ document, lines, view }, regulations) {
   if (regulations && (regulations.subject !== "CAE" || regulations.regime !== "EASA")) return []
   const applies = regime(lines, true),
     tasks = []
   for (const line of lines) {
     const { text, title, section } = line
     if (!applies(section) || /\?/.test(text)) continue
-    const row = linkedRow(line, lines)
+    const entry = view.get(line.id)
+    const row = entry.arcRow
     const scope = [title, line.context, text, row?.text].join(" ")
     if (!/\bARC\b/i.test(scope)) continue
     const blocked =
@@ -169,13 +180,7 @@ export function deadlineTasks({ document, lines }, regulations) {
       /prüfung der lufttüchtigkeit|lufttüchtigkeitsprüfung|folgeprüfungen|physische prüfung/i.test(text)
     )
       add("reviewAdvance", advance(text))
-    if (
-      (row || /\bARC\b/i.test(text) || /(?:versand|verteilung) (?:des )?ARC/i.test(title)) &&
-      /kopie|ausfertigung|exemplar|ausgestellt und muss/i.test(text) &&
-      /innerhalb|binnen|spätestens/i.test(text) &&
-      /behörde|\bLBA\b/i.test(text)
-    )
-      add("arcCopyDeadline", copy(text))
+    if (entry.arcDispatch) add("arcCopyDeadline", copy(text))
     if (/(?:\d+-?|ein|zwei|drei|vier)mal/i.test(text) && /verlänger/i.test(text))
       add("arcExtensionLimit", repetitions(text))
     if (

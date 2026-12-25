@@ -65,7 +65,18 @@ function rotorLimit(text, limit) {
   if (n) return n <= limit
 }
 
-export function operatingTasks({ document, lines }, basis = bounds) {
+export function changeNotice(line) {
+  const { title, text } = line
+  const context = [title, line.context, text].join(" ")
+  return (
+    /sonstige[nr]? änderungen|änderungen.{0,75}(?:kapitel|abschnitt)|CAO\.A\.105\s*\(b\)/i.test(context) &&
+    /mitteil|meld|unterricht|informier|information|erhält/i.test(text) &&
+    /behörde|luftfahrt-bundesamt|LBA\b/i.test(text) &&
+    /tage?|woche|stunde/i.test(text)
+  )
+}
+
+export function operatingTasks({ document, lines, view }, basis = bounds) {
   if (!basis) return []
   const tasks = []
   for (const [index, line] of lines.entries()) {
@@ -92,12 +103,7 @@ export function operatingTasks({ document, lines }, basis = bounds) {
         assessment: { rule: "K06", status, reason, sources },
       })
     }
-    if (
-      /sonstige[nr]? änderungen|änderungen.{0,75}(?:kapitel|abschnitt)|CAO\.A\.105\s*\(b\)/i.test(context) &&
-      /mitteil|meld|unterricht|informier|information|erhält/i.test(text) &&
-      /behörde|luftfahrt-bundesamt|LBA\b/i.test(text) &&
-      /tage?|woche|stunde/i.test(text)
-    ) {
+    if (view.get(line.id).changeNotice) {
       add(
         "noticeDeadline",
         /sonstige[nr]? änderungen|CAO\.A\.105\s*\(b\)/i.test(context) ? notice(text, basis.days) : undefined,

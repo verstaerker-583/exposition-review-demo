@@ -1,5 +1,5 @@
 import { quotedFormat, quotedAnswer } from "./shared.js"
-import { appointments, organization, roleOf, chartLabel } from "./management.js"
+import { roleOf, chartLabel } from "./management.js"
 
 export const RULES = {
   K02: {
@@ -141,11 +141,11 @@ export function reportingResult(task, reply) {
   }
 }
 
-export function reportingTasks({ document, lines }, regulations) {
+export function reportingTasks({ document, lines, view }, regulations) {
   if (regulations && regulations.subject !== "CAE") return []
-  const entries = appointments(lines)
+  const entries = view.roles
   if (!entries.length) return []
-  const chart = organization(document)
+  const chart = view.chart
   const leaders = entries.filter((e) => e.role === "am")
   const tasks = []
   for (const line of lines) {
