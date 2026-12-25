@@ -8,7 +8,7 @@ const formLabel = (line) =>
 // Expand compact text, form fields and tables for inspection.
 export function expandDocument(document) {
   function block(b) {
-    if (b.type === "citation" || b.type === "documentInfo" || b.type === "note") {
+    if (["citation", "documentInfo", "note"].includes(b.type)) {
       const text =
         b.type === "note"
           ? [b.label, b.text].filter(Boolean).join(" ")

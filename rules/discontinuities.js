@@ -184,9 +184,7 @@ function processPaths({ document, lines: context }, tasks) {
     const id = document.id + "/H03/" + sectionId
     const { nodes: all, broken } = diagramGraph(document, parts, connections)
     function record(status, reason, refs) {
-      const sources = refs
-        .map(cite)
-        .map(({ section, location, text }) => ({ section, location, quote: text }))
+      const sources = refs.map(({ section, location, text }) => ({ section, location, quote: text }))
       tasks.push({
         id,
         rule: "H03",
@@ -310,9 +308,14 @@ function transitionTasks(input) {
   for (const [i, source] of lines.entries()) {
     const match = state.exec(source.text) ?? splitExecution(source.text)
     if (!match) continue
-    const before = lines.slice(Math.max(0, i - 5), i).filter((p) => p.section === source.section)
-    const prior = before.reverse().find((p) => trigger.test(p.text) || APPROVAL_REQUEST.test(p.text))
     const local = trigger.test(source.text.slice(0, match.index))
+    const prior = local
+      ? null
+      : lines
+          .slice(Math.max(0, i - 5), i)
+          .findLast(
+            (p) => p.section === source.section && (trigger.test(p.text) || APPROVAL_REQUEST.test(p.text)),
+          )
     if (!local && !prior) continue
     // A stated gate answers only the local timing question.
     if (

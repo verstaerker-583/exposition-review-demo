@@ -475,38 +475,35 @@ function completed(row, task, failure) {
   return { ...row, resultClass, ...(reason && { reason }) }
 }
 
+// A location can itself contain the separator. Consume the longest unused match first.
+function matchesTargets(locations, rest, allowTrailingSeparator) {
+  const separator = " · "
+  while (rest) {
+    if (locations.has(rest)) return true
+    let match = ""
+    for (const location of locations)
+      if (location?.length > match.length && rest.startsWith(location + separator)) match = location
+    if (!match) return false
+    locations.delete(match)
+    rest = rest.slice(match.length + separator.length)
+    if (!rest && !allowTrailingSeparator) return false
+  }
+  return true
+}
+
 function matchesEvidence(task, base, row) {
   if (row.location === base.location && row.target === base.target) return true
   if (task.semantic && typeof row.target === "string") {
     const locations = new Set(task.sources.map((p) => p.location))
     if (!locations.delete(row.location)) return false
-    let rest = row.target
-    while (rest) {
-      const loc = [...locations]
-        .filter((l) => rest === l || rest.startsWith(l + " · "))
-        .sort((a, b) => b.length - a.length)[0]
-      if (!loc) return false
-      locations.delete(loc)
-      rest = rest.slice(loc.length + 3)
-    }
-    return true
+    return matchesTargets(locations, row.target, true)
   }
   if (row.pending || task.verdict || !task.parts || typeof row.target !== "string") return false
   if (task.rule === "H04") {
     const locations = new Set([task.source, ...task.parts, ...(task.via ?? [])].map((p) => p.location))
     if (row.location !== (task.fork && task.via.length ? task.via[0] : task.source).location) return false
     locations.delete(row.location)
-    let rest = row.target
-    while (rest) {
-      if (locations.has(rest)) return true
-      const match = [...locations]
-        .filter((l) => rest.startsWith(l + " · "))
-        .sort((a, b) => b.length - a.length)[0]
-      if (!match || rest.length === match.length + 3) return false
-      locations.delete(match)
-      rest = rest.slice(match.length + 3)
-    }
-    return true
+    return matchesTargets(locations, row.target, false)
   }
   return (
     ["H02", "S03"].includes(task.rule) &&

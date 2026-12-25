@@ -1,8 +1,8 @@
 import { diagram, stopCharts } from "./flowcharts.js"
 const context = { confirmChange }
+const manualName = (id) => id.replace(/-[^-]+$/, "")
 function compareManuals(a, b) {
-  const name = (id) => id.replace(/-[^-]+$/, "")
-  return name(a).localeCompare(name(b), "de")
+  return manualName(a).localeCompare(manualName(b), "de")
 }
 function sectionLabel(id, title, short = false) {
   if (!/^[A-Z0-9]$|\d|\./u.test(id)) return title
@@ -207,7 +207,7 @@ function htmlBlock(b, linked = (text) => [text ?? ""]) {
       for (const td of rows[n - 1].cells) {
         if (td.textContent) td.replaceChildren(node("del", ...td.childNodes))
       }
-    const cells = rows.map((row) => Array.from(row.cells))
+    const cells = rows.map((row) => [...row.cells])
     for (const [r, c, n] of b.rowSpans ?? []) {
       const extra = b.subheaders?.filter((h) => h.before > r && h.before < r + n).length ?? 0
       cells[r - 1][c - 1].rowSpan = n + extra
@@ -342,7 +342,7 @@ async function manual(requested) {
       })
     }
     const group = notes(b.footnotes)
-    const markers = [...group].sort((a, right) => right.marker.length - a.marker.length)
+    const markers = group.toSorted((a, right) => right.marker.length - a.marker.length)
     function annotated(text, cell) {
       if (cell?.footnoteRefs) {
         const marker = cell.footnoteRefs[0]

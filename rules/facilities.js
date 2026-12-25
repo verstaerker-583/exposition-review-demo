@@ -147,8 +147,8 @@ export function facilityResult(task, reply) {
 function listLocation(input, line, name, value, intro) {
   const { lines } = input
   const head = intro?.text ?? line.title
-  const link = value?.match(targetPattern) ?? head.match(targetPattern)
-  const id = link?.[1]
+  const valueId = value?.match(targetPattern)?.[1]
+  const id = valueId ?? head.match(targetPattern)?.[1]
   const roots = line.section.startsWith("C.") ? ["A.3", "C.5"] : ["A.3"]
   let source = line
   let registerText = head
@@ -165,17 +165,18 @@ function listLocation(input, line, name, value, intro) {
   if (id) {
     if (
       roots.some((root) => id === root || id.startsWith(root + ".")) ||
-      (value && (!value.match(targetPattern) || place(value))) ||
-      (value?.match(targetPattern) && head.match(targetPattern))
+      (value && (!valueId || place(value))) ||
+      (valueId && targetPattern.test(head))
     )
       return result("open")
     const targets = sectionLines(lines, id)
+    const label = normalizeName(name)
     const hits = targets.filter((l) => {
       const row = entry(l)
       return (
         row &&
-        (normalizeName(row.name) === normalizeName(name) ||
-          (normalizeName(l.title) === normalizeName(name) && fields.location.test(row.name)))
+        (normalizeName(row.name) === label ||
+          (normalizeName(l.title) === label && fields.location.test(row.name)))
       )
     })
     if (hits.length !== 1) return result("open")
