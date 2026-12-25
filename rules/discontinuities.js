@@ -151,33 +151,33 @@ function processPaths({ document, lines: context }, tasks) {
   }
   function findShortcuts(seen) {
     // Only compare an unlabeled, direct bypass with a path to the same decision.
-    for (const fork of seen)
-      if (fork.type === "junction" && fork.next.length > 1) {
-        for (const { to: target, label } of fork.next) {
-          if (label || target.type !== "decision") continue
-          for (const { to: first } of fork.next) {
-            if (first === target || first.type !== "process") continue
-            const path = []
-            let n = first
-            while (
-              n !== target &&
-              !path.includes(n) &&
-              steps(n).length === 1 &&
-              ["process", "subroutine", "junction"].includes(n.type)
-            ) {
-              path.push(n)
-              n = steps(n)[0]
-            }
-            if (n === target)
-              shortcuts.push({
-                id: fork.key + "-" + first.key + "-" + target.key,
-                source: cite(target),
-                via: path.map(cite),
-                fork: fork.key,
-              })
+    for (const fork of seen) {
+      if (fork.type !== "junction" || fork.next.length <= 1) continue
+      for (const { to: target, label } of fork.next) {
+        if (label || target.type !== "decision") continue
+        for (const { to: first } of fork.next) {
+          if (first === target || first.type !== "process") continue
+          const path = []
+          let n = first
+          while (
+            n !== target &&
+            !path.includes(n) &&
+            steps(n).length === 1 &&
+            ["process", "subroutine", "junction"].includes(n.type)
+          ) {
+            path.push(n)
+            n = steps(n)[0]
           }
+          if (n === target)
+            shortcuts.push({
+              id: fork.key + "-" + first.key + "-" + target.key,
+              source: cite(target),
+              via: path.map(cite),
+              fork: fork.key,
+            })
         }
       }
+    }
   }
   for (const sectionId of new Set(processes.map((c) => c.section)).union(unavailable)) {
     const parts = processes.filter((c) => c.section === sectionId)
