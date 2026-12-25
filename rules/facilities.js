@@ -141,85 +141,103 @@ export function facilityResult(task, reply) {
   }
 }
 
-function listLocation(input, line, name, value, intro) {
-  const { lines } = input
-  const head = intro?.text ?? line.title
-  const valueId = value?.match(targetPattern)?.[1]
-  const id = valueId ?? head.match(targetPattern)?.[1]
-  const roots = line.section.startsWith("C.") ? ["A.3", "C.5"] : ["A.3"]
-  let source = line
-  let registerText = head
-  const support = intro ? [intro] : []
-  function result(status) {
-    return { status, support }
-  }
-  if (
-    !name ||
-    indirect.test(name) ||
-    /beispiel|entwurf|auszug|extern|musterliste|auftragnehmer/i.test(line.title + " " + head)
+function locationEntry(lines, id, name) {
+  const targets = sectionLines(lines, id)
+  const label = normalizeName(name)
+  const hits = targets.filter((l) => {
+    const row = entry(l)
+    return (
+      row &&
+      (normalizeName(row.name) === label ||
+        (normalizeName(l.title) === label && fields.location.test(row.name)))
+    )
+  })
+  if (hits.length !== 1) return
+  const [source] = hits
+  const before = targets.find(
+    (l) => l.id === source.section + ":" + (Number(source.id.split(":")[1]) - 1) + ":1",
   )
-    return result("open")
-  if (id) {
-    if (
-      roots.some((root) => id === root || id.startsWith(root + ".")) ||
-      (value && (!valueId || place(value))) ||
-      (valueId && targetPattern.test(head))
-    )
-      return result("open")
-    const targets = sectionLines(lines, id)
-    const label = normalizeName(name)
-    const hits = targets.filter((l) => {
-      const row = entry(l)
-      return (
-        row &&
-        (normalizeName(row.name) === label ||
-          (normalizeName(l.title) === label && fields.location.test(row.name)))
-      )
-    })
-    if (hits.length !== 1) return result("open")
-    source = hits[0]
-    roots.push(id)
-    value = entry(source).value
-    const before = targets.find(
-      (l) => l.id === source.section + ":" + (Number(source.id.split(":")[1]) - 1) + ":1",
-    )
-    registerText = [source.title, source.context, before?.text].find((s) => s && complete.test(s)) ?? ""
-    support.push(source)
-    if (before && complete.test(before.text)) support.push(before)
-    if (
-      indirect.test([source.title, source.context, registerText].join(" ")) ||
-      /\b(?:nicht|kein|statt)\b/i.test(line.text)
-    )
-      return result("open")
-  } else if (indirect.test(head)) return result("open")
-  if (value && (indirect.test(value) || /\b(?:nicht|kein|statt|vormals|bisher|früher|oder)\b/i.test(value)))
-    return result("open")
-  if ((!id && address.test(line.text)) || (value && place(value))) return result("clear")
+  const registerText = [source.title, source.context, before?.text].find((s) => s && complete.test(s)) ?? ""
+  return { source, before, registerText }
+}
+
+function missingLocation(name, line, { value, source, registerText }) {
   if (
     source.text.includes("|") &&
     source.context?.split("|").some((h) => !fields.location.test(h.trim()) && !heading.test(h.trim()))
   )
-    return result("open")
+    return false
   if (
     !complete.test(registerText) ||
     !/(?:standort|anschrift|adresse|örtlichkeit|betriebsstätt)/i.test(registerText)
   )
-    return result("open")
-  if (value !== null && !/^[-–—]*$/.test(value)) return result("open")
+    return false
+  if (value !== null && !/^[-–—]*$/.test(value)) return false
   if (
     value === null &&
     (!objectName.test(name) || !/^\s+(?:[a-z]|\d+|[a-z]+-\d+)$/i.test(name.replace(objectName, "")))
   )
-    return result("open")
+    return false
   if (
     /\b(?:in|am|bei|flugplatz|fluggelände)\b/i.test(name) ||
     address.test([name, registerText, line.title, source.title, source.text].join(" "))
   )
+    return false
+  return true
+}
+
+function resolveLocation(lines, line, name, value, head, support) {
+  if (/beispiel|entwurf|auszug|extern|musterliste|auftragnehmer/i.test(line.title + " " + head)) return
+  const valueId = value?.match(targetPattern)?.[1]
+  const id = valueId ?? head.match(targetPattern)?.[1]
+  const roots = line.section.startsWith("C.") ? ["A.3", "C.5"] : ["A.3"]
+  if (!id) {
+    if (indirect.test(head)) return
+    return { source: line, registerText: head, value, roots }
+  }
+  if (
+    roots.some((root) => id === root || id.startsWith(root + ".")) ||
+    (value && (!valueId || place(value))) ||
+    (valueId && targetPattern.test(head))
+  )
+    return
+  const match = locationEntry(lines, id, name)
+  if (!match) return
+  const { source, registerText, before } = match
+  roots.push(id)
+  support.push(source)
+  if (before && complete.test(before.text)) support.push(before)
+  if (
+    indirect.test([source.title, source.context, registerText].join(" ")) ||
+    /\b(?:nicht|kein|statt)\b/i.test(line.text)
+  )
+    return
+  return { source, registerText, value: entry(source).value, roots, id }
+}
+
+function listLocation(input, line, name, rawValue, intro) {
+  const { lines } = input
+  const support = [intro].filter(Boolean)
+  function result(status) {
+    return { status, support }
+  }
+  if (!name || indirect.test(name)) return result("open")
+  const location = resolveLocation(lines, line, name, rawValue, intro?.text ?? line.title, support)
+  if (!location) return result("open")
+  const { source, value, id } = location
+  if (value && (indirect.test(value) || /\b(?:nicht|kein|statt|vormals|bisher|früher|oder)\b/i.test(value)))
     return result("open")
+  if ((!id && address.test(line.text)) || (value && place(value))) return result("clear")
+  if (!missingLocation(name, line, location)) return result("open")
   const duplicate = namePattern(name)
   const repeated = lines.some((l) => l !== line && l !== source && duplicate.test(normalizeName(l.text)))
   const evidence = repeated && !id && prose(input, line, name, intro)
   if (repeated && !evidence) return result("open")
+  if (uncertainLocation(input, line, location, evidence)) return result("open")
+  return evidence ? { ...result("open"), evidence } : result("finding")
+}
+
+function uncertainLocation(input, line, { source, roots, id }, evidence) {
   if (
     hasInaccessibleContent(input.source ?? input.document, {
       roots,
@@ -227,9 +245,9 @@ function listLocation(input, line, name, value, intro) {
       resolved: id ? [id] : [],
     })
   )
-    return result("open")
-  const uncertain = roots.some((root) =>
-    sectionLines(lines, root).some((l) => {
+    return true
+  return roots.some((root) =>
+    sectionLines(input.lines, root).some((l) => {
       const t =
         id && l.section !== source.section
           ? l.text.replace(targetPattern, (m, ref) => (ref === id ? "" : m))
@@ -249,8 +267,6 @@ function listLocation(input, line, name, value, intro) {
       )
     }),
   )
-  if (!uncertain && evidence) return { ...result("open"), evidence }
-  return result(uncertain ? "open" : "finding")
 }
 
 function register(input, scope, add, came) {

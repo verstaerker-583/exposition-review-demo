@@ -98,6 +98,71 @@ function requestFor(rule, document, lines, complete) {
       !lines.some((p) => /\b(?:siehe|see|refer to|vgl\.)\s/i.test(p.text)),
   }
 }
+
+function quoteSources(job, proof, fields) {
+  const sources = new Set()
+  for (const k of fields) {
+    const q = proof[k]
+    if (typeof q !== "string") return
+    if (q === "" || q === "?") continue
+    const quote = job.rule === "V06" ? q.trim().replace(/[.:;]$/, "") : q
+    const matches = job.passages.filter((p) => p.text.includes(quote))
+    // Short labels recur in introductions. Prefer the actual undertaking when available.
+    let line =
+      job.rule === "V05"
+        ? (matches.find((p) =>
+            /jederzeit|zu jedem zeitpunkt|kontinuierlich|at all times|fortlaufend/i.test(p.text),
+          ) ?? matches[0])
+        : matches[0]
+    // A list item can complete its introductory sentence. Require both passages in the input.
+    if (!line && job.rule === "V06") {
+      const index = job.passages.findIndex((p, i) => {
+        const intro = job.passages[i - 1]
+        return (
+          p.context &&
+          intro?.section === p.section &&
+          intro.number + 1 === p.number &&
+          intro.text === p.context &&
+          (p.context + " " + p.text).includes(quote)
+        )
+      })
+      if (index < 0) return
+      sources.add(job.passages[index - 1])
+      line = job.passages[index]
+    }
+    if (!line || quote.trim().length < 2) return
+    proof[k] = quote
+    sources.add(line)
+  }
+  return [...sources]
+}
+
+function uncertainAmendment(proof, sources, complete) {
+  if (
+    /freigabe|freigegeben|gibt .+ frei|unterschrift|release for distribution/i.test(proof.approval) &&
+    !/genehmig|zustimmung|approv/i.test(proof.approval)
+  )
+    return true
+  if ([proof.owner, proof.approval].some((q) => otherProcedure.test(q))) return true
+  if (
+    /freigegeben/i.test(proof.owner) &&
+    !/\bdurch (?:die|den) |\bvom |\bvon |\bAM\b|leitung|leiter/i.test(proof.owner)
+  )
+    return true
+  if (!complete && sources.some((p) => p.section !== sources[0].section)) return true
+}
+
+function signatureStatus({ signed, unsigned }, complete) {
+  if (signed === "?" || unsigned === "?" || !!signed === !!unsigned) return "open"
+  if (
+    signed &&
+    (!/\b(?:gez\.|signed\b|signiert\b|unterzeichnet\b|unterschrieben\b|gezeichnet\b)/i.test(signed) ||
+      /\b(?:not|nicht|noch offen|pending)\b/i.test(signed))
+  )
+    return "open"
+  return unsigned ? (complete ? "finding" : "open") : "clear"
+}
+
 export const semanticEngine = {
   ruleVersion: (rule) => RULES[rule].version,
   usableModelResult: (r) => r.status !== "invalid",
@@ -107,41 +172,8 @@ export const semanticEngine = {
     const { value: proof } = decodeReply(reply)
     const fields = Object.keys(questions[job.rule])
     if (!proof || Object.keys(proof).length !== fields.length) return invalid
-    const sources = []
-    for (const k of fields) {
-      const q = proof[k]
-      if (typeof q !== "string") return invalid
-      if (q === "" || q === "?") continue
-      const quote = job.rule === "V06" ? q.trim().replace(/[.:;]$/, "") : q
-      const matches = job.passages.filter((p) => p.text.includes(quote))
-      // Short labels recur in introductions. Prefer the actual undertaking when available.
-      let line =
-        job.rule === "V05"
-          ? (matches.find((p) =>
-              /jederzeit|zu jedem zeitpunkt|kontinuierlich|at all times|fortlaufend/i.test(p.text),
-            ) ?? matches[0])
-          : matches[0]
-      // A list item can complete its introductory sentence. Require both passages in the input.
-      if (!line && job.rule === "V06") {
-        line = job.passages.find((p, i) => {
-          const intro = job.passages[i - 1]
-          return (
-            p.context &&
-            intro?.section === p.section &&
-            intro.number + 1 === p.number &&
-            intro.text === p.context &&
-            (p.context + " " + p.text).includes(quote)
-          )
-        })
-        if (line) {
-          const intro = job.passages[job.passages.indexOf(line) - 1]
-          if (!sources.includes(intro)) sources.push(intro)
-        }
-      }
-      if (!line || quote.trim().length < 2) return invalid
-      proof[k] = quote
-      if (!sources.includes(line)) sources.push(line)
-    }
+    const sources = quoteSources(job, proof, fields)
+    if (!sources) return invalid
     const result = (status, term) => ({
       status,
       term,
@@ -153,28 +185,16 @@ export const semanticEngine = {
     const declaration = job.rule === "V05"
     const required = declaration ? ["regulation", "manual"] : fields
     const term = declaration ? "declaration" : "amendments"
-    if (
-      !declaration &&
-      /freigabe|freigegeben|gibt .+ frei|unterschrift|release for distribution/i.test(proof.approval) &&
-      !/genehmig|zustimmung|approv/i.test(proof.approval)
-    )
-      return result("open", term)
-    if (!declaration && [proof.owner, proof.approval].some((q) => otherProcedure.test(q)))
-      return result("open", term)
-    if (
-      !declaration &&
-      /freigegeben/i.test(proof.owner) &&
-      !/\bdurch (?:die|den) |\bvom |\bvon |\bAM\b|leitung|leiter/i.test(proof.owner)
-    )
-      return result("open", term)
-    if (!declaration && !complete && sources.some((p) => p.section !== sources[0].section))
-      return result("open", term)
+    if (!declaration && uncertainAmendment(proof, sources, complete)) return result("open", term)
     if (required.some((k) => proof[k] === "?")) return result("open", term)
     if (required.some((k) => !proof[k])) return result(complete ? "finding" : "open", term)
+    if (declaration) {
+      const status = signatureStatus(proof, complete)
+      return result(status, status === "clear" ? term : "signature")
+    }
     // A submission or certificate label alone is not an approval rule.
     // In a checklist excerpt, require a unique explicit obligation in the same section.
     if (
-      !declaration &&
       !complete &&
       /send|gesandt|versand|übermittel|einzureichen|genehmigungsurkunde/i.test(proof.approval) &&
       !/\bgenehmigung\b|genehmigt|zustimmung|approv/i.test(proof.approval)
@@ -191,17 +211,6 @@ export const semanticEngine = {
       if (rules.length !== 1 || !/handbuch|\bCAE\b/i.test(proof.process)) return result("open", term)
       proof.approval = rules[0].text.replace(/[.:;]$/, "")
       if (!sources.includes(rules[0])) sources.push(rules[0])
-    }
-    if (declaration) {
-      const { signed, unsigned } = proof
-      if (signed === "?" || unsigned === "?" || !!signed === !!unsigned) return result("open", "signature")
-      if (
-        signed &&
-        (!/\b(?:gez\.|signed\b|signiert\b|unterzeichnet\b|unterschrieben\b|gezeichnet\b)/i.test(signed) ||
-          /\b(?:not|nicht|noch offen|pending)\b/i.test(signed))
-      )
-        return result("open", "signature")
-      if (unsigned) return result(complete ? "finding" : "open", "signature")
     }
     return result("clear", term)
   },

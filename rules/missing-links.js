@@ -329,14 +329,7 @@ export function linkJob(task) {
   }
 }
 
-export function linkEvidence(task, answer) {
-  if (answer.verdict === "finding" && (task.sources[1].incomplete || task.forwarded?.incomplete))
-    throw Error("Unvollständiges Verweisziel")
-  if (!answer.evidence || Object.keys(answer).length !== 3 || Object.keys(answer.evidence).length !== 3)
-    throw Error("Ungültige Verweisantwort")
-  const { quotes } = answer.evidence
-  // A complete short target is better evidence of absence than one isolated sentence.
-  const sides = passages(task)
+function citeWholeLink(task, sides) {
   const [source, target] = task.sources
   // Cite the whole comparison when a short source names both procedures
   // and the direct destination also delegates to that same alternative.
@@ -349,32 +342,40 @@ export function linkEvidence(task, answer) {
         /(?<![\p{L}\d.])([A-E](?:\.\d+)+)\s+(?:bzw\.|oder)\s+([A-E](?:\.\d+)+)(?![\p{L}\d]|\.[\p{L}\d])/gu,
       ),
     ].some(([, first, second]) => first === target.section && second === task.forwarded.section)
-  if (
-    answer.verdict === "finding" &&
-    Array.isArray(quotes) &&
-    !quotes.length &&
+  return (
     task.sources.every((s) => !s.incomplete && !s.diagrams) &&
     sides[1].length > 0 &&
     (alternatives ||
       (!task.forwarded && sides[0].length === 1 && (sides[1].length === 1 || target.text.length <= 400)))
   )
+}
+
+export function linkEvidence(task, answer) {
+  if (answer.verdict === "finding" && (task.sources[1].incomplete || task.forwarded?.incomplete))
+    throw Error("Unvollständiges Verweisziel")
+  if (!answer.evidence || Object.keys(answer).length !== 3 || Object.keys(answer.evidence).length !== 3)
+    throw Error("Ungültige Verweisantwort")
+  const { quotes } = answer.evidence
+  if (!Array.isArray(quotes)) throw Error("Ungültige Belegauswahl")
+  if (!quotes.length && answer.verdict !== "finding") return answer.evidence
+  const sides = passages(task)
+  // A complete short target is better evidence of absence than one isolated sentence.
+  if (!quotes.length && citeWholeLink(task, sides))
     return { ...answer.evidence, quotes: task.sources.map((s) => s.text) }
   if (
     answer.verdict === "clear" &&
-    Array.isArray(quotes) &&
     quotes.length === 2 &&
     sides.every((parts, i) => parts.some((p) => p.number === quotes[i]))
   )
     return { ...answer.evidence, quotes: [] }
-  if (!Array.isArray(quotes) || quotes.length !== (answer.verdict === "finding" ? 2 : 0))
-    throw Error("Ungültige Belegauswahl")
-  if (!quotes.length) return answer.evidence
+  if (answer.verdict !== "finding" || quotes.length !== 2) throw Error("Ungültige Belegauswahl")
   const originals = sides.map((parts, i) => {
-    const part = parts.find((p) => p.number === quotes[i])
+    const index = parts.findIndex((p) => p.number === quotes[i])
+    const part = parts[index]
     if (!part) throw Error("Unbekannte Belegnummer")
     // Keep a standalone regulatory heading with its immediately following provision.
     if (i === 1 && /^(?:[A-Z]{1,6}\.)?[A-Z]\.\d{2,4}(?:\([a-z0-9]+\))*$/u.test(part.text)) {
-      const next = parts[parts.indexOf(part) + 1]
+      const next = parts[index + 1]
       if (next && /\p{L}{4}/u.test(next.text)) {
         const excerpt = part.text + "\n" + next.text
         if (task.sources[i].text.includes(excerpt)) return excerpt

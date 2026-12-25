@@ -773,9 +773,7 @@ function linkedExplanation(term, uses, candidates, titles, sources, notes) {
 }
 
 // One decision per short form and edition, never across editions.
-function abbreviationTasks(document, sources, exclusions, titles, notes) {
-  const occurrences = new Map()
-  const { definitions, ambiguous, references } = terminology(document, sources)
+function abbreviationUses(organization, sources, references, exclusions) {
   const uses = new Map(),
     skipped = new Map()
   const mixed = new Set()
@@ -797,7 +795,7 @@ function abbreviationTasks(document, sources, exclusions, titles, notes) {
         const term = match[0]
         if (
           /^M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/u.test(term) ||
-          term === document.organization?.code?.toUpperCase()
+          term === organization
         )
           continue
         const left = part.slice(0, match.index),
@@ -817,17 +815,34 @@ function abbreviationTasks(document, sources, exclusions, titles, notes) {
           continue
         }
 
-        occurrences.getOrInsertComputed(term, () => []).push({ use, left, right })
-        if (!uses.has(term) || uses.get(term).ref) uses.set(term, { use, ref })
+        uses.getOrInsertComputed(term, () => []).push({ use, left, right, ref })
       }
     }
   }
+  for (const [term, entry] of skipped) if (!uses.has(term)) exclusions.push(entry)
+  return { uses, mixed }
+}
+
+function abbreviationTasks(document, sources, exclusions, titles, notes) {
+  const { definitions, ambiguous, references } = terminology(document, sources)
+  const { uses, mixed } = abbreviationUses(
+    document.organization?.code?.toUpperCase(),
+    sources,
+    references,
+    exclusions,
+  )
   const rule = "S03",
     tasks = []
-  for (const [term, entry] of skipped) if (!uses.has(term)) exclusions.push(entry)
-  for (const [term, { use, ref }] of uses) {
+  for (const [term, occurrences] of uses) {
+    // Prefer the first independent use, otherwise the last reference.
+    const { use, ref } = occurrences.find((item) => !item.ref) ?? occurrences.at(-1)
     const evidence = definitions.get(term)?.[0] ?? ref
-    if (!evidence && mixed.has(term)) {
+    if (evidence) {
+      const proof = evidence.location === use.location ? [use] : [use, evidence]
+      add(term, proof, "„" + term + "“ ist im Handbuch erläutert.")
+      continue
+    }
+    if (mixed.has(term)) {
       exclusions.push({
         rule,
         term,
@@ -836,38 +851,36 @@ function abbreviationTasks(document, sources, exclusions, titles, notes) {
       })
       continue
     }
-    if (!evidence) {
-      const candidates = ambiguous.get(term) ?? []
-      const linked = linkedExplanation(term, occurrences.get(term), candidates, titles, sources, notes)
-      if (linked) {
-        const status = "clear"
-        tasks.push({
-          id: [document.id, rule, use.section, term].join("/"),
+    const candidates = ambiguous.get(term) ?? []
+    const linked = linkedExplanation(term, occurrences, candidates, titles, sources, notes)
+    if (linked) {
+      const status = "clear"
+      tasks.push({
+        id: [document.id, rule, use.section, term].join("/"),
+        rule,
+        term,
+        section: use.section,
+        verdict: status,
+        assessment: {
           rule,
-          term,
-          section: use.section,
-          verdict: status,
-          assessment: {
-            rule,
-            status,
-            reason: linked.reason,
-            sources: [
-              use,
-              ...linked.sources
-                .filter((s) => s.location !== use.location)
-                .map(({ section, location, text }) => ({ section, location, text })),
-            ],
-          },
-        })
-        continue
-      }
-      const task = contextTask(document.id, term, use, candidates, titles, sources)
-      if (task) {
-        tasks.push(task)
-        continue
-      }
+          status,
+          reason: linked.reason,
+          sources: [
+            use,
+            ...linked.sources
+              .filter((s) => s.location !== use.location)
+              .map(({ section, location, text }) => ({ section, location, text })),
+          ],
+        },
+      })
+      continue
     }
-    if (!evidence && ambiguous.has(term)) {
+    const task = contextTask(document.id, term, use, candidates, titles, sources)
+    if (task) {
+      tasks.push(task)
+      continue
+    }
+    if (ambiguous.has(term)) {
       exclusions.push({
         rule,
         term,
@@ -876,25 +889,22 @@ function abbreviationTasks(document, sources, exclusions, titles, notes) {
       })
       continue
     }
-    const scope = !evidence ? explanationScope(term, occurrences.get(term), titles) : null
-    const selected = scope?.use ?? use
-    const status = evidence || scope?.reason ? "clear" : "finding"
-    const reason = evidence
-      ? "„" + term + "“ ist im Handbuch erläutert."
-      : (scope?.reason ??
-        "Für „" + term + "“ wurde in den geprüften Verzeichnissen und Textstellen keine Erklärung gefunden.")
+    const scope = explanationScope(term, occurrences, titles)
+    add(term, [scope.use ?? use], scope.reason)
+  }
+  function add(term, proof, explanation) {
+    const status = explanation ? "clear" : "finding"
+    const reason =
+      explanation ??
+      "Für „" + term + "“ wurde in den geprüften Verzeichnissen und Textstellen keine Erklärung gefunden."
+    const { section } = proof[0]
     tasks.push({
-      id: [document.id, rule, selected.section, term].join("/"),
+      id: [document.id, rule, section, term].join("/"),
       term,
       rule,
-      section: selected.section,
+      section,
       verdict: status,
-      assessment: {
-        rule,
-        status,
-        reason,
-        sources: evidence && evidence.location !== use.location ? [use, evidence] : [selected],
-      },
+      assessment: { rule, status, reason, sources: proof },
     })
   }
   return tasks
