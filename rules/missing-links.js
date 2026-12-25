@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 20,
+    version: 21,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -25,7 +25,7 @@ function linkPrompt(target, paired = false) {
     "Suche zuerst einen passenden Beleg im Ziel einschließlich Titel, Tabellen und Weiterleitung. Sinngleiche Bezeichnungen, Verantwortung aus der Gegenperspektive und Formularfelder zählen. Stimmen Gegenstand, Tätigkeit und gesuchte Eigenschaft überein? Bei einer zugesagten Liste prüfe auch den Normbezug. Ein anderer Vorgang zum selben Thema genügt nicht. " +
     "clear/compatible bei passendem Beleg. finding/incompatible nur bei eindeutig fehlender oder abweichender Information im vollständigen Ziel. Bei unklarem Bezug oder unvollständiger Grundlage open/uncertain. " +
     (paired
-      ? "Wähle für jedes Urteil die beiden relevantesten nummerierten Absätze: sourceNumber aus sources[0] und targetNumber aus sources[1]. Verwende die Nummern in eckigen Klammern. "
+      ? "Formuliere zuerst in reason, welche konkrete Frage der Verweis beantworten soll und welche Antwort das Ziel darauf tatsächlich gibt. Unterscheide wer, wann, wie lange, wie oft, wie viel und wie. Fehlt die gesuchte Angabe im vollständigen Ziel, lautet das Urteil incompatible, auch bei gleichem Thema. Für ein Verfahren müssen die Schritte den genannten Fall behandeln. Wähle erst danach die Nummern der beiden Vergleichsstellen aus den eckigen Klammern: sourceNumber aus sources[0] und targetNumber aus sources[1]. Bei fehlender Angabe wähle den nächsten sachlichen Bezug im Ziel. "
       : "Für finding wähle in quotes genau zwei Abschnittsnummern als ganze Zahlen aus den eckigen Klammern, zuerst aus sources[0], dann aus sources[1]. Bei clear und open immer []. ") +
     "Keine Zitate abschreiben. Ziel ist " +
     target.section +
@@ -345,7 +345,7 @@ export function linkFormat(task, evidence, verdict) {
       enum: side.map((p) => p.number),
     }))
     const { reason, conclusion } = evidence.properties
-    evidence.properties = { sourceNumber, targetNumber, conclusion, reason }
+    evidence.properties = { reason, sourceNumber, targetNumber, conclusion }
     evidence.required = Object.keys(evidence.properties)
   }
 }
@@ -356,9 +356,22 @@ export function linkJob(task) {
   if (task.forwarded)
     prompt +=
       " Lies auch forwarded. Verweist das Ziel für den gesuchten Vorgang ausdrücklich weiter, zählt ein passender Beleg dort als Erfüllung. Verlange keine Wiederholung im Zwischenziel. Bei unvollständiger Weiterleitung ohne Beleg open. Belege für finding nur aus sources wählen. Begründe knapp in höchstens zwei Sätzen."
-  if (task.forwarded?.incomplete)
-    prompt +=
-      " Der Zusatztext ist gekürzt. Bezieht sich der Verweis auf eine Person, Unterlage oder Leistung, genügt deren Zuordnung im direkten Ziel. Trenne den Bezugsbegriff von der umgebenden Anweisung. Eine Frist in einer anderen Tabellenspalte oder eine erst nach dem Verweis formulierte Pflicht ist keine Ankündigung. Prüfe, ob das Ziel den Gegenstand konkret regelt."
+  if (task.forwarded?.incomplete) {
+    const [source, target] = task.sources
+    const subject = source.text.match(
+      /(\p{L}+(?: (?:zu|für) \p{L}+)?) (?:aus|gemäß) Kapitel [A-E][.\d]+ (?:und|oder) [A-E][.\d]+/u,
+    )?.[1]
+    if (subject) {
+      const back = target.text
+        .split("\n")
+        .find((line) => line.includes("Kapitel " + source.section + ".") && line.length < 400)
+      prompt +=
+        " Der Mehrfachverweis steht unmittelbar hinter „" +
+        subject +
+        "“. Prüfe ausschließlich, ob das direkte Ziel diese Kategorie oder einen zugehörigen Nachweis inhaltlich beschreibt. Ein ausgefülltes Exemplar oder eine Wiederholung der Quellpflicht ist nicht erforderlich."
+      if (back) prompt += " Prüfe den Rückverweis als Beleg für den Zusammenhang: „" + back + "“."
+    }
+  }
   if (incompleteLink(task))
     prompt +=
       " Der Kontext ist unvollständig. Prüfe zuerst das direkte Ziel. Die Anweisung der Quelle muss dort nicht wiederholt sein. Bei positivem Beleg clear/compatible, sonst open/uncertain. Immer quotes: []."
