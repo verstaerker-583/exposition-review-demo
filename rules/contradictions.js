@@ -396,7 +396,7 @@ function shouldCompare(a, b) {
   const owner = sameResponsibility(a, b, size)
   const exclusiveFact = exclusiveDelivery(a, b, size)
   if (!exclusiveFact && !scaled && !numeric && !(a.assignment && b.assignment) && !owner) return false
-  const shared = [...a.words].filter((word) => b.words.has(word))
+  const shared = [...a.words.intersection(b.words)]
   function sameAssignment() {
     if (
       exclusiveFact &&

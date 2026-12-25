@@ -395,7 +395,7 @@ export function selectContext(parts, query, limit) {
   if (full.length <= limit) return { text: full, incomplete: false }
   const words = (text) => new Set(text.toLowerCase().match(/\p{L}{4,}/gu))
   const terms = words(query)
-  const score = (text) => [...words(text)].filter((word) => terms.has(word)).length
+  const score = (text) => words(text).intersection(terms).size
   const sections = Map.groupBy(parts, (part) => part.section)
   const candidates = []
   for (const group of sections.values()) {

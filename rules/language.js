@@ -1032,7 +1032,7 @@ function contextTerms(language) {
           if (Math.min(key.length, other.length) - i < 4) continue
         }
         const otherWords = context(ref.text, ref.term)
-        const shared = [...otherWords].filter((w) => words.has(w)).length
+        const shared = otherWords.intersection(words).size
         // At least two context words and two thirds of each passage.
         if (shared >= 2 && 3 * shared >= 2 * Math.max(words.size, otherWords.size)) relevant.add(ref)
       }
@@ -1122,7 +1122,7 @@ export function termTasks({ source, document, lines }, { basis, language }) {
       ),
     )
   function overlaps(words, text) {
-    const shared = [...stems(text)].filter((w) => words.has(w))
+    const shared = [...stems(text).intersection(words)]
     return shared.length >= 2 || shared.some((w) => w.length >= 12)
   }
   for (const line of sources) {
@@ -1149,7 +1149,7 @@ export function termTasks({ source, document, lines }, { basis, language }) {
     if (!relevant) {
       const anchors = stems(text)
       for (const row of aliases) for (const word of stems(row.text)) anchors.add(word)
-      const alternatives = [...families.get(family)].filter((t) => manual.has(t))
+      const alternatives = [...families.get(family).intersection(manual)]
       if (alternatives.length !== 1) continue
       const samples = refs.get(alternatives[0])
       relevant = samples.filter((p) => language === "en" || overlaps(anchors, p.text))
@@ -1197,9 +1197,7 @@ export function termTasks({ source, document, lines }, { basis, language }) {
     const parts = selected.slice(0, 4).map((p, i) => ({ ...p, number: i + 1 }))
     const glossary = subject
       ? definitions.get(subject)
-      : aliases
-          .filter((a) => parts.some((p) => [...stems(a.text)].some((w) => stems(p.text).has(w))))
-          .slice(0, 3)
+      : aliases.filter((a) => parts.some((p) => !stems(a.text).isDisjointFrom(stems(p.text)))).slice(0, 3)
     tasks.push({
       id,
       rule: "S02",

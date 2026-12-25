@@ -179,7 +179,7 @@ function processPaths({ document, lines: context }, tasks) {
         }
       }
   }
-  for (const sectionId of new Set([...processes.map((c) => c.section), ...unavailable])) {
+  for (const sectionId of new Set(processes.map((c) => c.section)).union(unavailable)) {
     const parts = processes.filter((c) => c.section === sectionId)
     const id = document.id + "/H03/" + sectionId
     const { nodes: all, broken } = diagramGraph(document, parts, connections)

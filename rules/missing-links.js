@@ -118,7 +118,7 @@ function tableHint(phrase, source, dest) {
   const ranked = rows
     .map((row) => {
       const words = tokens(row)
-      const common = [...terms].filter((term) => words.has(term)).length
+      const common = terms.intersection(words).size
       const back = row.match(/[A-E](?:\.\d+)+(?:\.[a-z])?/gu)?.includes(source.section)
       return { row, common, score: common + (back ? 1 : 0) }
     })
