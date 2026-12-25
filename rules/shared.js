@@ -373,14 +373,21 @@ export function quotedFormat(name) {
   }
 }
 
-export function quotedAnswer(task, reply, text = task.sources[0].text) {
-  if (reply.finish !== "stop" || reply.taskId !== task.id) return
-  let value
+// Keep transport and JSON failures distinct from the rule's evidence checks.
+export function decodeReply(reply) {
+  if (reply.error) return { issue: "Anfragefehler" }
+  if (reply.finish !== "stop")
+    return { issue: reply.finish === "length" ? "Ausgabelimit" : "Abgebrochene Antwort" }
   try {
-    value = normalizeResponse(JSON.parse(reply.content))
-  } catch {
-    return
+    return { value: normalizeResponse(JSON.parse(reply.content)) }
+  } catch (error) {
+    return { issue: error instanceof SyntaxError ? "JSON-Syntax" : "Antwortformat" }
   }
+}
+
+export function quotedAnswer(task, reply, text = task.sources[0].text) {
+  if (reply.taskId !== task.id) return
+  const { value } = decodeReply(reply)
   if (!value || Object.keys(value).length !== 2 || typeof value.quote !== "string") return
   const { answer } = value
   if (!["ja", "nein", "unklar"].includes(answer)) return

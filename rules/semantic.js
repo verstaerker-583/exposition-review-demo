@@ -1,4 +1,4 @@
-import { normalizeResponse, expandDocument, passages, hasInaccessibleContent } from "./shared.js"
+import { decodeReply, expandDocument, passages, hasInaccessibleContent } from "./shared.js"
 
 const questions = {
   V05: {
@@ -103,13 +103,8 @@ export const semanticEngine = {
   usableModelResult: (r) => r.status !== "invalid",
   acceptAnswer({ job, complete }, reply) {
     const invalid = { status: "invalid" }
-    if (reply.taskId !== job.id || reply.finish !== "stop") return invalid
-    let proof
-    try {
-      proof = normalizeResponse(JSON.parse(reply.content))
-    } catch {
-      return invalid
-    }
+    if (reply.taskId !== job.id) return invalid
+    const { value: proof } = decodeReply(reply)
     const fields = Object.keys(questions[job.rule])
     if (!proof || Object.keys(proof).length !== fields.length) return invalid
     const sources = []

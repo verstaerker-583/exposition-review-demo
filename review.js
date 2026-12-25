@@ -4,6 +4,7 @@ import {
   hasInaccessibleContent,
   inventory,
   normalizeResponse,
+  decodeReply,
   passages,
   classify,
   emptyResults,
@@ -648,8 +649,8 @@ export function exportResults({ documents }, { protocol = false } = {}) {
 }
 
 function readAnswer(task, reply) {
-  const answer = normalizeResponse(JSON.parse(reply.content))
-  if (reply.finish !== "stop" || answer.taskId !== task.id) throw Error()
+  const { value: answer } = decodeReply(reply)
+  if (!answer || answer.taskId !== task.id) throw Error()
   const reason = answer.evidence?.reason ?? answer.reason
   if (reason !== undefined && typeof reason !== "string") throw Error()
   return answer
