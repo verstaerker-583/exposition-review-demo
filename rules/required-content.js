@@ -22,7 +22,7 @@ export const STATEMENTS = {
       "Die Prüfung berücksichtigt Anwendungsbereich und Ausnahmen. Eine nicht erwähnte Voraussetzung allein belegt keinen Widerspruch.",
   },
   K07: {
-    version: 4,
+    version: 5,
     mode: "model",
     name: "Zuständigkeiten und Berechtigungen",
     question:
@@ -88,7 +88,7 @@ function comparisonInstructions(code, statement, complete) {
       statementInstruction,
       "Erste ID in evidenceIds ist die unmittelbar verglichene Angabe. Weitere IDs belegen den Kontext.",
       code === "K07"
-        ? "Wer übt die konkrete Tätigkeit aus und mit welcher Berechtigung? Bei der Prüfaufsicht muss die erste ID die Aufsicht selbst belegen. Die Anerkennung von Prüfpersonal sagt nichts darüber aus, wer die Aufsicht ausübt. Bei bloßer Begleitung ohne eindeutige Aufsichtsrolle zitiere zuerst die Begleitung und antworte uncertain. Bei ausdrücklicher falscher Zuordnung gilt applicable=yes und conflict."
+        ? "Benenne Tätigkeit und Rolle. Trenne Anerkennung, erstmalige praktische Prüfung und Wiedererlangung einer Berechtigung. Bei der Prüfaufsicht belege die erstmalige Aufsicht selbst. Eine Anerkennung oder spätere Wiedererlangung belegt sie nicht. Wenn nur eine praktische Begleitung beschrieben ist, setze content=uncertain und gib die ID dieser Begleitung als erste evidenceId an. Auch bei applicable=unknown muss evidenceIds die nächstliegende konkrete Tätigkeit enthalten, sofern vorhanden. Direkter Zugang kann neben weiteren Meldewegen bestehen. Eine Aufgabendelegation überträgt nicht automatisch Verantwortung. Bei ausdrücklicher falscher Zuordnung gilt applicable=yes und conflict."
         : "Anwendbarkeit bezeichnet das Thema der Regelung. Sobald das Handbuch den Vorgang regelt, gilt applicable=yes, auch wenn es die Pflicht verneint, eine Ausnahme zulässt oder die Reihenfolge umkehrt. Bei conflict immer applicable=yes. Nur der ausdrückliche Ausschluss der Tätigkeit selbst erlaubt no. Ein Verzicht auf das Anfordern von Nachweisen ist eine Anweisung an den Prüfer und kein Verzicht auf die Genehmigung. Bei Formularen nenne zuerst die konkrete Formnummer mit ihrer ID.",
     ]
   return [
