@@ -22,7 +22,6 @@ import {
   RULES as LINKS,
   linkTasks,
   linkEvidence,
-  linkFormat,
   linkJob,
   claimJob,
   claimFields,
@@ -204,7 +203,6 @@ export function responseFormat(task) {
       quotes: { type: "array", items: { type: task.rule === "C04" ? "integer" : "string" } },
     },
   }
-  if (task.rule === "C04" && !task.graph) linkFormat(task, evidence)
   const fields = task.graph
     ? claimFields(task)
     : task.rule === "H04"
