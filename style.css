@@ -191,6 +191,9 @@ button:disabled {
 .progress {
   margin: 10px 0;
 }
+.row > .actions {
+  margin: 0 0 0 auto;
+}
 .scroll,
 .original,
 .manual figure {
@@ -328,9 +331,7 @@ progress {
   max-width: 76ch;
   margin: 8px 0;
 }
-.case small a,
-.catalog a[href],
-.protocol td a {
+main a[href] {
   color: var(--accent);
 }
 @media (max-width: 680px) {

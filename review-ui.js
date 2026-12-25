@@ -593,8 +593,13 @@ export function check({
         )
       }
     }
-    const load = button(page === "protocol" ? "Laden" : "Ergebnisse laden", () => file.click())
-    if (page === "check") bar.append(load, file)
+    const transfer = node(
+      "div",
+      button("Laden", () => file.click()),
+      file,
+    )
+    transfer.className = "actions"
+    bar.append(transfer)
     function progress(open, total) {
       const p = node("p", open + " von " + total + " offen")
       p.className = "progress"
@@ -610,6 +615,18 @@ export function check({
     if (page === "protocol") {
       syncRoute()
       controls.append(picker)
+      transfer.append(
+        button("Speichern", async () => {
+          try {
+            saveProtocol(await allResults())
+          } catch {
+            draw("Arbeitsstand nicht vollständig verfügbar.")
+          }
+        }),
+      )
+      bar.after(
+        node("small", "Gespeichert werden alle Ergebnisse, Einstufungen und Kommentare aller Fassungen."),
+      )
       const filters = node(
         "div",
         button("Alle · " + current.length, () => change({ filter: "" }), !state.filter),
@@ -647,23 +664,6 @@ export function check({
         root.append(
           empty(state.filter ? "Keine Auffälligkeiten mit dieser Einstufung." : "Keine Auffälligkeiten."),
         )
-      const transfer = node(
-        "div",
-        load,
-        button("Speichern", async () => {
-          try {
-            saveProtocol(await allResults())
-          } catch {
-            draw("Arbeitsstand nicht vollständig verfügbar.")
-          }
-        }),
-        file,
-      )
-      transfer.className = "actions"
-      root.append(
-        transfer,
-        node("small", "Gespeichert werden alle Ergebnisse, Einstufungen und Kommentare aller Fassungen."),
-      )
       const exports = node("div")
       exports.className = "actions"
       for (const log of logs)
