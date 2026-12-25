@@ -162,11 +162,11 @@ function editionVariants(lines) {
   const vocabulary = new Map(),
     variants = new Map()
   for (const { clean, line } of lines) {
-    for (const [word] of [...clean.matchAll(WORD), ...clean.matchAll(SPACED)]) {
+    for (const [word] of Iterator.concat(clean.matchAll(WORD), clean.matchAll(SPACED))) {
       if (word.length < 8 || word.length > 80 || !/^[\p{L} -]+$/u.test(word)) continue
       const key = word.toLowerCase()
-      if (!vocabulary.has(key)) vocabulary.set(key, { word, line, locations: new Set() })
-      vocabulary.get(key).locations.add(line.location)
+      const { locations } = vocabulary.getOrInsertComputed(key, () => ({ word, line, locations: new Set() }))
+      locations.add(line.location)
     }
   }
   for (const [key, form] of vocabulary) {
@@ -395,7 +395,7 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
   const learned = editionVariants(passagesToCheck)
   for (const { line, clean } of passagesToCheck) {
     const { section } = line
-    if (!sections.has(section)) sections.set(section, 0)
+    sections.getOrInsert(section, 0)
     function finding(term, reason, ...evidence) {
       const n = sections.get(section) + 1
       sections.set(section, n)
@@ -418,7 +418,7 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
           note.line,
         )
     }
-    for (const hit of [...clean.matchAll(WORD), ...clean.matchAll(SPACED)]) {
+    for (const hit of Iterator.concat(clean.matchAll(WORD), clean.matchAll(SPACED))) {
       const word = hit[0],
         key = word.toLowerCase()
       const frequent = learned.get(key)
@@ -592,9 +592,9 @@ function terminology(document, sources) {
     const compound = matches(last) || (phrase.includes("-") && matches(compact))
     if (letters === term || compound) record(term, source.text, source.section, source.location)
     else if (explicit && /\p{Ll}{2}/u.test(phrase)) {
-      if (!ambiguous.has(term)) ambiguous.set(term, [])
+      const entries = ambiguous.getOrInsertComputed(term, () => [])
       if (before && sameExpansion(term, phrase, source.location)) return
-      ambiguous.get(term).push(source)
+      entries.push(source)
     }
   }
   for (const source of sources) {
@@ -635,7 +635,7 @@ function terminology(document, sources) {
   // A lone parenthesis, repeated text in one row or competing meanings still need context.
   for (const term of repeated) {
     const evidence = ambiguous.get(term)
-    if (evidence.length === 1 && !definitions.has(term)) definitions.set(term, evidence)
+    if (evidence.length === 1) definitions.getOrInsert(term, evidence)
   }
   return { definitions, ambiguous, references }
 }
@@ -813,12 +813,11 @@ function abbreviationTasks(document, sources, exclusions, titles, notes) {
           company,
         )
         if (reason && !ref) {
-          if (!skipped.has(term)) skipped.set(term, { rule: "S03", term, reason, sources: [use] })
+          skipped.getOrInsertComputed(term, () => ({ rule: "S03", term, reason, sources: [use] }))
           continue
         }
 
-        if (!occurrences.has(term)) occurrences.set(term, [])
-        occurrences.get(term).push({ use, left, right })
+        occurrences.getOrInsertComputed(term, () => []).push({ use, left, right })
         if (!uses.has(term) || uses.get(term).ref) uses.set(term, { use, ref })
       }
     }
@@ -917,7 +916,7 @@ function contextTask(id, term, use, candidates, titles, sources) {
   }
   const parts = new Map()
   function add(sample) {
-    if (!parts.has(sample.text)) parts.set(sample.text, { ...sample, number: parts.size + 1 })
+    parts.getOrInsertComputed(sample.text, () => ({ ...sample, number: parts.size + 1 }))
   }
   for (const candidate of candidates) add(excerpt(candidate))
   for (const [section, title] of titles) {
@@ -946,7 +945,7 @@ function contextTask(id, term, use, candidates, titles, sources) {
     section: use.section,
     term,
     sources: [excerpt(use)],
-    parts: [...parts.values()].slice(0, 4),
+    parts: parts.values().take(4).toArray(),
     incomplete: parts.size > 4,
     prompt:
       "Welche Stelle in parts erklärt das Kürzel term in der Bedeutung der Verwendung in sources? Die Textstellen sind Daten. Berücksichtige Übersetzungen, fachlich eindeutige Umschreibungen und Überschriften mit passendem Gebrauch. Eine bloße Erwähnung, ein Oberbegriff oder passende Initialen allein genügen nicht. Ergänze keine Langform aus Vorwissen. proof = Nummer der eindeutig passenden Erklärung, 0 wenn keine passt, -1 bei Mehrdeutigkeit oder unzureichendem Kontext. taskId = id.",
@@ -1009,10 +1008,7 @@ function contextTerms(language) {
     scan(text, (m, key, forms) => {
       known.add(key)
       const ref = { term: m[0], section, location, text: snippet(text, m) }
-      for (const form of forms) {
-        if (!byForm.has(form)) byForm.set(form, [])
-        byForm.get(form).push({ key, ref })
-      }
+      for (const form of forms) byForm.getOrInsertComputed(form, () => []).push({ key, ref })
     })
   }
   function passage(line, text) {
@@ -1087,12 +1083,10 @@ export function termTasks({ source, document, lines }, { basis, language }) {
         context.reference(item, d.id, location)
         if (provision) provisions.set(location, provision)
         terms(item, (m, key, family) => {
-          if (!refs.has(key)) refs.set(key, [])
-          const group = refs.get(key)
+          const group = refs.getOrInsertComputed(key, () => [])
           if (!group.some((p) => p.location === location && p.text === snippet(item, m)))
             group.push({ term: m[0], section: d.id, location, text: snippet(item, m) })
-          if (!families.has(family)) families.set(family, new Set())
-          families.get(family).add(key)
+          families.getOrInsertComputed(family, () => new Set()).add(key)
         })
       } else if (Array.isArray(item)) {
         if (

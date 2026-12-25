@@ -470,7 +470,7 @@ export function linkTasks({ document, lines, normalized }) {
     const code = p.text.split(" | ")[0]
     if (/^\d+(?:\.\d+)+$/u.test(code) && code.startsWith(p.section + ".")) forms.set(code, p)
   }
-  const numericOutline = [...index.keys()].some((id) => /^\d+\.\d+/.test(id))
+  const numericOutline = index.keys().some((id) => /^\d+\.\d+/.test(id))
   const evidence = diagramEvidence(document)
   function target(id) {
     if (targets.has(id)) return targets.get(id)

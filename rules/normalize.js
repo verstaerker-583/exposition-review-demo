@@ -103,10 +103,7 @@ function scan({ text, id, location }) {
 // Cache per source object, never on a document, exported plan or model payload.
 export function normalizationProtocol(lines = []) {
   const records = new WeakMap()
-  function normalized(source) {
-    if (!records.has(source)) records.set(source, scan(source))
-    return records.get(source)
-  }
+  const normalized = (source) => records.getOrInsertComputed(source, scan)
   normalized.indicators = indicators(lines, normalized)
   return normalized
 }
@@ -151,11 +148,10 @@ function indicators(lines, normalized) {
   const groups = new Map()
   function add(source, index, raw, group) {
     const key = JSON.stringify(group)
-    if (!groups.has(key)) groups.set(key, { ...group, variants: new Map() })
-    const { variants } = groups.get(key)
+    const { variants } = groups.getOrInsertComputed(key, () => ({ ...group, variants: new Map() }))
     const form = raw.toLowerCase().replace(/\s+/gu, " ")
-    if (!variants.has(form)) variants.set(form, { form, occurrences: [] })
-    variants.get(form).occurrences.push({ id: source.id, location: source.location, index, raw })
+    const { occurrences } = variants.getOrInsertComputed(form, () => ({ form, occurrences: [] }))
+    occurrences.push({ id: source.id, location: source.location, index, raw })
   }
   for (const source of lines) {
     const { limits, amounts } = normalized(source)

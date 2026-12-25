@@ -25,7 +25,7 @@ const labels = {
   maintenanceSites: "Instandhaltungsort",
 }
 const sectionLines = (lines, id) => lines.filter((l) => l.section === id || l.section.startsWith(id + "."))
-const key = (l) => l.id.split(":").slice(0, 2).join(":")
+const key = (l) => l.id.split(":", 2).join(":")
 const heading = /^(?:einrichtung|betriebsstätte|bezeichnung|facility|name|tätigkeit|instandhaltungsarbeit)$/i
 
 const complete =
@@ -71,10 +71,7 @@ function entry(line) {
 }
 
 const namePattern = (name) =>
-  new RegExp(
-    "(?<![\\p{L}\\d])" + normalizeName(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\d])",
-    "u",
-  )
+  new RegExp("(?<![\\p{L}\\d])" + RegExp.escape(normalizeName(name)) + "(?![\\p{L}\\d])", "u")
 
 // Resolve an empty register field only when a single paragraph can supply the location.
 function prose(input, line, name, intro) {

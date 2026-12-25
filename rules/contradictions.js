@@ -343,14 +343,14 @@ function compareScope(document, a, b, tasks) {
 }
 
 function sameDeadlineTopic(a, b, size, code) {
-  return (
-    size <= 8 &&
-    (code ||
-      (a.timing & b.timing &&
-        [...a.words].some(
-          (w) => w.length >= 6 && [...b.words].some((v) => v.includes(w) || (v.length >= 6 && w.includes(v))),
-        )))
-  )
+  if (size > 8) return false
+  if (code) return true
+  if (!(a.timing & b.timing)) return false
+  return a.words
+    .values()
+    .some(
+      (w) => w.length >= 6 && b.words.values().some((v) => v.includes(w) || (v.length >= 6 && w.includes(v))),
+    )
 }
 function exclusiveDelivery(a, b, size) {
   return (

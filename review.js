@@ -983,10 +983,7 @@ export function reviewEntries(doc, rows, records = []) {
     a.location.localeCompare(b.location, "de", { numeric: true })
   const findings = rows.filter((r) => r.resultClass === "finding").sort(order)
   const stored = new Map()
-  for (const entry of records) {
-    const key = evidenceKey(entry.finding)
-    if (!stored.has(key)) stored.set(key, entry)
-  }
+  for (const entry of records) stored.getOrInsert(evidenceKey(entry.finding), entry)
   const current = findings.map((r) => {
     const finding = {
       id: r.id,
@@ -1191,8 +1188,7 @@ export function selectChecks(
   const modelsByRule = new Map()
   for (const { rule: code, direct, model: sourceModel } of scope) {
     if (direct || !sourceModel) continue
-    if (!modelsByRule.has(code)) modelsByRule.set(code, new Set())
-    modelsByRule.get(code).add(sourceModel)
+    modelsByRule.getOrInsertComputed(code, () => new Set()).add(sourceModel)
   }
   return {
     scope,

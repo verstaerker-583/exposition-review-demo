@@ -250,7 +250,7 @@ function manualLink(label, id) {
 }
 function jump() {
   const key = decodeURI(location.hash.slice(1))
-  const target = document.getElementById(key) ?? document.getElementById(key.split("/").slice(0, 3).join("/"))
+  const target = document.getElementById(key) ?? document.getElementById(key.split("/", 3).join("/"))
   if (target) target.scrollIntoView()
 }
 
@@ -321,7 +321,7 @@ async function manual(requested) {
   const ids = identifiers(selected.sections)
     .filter((id) => id.length > 1 && /[.\d]/u.test(id))
     .sort((a, b) => b.length - a.length)
-    .map((id) => id.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
+    .map(RegExp.escape)
   const reference = !ids.length
     ? undefined
     : new RegExp("(?<![\\p{L}\\p{N}_.])(" + ids.join("|") + ")(?![\\p{L}\\p{N}_]|\\.[\\p{L}\\p{N}])", "gu")

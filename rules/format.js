@@ -61,8 +61,7 @@ function contents(document, sections) {
           location: blockLocation(s.id, i + 1) + " · Eintrag " + (j + 1),
           text: [number, title].filter(Boolean).join(" "),
         }
-        if (!index.has(target)) index.set(target, [])
-        index.get(target).push({ number, title, source })
+        index.getOrInsertComputed(target, () => []).push({ number, title, source })
       })
     })
   }

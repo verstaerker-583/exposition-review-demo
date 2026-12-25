@@ -92,10 +92,9 @@ function limits({ headers, status }, error) {
   for (const unit of ["requests", "tokens"]) {
     if (headers.get("x-ratelimit-remaining-" + unit) !== "0") continue
     const reset = headers.get("x-ratelimit-reset-" + unit) ?? ""
-    const duration = [...reset.matchAll(/([\d.]+)(ms|s|m|h)/g)].reduce(
-      (ms, [, n, u]) => ms + Number(n) * { ms: 1, s: 1000, m: 60000, h: 3600000 }[u],
-      0,
-    )
+    const duration = reset
+      .matchAll(/([\d.]+)(ms|s|m|h)/g)
+      .reduce((ms, [, n, u]) => ms + Number(n) * { ms: 1, s: 1000, m: 60000, h: 3600000 }[u], 0)
     if (duration > 0) waitMs = Math.max(waitMs ?? 0, duration)
   }
   return { ...(retry && { retry }), ...(waitMs !== undefined && { waitMs }) }
@@ -103,7 +102,7 @@ function limits({ headers, status }, error) {
 
 export async function digest(text) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
-  return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, "0")).join("")
+  return new Uint8Array(hash).toHex()
 }
 
 export async function complete(body, key, signal, log, version) {
