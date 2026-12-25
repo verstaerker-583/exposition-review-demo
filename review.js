@@ -46,7 +46,7 @@ import { RULES as CAE_SCOPE, caeScopeTasks } from "./rules/cae-scope.js"
 import { RULES as PERSONNEL, personnelTasks } from "./rules/personnel.js"
 import { RULES as MANAGEMENT, managementTasks } from "./rules/management.js"
 import { RULES as SEMANTIC, semanticTasks, evidenceResult } from "./rules/semantic.js"
-import { RULES as FACILITIES, facilityTasks } from "./rules/facilities.js"
+import { RULES as FACILITIES, facilityTasks, facilityResult } from "./rules/facilities.js"
 
 export { expandDocument, normalizeResponse }
 export { loadLanguageLists, compileTerminology } from "./rules/language.js"
@@ -651,11 +651,13 @@ function readAnswer(task, reply) {
 export function modelResult(plan, task, reply) {
   if (task.semantic && !reply.error) {
     const detail =
-      task.rule === "K02"
-        ? reportingResult(task, reply)
-        : task.rule === "K03"
-          ? arcResult(task, reply)
-          : evidenceResult(task, reply)
+      task.rule === "V04"
+        ? facilityResult(task, reply)
+        : task.rule === "K02"
+          ? reportingResult(task, reply)
+          : task.rule === "K03"
+            ? arcResult(task, reply)
+            : evidenceResult(task, reply)
     if (detail) {
       const [first, ...rest] = detail.sources
       return {
