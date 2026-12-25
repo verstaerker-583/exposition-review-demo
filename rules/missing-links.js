@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 23,
+    version: 24,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -256,22 +256,6 @@ function linkScope(source, dest, index, lines) {
   for (const group of text.matchAll(/[A-E0](?:\.\d+)+(?:\s*(?:,|und|bzw\.|oder)\s*[A-E0](?:\.\d+)+)+/gu)) {
     const ids = group[0].match(/[A-E0](?:\.\d+)+/gu)
     if (!ids.includes(id)) continue
-    const cell = text.slice(0, group.index).split("|").at(-1).trim()
-    if (text.includes("|") && / aus (?:Kapitel|Abschnitt)$/iu.test(cell) && / und /u.test(group[0])) {
-      const topic = cell.replace(/ aus (?:Kapitel|Abschnitt)$/iu, "")
-      const back = dest.text
-        .split("\n")
-        .find((line) => line.includes("Kapitel " + source.section + ".") && line.length < 400)
-      notes.push(
-        "Getrennte Tabellenverweise. Prüfe nur „" +
-          topic +
-          " aus " +
-          id +
-          "“. Die anderen Kapitel werden separat geprüft, ihre Nachweise dürfen hier fehlen. Vorgaben der Nachbarspalte gehören zur Quelle. Beschreibt das Ziel den eigenen Vorgang und wie er dokumentiert wird? Auch ein anders benanntes Formblatt kann der gesuchte Nachweis sein." +
-          (back ? " Rückverweis: „" + back + "“." : ""),
-      )
-      continue
-    }
     const headings = ids.filter((k) => index.has(k)).map((k) => k + " " + index.get(k).title)
     notes.push(
       "Mehrfachverweis: " +
@@ -350,12 +334,8 @@ function pairedEvidence(task) {
   return task.sources[1].text.length > 6000 && !incompleteLink(task)
 }
 
-export function linkFormat(task, evidence, verdict) {
-  if (incompleteLink(task)) {
-    verdict.enum = ["clear", "open"]
-    evidence.properties.conclusion.enum = ["compatible", "uncertain"]
-    evidence.properties.quotes.maxItems = 0
-  } else if (pairedEvidence(task)) {
+export function linkFormat(task, evidence) {
+  if (pairedEvidence(task)) {
     const [sourceNumber, targetNumber] = passages(task).map((side) => ({
       type: "integer",
       enum: side.map((p) => p.number),
@@ -368,32 +348,16 @@ export function linkFormat(task, evidence, verdict) {
 
 export function linkJob(task) {
   const parts = passages(task)
-  let prompt = task.prompt
-  if (task.forwarded)
-    prompt +=
-      " Lies auch forwarded. Verweist das Ziel für den gesuchten Vorgang ausdrücklich weiter, zählt ein passender Beleg dort als Erfüllung. Verlange keine Wiederholung im Zwischenziel. Bei unvollständiger Weiterleitung ohne Beleg open. Belege für finding nur aus sources wählen. Begründe knapp in höchstens zwei Sätzen."
-  if (task.forwarded?.incomplete) {
-    const [source, target] = task.sources
-    const subject = source.text.match(
-      /(\p{L}+(?: (?:zu|für) \p{L}+)?) (?:aus|gemäß) Kapitel [A-E][.\d]+ (?:und|oder) [A-E][.\d]+/u,
-    )?.[1]
-    if (subject && !source.text.includes("|")) {
-      const back = target.text
-        .split("\n")
-        .find((line) => line.includes("Kapitel " + source.section + ".") && line.length < 400)
-      prompt +=
-        " Der Mehrfachverweis steht unmittelbar hinter „" +
-        subject +
-        "“. Prüfe ausschließlich, ob das direkte Ziel diese Kategorie oder einen zugehörigen Nachweis inhaltlich beschreibt. Ein ausgefülltes Exemplar oder eine Wiederholung der Quellpflicht ist nicht erforderlich."
-      if (back) prompt += " Prüfe den Rückverweis als Beleg für den Zusammenhang: „" + back + "“."
-    }
-  }
-  if (incompleteLink(task))
-    prompt +=
-      " Der Kontext ist unvollständig. Prüfe zuerst das direkte Ziel. Die Anweisung der Quelle muss dort nicht wiederholt sein. Bei positivem Beleg clear/compatible, sonst open/uncertain. Immer quotes: []."
   return {
     ...task,
-    prompt,
+    ...(task.forwarded && {
+      prompt:
+        task.prompt +
+        " Lies auch forwarded. Verweist das Ziel für den gesuchten Vorgang ausdrücklich weiter, zählt ein passender Beleg dort als Erfüllung. Verlange keine Wiederholung im Zwischenziel. Bei unvollständiger Weiterleitung ohne Beleg open. Belege für finding nur aus sources wählen. Begründe knapp in höchstens zwei Sätzen." +
+        (task.forwarded.incomplete
+          ? " Der Zusatztext ist gekürzt. Prüfe zuerst das direkte Ziel. Bezieht sich der Verweis auf eine Person, Unterlage oder Leistung, genügt deren Zuordnung dort. Eigenständige Anweisungen oder Fristen des Quellsatzes müssen dort nicht stehen. Ist der Bezug nicht belegbar, verwende open/uncertain, niemals finding."
+          : ""),
+    }),
     sources: task.sources.map((source, i) => ({
       ...source,
       text: parts[i].map((p) => "[" + p.number + "] " + p.text).join("\n"),
@@ -585,12 +549,6 @@ export function linkTasks({ document, lines, normalized }) {
     targets.set(id, result)
     return result
   }
-  function context(id, source, limit) {
-    const dest = target(id)
-    if (dest.text.length <= limit) return dest
-    const parts = lines.filter((p) => p.section === id || p.section.startsWith(id + "."))
-    return { ...dest, ...selectContext(parts, source.text, limit) }
-  }
   const tasks = []
   const key = document.id + "/"
   function existence(source, id, section, suffix, { book, indirect }) {
@@ -645,28 +603,26 @@ export function linkTasks({ document, lines, normalized }) {
   }
   function forward(task, source, id, dest) {
     const next = new Set()
-    for (const [, ref, letter] of dest.text.matchAll(
-      /(?:gemäß|wird in|siehe auch|siehe) (?:Kapitel|Abschnitt)\s+([A-E](?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)(?:\s+([a-z])\s*\))?/gu,
+    for (const [, ref] of dest.text.matchAll(
+      /(?:gemäß|wird in|siehe auch|siehe) (?:Kapitel|Abschnitt)\s+([A-E](?:\.\d+)+(?:\.[a-z])?)(?![\p{L}\d]|\.\d)/gu,
     )) {
-      const child = letter && ref + "." + letter
-      const section = child && index.has(child) ? child : ref
-      if (section !== id && section !== source.section && index.has(section)) next.add(section)
+      if (ref !== id && ref !== source.section && index.has(ref)) next.add(ref)
     }
-    if (next.size === 1) {
-      const [ref] = next
-      const limit = Math.min(8000, 8500 - dest.text.length - source.text.length)
-      const via = context(ref, source, Math.max(0, limit))
-      if (target(ref).text && !dest.diagrams)
-        task.forwarded = {
-          section: via.section,
-          title: via.title,
-          text: via.text,
-          incomplete: via.incomplete,
-        }
-    }
+    if (next.size !== 1 || dest.diagrams) return
+    const [ref] = next
+    const via = target(ref)
+    const limit = Math.min(6000, 8000 - dest.text.length - source.text.length)
+    if (via.text && limit > 0)
+      task.forwarded = {
+        section: ref,
+        title: via.title,
+        text: via.text.slice(0, limit),
+        incomplete: via.incomplete || via.text.length > limit,
+      }
   }
   function content(source, id, section, suffix) {
-    const dest = context(id, source, 8000)
+    const original = target(id)
+    const dest = selectContext(original, 6000, 8000)
     const task = {
       id: key + "C04" + suffix,
       rule: "C04",

@@ -389,34 +389,8 @@ export function quotedAnswer(task, reply, text = task.sources[0].text) {
   return { quote, answer }
 }
 
-// Prefer complete sections, then whole passages. Preserve source order and wording.
-export function selectContext(parts, query, limit) {
-  const full = parts.map((p) => p.text).join("\n")
-  if (full.length <= limit) return { text: full, incomplete: false }
-  const words = (text) => new Set(text.toLowerCase().match(/\p{L}{4,}/gu))
-  const terms = words(query)
-  const score = (text) => words(text).intersection(terms).size
-  const sections = Map.groupBy(parts, (part) => part.section)
-  const candidates = []
-  for (const group of sections.values()) {
-    const text = group.map((p) => p.text).join("\n")
-    for (const chunk of text.length <= limit ? [group] : group.map((p) => [p])) {
-      const value = chunk.map((p) => p.text).join("\n")
-      candidates.push({ chunk, size: value.length + 1, rank: score(value) })
-    }
-  }
-  const selected = new Set()
-  let remaining = limit + 1
-  for (const { chunk, size } of candidates.sort((a, b) => b.rank - a.rank)) {
-    if (size > remaining) continue
-    for (const p of chunk) selected.add(p)
-    remaining -= size
-  }
-  return {
-    text: parts
-      .filter((p) => selected.has(p))
-      .map((p) => p.text)
-      .join("\n"),
-    incomplete: true,
-  }
+// Spend the reserve only when it fits the entire section. Never clear a prior gap.
+export function selectContext(section, limit, fullLimit = limit) {
+  if (section.text.length <= fullLimit) return section
+  return { ...section, text: section.text.slice(0, limit), incomplete: true }
 }
