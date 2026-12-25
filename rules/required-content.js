@@ -2,7 +2,7 @@ import { decodeReply, selectEvidence } from "./shared.js"
 
 export const RULES = {
   V07: {
-    version: 4,
+    version: 5,
     name: "Pflichtinhalt belegen",
     mode: "model",
     question: "Ist der geforderte Inhalt unter den genannten Voraussetzungen belegt?",
@@ -13,7 +13,7 @@ export const RULES = {
 
 export const STATEMENTS = {
   K05: {
-    version: 4,
+    version: 5,
     mode: "model",
     name: "Bedingungen und Rechtsfolgen",
     question:
@@ -89,14 +89,24 @@ function comparisonInstructions(code, statement, complete) {
       "Erste ID in evidenceIds ist die unmittelbar verglichene Angabe. Weitere IDs belegen den Kontext.",
       code === "K07"
         ? "Benenne Tätigkeit und Rolle. Trenne Anerkennung, erstmalige praktische Prüfung und Wiedererlangung einer Berechtigung. Bei der Prüfaufsicht belege die erstmalige Aufsicht selbst. Eine Anerkennung oder spätere Wiedererlangung belegt sie nicht. Wenn nur eine praktische Begleitung beschrieben ist, setze content=uncertain und gib die ID dieser Begleitung als erste evidenceId an. Auch bei applicable=unknown muss evidenceIds die nächstliegende konkrete Tätigkeit enthalten, sofern vorhanden. Direkter Zugang kann neben weiteren Meldewegen bestehen. Eine Aufgabendelegation überträgt nicht automatisch Verantwortung. Bei ausdrücklicher falscher Zuordnung gilt applicable=yes und conflict."
-        : "Anwendbarkeit bezeichnet das Thema der Regelung. Sobald das Handbuch den Vorgang regelt, gilt applicable=yes, auch wenn es die Pflicht verneint, eine Ausnahme zulässt oder die Reihenfolge umkehrt. Bei conflict immer applicable=yes. Nur der ausdrückliche Ausschluss der Tätigkeit selbst erlaubt no. Ein Verzicht auf das Anfordern von Nachweisen ist eine Anweisung an den Prüfer und kein Verzicht auf die Genehmigung. Bei Formularen nenne zuerst die konkrete Formnummer mit ihrer ID.",
+        : "Anwendbarkeit bezeichnet das Thema der Regelung. Sobald das Handbuch den Vorgang regelt, gilt applicable=yes, auch wenn es die Pflicht verneint, eine Ausnahme zulässt oder die Reihenfolge umkehrt. Bei conflict immer applicable=yes. Nur der ausdrückliche Ausschluss der Tätigkeit selbst erlaubt no. Ein Verzicht auf das Anfordern von Nachweisen ist eine Anweisung an den Prüfer und kein Verzicht auf die Genehmigung. Bei Formularen nenne zuerst die konkrete Formnummer mit ihrer ID. Bei Fristen und fortlaufenden Voraussetzungen zitiere zuerst die maßgebliche Verlängerungsbedingung einschließlich einschlägiger Definitionen in Fußnoten, dann Kontrollschritte. Schreibe dem Text keine Zulassung oder Norm zu, die er nicht nennt. Eine interne Einschränkung zulässiger Alternativen ist kein Widerspruch. Bei der förmlichen Anerkennung ist die zuständige Stelle entscheidend. Eine Antragsprüfung allein belegt die Anerkennung nicht.",
     ]
   return [
-    "Prüfe nur requirement.text. Eine beschriebene Handlungsfolge ist ein Verfahren. Bei Alternativen genügt eine. Anweisungen zur Prüfung sind keine Handbuchpflichten. Nenne in evidenceIds die IDs zum Inhalt oder zur Lücke. Dieselbe ID ist für beide Teilfragen zulässig.",
+    "Prüfe nur requirement.text. Eine beschriebene Handlungsfolge ist ein Verfahren. Bei Alternativen genügt eine. Anweisungen zur Prüfung sind keine Handbuchpflichten. Nenne in evidenceIds die IDs zum Inhalt oder zur Lücke. Dieselbe ID ist für beide Teilfragen zulässig. Nenne in evidenceIds zuerst die erste konkrete Festlegung des geforderten Verfahrens oder Inhalts. Eine bloße Aufzählung von Rechten, ein Verzeichnis oder eine Überschrift genügt dafür nicht. Bei einer bedingten Pflicht kann die einleitende Festlegung im Verfahren selbst die Voraussetzung und den Einstieg belegen.",
     complete
       ? "Alle Passagen des vollständigen Nachweisbereichs liegen vor. Entscheide present, wenn der Inhalt beschrieben ist, missing, wenn er fehlt oder ausdrücklich ausgeschlossen wird. Bei fehlendem Inhalt die einschlägige Passage zitieren. Nur bei mehrdeutigem Inhalt uncertain."
       : "Auszug. Nur belegte Inhalte mit present bewerten, sonst uncertain.",
   ]
+}
+
+const subjects = {
+  managerAuthority: /finanzier|finanziell|geldmittel|mittelbereitstellung/iu,
+  reviewFormalRecognition: /anerkenn|anerkannt|erkennt.{0,70}als|prüft formell/iu,
+}
+
+function subjectSearch(term) {
+  const pattern = subjects[term]
+  return pattern && (({ text }) => (pattern.test(text) ? 20 : 0))
 }
 
 export function requirementTasks(input, code = "V07", items = catalog, pilot) {
@@ -108,7 +118,7 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
       input,
       chapters,
       related,
-      pilot ? undefined : { ...requirement, search: input.search?.(term) },
+      pilot ? undefined : { ...requirement, search: input.search ? input.search(term) : subjectSearch(term) },
     )
     if (!sources.length) return []
     const id = [input.document.id, rule, key, term].join("/")
@@ -188,9 +198,10 @@ function readProof(task, reply) {
   const ids = new Set(evidenceIds)
   if (conditionId) ids.add(conditionId)
   // Lead with the compared statement. Keep the condition as a separate supporting passage.
-  const sources = STATEMENTS[task.rule]
-    ? [...ids].map((id) => task.sources.find((p) => p.id === id)).filter(Boolean)
-    : task.sources.filter((p) => ids.has(p.id))
+  const sources =
+    STATEMENTS[task.rule] || task.rule === "V07"
+      ? [...ids].map((id) => task.sources.find((p) => p.id === id)).filter(Boolean)
+      : task.sources.filter((p) => ids.has(p.id))
   if (sources.length !== ids.size) return
   if (schema.properties.pairs) {
     const verdict = objectProof(value.pairs, sources, content)
