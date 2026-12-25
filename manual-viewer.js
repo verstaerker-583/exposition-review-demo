@@ -1,6 +1,6 @@
 import { diagram, stopCharts } from "./flowcharts.js"
 const context = { confirmChange }
-const manualName = (id) => id.replace(/-[^-]+$/, "")
+const manualName = (id) => id.split("-")[0]
 function compareManuals(a, b) {
   return manualName(a).localeCompare(manualName(b), "de")
 }
