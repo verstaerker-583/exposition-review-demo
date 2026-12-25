@@ -101,22 +101,20 @@ const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 
 const RULE_KEY = "exposition-review.disabledRules"
 const disabled = new Set()
 const unpublished = new Set()
-const selection = new Map()
+const ruleChoices = new Map()
 export function initializeRules(released = {}) {
   try {
     const saved = JSON.parse(localStorage.getItem(RULE_KEY) ?? "[]")
     // Older clients stored only explicitly disabled codes.
-    for (const [code, value] of Array.isArray(saved)
-      ? saved.map((code) => [code, false])
-      : Object.entries(saved))
-      selection.set(code, value)
+    for (const [code, value] of Array.isArray(saved) ? saved.map((id) => [id, false]) : Object.entries(saved))
+      ruleChoices.set(code, value)
   } catch {
     // Selection works in memory when storage is unavailable.
   }
   for (const [code, { version }] of Object.entries(ruleDefinitions)) {
     const missing = released[code] !== version
     if (missing) unpublished.add(code)
-    const choice = selection.get(code)
+    const choice = ruleChoices.get(code)
     if (choice === false || (missing && choice !== version)) disabled.add(code)
   }
 }
@@ -318,10 +316,10 @@ export function catalog({ context, view, node, table, lists }) {
           link.removeAttribute("href")
         }
         try {
-          if (!box.checked) selection.set(code, false)
-          else if (unpublished.has(code)) selection.set(code, ruleDefinitions[code].version)
-          else selection.delete(code)
-          localStorage.setItem(RULE_KEY, JSON.stringify(Object.fromEntries(selection)))
+          if (!box.checked) ruleChoices.set(code, false)
+          else if (unpublished.has(code)) ruleChoices.set(code, ruleDefinitions[code].version)
+          else ruleChoices.delete(code)
+          localStorage.setItem(RULE_KEY, JSON.stringify(Object.fromEntries(ruleChoices)))
         } catch {
           if (!warning.isConnected) root.prepend(warning)
         }
@@ -358,29 +356,29 @@ export function check({
   select,
   table,
   page,
-  selection,
+  selection: routeParts,
   query,
 }) {
-  const [edition] = selection
+  const [requestedEdition] = routeParts
   const params = new URLSearchParams(query)
   const known = (id) => data.editions.includes(id)
-  if (known(edition) || query !== undefined) {
+  if (known(requestedEdition) || query !== undefined) {
     const result = params.get("result")
     const group = params.get("group")
     const rating = params.get("rating")
     Object.assign(state, {
       ...resultSelection(Object.hasOwn(metrics, result) ? result : "finding"),
-      edition: known(edition) ? edition : state.edition,
+      edition: known(requestedEdition) ? requestedEdition : state.edition,
       includeModel: params.get("model") === "1",
       model: params.get("source") ?? "",
       chapter: params.get("chapter") ?? "",
       rule: params.get("rule") ?? "",
       filter: Object.hasOwn(ratings, rating) ? rating : "",
-      focus: params.get("case") ? edition + "/" + params.get("case") : "",
+      focus: params.get("case") ? requestedEdition + "/" + params.get("case") : "",
     })
     if (["chapter", "rule", "none"].includes(group)) state.group = group === "none" ? "" : group
   }
-  if (!edition && known(context.edition) && state.edition !== context.edition)
+  if (!requestedEdition && known(context.edition) && state.edition !== context.edition)
     Object.assign(state, { edition: context.edition, chapter: "", rule: "", focus: "", filter: "" })
   state.edition ||= data.latest
   const root = div("checks " + page)
@@ -549,7 +547,10 @@ export function check({
           price.textContent = modelError(error)
           return
         }
-        start.classList.toggle("paid", !!p && (+p.prompt > 0 || +p.completion > 0 || +p.request > 0))
+        start.classList.toggle(
+          "paid",
+          !!p && (Number(p.prompt) > 0 || Number(p.completion) > 0 || Number(p.request) > 0),
+        )
         price.textContent = p
           ? "Geschätzt " +
             money(
@@ -586,14 +587,14 @@ export function check({
       const picker = dialog.querySelector("select")
       if (picker) picker.disabled = true
       stop.textContent = "Abbrechen"
-      const progress = node("p")
-      dialog.append(progress)
+      const progressText = node("p")
+      dialog.append(progressText)
       runLocal()
       const log = { stamp: fileStamp(), lines: [] }
       logs.push(log)
       let done = 0
       const showProgress = () => {
-        progress.textContent = done + " von " + jobs.length + " Antworten verarbeitet"
+        progressText.textContent = done + " von " + jobs.length + " Antworten verarbeitet"
       }
       showProgress()
       try {
@@ -611,7 +612,7 @@ export function check({
         })
       } catch (error) {
         if (dialog.open) {
-          dialog.close("KI-Prüfung gestoppt. " + modelError(error) + ". " + progress.textContent + ".")
+          dialog.close("KI-Prüfung gestoppt. " + modelError(error) + ". " + progressText.textContent + ".")
         }
         return
       }
@@ -652,16 +653,16 @@ export function check({
     const container = div("original")
     let offset = 0,
       last = "",
-      sectionId = "",
+      currentSection = "",
       part
     const flush = () => {
       if (part) container.append(htmlBlock(part))
       part = null
     }
     for (const [id, length, tag, key] of parts) {
-      if (last !== key + tag || sectionId !== id) flush()
-      if (sectionId !== id) {
-        sectionId = id
+      if (last !== key + tag || currentSection !== id) flush()
+      if (currentSection !== id) {
+        currentSection = id
         const title = titles.get(id)
         if (title)
           container.append(
@@ -737,7 +738,7 @@ export function check({
         "Kapitel",
         [["", "Alle"], ...outline.map(([id, title]) => [id, sectionLabel(id, title)])],
         chapter,
-        (chapter) => change({ chapter, focus: "" }),
+        (value) => change({ chapter: value, focus: "" }),
       )
     const controls = div("checkFilters")
     root.replaceChildren(controls, bar)
@@ -747,8 +748,8 @@ export function check({
       root.append(notice)
     }
     const noneActive = !Object.keys(ruleDefinitions).some((code) => !disabled.has(code))
-    function empty(message) {
-      if (!noneActive) return node("p", message)
+    function empty(text) {
+      if (!noneActive) return node("p", text)
       const link = anchor("Regelkatalog", "#catalog")
       return node("p", "Keine Regel aktiv. ", link)
     }
@@ -761,7 +762,7 @@ export function check({
           "Ergebnis",
           Object.entries(metrics).filter(([id]) => includeModel || id !== "pending"),
           status,
-          (status) => change(resultSelection(status)),
+          (value) => change(resultSelection(value)),
         ),
       )
       root.append(comparison(empty))
@@ -878,7 +879,7 @@ export function check({
           ["rule", "Prüfdimensionen"],
         ],
         group,
-        (group) => change({ group, focus: "" }),
+        (value) => change({ group: value, focus: "" }),
       ),
     )
     const summary = div("actions metrics")
@@ -976,7 +977,7 @@ export function check({
       }
       return box
     }
-    function entry(r) {
+    function caseView(r) {
       const badge = node("span", r.pending ? metrics.pending : metrics[r.resultClass])
       badge.className = r.pending ? "pending" : "status " + r.resultClass
       const target = [...new Set(locationParts(r.target))]
@@ -1033,7 +1034,7 @@ export function check({
       function nest(parent, chapters) {
         for (const c of chapters) {
           const b = branch(parent, sectionLabel(c.id, c.title))
-          b.append(...c.own.map(entry))
+          b.append(...c.own.map(caseView))
           nest(b, c.nested)
         }
       }
@@ -1056,9 +1057,9 @@ export function check({
       const sections = rowsBySection(visible)
       for (const [id, title] of outline) {
         const list = sections.get(id)
-        if (list) branch(root, sectionLabel(id, title)).append(...list.map(entry))
+        if (list) branch(root, sectionLabel(id, title)).append(...list.map(caseView))
       }
-    } else root.append(...visible.map(entry))
+    } else root.append(...visible.map(caseView))
     if (boxes.has(state.focus)) reveal(state.focus)
     else if (!group) boxes.get(visible[0].id).open = true
     function runLocal() {

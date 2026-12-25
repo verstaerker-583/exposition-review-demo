@@ -31,8 +31,8 @@ let spellings,
   exceptions,
   catalog = []
 
-export function loadLanguageLists(words, groups, terminology = catalog) {
-  catalog = terminology
+export function loadLanguageLists(words, groups, termGroups = catalog) {
+  catalog = termGroups
   const seen = new Set(),
     variants = new Map(),
     terms = new Set()
@@ -64,7 +64,7 @@ export function loadLanguageLists(words, groups, terminology = catalog) {
     S01: {
       title: "Ergänzende Schreibweisen",
       headers: ["Korrekt", "Abweichend"],
-      rows: words.map(({ correct, variants }) => [correct, variants.join(", ")]),
+      rows: words.map(({ correct, variants: forms }) => [correct, forms.join(", ")]),
     },
     S02: {
       title: "Negativliste",
@@ -243,7 +243,7 @@ function majority(counts) {
 
 // Count distinct provisions, never export regulatory text.
 export function compileTerminology(groups, basis, language) {
-  const catalog = groups
+  const termGroups = groups
     .filter((g) => g.language === language)
     .map(({ terms, variants, scope, genitiveS }) => {
       if (
@@ -270,7 +270,7 @@ export function compileTerminology(groups, basis, language) {
           if (/(?:ist (?:nicht )?zu (?:verwenden|bezeichnen)|wird .{0,80}nicht verwendet)/iu.test(node))
             return
           const text = maskQuotes(node)
-          for (const group of catalog)
+          for (const group of termGroups)
             group.patterns.forEach((pattern, i) => {
               if (pattern.test(text)) group.locations[i].add(path)
             })
@@ -284,7 +284,7 @@ export function compileTerminology(groups, basis, language) {
       }
       visit(d.sections, d.id)
     }
-  return catalog.map(({ terms, variants, scope, genitiveS, locations }) => {
+  return termGroups.map(({ terms, variants, scope, genitiveS, locations }) => {
     const counts = locations.map((s) => s.size)
     const winner = majority(counts)
     return {
@@ -356,7 +356,11 @@ function preferredTerms(document, lines, options) {
             rule: "S02",
             status,
             reason,
-            sources: sources.map(({ section, location, text }) => ({ section, location, text })),
+            sources: sources.map(({ section: sourceSection, location: sourceLocation, text }) => ({
+              section: sourceSection,
+              location: sourceLocation,
+              text,
+            })),
           },
         })
       }
@@ -464,17 +468,21 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
       finish(section, 0, "Keine abweichende Schreibweise gefunden.", [
         { section, location: section, text: titles.get(section) ?? section },
       ])
-  function finish(section, n, reason, lines, term) {
+  function finish(section, n, reason, evidence, term) {
     const rule = "S01"
     const status = n ? "finding" : "clear"
-    const sources = lines.map(({ section, location, text }) => ({ section, location, text }))
+    const citations = evidence.map(({ section: sourceSection, location, text }) => ({
+      section: sourceSection,
+      location,
+      text,
+    }))
     tasks.push({
       id: [document.id, rule, section, n].join("/"),
       rule,
       section,
       verdict: status,
       ...(term && { term }),
-      assessment: { rule, status, reason, sources },
+      assessment: { rule, status, reason, sources: citations },
     })
   }
   if (!options?.discovery) tasks.push(...preferredTerms(document.id, passagesToCheck, options))
@@ -570,7 +578,7 @@ function terminology(document, sources) {
   function explain(term, phrase, source, before, explicit = true) {
     const words = phrase.trim().split(/[\s-]+/u)
     const last = words.at(-1)
-    const initials = (before ? words.slice(-term.length) : words)
+    const letters = (before ? words.slice(-term.length) : words)
       .map((w) => w[0])
       .join("")
       .toUpperCase()
@@ -582,7 +590,7 @@ function terminology(document, sources) {
       return i === term.length
     }
     const compound = matches(last) || (phrase.includes("-") && matches(compact))
-    if (initials === term || compound) record(term, source.text, source.section, source.location)
+    if (letters === term || compound) record(term, source.text, source.section, source.location)
     else if (explicit && /\p{Ll}{2}/u.test(phrase)) {
       if (!ambiguous.has(term)) ambiguous.set(term, [])
       if (before && sameExpansion(term, phrase, source.location)) return
@@ -1174,10 +1182,10 @@ export function termTasks({ source, document, lines }, { basis, language }) {
       const entries = codes.size === 1 && definitions.get(code)
       if (entries?.length === 1 && entries[0].text.startsWith(code + " | ")) {
         const words = stems(entries[0].text)
-        const matches = selected.filter((p) => overlaps(words, p.text))
-        if (matches.length) {
+        const overlapping = selected.filter((p) => overlaps(words, p.text))
+        if (overlapping.length) {
           subject = code
-          selected = matches
+          selected = overlapping
         }
       }
     }

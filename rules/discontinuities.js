@@ -40,9 +40,9 @@ function processPaths({ document, lines: context }, tasks) {
     }
   }
   scan(document.sections)
-  for (const section of new Set([...processes.map((c) => c.section), ...unavailable])) {
-    const parts = processes.filter((c) => c.section === section)
-    const id = document.id + "/H03/" + section
+  for (const sectionId of new Set([...processes.map((c) => c.section), ...unavailable])) {
+    const parts = processes.filter((c) => c.section === sectionId)
+    const id = document.id + "/H03/" + sectionId
     const { nodes: all, broken } = diagramGraph(document, parts, connections)
     const cite = ({ section, location, text }) => ({ section, location, text })
     function record(status, reason, refs) {
@@ -52,18 +52,18 @@ function processPaths({ document, lines: context }, tasks) {
       tasks.push({
         id,
         rule: "H03",
-        section,
+        section: sectionId,
         verdict: status === "technical" ? "open" : status,
         assessment: {
           rule: "H03",
           status,
-          title: section + " · " + (parts[0]?.title ?? "Prozessdiagramm"),
+          title: sectionId + " · " + (parts[0]?.title ?? "Prozessdiagramm"),
           reason,
           sources,
         },
       })
     }
-    if (unavailable.has(section) || broken || !all.length) {
+    if (unavailable.has(sectionId) || broken || !all.length) {
       record(
         "technical",
         "Diagrammfreigabe, Knoten oder Seitenanschluss nicht eindeutig auswertbar.",
@@ -110,7 +110,7 @@ function processPaths({ document, lines: context }, tasks) {
         .trim()
     const mandates = context.filter(
       (p) =>
-        p.section === section &&
+        p.section === sectionId &&
         /\b(?:muss|zwingend|verpflichtend|unbedingt|ist .+ zu (?:wiederholen|durchlaufen|erreichen|erledigen|prüfen))\b/i.test(
           p.text,
         ) &&
@@ -612,8 +612,8 @@ function approvalChain(task) {
     )
     const confirmed =
       release &&
-      [duty, target].every((p) =>
-        clean(p)
+      [duty, target].every((passage) =>
+        clean(passage)
           .split(/[^\p{L}-]+/u)
           .includes(release[1]),
       )

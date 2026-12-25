@@ -37,7 +37,7 @@ export function supportsReview({ id, supported_parameters: parameters = [], reas
     ) &&
     (parameters.includes("max_tokens") || parameters.includes("max_completion_tokens")) &&
     [pricing?.prompt, pricing?.completion, pricing?.request ?? 0].every(
-      (p) => p != null && Number.isFinite(+p) && +p >= 0,
+      (p) => p != null && Number.isFinite(Number(p)) && Number(p) >= 0,
     )
   )
 }

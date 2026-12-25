@@ -147,7 +147,7 @@ function listLocation(input, line, name, value, intro) {
   const id = link?.[1]
   const roots = line.section.startsWith("C.") ? ["A.3", "C.5"] : ["A.3"]
   let source = line
-  let register = head
+  let registerText = head
   const support = intro ? [intro] : []
   function result(status) {
     return { status, support }
@@ -181,11 +181,11 @@ function listLocation(input, line, name, value, intro) {
     const before = targets.find(
       (l) => l.id === source.section + ":" + (Number(source.id.split(":")[1]) - 1) + ":1",
     )
-    register = [source.title, source.context, before?.text].find((s) => s && complete.test(s)) ?? ""
+    registerText = [source.title, source.context, before?.text].find((s) => s && complete.test(s)) ?? ""
     support.push(source)
     if (before && complete.test(before.text)) support.push(before)
     if (
-      indirect.test([source.title, source.context, register].join(" ")) ||
+      indirect.test([source.title, source.context, registerText].join(" ")) ||
       /\b(?:nicht|kein|statt)\b/i.test(line.text)
     )
       return result("open")
@@ -198,7 +198,10 @@ function listLocation(input, line, name, value, intro) {
     source.context?.split("|").some((h) => !fields.location.test(h.trim()) && !heading.test(h.trim()))
   )
     return result("open")
-  if (!complete.test(register) || !/(?:standort|anschrift|adresse|örtlichkeit|betriebsstätt)/i.test(register))
+  if (
+    !complete.test(registerText) ||
+    !/(?:standort|anschrift|adresse|örtlichkeit|betriebsstätt)/i.test(registerText)
+  )
     return result("open")
   if (value !== null && !/^[-–—]*$/.test(value)) return result("open")
   if (
@@ -208,7 +211,7 @@ function listLocation(input, line, name, value, intro) {
     return result("open")
   if (
     /\b(?:in|am|bei|flugplatz|fluggelände)\b/i.test(name) ||
-    address.test([name, register, line.title, source.title, source.text].join(" "))
+    address.test([name, registerText, line.title, source.title, source.text].join(" "))
   )
     return result("open")
   const duplicate = namePattern(name)
@@ -388,17 +391,19 @@ export function facilityTasks(input, basis) {
     const description = scope.find((l) =>
       /office with normal office equipment|CAMO office is placed|offices? (?:are|is) equipped/i.test(l.text),
     )
-    const place = scope.find(
+    const officeAddress = scope.find(
       (l) => /located at|location of the office/i.test(l.text) && /address|\d{4}/i.test(l.text),
     )
     if (description) {
       const template = scope.some((l) => /please describe|organisation.s address/i.test(l.text))
       add("facilities", description, template ? "open" : "clear")
-      if (place)
+      if (officeAddress)
         add(
           "location",
-          place,
-          !template && place.section === description.section && address.test(place.text) ? "clear" : "open",
+          officeAddress,
+          !template && officeAddress.section === description.section && address.test(officeAddress.text)
+            ? "clear"
+            : "open",
         )
     }
     return tasks
@@ -436,7 +441,7 @@ export function facilityTasks(input, basis) {
       add("location", line, address.test(t) ? "clear" : "open")
       const rooms = scope.filter((l) => /^(?:werkstatt|hangar|büro)\s*\|.*\d+\s*m[²2]/i.test(l.text))
       if (
-        !tasks.some((t) => t.id === [document.id, "V04", rooms[0]?.id, "facilities"].join("/")) &&
+        !tasks.some((task) => task.id === [document.id, "V04", rooms[0]?.id, "facilities"].join("/")) &&
         rooms.length &&
         scope.filter((l) => /^ort der betriebsstätte/i.test(l.text)).length === 1
       )

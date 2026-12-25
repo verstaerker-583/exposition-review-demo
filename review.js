@@ -294,7 +294,7 @@ function planFor(input, scope, { regulations, terminology }) {
 
 export function evaluateResponses({ plan, responses }) {
   if (!Array.isArray(responses)) throw new TypeError("Antwortliste erwartet")
-  const { documentId, dimension, subdimension, sections, rules, tasks } = plan
+  const { documentId, dimension, subdimension, sections, rules: planRules, tasks } = plan
   const gapDetails = []
   const pending = indexById(tasks)
   const checked = new Set()
@@ -417,7 +417,7 @@ export function evaluateResponses({ plan, responses }) {
   }
   const summarize = (selected) => coverage(sections, selected, (id) => !checked.has(id))
   const byRule = Object.fromEntries(
-    rules.map((rule) => [
+    planRules.map((rule) => [
       rule,
       {
         coverage: summarize(tasks.filter((task) => task.rule === rule)),
@@ -425,7 +425,15 @@ export function evaluateResponses({ plan, responses }) {
       },
     ]),
   )
-  const report = { documentId, dimension, subdimension, rules, coverage: summarize(tasks), findings, byRule }
+  const report = {
+    documentId,
+    dimension,
+    subdimension,
+    rules: planRules,
+    coverage: summarize(tasks),
+    findings,
+    byRule,
+  }
   if (["gaps", "discontinuities", "language", "format"].includes(subdimension)) {
     const rows = gapDetails
     const counts = (list) =>
@@ -437,7 +445,7 @@ export function evaluateResponses({ plan, responses }) {
       )
     report.counts = counts(rows)
     report.details = rows
-    for (const rule of rules) {
+    for (const rule of planRules) {
       byRule[rule].counts = counts(rows.filter((r) => r.rule === rule))
       byRule[rule].resultCounts = emptyResults()
     }
@@ -916,17 +924,17 @@ export function checkTree(doc, visible) {
   for (const [i, name] of names.entries()) {
     const areas = []
     for (const [j, d] of DIMENSIONS.filter((x) => x.group === name).entries()) {
-      const rules = []
+      const ruleGroups = []
       for (const code of rulesFor(d.id)) {
         const matches = byRule.get(code)
         if (!matches) continue
         const bySection = rowsBySection(matches)
-        rules.push({ code, count: matches.length, chapters: chapters(doc.outline, bySection) })
+        ruleGroups.push({ code, count: matches.length, chapters: chapters(doc.outline, bySection) })
       }
-      if (rules.length)
+      if (ruleGroups.length)
         areas.push({
           name: i + 1 + "." + (j + 1) + " " + d.label,
-          rules,
+          rules: ruleGroups,
         })
     }
     if (areas.length) groups.push({ name: i + 1 + " " + name, areas })
@@ -1016,7 +1024,7 @@ const identifier = (x) => typeof x === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-
 const only = (value, keys) => Object.keys(value).every((key) => keys.includes(key))
 
 // Reconstruct evidence from the current plan; the exchange file carries no copies of excerpts.
-function findings(doc, records) {
+function findingIndex(doc, records) {
   const { rows } = prepareChecks({ ...doc, records: [] }, true)
   const tasks = taskIndex(doc.checks)
   const entries = reviewEntries(doc, [
@@ -1041,7 +1049,7 @@ export function assessment({ finding, rating, comment, updatedAt, clientId }) {
 }
 function currentAssessments(doc, entries) {
   if (!entries.length) return []
-  const available = findings(doc, doc.records)
+  const available = findingIndex(doc, doc.records)
   return entries.filter(({ finding, rating, comment }) => {
     const current = available.get(resultId(finding))
     return (comment || rating !== "open") && current && evidenceKey(current.finding) === evidenceKey(finding)
@@ -1087,7 +1095,7 @@ export function importResults(doc, source, keyFor, { refresh = false } = {}) {
 }
 export function restoreAssessments(doc, assessments, refresh = true) {
   if (!assessments.length) return []
-  const available = findings(doc, doc.records)
+  const available = findingIndex(doc, doc.records)
   const entries = assessments.map((a) => {
     const key = resultId(a),
       entry = available.get(key)
@@ -1190,10 +1198,10 @@ export function selectChecks(
       else jobs.push(modelJob(task, plan.quantities?.[task.id]))
     }
   const modelsByRule = new Map()
-  for (const { rule, direct, model } of scope) {
-    if (direct || !model) continue
-    if (!modelsByRule.has(rule)) modelsByRule.set(rule, new Set())
-    modelsByRule.get(rule).add(model)
+  for (const { rule: code, direct, model: sourceModel } of scope) {
+    if (direct || !sourceModel) continue
+    if (!modelsByRule.has(code)) modelsByRule.set(code, new Set())
+    modelsByRule.get(code).add(sourceModel)
   }
   return {
     scope,

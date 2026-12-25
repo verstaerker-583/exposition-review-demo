@@ -1,4 +1,4 @@
-import { quantity } from "./normalize.js"
+import { quantity as parseQuantity } from "./normalize.js"
 export const RULES = {
   C01: {
     version: 5,
@@ -100,7 +100,7 @@ function measure(source, local = false) {
     /^\s*(?:bis|oder|pro)\b/.test(text.slice(m.index + m[0].length))
   )
     return
-  const normalized = quantity(m[1], m[2])
+  const normalized = parseQuantity(m[1], m[2])
   if (!normalized) return
   const { dimension, value } = normalized
   const prefix = text.slice(0, m.index).trimEnd()

@@ -167,7 +167,7 @@ function lists(document, sections) {
           run = { last: 0, styles: new Map() }
           patterns.set(kind, run)
         }
-        const dominant = [...run.styles.values()].sort((a, b) => b.count - a.count)
+        const dominant = [...run.styles.values()].sort((a, right) => right.count - a.count)
         const evidence = [source]
         let reason
         const jump = prior?.kind === kind && value !== prior.value + 1 && !prior.jump

@@ -9,7 +9,7 @@ function sectionLabel(id, title, short = false) {
   return short ? id : id + " " + title
 }
 const view = document.querySelector("#view")
-const title = document.querySelector("h1")
+const pageTitle = document.querySelector("h1")
 
 function node(tag, ...children) {
   const element = document.createElement(tag)
@@ -231,12 +231,18 @@ function htmlBlock(b, linked = (text) => [text ?? ""]) {
 
 const manuals = new Map()
 let catalog
+async function loadCatalog() {
+  if (catalog == null) {
+    const files = await load("manuals.json")
+    catalog ??= files
+  }
+}
 async function load(url) {
   const response = await fetch(url, { cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer" })
   if (!response.ok) throw Error("HTTP " + response.status)
   return response.json()
 }
-const anchor = (edition, id, block) => ["manual", edition, id, block].filter(Boolean).join("/")
+const manualAnchor = (edition, id, block) => ["manual", edition, id, block].filter(Boolean).join("/")
 function manualLink(label, id) {
   const link = node("a", label)
   link.href = "#" + id
@@ -267,7 +273,7 @@ async function manual(requested) {
   root.append(status)
   let selected
   try {
-    catalog ??= await load("manuals.json")
+    await loadCatalog()
     const editions = Object.keys(catalog)
     if (!status.isConnected) return
     const id = requested || context.edition || editions[0]
@@ -297,18 +303,18 @@ async function manual(requested) {
   if (!status.isConnected) return
   status.remove()
   context.edition = selected.id
-  const address = (id, block) => anchor(selected.id, id, block)
+  const address = (id, blockNumber) => manualAnchor(selected.id, id, blockNumber)
   const label = selected.name + " · " + selected.versionDate
   const source = selected.source?.url
-  const heading = node("h2")
+  const manualHeading = node("h2")
   if (typeof source === "string" && /^https?:\/\//i.test(source)) {
     const link = node("a", label)
     link.href = source
     link.title = "Original öffnen"
     link.rel = "noreferrer"
-    heading.append(link)
-  } else heading.append(label)
-  root.append(heading)
+    manualHeading.append(link)
+  } else manualHeading.append(label)
+  root.append(manualHeading)
   function identifiers(items) {
     return items.flatMap((s) => [s.id, ...identifiers(s.children ?? [])])
   }
@@ -336,7 +342,7 @@ async function manual(requested) {
       })
     }
     const group = notes(b.footnotes)
-    const markers = [...group].sort((a, b) => b.marker.length - a.marker.length)
+    const markers = [...group].sort((a, right) => right.marker.length - a.marker.length)
     function annotated(text, cell) {
       if (cell?.footnoteRefs) {
         const marker = cell.footnoteRefs[0]
@@ -435,12 +441,12 @@ async function manual(requested) {
   for (const link of selected.flowchartConnections ?? []) {
     const from = nodes.get(address(...link.fromChart.split(":")))
     const target = nodes.get(address(...link.toChart.split(":")))
-    const label = link.type === "return" ? "Zurück zu " : "Weiter zu "
+    const direction = link.type === "return" ? "Zurück zu " : "Weiter zu "
     from
       .querySelector("figure")
       .append(
         manualLink(
-          label + (target.querySelector("figcaption")?.textContent ?? link.toChart.split(":")[0]),
+          direction + (target.querySelector("figcaption")?.textContent ?? link.toChart.split(":")[0]),
           target.id,
         ),
       )
@@ -483,8 +489,11 @@ function reviewTools() {
 const reviews = new Map()
 async function results(requested, compare = false) {
   const { ui } = await reviewTools()
-  catalog ??= await load("manuals.json")
-  saved ??= await load("model-results.json").catch(() => null)
+  await loadCatalog()
+  if (saved == null) {
+    const stored = await load("model-results.json").catch(() => null)
+    saved ??= stored
+  }
   const editions = Object.keys(catalog)
   const latest = editions[0]
   const selected = [requested, context.edition, latest].find((id) => editions.includes(id))
@@ -513,7 +522,7 @@ async function render() {
   }
   stopCharts()
   const previous = document.querySelector("nav a[aria-current]")
-  title.textContent = {
+  pageTitle.textContent = {
     manual: "Handbuch",
     catalog: "Regelkatalog",
     check: "Prüfen",
@@ -522,8 +531,8 @@ async function render() {
   }[page]
   for (const link of document.querySelectorAll("nav a"))
     link.ariaCurrent = link.hash === "#" + page ? "page" : null
-  document.title = title.textContent + " · Exposition Review · CAE"
-  if (previous && previous.hash !== "#" + page) title.focus({ preventScroll: true })
+  document.title = pageTitle.textContent + " · Exposition Review · CAE"
+  if (previous && previous.hash !== "#" + page) pageTitle.focus({ preventScroll: true })
   if (page === "manual") return manual(selection[0])
   view.replaceChildren("Ansicht wird geladen …")
   try {
