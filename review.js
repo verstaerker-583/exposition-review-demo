@@ -283,7 +283,8 @@ const modules = {
     tasks(input, plan, terminology) {
       plan.exclusions = []
       const tasks = languageTasks(input, plan.exclusions, terminology)
-      if (terminology?.discovery) tasks.push(...termTasks(input, terminology))
+      if (terminology?.discovery)
+        tasks.push(...termTasks(input, { ...terminology, basis: mappedTerminology(terminology.basis) }))
       return tasks
     },
   },
@@ -329,6 +330,25 @@ export function expandCivil(data) {
   const referenceIndex = { ...ref, documents }
   if (ref.previous) referenceIndex.previous = index(ref.previous)
   return { ...data, referenceIndex }
+}
+
+// Limit terminology discovery to the same provisions as the manual review.
+function mappedTerminology(basis) {
+  if (!basis?.mappings) return basis
+  const documents = basis.documents.map(({ id, language }) => {
+    const sections = []
+    for (const mapping of basis.mappings) {
+      if (mapping.document !== id) continue
+      const { section, target } = resolveMapping(basis, mapping)
+      if (target === section) sections.push(section)
+      else {
+        const path = mapping.path.reduceRight((node, marker) => ({ content: [[marker, node]] }), target)
+        sections.push({ id: section.id, ...path })
+      }
+    }
+    return { id, language, sections }
+  })
+  return { ...basis, documents }
 }
 
 // Compare markers across editions without changing their printed form.
