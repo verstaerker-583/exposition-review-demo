@@ -117,6 +117,11 @@ export function diagram(chart, node, noteId) {
   if (chart.lane) figure.append(node("p", chart.lane))
   const placeholder = node("p")
   figure.append(placeholder)
+  for (const item of chart.legend ?? []) {
+    const legend = node("p", "= " + item.label)
+    legend.className = "chart-legend " + item.class
+    figure.append(legend)
+  }
   for (const text of chart.annotations ?? []) figure.append(node("p", text))
   function render() {
     draw(figure, chart, noteId, placeholder).catch((error) => {

@@ -83,8 +83,9 @@ function comment(tag, data) {
   )
 }
 
-function writeNodes(lines, nodes, roles, ref) {
-  for (const { id, type, text, labels, lane, borderStyle, ...extra } of nodes) {
+function writeNodes(lines, nodes, roles, ref, legend) {
+  let external = false
+  for (const { id, type, text, labels, lane, borderStyle, class: nodeClass, ...extra } of nodes) {
     check(shapes.has(type) && (!lane || roles.includes(lane)))
     const name = ref(id)
     if (labels) extra.lengths = labels.map((label) => label.length)
@@ -94,8 +95,17 @@ function writeNodes(lines, nodes, roles, ref) {
       name + "@{ shape: " + shapes.get(type) + ', label: "' + escapeLabel(label) + '" }',
       "class " + name + " " + (extra.connectorSymbol === "none" ? "openEnd" : type),
     )
+    if (nodeClass) {
+      check(nodeClass === "external")
+      external = true
+      lines.push("class " + name + " external")
+    }
     if (borderStyle === "dashed") lines.push("style " + name + " stroke-dasharray:5 5")
   }
+  check(
+    external === Boolean(legend) && (!external || (legend.length === 1 && legend[0].class === "external")),
+  )
+  if (external) lines.push("classDef external stroke-width:3px")
 }
 
 export function mermaidSource(chart) {
@@ -111,7 +121,7 @@ export function mermaidSource(chart) {
   const lines = ["flowchart TB", comment("chart-v1", meta)]
   const roles = (lanes ?? []).map((lane) => lane.text ?? lane)
   check(new Set(roles).size === roles.length)
-  writeNodes(lines, nodes, roles, ref)
+  writeNodes(lines, nodes, roles, ref, meta.legend)
   function group(name, label, members) {
     check(members.length && new Set(members).size === members.length)
     lines.push("subgraph " + name + '["' + escapeLabel(label) + '"]', ...members.map(ref), "end")
@@ -176,11 +186,9 @@ export function parseMermaid(source) {
     nodes.push(node)
     byId.set(name, node)
     i += 2 // The class and style are checked by canonical re-encoding below.
-    if (lines[i]?.startsWith("style ")) {
-      node.borderStyle = "dashed"
-      i++
-    }
+    i = readStyle(lines, i, name, node)
   }
+  if (chart.legend) i++ // Canonical re-encoding verifies the class definition.
   while (i < lines.length) {
     const data = read("lane")
     const match = /^subgraph (lane|group|parent)\d+\["([^"]*)"\]$/.exec(lines[i])
@@ -210,6 +218,18 @@ export function parseMermaid(source) {
   readEdges(lines, i, chart)
   check(mermaidSource(chart) === source)
   return chart
+}
+
+function readStyle(lines, i, name, node) {
+  if (lines[i] === "class " + name + " external") {
+    node.class = "external"
+    i++
+  }
+  if (lines[i]?.startsWith("style ")) {
+    node.borderStyle = "dashed"
+    i++
+  }
+  return i
 }
 
 function readEdges(lines, i, chart) {

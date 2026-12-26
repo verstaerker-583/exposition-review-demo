@@ -145,6 +145,7 @@ function collect(document, lines) {
         if (n.incomingLabel) add(n.incomingLabel, base + " · Pfeile zu " + n.id)
       })
       b.edges?.forEach((e) => add(e.label, base + " · " + e.from + " → " + e.to))
+      b.legend?.forEach((item) => add(item.label, base + " · Legende"))
       b.groups?.forEach((g) => add(g.label, base))
       b.annotations?.forEach((a, j) => add(a, base + " · Anmerkung " + (j + 1)))
     })

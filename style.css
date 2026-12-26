@@ -616,6 +616,15 @@ main a[href] {
   margin: 1em auto;
 }
 /* Mermaid embeds ID-scoped styles. Keep the SVG responsive to scheme changes. */
+#view .manual figure .chart-legend.external::before {
+  content: "";
+  display: inline-block;
+  width: 2em;
+  height: 0.8em;
+  border: 3px solid currentColor;
+  vertical-align: middle;
+  margin-right: 0.4em;
+}
 #view .manual figure svg .node {
   --fill: var(--paper);
   --stroke: var(--muted);
