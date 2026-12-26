@@ -93,6 +93,18 @@ function contactPart(part) {
   return link
 }
 
+function inlineContent(item, linked = (text) => [text]) {
+  const { url, revision } = item?.form ?? {}
+  const content = []
+  if (url?.startsWith("https://")) {
+    const link = node("a", item.text)
+    link.href = url
+    content.push(link)
+  } else content.push(...linked(item?.text ?? item, item?.type === "paragraph" ? undefined : item))
+  if (revision) content.push(" · ", revision)
+  return content
+}
+
 function htmlBlock(b, linked = (text) => [text ?? ""]) {
   const block = (part) => htmlBlock(part, linked)
   if (typeof b === "string") return node("p", ...linked(b))
@@ -143,8 +155,10 @@ function htmlBlock(b, linked = (text) => [text ?? ""]) {
         return field
       }),
     )
-  if (b.type === "paragraph")
-    return b.emphasis === "strong" ? node("p", node("b", ...linked(b.text))) : node("p", ...linked(b.text))
+  if (b.type === "paragraph") {
+    const content = inlineContent(b, linked)
+    return b.emphasis === "strong" ? node("p", node("b", ...content)) : node("p", ...content)
+  }
   if (b.type === "list") return htmlList(b, linked, block)
   if (b.type === "table") return htmlTable(b, linked, block)
 }
@@ -178,7 +192,7 @@ function htmlTable(b, linked, block) {
     }
     if (c?.type === "formLine") return [block(c)]
     if (c?.text === null) return []
-    return c?.blocks ? c.blocks.map(block) : linked(c?.text ?? c, c)
+    return c?.blocks ? c.blocks.map(block) : inlineContent(c, linked)
   }
   function heading(cells, group = false) {
     return node(
@@ -420,7 +434,8 @@ async function manual(requested) {
     for (const s of items) {
       const first = s.blocks[0]
       const heading = first?.type === "heading" ? first : null
-      const title = node("h" + Math.min(depth, 6), heading?.text ?? sectionLabel(s.id, s.title))
+      const text = heading?.text ?? sectionLabel(s.id, s.title)
+      const title = node("h" + Math.min(depth, 6), ...inlineContent({ text, form: s.form }))
       title.id = address(s.id)
       nodes.set(title.id, title)
       if (!heading) article.append(title)
