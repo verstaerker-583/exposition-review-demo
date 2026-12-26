@@ -1,3 +1,4 @@
+import { consensus, evidenceTask } from "./evidence-tasks.js"
 export const REVIEW_SUPERVISOR = {
   K24: {
     version: 1,
@@ -116,21 +117,12 @@ export function reviewSupervisor({ document, lines }, regulations) {
   }
   if (!evidence.length) return []
   const named = evidence.filter((e) => e.status !== "unspecified")
-  const status = named.length && named.every((e) => e.status === named[0].status) ? named[0].status : "open"
+  const status = consensus(named)
   const sources = (named.length ? named : evidence).flatMap((e) => e.sources)
   const reason = {
     clear: "Die Behörde oder bereits zugelassenes Prüfpersonal der Organisation führt die Aufsicht.",
     finding: "Die Aufsicht ist ausdrücklich einer Person ohne Zulassung übertragen.",
     open: "Die Berechtigung der Aufsichtsperson ist nicht eindeutig belegt.",
   }[status]
-  return [
-    {
-      id: [document.id, rule, term].join("/"),
-      rule,
-      term,
-      verdict: status,
-      section: sources[0].section,
-      assessment: { rule, status, reason, sources },
-    },
-  ]
+  return [evidenceTask(document.id, term, { rule, status, reason, sources })]
 }
