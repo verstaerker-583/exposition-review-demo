@@ -73,6 +73,7 @@ const DIMENSIONS = [
 }))
 
 import { RULES as RETENTION, compileRetention, retentionTasks } from "./rules/retention.js"
+import { REVIEW_SUPERVISOR, reviewSupervisor } from "./rules/review-supervisor.js"
 import { RULES as REPORTING, reportingTasks, reportingResult } from "./rules/reporting.js"
 import { RULES as ARC, arcTasks, arcResult } from "./rules/arc-extension.js"
 import { RULES as DEADLINES, deadlineTasks } from "./rules/arc-deadlines.js"
@@ -80,6 +81,7 @@ import {
   RULES as REQUIRED,
   STATEMENTS,
   requirementTasks,
+  catalogRequirement,
   requirementResult,
 } from "./rules/required-content.js"
 import { RULES as OBJECTS, assignmentTasks } from "./rules/object-assignment.js"
@@ -104,8 +106,18 @@ const modules = {
     },
   },
   roles: {
-    rules: { ...REPORTING, K07: STATEMENTS.K07 },
-    tasks: (input, plan, terminology, regulations) => reportingTasks(input, regulations),
+    rules: { ...REPORTING, K07: STATEMENTS.K07, ...REVIEW_SUPERVISOR },
+    tasks: (input, plan, terminology, regulations) => [
+      ...reportingTasks(input, regulations),
+      ...reviewSupervisor(
+        input,
+        regulations ?? {
+          subject: "CAE",
+          regime: "EASA",
+          requirements: { reviewSupervisor: catalogRequirement("reviewSupervisor") },
+        },
+      ),
+    ],
   },
   completeness: {
     rules: {

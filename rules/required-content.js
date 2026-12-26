@@ -32,6 +32,9 @@ export const STATEMENTS = {
   },
 }
 let catalog = []
+export function catalogRequirement(id) {
+  return catalog.find((item) => item.id === id)
+}
 export function loadRequirements(items) {
   catalog = items
 }
