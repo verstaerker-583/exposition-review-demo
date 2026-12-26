@@ -22,7 +22,7 @@ const previousManager =
 const separateManager =
   /andere (?:Organisation|CAMO|CAO) (?:(?:führt|übernimmt) die (?:Führung|Aufrechterhaltung|Lufttüchtigkeit)|ist für die Aufrechterhaltung)|(?:Führung|Aufrechterhaltung der Lufttüchtigkeit) (?:liegt bei|durch) (?:einer? )?andere[nr]? (?:Organisation|CAMO|CAO)|(?:another|a different) (?:organi[sz]ation|CAMO|CAO) (?:manages|is responsible for) (?:the )?(?:continuing airworthiness|aircraft)|managed by (?:another|a different) (?:CAMO|CAO|organi[sz]ation)/i
 
-function transferApplies(text, spec) {
+export function transferApplies(text, spec) {
   if (!/Kopie|Ausfertigung|\bcop(?:y|ies)\b/i.test(text)) return false
   if (spec.military)
     return (
