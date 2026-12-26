@@ -1153,11 +1153,25 @@ export function termTasks({ source, document, lines }, { basis, language }) {
       const list = definitions.get(code)
       if (list?.length === 1 && !aliases.includes(list[0])) aliases.push(list[0])
     }
+    // Resolve the row subject before testing uniqueness. Other cells may mention unrelated roles.
+    let label
+    if (line.location.includes(" · Zeile ") && line.text.includes(" | ")) {
+      const first = line.text.split(" | ", 1)[0]
+      const codes = new Set(first.match(/(?<![\p{L}\d])[A-ZÄÖÜ]{2,6}(?![\p{L}\d])/gu))
+      const [code] = codes
+      const entries = codes.size === 1 && definitions.get(code)
+      if (entries?.length === 1 && entries[0].text.startsWith(code + " | "))
+        label = { code, words: stems(entries[0].text) }
+    }
     let relevant = matches
     if (!relevant) {
       const anchors = stems(text)
       for (const row of aliases) for (const word of stems(row.text)) anchors.add(word)
-      const alternatives = [...families.get(family).intersection(manual)]
+      let alternatives = [...families.get(family).intersection(manual)]
+      if (label && alternatives.length > 1)
+        alternatives = alternatives.filter((term) =>
+          refs.get(term).some((p) => overlaps(label.words, p.text)),
+        )
       if (alternatives.length !== 1) continue
       const samples = refs.get(alternatives[0])
       relevant = samples.filter((p) => language === "en" || overlaps(anchors, p.text))
@@ -1181,20 +1195,12 @@ export function termTasks({ source, document, lines }, { basis, language }) {
         }
       }
     }
-    // Use the full row before clipping. Other cells can mention additional roles.
     let subject
-    if (line.location.includes(" · Zeile ") && line.text.includes(" | ")) {
-      const first = line.text.split(" | ", 1)[0]
-      const codes = new Set(first.match(/(?<![\p{L}\d])[A-ZÄÖÜ]{2,6}(?![\p{L}\d])/gu))
-      const [code] = codes
-      const entries = codes.size === 1 && definitions.get(code)
-      if (entries?.length === 1 && entries[0].text.startsWith(code + " | ")) {
-        const words = stems(entries[0].text)
-        const overlapping = selected.filter((p) => overlaps(words, p.text))
-        if (overlapping.length) {
-          subject = code
-          selected = overlapping
-        }
+    if (label) {
+      const overlapping = selected.filter((p) => overlaps(label.words, p.text))
+      if (overlapping.length) {
+        subject = label.code
+        selected = overlapping
       }
     }
     const cited = new Set(citations(text))

@@ -616,7 +616,7 @@ main a[href] {
   margin: 1em auto;
 }
 /* Mermaid embeds ID-scoped styles. Keep the SVG responsive to scheme changes. */
-#view .manual figure .chart-legend.external::before {
+#view .manual figure .chart-legend::before {
   content: "";
   display: inline-block;
   width: 2em;
@@ -624,6 +624,13 @@ main a[href] {
   border: 3px solid currentColor;
   vertical-align: middle;
   margin-right: 0.4em;
+}
+#view .manual figure .chart-legend.freelance::before {
+  border-style: dashed;
+  border-width: 2px;
+}
+#view .manual figure .chart-legend.otherStaff::before {
+  border-width: 1px;
 }
 #view .manual figure svg .node {
   --fill: var(--paper);

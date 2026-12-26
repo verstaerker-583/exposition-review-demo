@@ -42,7 +42,8 @@ function processPaths({ document, lines: context }, tasks) {
   scan(document.sections)
   const cite = ({ section, location, text }) => ({ section, location, text })
   // A report copied to an archive is not an alternative control-flow exit.
-  const auxiliary = (n) => n.type === "documents" && !n.next.length
+  const isDocument = (n) => n.type === "documents" || n.type === "stackedDocuments"
+  const auxiliary = (n) => isDocument(n) && !n.next.length
   const steps = (n) => n.next.map((e) => e.to).filter((v) => !auxiliary(v))
   function paths(all) {
     function reach(seed, next) {
@@ -61,7 +62,7 @@ function processPaths({ document, lines: context }, tasks) {
       (n) =>
         !seen.has(n) &&
         !auxiliary(n) &&
-        n.type !== "documents" &&
+        !isDocument(n) &&
         !(n.type === "process" && !n.prev.length && steps(n).some((v) => seen.has(v))),
     )
     const open = ends.filter(

@@ -74,7 +74,11 @@ function linkNotes(image, chart, noteId) {
 async function draw(figure, chart, noteId, placeholder) {
   const api = await mermaid()
   if (!figure.isConnected) return
-  const { svg } = await api.render("chart" + ++serial, mermaidSource(chart))
+  // Dagre sizes neighboring clusters by their nodes, even when lane titles are wider.
+  const layout = chart.lanes?.some((lane) => lane.text.length > 40)
+    ? "---\nconfig:\n  flowchart:\n    nodeSpacing: 150\n    rankSpacing: 68\n    subGraphTitleMargin: {top: 6, bottom: 34}\n---\n"
+    : ""
+  const { svg } = await api.render("chart" + ++serial, layout + mermaidSource(chart))
   if (!figure.isConnected) return
   const image = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement
   if (image.localName !== "svg" || image.querySelector("script,foreignObject,a")) throw Error("SVG")

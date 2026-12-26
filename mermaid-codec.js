@@ -2,11 +2,14 @@ const shapes = new Map(
   Object.entries({
     start: "rounded",
     terminal: "terminal",
+    labeledCircle: "circle",
     documents: "document",
+    stackedDocuments: "stacked-document",
     subroutine: "subroutine",
     decision: "decision",
     junction: "small-circle",
     process: "process",
+    stackedProcess: "stacked-rectangle",
     connector: "filled-circle",
   }),
 )
@@ -83,10 +86,17 @@ function comment(tag, data) {
   )
 }
 
-function writeNodes(lines, nodes, roles, ref, legend) {
-  let external = false
+const classStyles = new Map([
+  ["external", "stroke-width:3px"],
+  ["freelance", "stroke-width:2px,stroke-dasharray:6 4"],
+  ["management", "stroke-width:3px"],
+  ["otherStaff", "stroke-width:1px"],
+])
+
+function writeNodes(lines, nodes, laneIds, ref, legend) {
+  const used = new Set()
   for (const { id, type, text, labels, lane, borderStyle, class: nodeClass, ...extra } of nodes) {
-    check(shapes.has(type) && (!lane || roles.includes(lane)))
+    check(shapes.has(type) && (!lane || laneIds.includes(lane)))
     const name = ref(id)
     if (labels) extra.lengths = labels.map((label) => label.length)
     if (Object.keys(extra).length) lines.push(comment("node", extra))
@@ -96,20 +106,21 @@ function writeNodes(lines, nodes, roles, ref, legend) {
       "class " + name + " " + (extra.connectorSymbol === "none" ? "openEnd" : type),
     )
     if (nodeClass) {
-      check(nodeClass === "external")
-      external = true
-      lines.push("class " + name + " external")
+      check(classStyles.has(nodeClass))
+      used.add(nodeClass)
+      lines.push("class " + name + " " + nodeClass)
     }
     if (borderStyle === "dashed") lines.push("style " + name + " stroke-dasharray:5 5")
   }
-  check(
-    external === Boolean(legend) && (!external || (legend.length === 1 && legend[0].class === "external")),
-  )
-  if (external) lines.push("classDef external stroke-width:3px")
+  for (const item of legend ?? []) {
+    check(used.delete(item.class))
+    lines.push("classDef " + item.class + " " + classStyles.get(item.class))
+  }
+  check(!used.size)
 }
 
 export function mermaidSource(chart) {
-  const { type: chartType, nodes, edges, groups, lanes, directed, ...meta } = chart
+  const { type: chartType, nodes, edges, groups, lanes = [], directed, ...meta } = chart
   const ids = new Set(nodes.map((n) => n.id))
   check(chartType === "flowchart" && ids.size && ids.size === nodes.length)
   function ref(id) {
@@ -119,9 +130,9 @@ export function mermaidSource(chart) {
   if (meta.start) ref(meta.start)
   if (!edges.length && directed === false) meta.directed = false
   const lines = ["flowchart TB", comment("chart-v1", meta)]
-  const roles = (lanes ?? []).map((lane) => lane.text ?? lane)
-  check(new Set(roles).size === roles.length)
-  writeNodes(lines, nodes, roles, ref, meta.legend)
+  const laneIds = lanes.map((lane) => lane.id)
+  check(new Set(laneIds).size === laneIds.length)
+  writeNodes(lines, nodes, laneIds, ref, meta.legend)
   function group(name, label, members) {
     check(members.length && new Set(members).size === members.length)
     lines.push("subgraph " + name + '["' + escapeLabel(label) + '"]', ...members.map(ref), "end")
@@ -133,15 +144,13 @@ export function mermaidSource(chart) {
       g.parent ? [g.parent, ...g.members] : g.members,
     )
   }
-  for (const [i, lane] of (lanes ?? []).entries()) {
-    if (typeof lane === "object") {
-      const { text, ...extra } = lane
-      lines.push(comment("lane", extra))
-    }
+  for (const { id, text, ...extra } of lanes) {
+    check(/^lane[1-9][0-9]*$/.test(id) && text)
+    if (Object.keys(extra).length) lines.push(comment("lane", extra))
     group(
-      "lane" + i,
-      join(roles[i], refs(lane)),
-      nodes.filter((n) => n.lane === roles[i]).map((n) => n.id),
+      id,
+      join(text, refs(extra)),
+      nodes.filter((n) => n.lane === id).map((n) => n.id),
     )
   }
   const shared = captions(chart)
@@ -188,12 +197,12 @@ export function parseMermaid(source) {
     i += 2 // The class and style are checked by canonical re-encoding below.
     i = readStyle(lines, i, name, node)
   }
-  if (chart.legend) i++ // Canonical re-encoding verifies the class definition.
+  if (chart.legend) i += chart.legend.length // Re-encoding verifies each class definition.
   while (i < lines.length) {
     const data = read("lane")
-    const match = /^subgraph (lane|group|parent)\d+\["([^"]*)"\]$/.exec(lines[i])
+    const match = /^subgraph (lane|group|parent)(\d+)\["([^"]*)"\]$/.exec(lines[i])
     if (!match) break
-    const [, kind, title] = match
+    const [, kind, number, title] = match
     const label = unescapeLabel(title)
     i++
     const members = []
@@ -205,8 +214,9 @@ export function parseMermaid(source) {
     i++
     if (kind === "lane") {
       const text = strip(label, refs(data ?? {}))
-      ;(chart.lanes ??= []).push(data ? { text, ...data } : text)
-      for (const node of members) node.lane = text
+      const id = "lane" + number
+      ;(chart.lanes ??= []).push({ id, text, ...data })
+      for (const node of members) node.lane = id
     } else {
       const group = {}
       if (kind === "parent") group.parent = members.shift().id
@@ -221,8 +231,9 @@ export function parseMermaid(source) {
 }
 
 function readStyle(lines, i, name, node) {
-  if (lines[i] === "class " + name + " external") {
-    node.class = "external"
+  const prefix = "class " + name + " "
+  if (lines[i]?.startsWith(prefix)) {
+    node.class = lines[i].slice(prefix.length)
     i++
   }
   if (lines[i]?.startsWith("style ")) {
