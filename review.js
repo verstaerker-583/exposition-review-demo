@@ -74,6 +74,8 @@ const DIMENSIONS = [
 
 import { RULES as RETENTION, compileRetention, retentionTasks } from "./rules/retention.js"
 import { REVIEW_SUPERVISOR, reviewSupervisor } from "./rules/review-supervisor.js"
+import { PERMIT_REGISTER, permitRegister } from "./rules/permit-register.js"
+import { PERMITS, permits, permitTerms } from "./rules/permits.js"
 import { CAE_CONDITIONS, caeConditions } from "./rules/cae-conditions.js"
 import { CAE_PROCEDURES, caeProcedures } from "./rules/cae-procedures.js"
 import { RULES as REPORTING, reportingTasks, reportingResult } from "./rules/reporting.js"
@@ -97,9 +99,10 @@ function caeBasis(...terms) {
 }
 const modules = {
   conditions: {
-    rules: { ...ARC, K05: STATEMENTS.K05, ...CAE_CONDITIONS },
+    rules: { ...ARC, K05: STATEMENTS.K05, ...CAE_CONDITIONS, K40: PERMITS.K40 },
     tasks: (input, plan, terminology, regulations) => [
       ...arcTasks(input, regulations),
+      ...permits(input, regulations ?? caeBasis(...permitTerms.K40, "permitProcedure"), "K40"),
       ...caeConditions(input, regulations ?? caeBasis("arcForm", "managerAuthority")),
     ],
   },
@@ -135,9 +138,13 @@ const modules = {
       ...OBJECTS,
       ...NOTE_RULES,
       ...CAE_PROCEDURES,
+      V20: PERMITS.V20,
+      V21: PERMIT_REGISTER.V21,
     },
     tasks: (input, plan, terminology, regulations) => [
       ...caeScopeTasks(input),
+      ...permitRegister(input, regulations ?? caeBasis("permitList"), "V21"),
+      ...permits(input, regulations ?? caeBasis(...permitTerms.V20), "V20"),
       ...caeProcedures(input, regulations ?? caeBasis("fabrication", "awayMaintenance")),
       ...personnelTasks(input),
       ...managementTasks(input),
