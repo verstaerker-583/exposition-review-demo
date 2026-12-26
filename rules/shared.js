@@ -173,6 +173,7 @@ export function diagramGraph(document, parts, connections) {
       broken = true
       return
     }
+    if (!transition && v.incomingLabel) label = [label, v.incomingLabel].filter(Boolean).join("\n")
     u.next.push({ to: v, label, transition })
     v.prev.push(u)
   }

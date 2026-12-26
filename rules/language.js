@@ -140,7 +140,10 @@ function collect(document, lines) {
         b.entries.forEach((e, j) => add(e.title, base + " · Eintrag " + (j + 1)))
       if (b.type !== "flowchart" || b.reviewStatus !== "sourceVerified") return
       add(b.title, base)
-      b.nodes.forEach((n) => add(n.text, base + " · Knoten " + n.id))
+      b.nodes.forEach((n) => {
+        add(n.text, base + " · Knoten " + n.id)
+        if (n.incomingLabel) add(n.incomingLabel, base + " · Pfeile zu " + n.id)
+      })
       b.edges?.forEach((e) => add(e.label, base + " · " + e.from + " → " + e.to))
       b.groups?.forEach((g) => add(g.label, base))
       b.annotations?.forEach((a, j) => add(a, base + " · Anmerkung " + (j + 1)))

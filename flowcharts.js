@@ -64,7 +64,7 @@ function mermaidSource(chart) {
     const id = ids.get(n.id)
     lines.push(
       `${id}@{ shape: ${shapes[n.type]}, label: "${escapeLabel(withRefs(nodeLabel(n), n))}" }`,
-      "class " + id + " " + n.type,
+      "class " + id + " " + (n.connectorSymbol === "none" ? "openEnd" : n.type),
     )
   }
   const groups = [
@@ -82,6 +82,13 @@ function mermaidSource(chart) {
       "end",
     )
   }
+  // Place the common caption once, on the middle incoming line.
+  const captions = new Map()
+  for (const node of chart.nodes) {
+    if (!node.incomingLabel) continue
+    const incoming = chart.edges.filter((edge) => edge.to === node.id)
+    captions.set(incoming[Math.floor(incoming.length / 2)], node.incomingLabel)
+  }
   for (const e of chart.edges) {
     const arrow =
       e.lineStyle === "dashed"
@@ -91,7 +98,8 @@ function mermaidSource(chart) {
         : chart.directed === false
           ? "---"
           : "-->"
-    const label = e.label ? '|"' + escapeLabel(e.label) + '"|' : ""
+    const text = [e.label, captions.get(e)].filter(Boolean).join("\n")
+    const label = text ? '|"' + escapeLabel(text) + '"|' : ""
     lines.push(ids.get(e.from) + " " + arrow + label + " " + ids.get(e.to))
   }
   return lines.join("\n")
@@ -140,6 +148,17 @@ async function draw(figure, chart, noteId, placeholder) {
   if (!figure.isConnected) return
   const image = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement
   if (image.localName !== "svg" || image.querySelector("script,foreignObject,a")) throw Error("SVG")
+  // Keep the routed lines but remove the layout anchors at open ends.
+  for (const anchor of image.querySelectorAll(".node.openEnd")) {
+    // Mermaid stops at the circle perimeter. Start outgoing lines at its center.
+    const id = anchor.id.split("-").at(-2)
+    const { e, f } = anchor.transform.baseVal.consolidate().matrix
+    for (const line of image.querySelectorAll(`.flowchart-link[data-id^="L_${id}_"]`))
+      line.setAttribute("d", line.getAttribute("d").replace(/^M[-.0-9]+,[-.0-9]+/, `M${e},${f}`))
+    anchor.remove()
+  }
+  for (const path of image.querySelectorAll(".connector path"))
+    path.setAttribute("d", "M-7 -7 H7 V1 L0 7 L-7 1 Z")
   // Mermaid sets an inline !important fill on filled circles.
   for (const path of image.querySelectorAll(".junction path, .connector path"))
     path.style.removeProperty("fill")
