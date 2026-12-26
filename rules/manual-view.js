@@ -1,3 +1,4 @@
+import { evaluationEvidence } from "./evaluation.js"
 import { permitEvidence } from "./permits.js"
 import { expandDocument, inventory, passages, passageIndex } from "./shared.js"
 import { normalizationProtocol } from "./normalize.js"
@@ -32,7 +33,7 @@ export function passageView(
   { cues: patterns, references, changeNotice, arcDispatch, linkedRow },
 ) {
   const numeric = sections.some((id) => /^\d+\.\d+/.test(id))
-  let permits
+  let evaluation, permits
   const entries = new WeakMap()
   class Passage {
     documentId = document.id
@@ -73,6 +74,7 @@ export function passageView(
   }
   return {
     documentId: document.id,
+    evaluationEvidence: () => (evaluation ??= evaluationEvidence(lines)),
     permitEvidence: () => (permits ??= permitEvidence(lines)),
     get(id) {
       const line = index.byId.get(id)

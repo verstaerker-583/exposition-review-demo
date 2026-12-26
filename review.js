@@ -78,6 +78,7 @@ import { SIGNATURES, statements } from "./rules/signatures.js"
 import { COMMITMENT } from "./rules/commitment.js"
 import { PERMIT_REGISTER, permitRegister } from "./rules/permit-register.js"
 import { ARC_ISSUER, arcIssuer, issuerTerms } from "./rules/arc-issuer.js"
+import { EVALUATION, evaluation, evaluationTerms } from "./rules/evaluation.js"
 import { PERMIT_EXCEPTION, permitException, exceptionTerms } from "./rules/permit-exception.js"
 import { PERMITS, permits, permitTerms } from "./rules/permits.js"
 import { FINDING_LEVEL, findingLevel } from "./rules/finding-level.js"
@@ -112,9 +113,11 @@ const modules = {
       ...FINDING_LEVEL,
       ...PERMIT_EXCEPTION,
       ...ARC_ISSUER,
+      K56: EVALUATION.K56,
     },
     tasks: (input, plan, terminology, regulations) => [
       ...arcTasks(input, regulations),
+      ...evaluation(input, regulations ?? caeBasis("evaluationRights"), "K56"),
       ...arcIssuer(input, regulations ?? caeBasis(...issuerTerms)),
       ...permitException(input, regulations ?? caeBasis(...exceptionTerms)),
       ...findingLevel(input, regulations ?? caeBasis("findingLevel")),
@@ -137,9 +140,10 @@ const modules = {
     },
   },
   roles: {
-    rules: { ...REPORTING, K07: STATEMENTS.K07, ...REVIEW_SUPERVISOR },
+    rules: { ...REPORTING, K07: STATEMENTS.K07, ...REVIEW_SUPERVISOR, K57: EVALUATION.K57 },
     tasks: (input, plan, terminology, regulations) => [
       ...reportingTasks(input, regulations),
+      ...evaluation(input, regulations ?? caeBasis("evaluationAircraft"), "K57"),
       ...reviewSupervisor(input, regulations ?? caeBasis("reviewSupervisor")),
     ],
   },
@@ -158,9 +162,11 @@ const modules = {
       V21: PERMIT_REGISTER.V21,
       ...COMMITMENT,
       V26: SIGNATURES.V26,
+      V33: EVALUATION.V33,
     },
     tasks: (input, plan, terminology, regulations) => [
       ...caeScopeTasks(input),
+      ...evaluation(input, regulations ?? caeBasis(...evaluationTerms.V33), "V33"),
       ...statements(input, regulations ?? caeBasis("declaration", "signature")),
       ...permitRegister(input, regulations ?? caeBasis("permitList"), "V21"),
       ...permits(input, regulations ?? caeBasis(...permitTerms.V20), "V20"),
