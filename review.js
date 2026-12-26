@@ -74,6 +74,8 @@ const DIMENSIONS = [
 
 import { RULES as RETENTION, compileRetention, retentionTasks } from "./rules/retention.js"
 import { REVIEW_SUPERVISOR, reviewSupervisor } from "./rules/review-supervisor.js"
+import { CAE_CONDITIONS, caeConditions } from "./rules/cae-conditions.js"
+import { CAE_PROCEDURES, caeProcedures } from "./rules/cae-procedures.js"
 import { RULES as REPORTING, reportingTasks, reportingResult } from "./rules/reporting.js"
 import { RULES as ARC, arcTasks, arcResult } from "./rules/arc-extension.js"
 import { RULES as DEADLINES, deadlineTasks } from "./rules/arc-deadlines.js"
@@ -86,10 +88,20 @@ import {
 } from "./rules/required-content.js"
 import { RULES as OBJECTS, assignmentTasks } from "./rules/object-assignment.js"
 import { RULES as OPERATING, operatingTasks, compileOperatingLimits } from "./rules/operating-limits.js"
+function caeBasis(...terms) {
+  return {
+    subject: "CAE",
+    regime: "EASA",
+    requirements: Object.fromEntries(terms.map((id) => [id, catalogRequirement(id)])),
+  }
+}
 const modules = {
   conditions: {
-    rules: { ...ARC, K05: STATEMENTS.K05 },
-    tasks: (input, plan, terminology, regulations) => arcTasks(input, regulations),
+    rules: { ...ARC, K05: STATEMENTS.K05, ...CAE_CONDITIONS },
+    tasks: (input, plan, terminology, regulations) => [
+      ...arcTasks(input, regulations),
+      ...caeConditions(input, regulations ?? caeBasis("arcForm", "managerAuthority")),
+    ],
   },
   limits: {
     rules: { ...RETENTION, ...DEADLINES, ...OPERATING },
@@ -109,14 +121,7 @@ const modules = {
     rules: { ...REPORTING, K07: STATEMENTS.K07, ...REVIEW_SUPERVISOR },
     tasks: (input, plan, terminology, regulations) => [
       ...reportingTasks(input, regulations),
-      ...reviewSupervisor(
-        input,
-        regulations ?? {
-          subject: "CAE",
-          regime: "EASA",
-          requirements: { reviewSupervisor: catalogRequirement("reviewSupervisor") },
-        },
-      ),
+      ...reviewSupervisor(input, regulations ?? caeBasis("reviewSupervisor")),
     ],
   },
   completeness: {
@@ -129,9 +134,11 @@ const modules = {
       ...REQUIRED,
       ...OBJECTS,
       ...NOTE_RULES,
+      ...CAE_PROCEDURES,
     },
-    tasks: (input) => [
+    tasks: (input, plan, terminology, regulations) => [
       ...caeScopeTasks(input),
+      ...caeProcedures(input, regulations ?? caeBasis("fabrication", "awayMaintenance")),
       ...personnelTasks(input),
       ...managementTasks(input),
       ...facilityTasks(input),
