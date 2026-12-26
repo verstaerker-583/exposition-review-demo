@@ -51,7 +51,15 @@ export function expandDocument(document) {
         return paragraphs
       }
       if (!["address", "signature", "assignment"].includes(b.type)) return block(b)
+      const fields = b.lines.flat()
+      const signature = b.type === "signature" &&
+        ["visible", "blank"].includes(b.mark) && {
+          mark: b.mark,
+          name: fields.find((p) => p.field === "name")?.text,
+          role: fields.find((p) => p.field === "role")?.text,
+        }
       const lines = b.lines.map((line) => ({
+        ...(signature && line.some((p) => p.field === "role") && { signature }),
         type: "paragraph",
         text: line.map((part) => part.text ?? part).join(""),
         ...(line[0].emphasis && { emphasis: line[0].emphasis }),
@@ -259,6 +267,8 @@ function passages(sections) {
           text,
           ...(context && !context.includes("[field]") && { context }),
         })
+        // Keep the visual check local. Model requests use only the transcribed text.
+        if (block.signature) Object.defineProperty(sources.at(-1), "signature", { value: block.signature })
       }
       function visit(part, prefix, context) {
         if (part.role || part.reviewStatus) return
