@@ -34,7 +34,7 @@ const objectName =
   /^(?:werkstatt|geschäftsstelle|hangar|halle|lager|büro|betriebsstätte|prüfstelle|archiv|werkhalle|außenstelle)\b/i
 const targetPattern =
   /\b(?:siehe|vgl\.?|gemäß|nach|in)\s+(?:(?:kapitel|abschnitt|anlage)\s+)?([A-Z]\.\d+(?:\.[\da-z]+)*)\.?\s*[:;]?$/i
-const place = (value) =>
+export const place = (value) =>
   address.test(value) || /^(?:flugplatz|flughafen|fluggelände|airport) \p{L}{3,}/iu.test(value)
 const normalizeName = (s) => s.trim().replace(/\s+/g, " ").toLowerCase()
 
@@ -269,12 +269,12 @@ function uncertainLocation(input, line, { source, roots, id }, evidence) {
   )
 }
 
-function register(input, scope, add, came) {
+export function register(input, scope, add, came, useSection = false) {
   const { lines, document } = input
   const checks = new Map()
   function accessible(section, maintenance) {
     const roots = came
-      ? ["0.2"]
+      ? [useSection ? section : "0.2"]
       : maintenance
         ? ["A.3", "A.4", "C.5"]
         : section.startsWith("C.")
