@@ -6,7 +6,7 @@ import { arcDispatch, linkedRow } from "./arc-deadlines.js"
 
 export function createCaeView(input) {
   const { document, lines } = input
-  let roles, chart
+  let roles, chart, components
   return {
     ...passageView(input, {
       cues: Object.entries(cues),
@@ -20,6 +20,12 @@ export function createCaeView(input) {
         ...item,
         duty: item.role && dutyEvidence(lines, item.role),
       })))
+    },
+    get appointments() {
+      return this.roles
+    },
+    get organization() {
+      return (components ??= this.chart.components)
     },
     get chart() {
       return (chart ??= organization(document))
