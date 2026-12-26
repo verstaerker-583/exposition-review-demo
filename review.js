@@ -77,6 +77,8 @@ import { REVIEW_SUPERVISOR, reviewSupervisor } from "./rules/review-supervisor.j
 import { SIGNATURES, statements } from "./rules/signatures.js"
 import { COMMITMENT } from "./rules/commitment.js"
 import { PERMIT_REGISTER, permitRegister } from "./rules/permit-register.js"
+import { REVIEW_SUBCONTRACT, reviewSubcontract } from "./rules/review-subcontract.js"
+import { CAE_CHANGES, caeChanges } from "./rules/cae-changes.js"
 import { ARC_ISSUER, arcIssuer, issuerTerms } from "./rules/arc-issuer.js"
 import { EVALUATION, evaluation, evaluationTerms } from "./rules/evaluation.js"
 import { PERMIT_EXCEPTION, permitException, exceptionTerms } from "./rules/permit-exception.js"
@@ -114,11 +116,15 @@ const modules = {
       ...PERMIT_EXCEPTION,
       ...ARC_ISSUER,
       K56: EVALUATION.K56,
+      ...REVIEW_SUBCONTRACT,
+      K62: CAE_CHANGES.K62,
     },
     tasks: (input, plan, terminology, regulations) => [
       ...arcTasks(input, regulations),
       ...evaluation(input, regulations ?? caeBasis("evaluationRights"), "K56"),
       ...arcIssuer(input, regulations ?? caeBasis(...issuerTerms)),
+      ...caeChanges(input, regulations ?? caeBasis("priorNotice"), "K62"),
+      ...reviewSubcontract(input, regulations ?? caeBasis("reviewSubcontract")),
       ...permitException(input, regulations ?? caeBasis(...exceptionTerms)),
       ...findingLevel(input, regulations ?? caeBasis("findingLevel")),
       ...permits(input, regulations ?? caeBasis(...permitTerms.K40, "permitProcedure"), "K40"),
@@ -163,9 +169,11 @@ const modules = {
       ...COMMITMENT,
       V26: SIGNATURES.V26,
       V33: EVALUATION.V33,
+      V36: CAE_CHANGES.V36,
     },
     tasks: (input, plan, terminology, regulations) => [
       ...caeScopeTasks(input),
+      ...caeChanges(input, regulations ?? caeBasis("changeControl"), "V36"),
       ...evaluation(input, regulations ?? caeBasis(...evaluationTerms.V33), "V33"),
       ...statements(input, regulations ?? caeBasis("declaration", "signature")),
       ...permitRegister(input, regulations ?? caeBasis("permitList"), "V21"),

@@ -1,9 +1,23 @@
+import { passages } from "./shared.js"
 import { passageView, cues } from "./manual-view.js"
 import { appointments, dutyEvidence, organization } from "./management.js"
 import { referencesIn } from "./missing-links.js"
 import { changeNotice } from "./operating-limits.js"
 import { arcDispatch, linkedRow } from "./arc-deadlines.js"
 
+function revisionSteps(sections, id) {
+  for (const section of sections) {
+    if (section.reviewStatus) continue
+    if (section.role === "revisionHistory" && section.id === id) {
+      const blocks = section.blocks.map((b) => (b.type === "list" ? b : { role: "excluded" }))
+      return passages([{ id, title: section.title, blocks }])
+    }
+    if (!section.role && section.children) {
+      const found = revisionSteps(section.children, id)
+      if (found) return found
+    }
+  }
+}
 export function createCaeView(input) {
   const { document, lines } = input
   let roles, chart, components
@@ -15,6 +29,7 @@ export function createCaeView(input) {
       arcDispatch,
       linkedRow,
     }),
+    revisionSteps: (id) => revisionSteps(document.sections, id) ?? [],
     get roles() {
       return (roles ??= appointments(lines).map((item) => ({
         ...item,
