@@ -74,6 +74,7 @@ const DIMENSIONS = [
 
 import { RULES as RETENTION, compileRetention, retentionTasks } from "./rules/retention.js"
 import { REVIEW_SUPERVISOR, reviewSupervisor } from "./rules/review-supervisor.js"
+import { COMMITMENT, commitment } from "./rules/commitment.js"
 import { PERMIT_REGISTER, permitRegister } from "./rules/permit-register.js"
 import { PERMITS, permits, permitTerms } from "./rules/permits.js"
 import { CAE_CONDITIONS, caeConditions } from "./rules/cae-conditions.js"
@@ -140,9 +141,11 @@ const modules = {
       ...CAE_PROCEDURES,
       V20: PERMITS.V20,
       V21: PERMIT_REGISTER.V21,
+      ...COMMITMENT,
     },
     tasks: (input, plan, terminology, regulations) => [
       ...caeScopeTasks(input),
+      ...commitment(input, regulations ?? caeBasis("declaration")),
       ...permitRegister(input, regulations ?? caeBasis("permitList"), "V21"),
       ...permits(input, regulations ?? caeBasis(...permitTerms.V20), "V20"),
       ...caeProcedures(input, regulations ?? caeBasis("fabrication", "awayMaintenance")),
