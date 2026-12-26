@@ -77,6 +77,7 @@ import { REVIEW_SUPERVISOR, reviewSupervisor } from "./rules/review-supervisor.j
 import { SIGNATURES, statements } from "./rules/signatures.js"
 import { COMMITMENT } from "./rules/commitment.js"
 import { PERMIT_REGISTER, permitRegister } from "./rules/permit-register.js"
+import { ARC_ISSUER, arcIssuer, issuerTerms } from "./rules/arc-issuer.js"
 import { PERMIT_EXCEPTION, permitException, exceptionTerms } from "./rules/permit-exception.js"
 import { PERMITS, permits, permitTerms } from "./rules/permits.js"
 import { FINDING_LEVEL, findingLevel } from "./rules/finding-level.js"
@@ -110,9 +111,11 @@ const modules = {
       K40: PERMITS.K40,
       ...FINDING_LEVEL,
       ...PERMIT_EXCEPTION,
+      ...ARC_ISSUER,
     },
     tasks: (input, plan, terminology, regulations) => [
       ...arcTasks(input, regulations),
+      ...arcIssuer(input, regulations ?? caeBasis(...issuerTerms)),
       ...permitException(input, regulations ?? caeBasis(...exceptionTerms)),
       ...findingLevel(input, regulations ?? caeBasis("findingLevel")),
       ...permits(input, regulations ?? caeBasis(...permitTerms.K40, "permitProcedure"), "K40"),

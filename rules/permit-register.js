@@ -40,6 +40,9 @@ function register(line) {
   if (row && validName(row[1]))
     return { line, name: row[1], year: row[2], type: row[3], allowed: !/^(nicht|not) /i.test(row[4]) }
 }
+export function matchingAuthorizations(rows, person) {
+  return rows.filter((r) => r.name === person.name && r.year === person.year && r.type === person.type)
+}
 function compare(statements, term, facts) {
   const people = statements.map(assigned).filter(Boolean)
   const rows = statements.map(register).filter(Boolean)
@@ -49,9 +52,7 @@ function compare(statements, term, facts) {
     ),
   )
   for (const person of people) {
-    const matches = rows.filter(
-      (r) => r.name === person.name && r.year === person.year && r.type === person.type,
-    )
+    const matches = matchingAuthorizations(rows, person)
     if (term !== "permitAssignment" && missing)
       facts.push({ term, status: "finding", sources: [missing, person.line] })
     for (const row of matches) {
