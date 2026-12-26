@@ -84,6 +84,8 @@ import { CAE_PROGRAM, caeProgram, caeProgramTerms } from "./rules/cae-program.js
 import { SCOPE_RIGHTS, scopeRights, scopeTerms } from "./rules/scope-rights.js"
 import { PLANNING, maintenancePlanning } from "./rules/maintenance-planning.js"
 import { CAE_COVERAGE, caeCoverage } from "./rules/cae-procedural-coverage.js"
+import { ACCESS_CONTROL, aircraftAccess } from "./rules/aircraft-access.js"
+import { OUTCOME, reviewOutcome } from "./rules/review-outcome.js"
 import { CAE_CHANGES, caeChanges } from "./rules/cae-changes.js"
 import { ARC_ISSUER, arcIssuer, issuerTerms } from "./rules/arc-issuer.js"
 import { EVALUATION, evaluation, evaluationTerms } from "./rules/evaluation.js"
@@ -128,6 +130,7 @@ const modules = {
       K68: CAE_PROGRAM.K68,
       K69: CAE_PROGRAM.K69,
       K71: PLANNING.K71,
+      ...OUTCOME,
     },
     tasks: (input, plan, terminology, regulations) => [
       ...arcTasks(input, regulations),
@@ -137,6 +140,8 @@ const modules = {
       ...firstReview(input, regulations ?? caeBasis("reviewSupervisor", "reviewSupervisedCheck")),
       ...caeProgram(input, regulations ?? caeBasis(...caeProgramTerms, "logChanges"), false),
       ...maintenancePlanning(input, regulations ?? caeBasis("singlePlannerAircraft"), "K71"),
+      ...reviewOutcome(input, regulations ?? caeBasis("arcClosure"), "K72"),
+      ...reviewOutcome(input, regulations ?? caeBasis("reviewRecord"), "K73"),
       ...reviewSubcontract(input, regulations ?? caeBasis("reviewSubcontract")),
       ...permitException(input, regulations ?? caeBasis(...exceptionTerms)),
       ...findingLevel(input, regulations ?? caeBasis("findingLevel")),
@@ -190,6 +195,7 @@ const modules = {
       V46: SCOPE_RIGHTS.V46,
       V47: PLANNING.V47,
       ...CAE_COVERAGE,
+      ...ACCESS_CONTROL,
       V44: CAE_PROGRAM.V44,
     },
     tasks: (input, plan, terminology, regulations) => {
@@ -210,6 +216,7 @@ const modules = {
         ...semanticTasks(input, "V05"),
         ...semanticTasks(input, "V06"),
         ...assigned,
+        ...aircraftAccess(input, regulations ?? caeBasis("aircraftControl")),
         ...caeCoverage(input, regulations ?? caeBasis("compliance")),
         ...maintenancePlanning(input, regulations ?? caeBasis("scopeControl"), "V47"),
         ...scopeRights(input, regulations ?? caeBasis(...scopeTerms.V45, ...scopeTerms.V46), assigned, false),
