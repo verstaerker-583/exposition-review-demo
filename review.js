@@ -80,6 +80,8 @@ import { PERMIT_REGISTER, permitRegister } from "./rules/permit-register.js"
 import { REVIEW_SUBCONTRACT, reviewSubcontract } from "./rules/review-subcontract.js"
 import { MAINTENANCE_EXCEPTIONS, maintenanceExceptions, pilotTerms } from "./rules/maintenance-exceptions.js"
 import { FIRST_REVIEW, firstReview } from "./rules/first-review.js"
+import { CAE_PROGRAM, caeProgram, caeProgramTerms } from "./rules/cae-program.js"
+import { SCOPE_RIGHTS, scopeRights, scopeTerms } from "./rules/scope-rights.js"
 import { CAE_CHANGES, caeChanges } from "./rules/cae-changes.js"
 import { ARC_ISSUER, arcIssuer, issuerTerms } from "./rules/arc-issuer.js"
 import { EVALUATION, evaluation, evaluationTerms } from "./rules/evaluation.js"
@@ -121,6 +123,8 @@ const modules = {
       ...REVIEW_SUBCONTRACT,
       K62: CAE_CHANGES.K62,
       ...FIRST_REVIEW,
+      K68: CAE_PROGRAM.K68,
+      K69: CAE_PROGRAM.K69,
     },
     tasks: (input, plan, terminology, regulations) => [
       ...arcTasks(input, regulations),
@@ -128,6 +132,7 @@ const modules = {
       ...arcIssuer(input, regulations ?? caeBasis(...issuerTerms)),
       ...caeChanges(input, regulations ?? caeBasis("priorNotice"), "K62"),
       ...firstReview(input, regulations ?? caeBasis("reviewSupervisor", "reviewSupervisedCheck")),
+      ...caeProgram(input, regulations ?? caeBasis(...caeProgramTerms, "logChanges"), false),
       ...reviewSubcontract(input, regulations ?? caeBasis("reviewSubcontract")),
       ...permitException(input, regulations ?? caeBasis(...exceptionTerms)),
       ...findingLevel(input, regulations ?? caeBasis("findingLevel")),
@@ -136,16 +141,18 @@ const modules = {
     ],
   },
   limits: {
-    rules: { ...RETENTION, ...DEADLINES, ...OPERATING },
+    rules: { ...RETENTION, ...DEADLINES, ...OPERATING, K70: SCOPE_RIGHTS.K70 },
     tasks(input, plan, terminology, regulations) {
+      const operating = !regulations
+        ? operatingTasks(input)
+        : regulations.subject === "CAE" && regulations.regime === "EASA"
+          ? operatingTasks(input, compileOperatingLimits(regulations))
+          : []
       return [
+        ...scopeRights(input, regulations ?? caeBasis(...scopeTerms.K70), operating, true),
         ...retentionTasks(input, regulations ? compileRetention(regulations, resolveMapping) : undefined),
         ...deadlineTasks(input, regulations),
-        ...(!regulations
-          ? operatingTasks(input)
-          : regulations.subject === "CAE" && regulations.regime === "EASA"
-            ? operatingTasks(input, compileOperatingLimits(regulations))
-            : []),
+        ...operating,
       ]
     },
   },
@@ -175,23 +182,31 @@ const modules = {
       V33: EVALUATION.V33,
       V36: CAE_CHANGES.V36,
       ...MAINTENANCE_EXCEPTIONS,
+      V45: SCOPE_RIGHTS.V45,
+      V46: SCOPE_RIGHTS.V46,
+      V44: CAE_PROGRAM.V44,
     },
-    tasks: (input, plan, terminology, regulations) => [
-      ...caeScopeTasks(input),
-      ...caeChanges(input, regulations ?? caeBasis("changeControl"), "V36"),
-      ...maintenanceExceptions(input, regulations ?? caeBasis(...pilotTerms, "specialServices")),
-      ...evaluation(input, regulations ?? caeBasis(...evaluationTerms.V33), "V33"),
-      ...statements(input, regulations ?? caeBasis("declaration", "signature")),
-      ...permitRegister(input, regulations ?? caeBasis("permitList"), "V21"),
-      ...permits(input, regulations ?? caeBasis(...permitTerms.V20), "V20"),
-      ...caeProcedures(input, regulations ?? caeBasis("fabrication", "awayMaintenance")),
-      ...personnelTasks(input),
-      ...managementTasks(input),
-      ...facilityTasks(input),
-      ...semanticTasks(input, "V05"),
-      ...semanticTasks(input, "V06"),
-      ...assignmentTasks(input),
-    ],
+    tasks: (input, plan, terminology, regulations) => {
+      const assigned = assignmentTasks(input)
+      return [
+        ...(input.view?.scopeTasks ?? caeScopeTasks(input)),
+        ...caeChanges(input, regulations ?? caeBasis("changeControl"), "V36"),
+        ...maintenanceExceptions(input, regulations ?? caeBasis(...pilotTerms, "specialServices")),
+        ...caeProgram(input, regulations ?? caeBasis("indirectAmp"), true),
+        ...evaluation(input, regulations ?? caeBasis(...evaluationTerms.V33), "V33"),
+        ...statements(input, regulations ?? caeBasis("declaration", "signature")),
+        ...permitRegister(input, regulations ?? caeBasis("permitList"), "V21"),
+        ...permits(input, regulations ?? caeBasis(...permitTerms.V20), "V20"),
+        ...caeProcedures(input, regulations ?? caeBasis("fabrication", "awayMaintenance")),
+        ...personnelTasks(input),
+        ...managementTasks(input),
+        ...facilityTasks(input),
+        ...semanticTasks(input, "V05"),
+        ...semanticTasks(input, "V06"),
+        ...assigned,
+        ...scopeRights(input, regulations ?? caeBasis(...scopeTerms.V45, ...scopeTerms.V46), assigned, false),
+      ]
+    },
   },
   format: { rules: FORMAT, tasks: formatTasks },
   contradictions: {

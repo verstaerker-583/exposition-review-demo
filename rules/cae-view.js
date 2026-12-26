@@ -1,4 +1,5 @@
 import { passages } from "./shared.js"
+import { caeScopeTasks } from "./cae-scope.js"
 import { passageView, cues } from "./manual-view.js"
 import { appointments, dutyEvidence, organization } from "./management.js"
 import { referencesIn } from "./missing-links.js"
@@ -20,7 +21,7 @@ function revisionSteps(sections, id) {
 }
 export function createCaeView(input) {
   const { document, lines } = input
-  let roles, chart, components
+  let roles, chart, components, scope
   return {
     ...passageView(input, {
       cues: Object.entries(cues),
@@ -30,6 +31,9 @@ export function createCaeView(input) {
       linkedRow,
     }),
     revisionSteps: (id) => revisionSteps(document.sections, id) ?? [],
+    get scopeTasks() {
+      return (scope ??= caeScopeTasks(input))
+    },
     get roles() {
       return (roles ??= appointments(lines).map((item) => ({
         ...item,
