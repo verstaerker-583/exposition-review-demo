@@ -86,6 +86,9 @@ import { PLANNING, maintenancePlanning } from "./rules/maintenance-planning.js"
 import { CAE_COVERAGE, caeCoverage } from "./rules/cae-procedural-coverage.js"
 import { ACCESS_CONTROL, aircraftAccess } from "./rules/aircraft-access.js"
 import { OUTCOME, reviewOutcome } from "./rules/review-outcome.js"
+import { AUTHORIZATION, caeAuthorization } from "./rules/cae-authorization.js"
+import { OBLIGATIONS, obligationTerm, caeObligations } from "./rules/cae-obligations.js"
+import { EVALUATION_RIGHTS, evaluationRights } from "./rules/evaluation-rights.js"
 import { CAE_CHANGES, caeChanges } from "./rules/cae-changes.js"
 import { ARC_ISSUER, arcIssuer, issuerTerms } from "./rules/arc-issuer.js"
 import { EVALUATION, evaluation, evaluationTerms } from "./rules/evaluation.js"
@@ -113,6 +116,20 @@ function caeBasis(...terms) {
     requirements: Object.fromEntries(terms.map((id) => [id, catalogRequirement(id)])),
   }
 }
+function obligationTasks(input, regulations) {
+  const basis =
+    regulations ??
+    caeBasis(
+      ...conditionIds.map(obligationTerm),
+      "aircraftType",
+      "engineScope",
+      "priorNotice",
+      "changeControl",
+    )
+  return conditionIds.flatMap((id) => caeObligations(input, basis, id))
+}
+const conditionIds = Object.keys(OBLIGATIONS).filter((id) => OBLIGATIONS[id].aspect === "conditions")
+
 const modules = {
   conditions: {
     rules: {
@@ -131,6 +148,16 @@ const modules = {
       K69: CAE_PROGRAM.K69,
       K71: PLANNING.K71,
       ...OUTCOME,
+      K84: EVALUATION_RIGHTS.K84,
+      K83: OBLIGATIONS.K83,
+      K82: OBLIGATIONS.K82,
+      K81: OBLIGATIONS.K81,
+      K80: OBLIGATIONS.K80,
+      K79: OBLIGATIONS.K79,
+      K78: OBLIGATIONS.K78,
+      K77: OBLIGATIONS.K77,
+      K76: AUTHORIZATION.K76,
+      K74: AUTHORIZATION.K74,
     },
     tasks: (input, plan, terminology, regulations) => [
       ...arcTasks(input, regulations),
@@ -142,6 +169,10 @@ const modules = {
       ...maintenancePlanning(input, regulations ?? caeBasis("singlePlannerAircraft"), "K71"),
       ...reviewOutcome(input, regulations ?? caeBasis("arcClosure"), "K72"),
       ...reviewOutcome(input, regulations ?? caeBasis("reviewRecord"), "K73"),
+      ...caeAuthorization(input, regulations ?? caeBasis("initialApproval"), "K74"),
+      ...caeAuthorization(input, regulations ?? caeBasis("staffQualification"), "K76"),
+      ...obligationTasks(input, regulations),
+      ...evaluationRights(input, regulations ?? caeBasis("evaluationRights")),
       ...reviewSubcontract(input, regulations ?? caeBasis("reviewSubcontract")),
       ...permitException(input, regulations ?? caeBasis(...exceptionTerms)),
       ...findingLevel(input, regulations ?? caeBasis("findingLevel")),
@@ -166,10 +197,17 @@ const modules = {
     },
   },
   roles: {
-    rules: { ...REPORTING, K07: STATEMENTS.K07, ...REVIEW_SUPERVISOR, K57: EVALUATION.K57 },
+    rules: {
+      ...REPORTING,
+      K07: STATEMENTS.K07,
+      ...REVIEW_SUPERVISOR,
+      K57: EVALUATION.K57,
+      K75: AUTHORIZATION.K75,
+    },
     tasks: (input, plan, terminology, regulations) => [
       ...reportingTasks(input, regulations),
       ...evaluation(input, regulations ?? caeBasis("evaluationAircraft"), "K57"),
+      ...caeAuthorization(input, regulations ?? caeBasis("scopeConsistency"), "K75"),
       ...reviewSupervisor(input, regulations ?? caeBasis("reviewSupervisor")),
     ],
   },
@@ -196,6 +234,9 @@ const modules = {
       V47: PLANNING.V47,
       ...CAE_COVERAGE,
       ...ACCESS_CONTROL,
+      V52: OBLIGATIONS.V52,
+      V51: AUTHORIZATION.V51,
+      V50: AUTHORIZATION.V50,
       V44: CAE_PROGRAM.V44,
     },
     tasks: (input, plan, terminology, regulations) => {
@@ -215,6 +256,9 @@ const modules = {
         ...facilityTasks(input),
         ...semanticTasks(input, "V05"),
         ...semanticTasks(input, "V06"),
+        ...caeAuthorization(input, regulations ?? caeBasis("alternativeTools"), "V50"),
+        ...caeAuthorization(input, regulations ?? caeBasis("legacyScope"), "V51"),
+        ...caeObligations(input, regulations ?? caeBasis("ndt"), "V52"),
         ...assigned,
         ...aircraftAccess(input, regulations ?? caeBasis("aircraftControl")),
         ...caeCoverage(input, regulations ?? caeBasis("compliance")),

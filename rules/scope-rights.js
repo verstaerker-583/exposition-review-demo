@@ -74,7 +74,7 @@ function simpleAircraft(rows, req) {
     )
   })
 }
-function scopeFacts(input, regulations, active, terms) {
+export function scopeFacts(input, regulations, active, terms) {
   const tasks = input.view?.scopeTasks?.filter((t) => t.rule === "V01")
   if (tasks?.length !== 1 || tasks[0].verdict !== "clear") return []
   const [lead, ...rows] = tasks[0].assessment.sources

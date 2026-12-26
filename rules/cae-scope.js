@@ -182,6 +182,32 @@ function assess(table, columns, following, incomplete, collect) {
   return issues
 }
 
+// Read only rows already validated by V01. A mark in a different column cannot authorize maintenance.
+export function scopeRight(line, pattern) {
+  if (!line.context) return
+  const headings = line.context.split("|").map((h) => h.trim())
+  const cells = line.text.split("|").map((c) => c.trim())
+  const columns = headings.flatMap((h, i) => (pattern.test(h) ? [i] : []))
+  if (columns.length !== 1 || cells.length !== headings.length) return
+  const value = cells[columns[0]]
+  if (mark.test(value)) return true
+  if (negative.test(value)) return false
+}
+
+export function maintenanceCategory(line) {
+  if (!line.context) return
+  const headings = line.context.split("|").map((h) => h.trim())
+  const cells = line.text.split("|").map((c) => c.trim())
+  if (cells.length !== headings.length) return
+  const work = headings.findIndex((h) => /^(?:Instandhaltung|IH|Maintenance)$/i.test(h))
+  const axisIndex = headings.findIndex((h) => axis.test(h))
+  const index = axisIndex < 0 && headings[0] === "" ? 0 : axisIndex
+  if (work < 0 || index < 0 || !cells[index]) return
+  const value = cells[work]
+  if (!mark.test(value) && !negative.test(value)) return
+  return { category: cells[index], allowed: mark.test(value) }
+}
+
 export function caeScopeTasks({ document, lines }) {
   const candidates = []
   const supplements = []
