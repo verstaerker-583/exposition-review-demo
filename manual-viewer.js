@@ -105,19 +105,45 @@ function inlineContent(item, linked = (text) => [text]) {
   return content
 }
 
-function htmlBlock(b, linked = (text) => [text ?? ""]) {
-  const block = (part) => htmlBlock(part, linked)
-  if (typeof b === "string") return node("p", ...linked(b))
-  if (b.type === "definition") {
-    const term = node("dt", node("dfn", b.term), b.suffix ?? "")
-    const body = node("dd")
-    for (const [i, text] of b.definition.entries()) {
-      if (i) body.append(" ")
-      body.append(node("span", ...linked(text)))
-    }
-    if (b.list) body.append(block(b.list))
-    return node("dl", term, body)
+function htmlImage(b, source) {
+  const labels = {
+    facilityPlan: "Gebäudeplan",
+    approvalRecord: "Freigabevermerk",
+    sampleForm: "Musterformular",
+    workedExample: "Ausfüllbeispiel",
   }
+  const ref = node("p", labels[b.kind] + " im Original · S. ")
+  ref.className = "imageReference"
+  for (const [i, page] of b.sourcePages.entries()) {
+    if (i) ref.append(", ")
+    if (!/^https?:\/\//i.test(source)) ref.append(String(page))
+    else {
+      const link = node("a", String(page))
+      link.href = source.split("#")[0] + "#page=" + page
+      link.rel = "noreferrer"
+      link.target = "_blank"
+      ref.append(link)
+    }
+  }
+  return ref
+}
+
+function htmlDefinition(b, linked, block) {
+  const term = node("dt", node("dfn", b.term), b.suffix ?? "")
+  const body = node("dd")
+  for (const [i, text] of b.definition.entries()) {
+    if (i) body.append(" ")
+    body.append(node("span", ...linked(text)))
+  }
+  if (b.list) body.append(block(b.list))
+  return node("dl", term, body)
+}
+
+function htmlBlock(b, linked = (text) => [text ?? ""], source) {
+  const block = (part) => htmlBlock(part, linked, source)
+  if (b.type === "image") return htmlImage(b, source)
+  if (typeof b === "string") return node("p", ...linked(b))
+  if (b.type === "definition") return htmlDefinition(b, linked, block)
   if (b.type === "note") {
     const note = node("p", node("strong", b.label))
     note.className = b.kind
@@ -182,7 +208,7 @@ function htmlList(b, linked, block) {
 
 function htmlTable(b, linked, block) {
   const grid = node("table")
-  if (b.tableRole) grid.dataset.role = b.tableRole
+  if (b.role) grid.dataset.role = b.role
   if (b.caption) grid.append(node("caption", b.caption))
   function cell(c, i) {
     if (typeof c === "boolean") {
@@ -215,7 +241,7 @@ function htmlTable(b, linked, block) {
       ...cells.map((c, i) => {
         const label = b.rowHeader === i + 1 && c != null
         const values = cell(c, i)
-        const term = label && ["abbreviations", "definitions"].includes(b.tableRole)
+        const term = label && ["abbreviations", "definitions"].includes(b.role)
         const td = node(label ? "th" : "td", ...(term ? [node("dfn", ...values)] : values))
         if (label) td.scope = "row"
         return td
@@ -404,7 +430,7 @@ async function manual(requested) {
       ]
     }
     if (heading) heading.replaceChildren(...annotated(b.text))
-    const content = heading ?? htmlBlock(b, annotated)
+    const content = heading ?? htmlBlock(b, annotated, source)
     if (content) {
       if (b.footnoteList)
         Array.from(content.children).forEach((item, i) => {
@@ -444,7 +470,7 @@ async function manual(requested) {
       for (const b of s.blocks) {
         const part = node("div")
         part.prepend(block(b, part, noteId, address(s.id, number + 1), b === heading ? title : null))
-        let targets = [part]
+        let targets = b.type === "image" ? [] : [part]
         if (["address", "signature", "assignment"].includes(b.type) && !b.singleParagraph)
           targets = part.firstChild.children
         if (b.type === "definition") {

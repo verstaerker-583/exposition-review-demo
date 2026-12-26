@@ -361,7 +361,7 @@ function exclusiveDelivery(a, b, size) {
       ))
   )
 }
-function matchesTopic(a, b, size, shared, numeric, scaled) {
+function matchesTopic(a, b, size, shared, { numeric, scaled }) {
   const pair = a.directive && b.directive
   const facts = a.assignment && b.assignment
   const similar = shared.length >= 0.6 * size
@@ -413,7 +413,7 @@ function shouldCompare(a, b) {
       (code || shared.length >= 2 || (a.exclusive && b.exclusive && shared.some((w) => w.length >= 6)))
     )
   }
-  return sameAssignment() || matchesTopic(a, b, size, shared, numeric, scaled)
+  return sameAssignment() || matchesTopic(a, b, size, shared, { numeric, scaled })
 }
 function comparisons({ document, lines, normalized }, quantities) {
   const entries = lines.map(features)

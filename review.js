@@ -370,7 +370,9 @@ export function resolveMapping(regulations, mapping) {
   const marker = (s) => s.trim().replace(/^\(([^()]+)\)$|^([^()]+)[.)]$/, (_, a, b) => a ?? b)
   let target = section
   for (const part of mapping.path ?? []) {
-    const points = target.content?.filter(Array.isArray) ?? []
+    const points = (target.content ?? [])
+      .flatMap((block) => (block.type === "form" ? block.content : [block]))
+      .filter(Array.isArray)
     let matches = points.filter(([id]) => id === part)
     if (!matches.length) matches = points.filter(([id]) => marker(id) === marker(part))
     if (matches.length !== 1) return
@@ -718,11 +720,34 @@ export const usableModelResult = (result) => result.resultClass !== "failed"
 const utc = (value) =>
   typeof value === "string" && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value
 export const resultId = ({ id, model }) => JSON.stringify([id, model])
+function validResult(row) {
+  const { valid, verdict, reason } = row
+  return (
+    only(row, [
+      "id",
+      "rule",
+      "location",
+      "target",
+      "reason",
+      "valid",
+      "verdict",
+      "model",
+      "resultKey",
+      "requestedAt",
+      "version",
+    ]) &&
+    typeof valid === "boolean" &&
+    (["clear", "finding", "notice", "technical", "open"].includes(verdict) ||
+      (!valid && (verdict === null || verdict === "unknown"))) &&
+    (reason === undefined || typeof reason === "string")
+  )
+}
+
 function validateRecords(checks, records, keyFor) {
   const tasks = taskIndex(checks)
   if (new Set(records.map(resultId)).size !== records.length) throw Error("Duplicate model result")
   return records.filter((row) => {
-    const { id, rule, model, resultKey, valid, verdict, reason, requestedAt, version } = row
+    const { id, rule, model, resultKey, requestedAt, version } = row
     const pair = tasks.get(id)
     if (!pair || pair.task.verdict) return false
     const { task, plan } = pair
@@ -739,32 +764,7 @@ function validateRecords(checks, records, keyFor) {
     if (resultKey !== keyFor(task, model, plan.quantities?.[id]) || version !== ruleVersion(rule))
       return false
     const [base] = automaticResults({ ...plan, tasks: [task] })
-    if (
-      Object.keys(row).some(
-        (k) =>
-          ![
-            "id",
-            "rule",
-            "location",
-            "target",
-            "reason",
-            "valid",
-            "verdict",
-            "model",
-            "resultKey",
-            "requestedAt",
-            "version",
-          ].includes(k),
-      ) ||
-      typeof valid !== "boolean" ||
-      !(
-        ["clear", "finding", "notice", "technical", "open"].includes(verdict) ||
-        (!valid && (verdict === null || verdict === "unknown"))
-      ) ||
-      (reason !== undefined && typeof reason !== "string") ||
-      !matchesEvidence(task, base, row)
-    )
-      throw Error("Invalid model result: " + id)
+    if (!validResult(row) || !matchesEvidence(task, base, row)) throw Error("Invalid model result: " + id)
     return true
   })
 }
@@ -902,6 +902,10 @@ export function modelResult(plan, task, reply) {
   return { ...automaticResults(one, [], failure)[0], valid: false }
 }
 
+function taskSources(plan, task) {
+  return task.assessment?.sources ?? plan.quantities?.[task.id]?.sources ?? task.sources ?? [task.source]
+}
+
 export function automaticResults(plan, responses = [], failure = null) {
   const answers = new Map(responses.map((r) => [r.taskId, r]))
   return plan.tasks.map((task) => {
@@ -909,7 +913,7 @@ export function automaticResults(plan, responses = [], failure = null) {
       answer = answers.get(id)
     let proof = task.assessment
     let status = task.assessment?.status ?? task.verdict
-    let sources = task.assessment?.sources ?? plan.quantities?.[id]?.sources ?? task.sources ?? [task.source]
+    let sources = taskSources(plan, task)
     if (!status && answer) {
       const one = evaluateResponses({
         plan: { ...plan, tasks: [task], sections: [...new Set(sources.map((s) => s.section))] },
@@ -1247,6 +1251,18 @@ function currentAssessments(doc, entries) {
   })
 }
 
+function restoreLocal(checks, local, refresh) {
+  const tasks = taskIndex(checks)
+  return local.filter((row) => {
+    const task = tasks.get(row.id)?.task
+    const current = task?.verdict && row.version === ruleVersion(task.rule)
+    if (refresh && !current) return false
+    if (!current || !utc(row.checkedAt) || !only(row, ["id", "version", "checkedAt"]))
+      throw Error("Invalid local check")
+    return true
+  })
+}
+
 export function importResults(doc, source, keyFor, { refresh = false } = {}) {
   if (
     source?.id !== doc.id ||
@@ -1259,28 +1275,16 @@ export function importResults(doc, source, keyFor, { refresh = false } = {}) {
     throw Error("Invalid protocol")
   const records = validateRecords(doc.checks, source.records, keyFor)
   if (!refresh && records.length !== source.records.length) throw Error("Outdated model results")
-  if ((basis !== undefined || local.length || assessments.length) && basis !== doc.basis) {
+  const hasProtocol = local.length || assessments.length
+  if ((basis !== undefined || hasProtocol) && basis !== doc.basis) {
     if (refresh) return { ...doc, records }
     throw Error("Invalid basis")
   }
-  if (!local.length && !assessments.length) return { ...doc, records, local, assessments: [] }
-  const tasks = taskIndex(doc.checks)
-  const times = local.filter((row) => {
-    const task = tasks.get(row.id)?.task
-    if (refresh && (!task?.verdict || row.version !== ruleVersion(task.rule))) return false
-    if (
-      !task?.verdict ||
-      row.version !== ruleVersion(task.rule) ||
-      !utc(row.checkedAt) ||
-      !only(row, ["id", "version", "checkedAt"])
-    )
-      throw Error("Invalid local check")
-    return true
-  })
+  if (!hasProtocol) return { ...doc, records, local, assessments: [] }
   return {
     ...doc,
     records,
-    local: times,
+    local: restoreLocal(doc.checks, local, refresh),
     assessments: restoreAssessments({ ...doc, records }, assessments, refresh),
   }
 }

@@ -95,7 +95,7 @@ const classStyles = new Map([
 
 function writeNodes(lines, nodes, laneIds, ref, legend) {
   const used = new Set()
-  for (const { id, type, text, labels, lane, borderStyle, class: nodeClass, ...extra } of nodes) {
+  for (const { id, type, text, labels, lane, borderStyle, crossedOut, class: nodeClass, ...extra } of nodes) {
     check(shapes.has(type) && (!lane || laneIds.includes(lane)))
     const name = ref(id)
     if (labels) extra.lengths = labels.map((label) => label.length)
@@ -110,7 +110,10 @@ function writeNodes(lines, nodes, laneIds, ref, legend) {
       used.add(nodeClass)
       lines.push("class " + name + " " + nodeClass)
     }
-    if (borderStyle === "dashed") lines.push("style " + name + " stroke-dasharray:5 5")
+    const styles = []
+    if (borderStyle === "dashed") styles.push("stroke-dasharray:5 5")
+    if (crossedOut) styles.push("text-decoration:line-through")
+    if (styles.length) lines.push("style " + name + " " + styles.join(","))
   }
   for (const item of legend ?? []) {
     check(used.delete(item.class))
@@ -174,7 +177,6 @@ export function mermaidSource(chart) {
     check(id && ids.has(id))
     return key(id)
   }
-  if (meta.start) ref(meta.start)
   if (!edges.length && directed === false) meta.directed = false
   const lines = [lanes.length ? "swimlane-beta" : "flowchart", comment("chart-v1", meta)]
   const laneIds = lanes.map((lane) => lane.id)
@@ -183,8 +185,14 @@ export function mermaidSource(chart) {
   writeGroups(lines, chart, ref)
   const shared = captions(chart)
   for (const e of edges) {
+    check(!e.bidirectional || directed !== false)
+    const line = e.lineStyle === "dashed" ? "-.-" : "--"
     const arrow =
-      e.lineStyle === "dashed" ? (directed === false ? "-.-" : "-.->") : directed === false ? "---" : "-->"
+      directed === false
+        ? e.lineStyle === "dashed"
+          ? line
+          : "---"
+        : (e.bidirectional ? "<" : "") + line + ">"
     const label = join(e.label, shared.get(e), "\n")
     lines.push(ref(e.from) + " " + arrow + (label ? '|"' + escapeLabel(label) + '"|' : "") + " " + ref(e.to))
   }
@@ -274,7 +282,8 @@ function readStyle(lines, i, name, node) {
     i++
   }
   if (lines[i]?.startsWith("style ")) {
-    node.borderStyle = "dashed"
+    if (lines[i].includes("stroke-dasharray:")) node.borderStyle = "dashed"
+    if (lines[i].includes("text-decoration:line-through")) node.crossedOut = true
     i++
   }
   return i
@@ -283,10 +292,11 @@ function readStyle(lines, i, name, node) {
 function readEdges(lines, i, chart) {
   const { edges } = chart
   while (i < lines.length) {
-    const match = /^(n\w+) (-\.->?|--[->])(?:\|"([^"]*)"\|)? (n\w+)$/.exec(lines[i++])
+    const match = /^(n\w+) (<?-\.->?|<?--[->])(?:\|"([^"]*)"\|)? (n\w+)$/.exec(lines[i++])
     check(match)
     const [, from, arrow, label, to] = match
     const edge = { from: decode(from), to: decode(to) }
+    if (arrow.startsWith("<")) edge.bidirectional = true
     if (arrow.endsWith("-")) chart.directed = false
     if (arrow.includes(".")) edge.lineStyle = "dashed"
     if (label) edge.label = unescapeLabel(label)

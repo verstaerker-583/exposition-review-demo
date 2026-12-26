@@ -30,14 +30,19 @@ const direction =
   /^(?:der )?(.+?) ist (?:dem )?(.+?) (?:(nicht )?(?:direkt |unmittelbar )?(unterstellt|vorgesetzt)|gegenüber (?:im umfang der ihm übertragenen aufgaben |für die ihm übertragenen aufgaben )?verantwortlich)$/i
 const active = /^(?:der )?(.+?) untersteht (nicht )?(?:unmittelbar |direkt )?dem (.+)$/i
 const inverted = /^dem (.+?) untersteht (?:unmittelbar |direkt )?der (.+)$/i
-function statement(raw) {
-  const clause = raw.trim().replace(/\s+/g, " ").replace(/[.]$/, "")
+function reportingRoles(clause) {
   const a = clause.match(active),
     b = clause.match(inverted),
     c = clause.match(direction)
-  if (!a && !b && !c) return
+  if (!a && !b && !c) return {}
   const subject = role(a?.[1] ?? b?.[2] ?? c?.[1])
   const object = role(a?.[3] ?? b?.[1] ?? c?.[2])
+  return { subject, object, a, c }
+}
+
+function statement(raw) {
+  const clause = raw.trim().replace(/\s+/g, " ").replace(/[.]$/, "")
+  const { subject, object, a, c } = reportingRoles(clause)
   if (!subject || !object || subject === object || ![subject, object].includes("am")) return
   const target = subject === "am" ? object : subject
   const responsible = c && !c[4]
@@ -141,6 +146,23 @@ export function reportingResult(task, reply) {
   }
 }
 
+function unclearReporting(chart, matches, leaders, persons, sources) {
+  return (
+    !chart.complete ||
+    matches.length !== 1 ||
+    !chart.reachable.has(matches[0].node) ||
+    leaders.length !== 1 ||
+    persons.length !== 1 ||
+    sources.some((s) =>
+      /beispiel|entwurf|historisch|früher|auftragnehmer|musterfall|ehemalig|vertretungsfall/i.test(
+        s.title + " " + s.text,
+      ),
+    ) ||
+    !identified(leaders[0], chart.root[0]) ||
+    !identified(persons[0], matches[0])
+  )
+}
+
 export function reportingTasks({ document, lines, view }, regulations) {
   if (regulations && regulations.subject !== "CAE") return []
   const entries = view.roles
@@ -177,20 +199,7 @@ export function reportingTasks({ document, lines, view }, regulations) {
     }
     let status = parsed.status
     let reason
-    if (
-      !chart.complete ||
-      matches.length !== 1 ||
-      !chart.reachable.has(matches[0].node) ||
-      leaders.length !== 1 ||
-      persons.length !== 1 ||
-      sources.some((s) =>
-        /beispiel|entwurf|historisch|früher|auftragnehmer|musterfall|ehemalig|vertretungsfall/i.test(
-          s.title + " " + s.text,
-        ),
-      ) ||
-      !identified(leaders[0], chart.root[0]) ||
-      !identified(persons[0], matches[0])
-    ) {
+    if (unclearReporting(chart, matches, leaders, persons, sources)) {
       status = "open"
       reason = "Benennung oder Zuordnung zum Organigramm ist nicht eindeutig."
     } else if (leaders[0].name.toLowerCase() === persons[0].name.toLowerCase()) {

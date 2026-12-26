@@ -186,7 +186,7 @@ function missingLocation(name, line, { value, source, registerText }) {
   return true
 }
 
-function resolveLocation(lines, line, name, value, head, support) {
+function resolveLocation(lines, line, name, value, { head, support }) {
   if (/beispiel|entwurf|auszug|extern|musterliste|auftragnehmer/i.test(line.title + " " + head)) return
   const valueId = value?.match(targetPattern)?.[1]
   const id = valueId ?? head.match(targetPattern)?.[1]
@@ -222,7 +222,7 @@ function listLocation(input, line, name, rawValue, intro) {
     return { status, support }
   }
   if (!name || indirect.test(name)) return result("open")
-  const location = resolveLocation(lines, line, name, rawValue, intro?.text ?? line.title, support)
+  const location = resolveLocation(lines, line, name, rawValue, { head: intro?.text ?? line.title, support })
   if (!location) return result("open")
   const { source, value, id } = location
   if (value && (indirect.test(value) || /\b(?:nicht|kein|statt|vormals|bisher|früher|oder)\b/i.test(value)))
@@ -269,6 +269,17 @@ function uncertainLocation(input, line, { source, roots, id }, evidence) {
   )
 }
 
+function registerRow(line) {
+  if (!line.context?.includes("|") || !line.text.includes("|")) return
+  const headers = line.context.split("|").map((x) => x.trim())
+  const cells = line.text.split("|").map((x) => x.trim())
+  const names = headers.flatMap((h, i) => (heading.test(h) ? [i] : []))
+  if (names.length !== 1 || headers.length !== cells.length) return
+  const name = cells[names[0]]
+  if (!/\p{L}/u.test(name)) return
+  return { headers, cells, names, name }
+}
+
 export function register(input, scope, add, came, useSection = false) {
   const { lines, document } = input
   const checks = new Map()
@@ -303,18 +314,54 @@ export function register(input, scope, add, came, useSection = false) {
       !/nicht|kein|ausgenommen|außer/i.test(l.text),
   )
   for (const line of scope) {
-    if (!line.context?.includes("|") || !line.text.includes("|")) continue
-    const headers = line.context.split("|").map((x) => x.trim())
-    const cells = line.text.split("|").map((x) => x.trim())
-    const names = headers.flatMap((h, i) => (heading.test(h) ? [i] : []))
-    if (names.length !== 1 || headers.length !== cells.length) continue
-    const name = cells[names[0]]
-    if (!/\p{L}/u.test(name)) continue
+    const row = registerRow(line)
+    if (!row) continue
+    const { headers, cells, names, name } = row
     const intro = scope.find((l) => l.id === line.section + ":" + (Number(line.id.split(":")[1]) - 1) + ":1")
     const closed = complete.test(intro?.text ?? "")
     const ambiguous =
       indirect.test([line.title, intro?.text, line.text].join(" ")) ||
       lines.some((l) => l !== line && l.text.toLowerCase().includes(name.toLowerCase()))
+    function locationEvidence(term, isolated, cols) {
+      return (
+        !came &&
+        term === "location" &&
+        isolated &&
+        cols.length === 1 &&
+        ambiguous &&
+        prose(input, line, name, intro)
+      )
+    }
+
+    function fieldStatus(value, term, cols, isolated) {
+      const explicit =
+        term === "facilities"
+          ? /werkstatt|lager|büro|instandhaltung|verwaltung|hangar|office|storage|workshop/i.test(value)
+          : place(value)
+      return ambiguous || cols.length !== 1 || /nicht |kein|unbekannt|fehlt/i.test(value)
+        ? "open"
+        : explicit
+          ? "clear"
+          : isolated &&
+              !(term === "facilities" && /werkstatt|büro|hangar|lager|workshop|office/i.test(name)) &&
+              !(term === "location" && address.test(line.text))
+            ? "finding"
+            : "open"
+    }
+
+    function isolatedCell(value, maintenance) {
+      const blank = /^[-–—]*$/.test(value)
+      return (
+        closed &&
+        blank &&
+        accessible(line.section, maintenance) &&
+        !address.test(line.title + " " + intro.text + " " + name) &&
+        !/\b(?:in|am|at|flugplatz|flughafen|airport)\b/i.test(name) &&
+        !lines.some((l) => key(l) === key(line) && l.id.includes(":note")) &&
+        headers.every((h) => heading.test(h) || Object.values(fields).some((p) => p.test(h)))
+      )
+    }
+
     for (const [term, pattern] of Object.entries(fields)) {
       const cols = headers.flatMap((h, i) => (pattern.test(h) ? [i] : []))
       if (!cols.length) continue
@@ -327,38 +374,32 @@ export function register(input, scope, add, came, useSection = false) {
         add(term, line, status, support)
         continue
       }
-      const blank = /^[-–—]*$/.test(value)
-      const explicit =
-        term === "facilities"
-          ? /werkstatt|lager|büro|instandhaltung|verwaltung|hangar|office|storage|workshop/i.test(value)
-          : place(value)
-      const isolated =
-        closed &&
-        blank &&
-        accessible(line.section, maintenance) &&
-        !address.test(line.title + " " + intro.text + " " + name) &&
-        !/\b(?:in|am|at|flugplatz|flughafen|airport)\b/i.test(name) &&
-        !lines.some((l) => key(l) === key(line) && l.id.includes(":note")) &&
-        headers.every((h) => heading.test(h) || Object.values(fields).some((p) => p.test(h)))
-      const status =
-        ambiguous || cols.length !== 1 || /nicht |kein|unbekannt|fehlt/i.test(value)
-          ? "open"
-          : explicit
-            ? "clear"
-            : isolated &&
-                !(term === "facilities" && /werkstatt|büro|hangar|lager|workshop|office/i.test(name)) &&
-                !(term === "location" && address.test(line.text))
-              ? "finding"
-              : "open"
-      const evidence =
-        !came &&
-        term === "location" &&
-        isolated &&
-        cols.length === 1 &&
-        ambiguous &&
-        prose(input, line, name, intro)
+      const isolated = isolatedCell(value, maintenance)
+      const status = fieldStatus(value, term, cols, isolated)
+      const evidence = locationEvidence(term, isolated, cols)
       add(term, line, status, [intro, maintenance && approval].filter(Boolean), evidence)
     }
+  }
+}
+
+function checkOffice(scope, add) {
+  const description = scope.find((l) =>
+    /office with normal office equipment|CAMO office is placed|offices? (?:are|is) equipped/i.test(l.text),
+  )
+  const officeAddress = scope.find(
+    (l) => /located at|location of the office/i.test(l.text) && /address|\d{4}/i.test(l.text),
+  )
+  if (description) {
+    const template = scope.some((l) => /please describe|organisation.s address/i.test(l.text))
+    add("facilities", description, template ? "open" : "clear")
+    if (officeAddress)
+      add(
+        "location",
+        officeAddress,
+        !template && officeAddress.section === description.section && address.test(officeAddress.text)
+          ? "clear"
+          : "open",
+      )
   }
 }
 
@@ -406,47 +447,13 @@ export function facilityTasks(input, basis) {
   }
   register(input, came ? scope : [...scope, ...sectionLines(lines, "C.5")], add, came)
   if (came) {
-    const description = scope.find((l) =>
-      /office with normal office equipment|CAMO office is placed|offices? (?:are|is) equipped/i.test(l.text),
-    )
-    const officeAddress = scope.find(
-      (l) => /located at|location of the office/i.test(l.text) && /address|\d{4}/i.test(l.text),
-    )
-    if (description) {
-      const template = scope.some((l) => /please describe|organisation.s address/i.test(l.text))
-      add("facilities", description, template ? "open" : "clear")
-      if (officeAddress)
-        add(
-          "location",
-          officeAddress,
-          !template && officeAddress.section === description.section && address.test(officeAddress.text)
-            ? "clear"
-            : "open",
-        )
-    }
+    checkOffice(scope, add)
     return tasks
   }
   const workshops = scope.filter((l) => /^werkstatt\b/i.test(l.text) && /betriebsstätten/i.test(l.context))
   const detail = scope.find((l) => /werkstätten.*geschlossene gebäude/i.test(l.text))
   if (detail && workshops.length) add("facilities", detail, "clear", workshops)
-  for (const line of scope) {
-    const t = line.text
-    const listItem = line.location.includes(" · Punkt ")
-    const plainItem = complete.test(line.title) && !line.context
-    if (
-      ((listItem && /betriebsstätten|einrichtungen|standort|anschriften/i.test(line.context ?? line.title)) ||
-        plainItem) &&
-      objectName.test(t) &&
-      !t.includes("|") &&
-      !/büro.*auf seite 1/i.test(t)
-    ) {
-      const intro =
-        listItem &&
-        scope.find((l) => l.id === line.section + ":" + (Number(line.id.split(":")[1]) - 1) + ":1")
-      const { name, value } = entry(line)
-      const { status, support, evidence } = listLocation(input, line, name, value, intro)
-      add("location", line, status, support, evidence)
-    }
+  function checkAddress(line, t) {
     if (/büro.*auf seite 1/i.test(t)) {
       const title = sectionLines(lines, "Titel")
       const cover = title.filter((l) => address.test(l.text))
@@ -465,6 +472,31 @@ export function facilityTasks(input, basis) {
       )
         add("facilities", rooms[0], "clear", rooms.with(0, line))
     }
+  }
+
+  function checkListEntry(line, t) {
+    const listItem = line.location.includes(" · Punkt ")
+    const plainItem = complete.test(line.title) && !line.context
+    if (
+      ((listItem && /betriebsstätten|einrichtungen|standort|anschriften/i.test(line.context ?? line.title)) ||
+        plainItem) &&
+      objectName.test(t) &&
+      !t.includes("|") &&
+      !/büro.*auf seite 1/i.test(t)
+    ) {
+      const intro =
+        listItem &&
+        scope.find((l) => l.id === line.section + ":" + (Number(line.id.split(":")[1]) - 1) + ":1")
+      const { name, value } = entry(line)
+      const { status, support, evidence } = listLocation(input, line, name, value, intro)
+      add("location", line, status, support, evidence)
+    }
+  }
+
+  for (const line of scope) {
+    const t = line.text
+    checkListEntry(line, t)
+    checkAddress(line, t)
     if (/^instandhaltungstätigkeiten werden am standort /i.test(t)) {
       const sites = scope.filter((l) => /^ort der betriebsstätte/i.test(l.text) && address.test(l.text))
       const city = t.match(/am standort (.+?) durchgeführt/i)?.[1]

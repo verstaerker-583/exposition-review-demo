@@ -162,9 +162,8 @@ const WORD = /[\p{L}\p{M}\p{N}_]+(?:-[\p{L}\p{M}\p{N}_]+)*/gu
 const SPACED = /(?<![\p{L}\p{M}\p{N}_-])[A-Z]{2,6} \p{Lu}\p{L}{3,}(?![\p{L}\p{M}\p{N}_-])/gu
 
 // Learn from distinct locations within one edition. Preserve word endings to avoid inflection pairs.
-function editionVariants(lines) {
-  const vocabulary = new Map(),
-    variants = new Map()
+function editionVocabulary(lines) {
+  const vocabulary = new Map()
   for (const { clean, line } of lines) {
     for (const [word] of Iterator.concat(clean.matchAll(WORD), clean.matchAll(SPACED))) {
       if (word.length < 8 || word.length > 80 || !/^[\p{L} -]+$/u.test(word)) continue
@@ -173,6 +172,34 @@ function editionVariants(lines) {
       locations.add(line.location)
     }
   }
+  return vocabulary
+}
+
+function internalVariants(key, form, consider) {
+  // Restrict internal edits to noun-like forms and technical compounds.
+  if (!/^\p{Lu}/u.test(form.word) && !/(?:tion|ment|ness|ity|ance|ence|ing)s?$/u.test(key)) return
+  const end = key.length - (key.length >= 15 || key.includes("-") ? 2 : 3)
+  for (let i = 1; i < end; i++) {
+    const prefix = key.slice(0, i),
+      tail = key.slice(i + 1)
+    if (key[i] === "-" || key[i - 1] === "-" || tail[0] === "-") continue
+    // A linking s in a compound can be optional.
+    if (
+      (key.length >= 12 &&
+        (key[i] !== "s" || /[aeiouäöü]/u.test(prefix.at(-1)) || /[aeiouäöü]/u.test(tail[0]))) ||
+      key[i - 1] === key[i] ||
+      tail[0] === key[i] ||
+      key.includes("-")
+    )
+      consider(prefix + tail)
+    consider(prefix + key[i] + key[i] + tail)
+    if (key.length >= 12 && i + 1 < end) consider(prefix + tail[0] + key[i] + tail.slice(1))
+  }
+}
+
+function editionVariants(lines) {
+  const variants = new Map()
+  const vocabulary = editionVocabulary(lines)
   for (const [key, form] of vocabulary) {
     if (form.locations.size < 3 || key.includes(" ") || spellings.has(key)) continue
     function consider(candidate) {
@@ -193,25 +220,7 @@ function editionVariants(lines) {
     } else if (/^\p{Lu}\p{Ll}+-\p{Lu}\p{Ll}+$/u.test(form.word) || /^[a-z]+-[a-z]+$/u.test(form.word)) {
       consider(key.replace("-", ""))
     }
-    // Restrict internal edits to noun-like forms and technical compounds.
-    if (!/^\p{Lu}/u.test(form.word) && !/(?:tion|ment|ness|ity|ance|ence|ing)s?$/u.test(key)) continue
-    const end = key.length - (key.length >= 15 || key.includes("-") ? 2 : 3)
-    for (let i = 1; i < end; i++) {
-      const prefix = key.slice(0, i),
-        tail = key.slice(i + 1)
-      if (key[i] === "-" || key[i - 1] === "-" || tail[0] === "-") continue
-      // A linking s in a compound can be optional.
-      if (
-        (key.length >= 12 &&
-          (key[i] !== "s" || /[aeiouäöü]/u.test(prefix.at(-1)) || /[aeiouäöü]/u.test(tail[0]))) ||
-        key[i - 1] === key[i] ||
-        tail[0] === key[i] ||
-        key.includes("-")
-      )
-        consider(prefix + tail)
-      consider(prefix + key[i] + key[i] + tail)
-      if (key.length >= 12 && i + 1 < end) consider(prefix + tail[0] + key[i] + tail.slice(1))
-    }
+    internalVariants(key, form, consider)
   }
   return variants
 }
@@ -322,52 +331,51 @@ function preferredTerms(document, lines, options) {
       return occurrences
     })
     const winner = demar?.winner ?? majority(hits.map((h) => h.size))
-    for (const variant of variants)
-      for (const { line, word, ending } of hits[terms.indexOf(variant)].values()) {
-        if (scope && !scope.some((code) => termPattern(code).test(maskQuotes(line.text)))) continue
-        const { section, location } = line
-        const id = [document, "S02", section, location, word.toLowerCase().replace(/\s+/gu, " ")].join("/")
-        const preferred =
-            winner >= 0 && !variants.includes(terms[winner]) ? terms[winner] + ending : undefined,
-          origin = demar ? "DEMAR" : "Handbuch"
-        const status = preferred ? "finding" : "open"
-        const sources = [line]
-        let reason = "Für „" + word + "“ fehlt ein eindeutiger Vorzugsbegriff."
-        if (status === "finding") {
-          const example = hits[winner].values().next().value?.line
-          if (!demar) sources.push(example)
-          reason =
-            "Im Text „" +
-            word +
-            "“. Vorzugsbegriff „" +
-            preferred +
-            "“ (" +
-            origin +
-            " · " +
-            (demar?.location ?? example.location) +
-            ")."
-        }
-        sections.delete(section)
-        tasks.set(id, {
-          id,
-          rule: "S02",
-          section,
-          term: word,
-          preferred,
-          origin,
-          verdict: status,
-          assessment: {
-            rule: "S02",
-            status,
-            reason,
-            sources: sources.map(({ section: sourceSection, location: sourceLocation, text }) => ({
-              section: sourceSection,
-              location: sourceLocation,
-              text,
-            })),
-          },
-        })
+    const occurrences = variants.values().flatMap((variant) => hits[terms.indexOf(variant)].values())
+    for (const { line, word, ending } of occurrences) {
+      if (scope && !scope.some((code) => termPattern(code).test(maskQuotes(line.text)))) continue
+      const { section, location } = line
+      const id = [document, "S02", section, location, word.toLowerCase().replace(/\s+/gu, " ")].join("/")
+      const preferred = winner >= 0 && !variants.includes(terms[winner]) ? terms[winner] + ending : undefined,
+        origin = demar ? "DEMAR" : "Handbuch"
+      const status = preferred ? "finding" : "open"
+      const sources = [line]
+      let reason = "Für „" + word + "“ fehlt ein eindeutiger Vorzugsbegriff."
+      if (status === "finding") {
+        const example = hits[winner].values().next().value?.line
+        if (!demar) sources.push(example)
+        reason =
+          "Im Text „" +
+          word +
+          "“. Vorzugsbegriff „" +
+          preferred +
+          "“ (" +
+          origin +
+          " · " +
+          (demar?.location ?? example.location) +
+          ")."
       }
+      sections.delete(section)
+      tasks.set(id, {
+        id,
+        rule: "S02",
+        section,
+        term: word,
+        preferred,
+        origin,
+        verdict: status,
+        assessment: {
+          rule: "S02",
+          status,
+          reason,
+          sources: sources.map(({ section: sourceSection, location: sourceLocation, text }) => ({
+            section: sourceSection,
+            location: sourceLocation,
+            text,
+          })),
+        },
+      })
+    }
   }
   for (const [section, line] of sections) {
     const id = [document, "S02", section, 0].join("/")
@@ -422,6 +430,29 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
           note.line,
         )
     }
+    function checkSpelling(word, key, hit) {
+      if (word.includes(" ")) return
+      let preferred = spellings.get(key),
+        entry = null
+      if (preferred && /^[a-z]/u.test(preferred) && /^[A-Z]/u.test(word))
+        preferred = preferred[0].toUpperCase() + preferred.slice(1)
+      if (!preferred) {
+        // Only dotted short forms explicitly defined in this edition.
+        const [stem, ...suffix] = word.split("-")
+        entry = forms.get(stem.toLowerCase())
+        if (!entry?.form?.endsWith(".") || !/^[A-Z]/u.test(stem)) return
+        if (suffix.length && stem === entry.form.slice(0, -1)) return
+        if (word + "." === entry.form && clean[hit.index + word.length] === ".") return
+        preferred = suffix.length ? [entry.form.slice(0, -1), ...suffix].join("-") : entry.form
+      }
+      finding(
+        word,
+        entry
+          ? `Im Text „${word}“, nach dem Abkürzungsverzeichnis „${preferred}“ (${entry.location}).`
+          : `Im Text „${word}“, vorgesehene Schreibweise „${preferred}“.`,
+      )
+    }
+
     for (const hit of Iterator.concat(clean.matchAll(WORD), clean.matchAll(SPACED))) {
       const word = hit[0],
         key = word.toLowerCase()
@@ -445,26 +476,7 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
         )
         continue
       }
-      if (word.includes(" ")) continue
-      let preferred = spellings.get(key),
-        entry = null
-      if (preferred && /^[a-z]/u.test(preferred) && /^[A-Z]/u.test(word))
-        preferred = preferred[0].toUpperCase() + preferred.slice(1)
-      if (!preferred) {
-        // Only dotted short forms explicitly defined in this edition.
-        const [stem, ...suffix] = word.split("-")
-        entry = forms.get(stem.toLowerCase())
-        if (!entry?.form?.endsWith(".") || !/^[A-Z]/u.test(stem)) continue
-        if (suffix.length && stem === entry.form.slice(0, -1)) continue
-        if (word + "." === entry.form && clean[hit.index + word.length] === ".") continue
-        preferred = suffix.length ? [entry.form.slice(0, -1), ...suffix].join("-") : entry.form
-      }
-      finding(
-        word,
-        entry
-          ? `Im Text „${word}“, nach dem Abkürzungsverzeichnis „${preferred}“ (${entry.location}).`
-          : `Im Text „${word}“, vorgesehene Schreibweise „${preferred}“.`,
-      )
+      checkSpelling(word, key, hit)
     }
   }
   for (const [section, count] of sections)
@@ -531,7 +543,8 @@ function terminology(document, sources) {
   function visit(s) {
     if (s.reviewStatus) return
     ;(s.blocks ?? []).forEach((b, i) => {
-      if (b.role || b.reviewStatus) return
+      if ((b.type !== "table" && b.role) || b.reviewStatus) return
+      const tableRole = b.tableRole ?? b.role
       const base = blockLocation(s.id, i + 1)
       const entry = b.type === "definition" ? b : b.sourceDefinition
       if (entry) {
@@ -540,13 +553,13 @@ function terminology(document, sources) {
         glossary(entry.term.trim(), entry.definition.map(cellText).join(" "), s.id, location)
       }
       if (
-        b.tableRole === "effectiveList" &&
+        tableRole === "effectiveList" &&
         /^[A-Z]{3,6}$/u.test(s.id) &&
         initials((s.title ?? "").replace(/\b(?:of|the|der|des)\b/giu, "")) === s.id &&
         b.rows.some((row, j) => !b.deletedRows?.includes(j + 1) && cellText(row[0]) === s.id)
       )
         record(s.id, s.title, s.id, base)
-      if (["abbreviations", "definitions"].includes(b.tableRole))
+      if (["abbreviations", "definitions"].includes(tableRole))
         b.rows.forEach((row, j) => {
           if (b.deletedRows?.includes(j + 1)) return
           const location = base + " · Zeile " + (j + 1)
@@ -725,7 +738,7 @@ function explanationScope(term, occurrences, titles) {
 
 // Bind a transposition to its explicit footnote only at the cited use.
 // Spelling is assessed independently by S01.
-function linkedExplanation(term, uses, candidates, titles, sources, notes) {
+function footnoteExplanation(term, uses, notes) {
   if (uses.length === 1) {
     const { use, left, right } = uses[0]
     const ref = right.match(/^\)\s*(\d+)\)/u)
@@ -743,6 +756,11 @@ function linkedExplanation(term, uses, candidates, titles, sources, notes) {
         }
     }
   }
+}
+
+function linkedExplanation(term, uses, candidates, { titles, sources, notes }) {
+  const note = footnoteExplanation(term, uses, notes)
+  if (note) return note
   // Match an explicit short designation to a more specific cited title.
   if (candidates.length !== 1) return
   const label = candidates[0].text.split("(" + term + ")")
@@ -856,7 +874,7 @@ function abbreviationTasks(document, sources, exclusions, titles, notes) {
       continue
     }
     const candidates = ambiguous.get(term) ?? []
-    const linked = linkedExplanation(term, occurrences, candidates, titles, sources, notes)
+    const linked = linkedExplanation(term, occurrences, candidates, { titles, sources, notes })
     if (linked) {
       const status = "clear"
       tasks.push({
@@ -879,7 +897,7 @@ function abbreviationTasks(document, sources, exclusions, titles, notes) {
       })
       continue
     }
-    const task = contextTask(document.id, term, use, candidates, titles, sources)
+    const task = contextTask(document.id, term, use, candidates, { titles, sources })
     if (task) {
       tasks.push(task)
       continue
@@ -915,7 +933,7 @@ function abbreviationTasks(document, sources, exclusions, titles, notes) {
 }
 
 // Limit the model to evidence from this edition. Only the rule decides the outcome.
-function contextTask(id, term, use, candidates, titles, sources) {
+function contextTask(id, term, use, candidates, { titles, sources }) {
   const token = new RegExp("(?<![\\p{L}\\d])" + term + "(?![\\p{L}\\d])", "u")
   function excerpt({ section, location, text }) {
     const index = Math.max(0, text.search(token))
@@ -1146,8 +1164,18 @@ export function termTasks({ source, document, lines }, { basis, language }) {
   }
   const tasks = [],
     seen = new Set()
-  for (const { line, m, key, family, context: matches } of [...hits, ...context.hits]) {
-    const text = snippet(line.text, m)
+  function termSamples(family, text, aliases, label) {
+    const anchors = stems(text)
+    for (const row of aliases) for (const word of stems(row.text)) anchors.add(word)
+    let alternatives = [...families.get(family).intersection(manual)]
+    if (label && alternatives.length > 1)
+      alternatives = alternatives.filter((term) => refs.get(term).some((p) => overlaps(label.words, p.text)))
+    if (alternatives.length !== 1) return []
+    const samples = refs.get(alternatives[0])
+    return samples.filter((p) => language === "en" || overlaps(anchors, p.text))
+  }
+
+  function termContext(line, text) {
     const aliases = []
     for (const [code] of text.matchAll(/(?<!\p{L})[A-ZÄÖÜ]{2,6}(?!\p{L})/gu)) {
       const list = definitions.get(code)
@@ -1163,51 +1191,50 @@ export function termTasks({ source, document, lines }, { basis, language }) {
       if (entries?.length === 1 && entries[0].text.startsWith(code + " | "))
         label = { code, words: stems(entries[0].text) }
     }
-    let relevant = matches
-    if (!relevant) {
-      const anchors = stems(text)
-      for (const row of aliases) for (const word of stems(row.text)) anchors.add(word)
-      let alternatives = [...families.get(family).intersection(manual)]
-      if (label && alternatives.length > 1)
-        alternatives = alternatives.filter((term) =>
-          refs.get(term).some((p) => overlaps(label.words, p.text)),
-        )
-      if (alternatives.length !== 1) continue
-      const samples = refs.get(alternatives[0])
-      relevant = samples.filter((p) => language === "en" || overlaps(anchors, p.text))
-    }
+    return { aliases, label }
+  }
+
+  for (const { line, m, key, family, context: matches } of [...hits, ...context.hits]) {
+    const text = snippet(line.text, m)
+    const { aliases, label } = termContext(line, text)
+    const relevant = matches || termSamples(family, text, aliases, label)
+
     if (!relevant.length) continue
     const id = [source.id, "S02", line.section, line.location, key].join("/")
     if (seen.has(id)) continue
     seen.add(id)
-    let term = m[0]
-    let selected = relevant
-    if (!matches && language === "en") {
-      const tail = line.text.slice(m.index + term.length).match(/^ +[a-z]{5,}\b/iu)?.[0]
-      if (tail) {
-        const longer = relevant.flatMap((p) => {
-          const pos = p.text.toLowerCase().indexOf((p.term + tail).toLowerCase())
-          return pos < 0 ? [] : [{ ...p, term: p.text.slice(pos, pos + p.term.length + tail.length) }]
-        })
-        if (longer.length) {
-          term += tail
-          selected = longer
+    function selectTerms() {
+      let term = m[0]
+      let selected = relevant
+      if (!matches && language === "en") {
+        const tail = line.text.slice(m.index + term.length).match(/^ +[a-z]{5,}\b/iu)?.[0]
+        if (tail) {
+          const longer = relevant.flatMap((p) => {
+            const pos = p.text.toLowerCase().indexOf((p.term + tail).toLowerCase())
+            return pos < 0 ? [] : [{ ...p, term: p.text.slice(pos, pos + p.term.length + tail.length) }]
+          })
+          if (longer.length) {
+            term += tail
+            selected = longer
+          }
         }
       }
-    }
-    let subject
-    if (label) {
-      const overlapping = selected.filter((p) => overlaps(label.words, p.text))
-      if (overlapping.length) {
-        subject = label.code
-        selected = overlapping
+      let subject
+      if (label) {
+        const overlapping = selected.filter((p) => overlaps(label.words, p.text))
+        if (overlapping.length) {
+          subject = label.code
+          selected = overlapping
+        }
       }
+      const cited = new Set(citations(text))
+      if (cited.size && selected.length > 1) {
+        const direct = (p) => cited.has(provisions.get(p.location))
+        selected = [...selected.filter(direct), ...selected.filter((p) => !direct(p))]
+      }
+      return { term, selected, subject }
     }
-    const cited = new Set(citations(text))
-    if (cited.size && selected.length > 1) {
-      const direct = (p) => cited.has(provisions.get(p.location))
-      selected = [...selected.filter(direct), ...selected.filter((p) => !direct(p))]
-    }
+    const { term, selected, subject } = selectTerms()
     const parts = selected.slice(0, 4).map((p, i) => ({ ...p, number: i + 1 }))
     const glossary = subject
       ? definitions.get(subject)

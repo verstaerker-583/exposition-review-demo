@@ -79,7 +79,9 @@ function announcedUnits(document, lines) {
         block.role ||
         (block.reviewStatus && !(block.type === "flowchart" && block.reviewStatus === "sourceVerified")),
     }))
-    const images = document.source?.imageReview?.some((g) => g.section === s.id)
+    const images = document.source?.imageReview?.some(
+      (g) => g.section === s.id || s.children?.some((child) => child.form && child.id === g.section),
+    )
     for (const [i, cell] of cells.entries()) {
       if (!cell.source || cell.block.type !== "paragraph" || cell.unsafe) continue
       checkAnnouncement(s, cell.source, cells, i, images)
@@ -304,16 +306,10 @@ function quantitativeTasks({ document, lines, inaccessible, normalized }) {
       })
     }
     const { limits, amounts } = normalized(source)
-    if (
-      limits.length === 2 &&
-      /(?:gilt|gelten|erfasst|deckt|umfasst|regelt)/i.test(text) &&
-      /(?:alle|jede\p{L}*|sämtliche\p{L}*)\s+(?:\p{L}*(?:dauer|zeiten|werte|fälle|mengen|drücke|temperaturen|gewichte|fristen|längen|abstände|stufen|lasten))\b/iu.test(
-        text,
-      )
-    ) {
+    function checkBoundary() {
       const [a, b] = limits
       const low = (m) => ["<", "≤"].includes(m.operator)
-      if (low(a) === low(b) || a.value !== b.value || a.dimension !== b.dimension) continue
+      if (low(a) === low(b) || a.value !== b.value || a.dimension !== b.dimension) return
       const edge = a.number + " " + a.unit
       const inclusive = limits.filter((m) => ["≤", "≥"].includes(m.operator))
       if (/nicht |außer|ausgenommen|sonst|andernfalls|genau |je nach/i.test(text) || inclusive.length === 2)
@@ -348,6 +344,16 @@ function quantitativeTasks({ document, lines, inaccessible, normalized }) {
           "finding",
           "Die ausdrücklich vollständige Fallunterscheidung lässt genau " + edge + " ohne Zuordnung.",
         )
+    }
+
+    if (
+      limits.length === 2 &&
+      /(?:gilt|gelten|erfasst|deckt|umfasst|regelt)/i.test(text) &&
+      /(?:alle|jede\p{L}*|sämtliche\p{L}*)\s+(?:\p{L}*(?:dauer|zeiten|werte|fälle|mengen|drücke|temperaturen|gewichte|fristen|längen|abstände|stufen|lasten))\b/iu.test(
+        text,
+      )
+    ) {
+      checkBoundary()
       continue
     }
     const m = text.match(quantity)

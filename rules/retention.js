@@ -123,6 +123,18 @@ export function loadRetention(basis) {
   civil = basis
 }
 
+function retentionDuration(amount, spec) {
+  const prefix = amount.before.trimEnd()
+  if (/(?:mehr als|länger als|more than|longer than|over|>|exceeding)$/i.test(prefix)) return "open"
+  if (/(?:unter|weniger als|less than|<)$/i.test(prefix))
+    return amount.months <= spec.months ? "finding" : "open"
+  if (/(?:bis zu|höchstens|maximal|at most|up to|maximum of|≤|<=)$/i.test(prefix))
+    return amount.months < spec.months ? "finding" : "open"
+  if (amount.months < spec.months) return "finding"
+  if (amount.months > spec.months && !spec.minimum) return "open"
+  return "clear"
+}
+
 export function compareRetention(
   line,
   spec,
@@ -154,15 +166,7 @@ export function compareRetention(
     )
   )
     return "open"
-  const prefix = amount.before.trimEnd()
-  if (/(?:mehr als|länger als|more than|longer than|over|>|exceeding)$/i.test(prefix)) return "open"
-  if (/(?:unter|weniger als|less than|<)$/i.test(prefix))
-    return amount.months <= spec.months ? "finding" : "open"
-  if (/(?:bis zu|höchstens|maximal|at most|up to|maximum of|≤|<=)$/i.test(prefix))
-    return amount.months < spec.months ? "finding" : "open"
-  if (amount.months < spec.months) return "finding"
-  if (amount.months > spec.months && !spec.minimum) return "open"
-  return "clear"
+  return retentionDuration(amount, spec)
 }
 export function retentionTasks({ document, lines, normalized = normalizationProtocol() }, basis = civil) {
   if (!basis) throw new Error("Prüfgrundlage für Aufbewahrungsfristen fehlt")

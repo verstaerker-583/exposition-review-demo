@@ -134,56 +134,45 @@ function linkScope(source, dest, index, lines) {
   const { text } = source
   const id = dest.section
   const notes = []
-  for (const match of text.matchAll(/\b([A-E](?:\.\d+)+)\s+([a-z])\)/gu)) {
-    if (match[1] !== id) continue
-    const sub = id + "." + match[2]
-    if (!index.has(sub)) continue
-    const parts = lines.filter((p) => p.section === sub && p.text && dest.text.includes(p.text))
-    if (parts.length)
-      notes.push(
-        "Die Gliederung bestätigt " +
-          match[0] +
-          " als " +
-          sub +
-          " „" +
-          index.get(sub).title +
-          "“. Eckige Nummern sind nur Zitatmarken. Prüfe den Inhalt des Unterpunkts: " +
-          parts
-            .map((p) => p.text)
-            .join(" ")
-            .slice(0, 1600),
-      )
+  function outlineNotes() {
+    for (const match of text.matchAll(/\b([A-E](?:\.\d+)+)\s+([a-z])\)/gu)) {
+      if (match[1] !== id) continue
+      const sub = id + "." + match[2]
+      if (!index.has(sub)) continue
+      const parts = lines.filter((p) => p.section === sub && p.text && dest.text.includes(p.text))
+      if (parts.length)
+        notes.push(
+          "Die Gliederung bestätigt " +
+            match[0] +
+            " als " +
+            sub +
+            " „" +
+            index.get(sub).title +
+            "“. Eckige Nummern sind nur Zitatmarken. Prüfe den Inhalt des Unterpunkts: " +
+            parts
+              .map((p) => p.text)
+              .join(" ")
+              .slice(0, 1600),
+        )
+    }
+    for (const name of text.matchAll(/(?:Vorlage|Formblatt|Muster) „([^“]+)“/gu)) {
+      const row = dest.text
+        .split("\n")
+        .find(
+          (line) =>
+            line.includes("|") && line.split("|").some((cell) => cell.trim().split(" (")[0] === name[1]),
+        )
+      if (row && row.length <= 500)
+        notes.push(
+          "Katalogzeile: „" +
+            row +
+            "“. Bei einem Verweis auf die Verfügbarkeit einer Vorlage genügt ihr Eintrag im Verzeichnis. Prüfe auch Titelzusätze und etwaige ausdrücklich zugesagte Inhalte.",
+        )
+    }
   }
-  for (const name of text.matchAll(/(?:Vorlage|Formblatt|Muster) „([^“]+)“/gu)) {
-    const row = dest.text
-      .split("\n")
-      .find(
-        (line) =>
-          line.includes("|") && line.split("|").some((cell) => cell.trim().split(" (")[0] === name[1]),
-      )
-    if (row && row.length <= 500)
-      notes.push(
-        "Katalogzeile: „" +
-          row +
-          "“. Bei einem Verweis auf die Verfügbarkeit einer Vorlage genügt ihr Eintrag im Verzeichnis. Prüfe auch Titelzusätze und etwaige ausdrücklich zugesagte Inhalte.",
-      )
-  }
-  for (const match of text.matchAll(/\(([^()]+)\)/gu)) {
-    if (!match[1].match(/(?:[A-E]|0)(?:\.\d+)+(?:\.[a-z])?/gu)?.includes(id)) continue
-    const before = text
-      .slice(0, match.index)
-      .split(/[;|\n]|[.!?]\s+/u)
-      .at(-1)
-      .trim()
-      .split(/\s+/u)
-      .slice(-9)
-      .join(" ")
-    if (/\bin (?:der|dem) \p{L}+(?:akte|buch|register|verzeichnis)$/iu.test(before))
-      notes.push(
-        "Die Klammer bezeichnet den Ablageort. Prüfe, ob das Ziel das passende Register für diese Art von Nachweis beschreibt. Die Ablagepflicht steht schon im Quellsatz. Ein Oberbegriff im Register genügt, sofern er den Nachweis umfasst. Beachte ausdrückliche Ausschlüsse.",
-      )
-    const hint = tableHint(before, source, dest)
-    if (hint) notes.push(hint)
+
+  outlineNotes()
+  function activityNote(before, match) {
     // Distinguish a decision about an activity from a request for its procedure.
     const after = text.slice(match.index + match[0].length)
     const activity = before.match(
@@ -202,6 +191,25 @@ function linkScope(source, dest, index, lines) {
             "“. Prüfe, ob die Tätigkeit dort tatsächlich Teil desselben Vorgangs ist. Dann genügt diese Zuordnung auch ohne vollständige Verfahrensanweisung. Eine bloße Erwähnung in anderem Zusammenhang genügt nicht.",
         )
     }
+  }
+
+  for (const match of text.matchAll(/\(([^()]+)\)/gu)) {
+    if (!match[1].match(/(?:[A-E]|0)(?:\.\d+)+(?:\.[a-z])?/gu)?.includes(id)) continue
+    const before = text
+      .slice(0, match.index)
+      .split(/[;|\n]|[.!?]\s+/u)
+      .at(-1)
+      .trim()
+      .split(/\s+/u)
+      .slice(-9)
+      .join(" ")
+    if (/\bin (?:der|dem) \p{L}+(?:akte|buch|register|verzeichnis)$/iu.test(before))
+      notes.push(
+        "Die Klammer bezeichnet den Ablageort. Prüfe, ob das Ziel das passende Register für diese Art von Nachweis beschreibt. Die Ablagepflicht steht schon im Quellsatz. Ein Oberbegriff im Register genügt, sofern er den Nachweis umfasst. Beachte ausdrückliche Ausschlüsse.",
+      )
+    const hint = tableHint(before, source, dest)
+    if (hint) notes.push(hint)
+    activityNote(before, match)
     if (/^siehe auch\b/iu.test(match[1]))
       notes.push(
         "Ergänzender Verweis: Prüfe anhand von sourceTitle und Normbezug, ob das Ziel die genannte Sache sinnvoll ergänzt. Eine eigenständige Anweisung der Quelle muss dort nicht wiederholt sein.",
@@ -421,19 +429,13 @@ const explicitNumber = new RegExp(String.raw`\b${locator}\s+$`, "iu")
 export function referencesIn(text, numericOutline) {
   const refs = new Map()
   let prior
-  for (const m of text.matchAll(/(?<![\p{L}\d.])(?:[A-E]|\d+)(?:\.\d+)+(?:\.[a-z])?(?![\p{L}\d]|\.\d)/gu)) {
-    const id = m[0],
-      end = m.index + id.length
-    const left = text.substring(m.index - 140, m.index),
-      right = text.slice(end, end + 120)
-    // Do not silently shorten a nested numeric reference such as 1.3.(b).2.
-    if (/^\d/.test(id) && /^(?:\.?\s*\([a-z0-9]+\)|-\d|\s+[a-z]\))/iu.test(right)) continue
+  function referenceContext(left, right, start) {
     const rest = /(?:sections|chapters|Abschnitte|Kapitel)\s+$/iu.test(left)
       ? right.replace(moreTargets, "")
       : right
     const own = ownBefore.test(left) || ownAfter.test(rest)
     const continued =
-      prior && /^(?:\s*[,/&]\s*|\s+(?:and|und|or|oder|bis|to)\s+)$/iu.test(text.slice(prior.end, m.index))
+      prior && /^(?:\s*[,/&]\s*|\s+(?:and|und|or|oder|bis|to)\s+)$/iu.test(text.slice(prior.end, start))
     const book = own
       ? undefined
       : (foreignBefore.exec(left)?.[1] ??
@@ -446,6 +448,17 @@ export function referencesIn(text, numericOutline) {
         !/^\s+(?:of|des)\s+/iu.test(rest)) ||
       (own && (explicitNumber.test(left) || ownBefore.test(left))) ||
       (continued && prior.internalNumber && !book)
+    return { own, continued, book, internalNumber }
+  }
+
+  for (const m of text.matchAll(/(?<![\p{L}\d.])(?:[A-E]|\d+)(?:\.\d+)+(?:\.[a-z])?(?![\p{L}\d]|\.\d)/gu)) {
+    const id = m[0],
+      end = m.index + id.length
+    const left = text.substring(m.index - 140, m.index),
+      right = text.slice(end, end + 120)
+    // Do not silently shorten a nested numeric reference such as 1.3.(b).2.
+    if (/^\d/.test(id) && /^(?:\.?\s*\([a-z0-9]+\)|-\d|\s+[a-z]\))/iu.test(right)) continue
+    const { own, continued, book, internalNumber } = referenceContext(left, right, m.index)
     prior = { end, book, internalNumber }
     const numeric = /^\d/.test(id)
     const contentCheck = !numeric || (/^0\./.test(id) && /(?:Kapitel|Abschnitt|siehe|vgl\.)\s*$/i.test(left))
@@ -744,17 +757,21 @@ export function evaluateClaim(task, answer) {
   const a = graph[first - 1],
     b = graph[second - 1]
   const group = choices(task)[second - 1]
-  const fields = claimFields(task)
-  if (
-    Object.keys(answer).length !== 4 ||
-    !fields.relation.enum.includes(relation) ||
-    !fields.first.enum.includes(first) ||
-    !fields.second.enum.includes(second) ||
-    !(relation === "unknown"
-      ? first === 0 && second === 0
-      : a && (relation === "mention" ? second === 0 : relation === "member" ? group?.group : b && a !== b))
-  )
-    throw Error("Ungültige Diagrammzuordnung")
+  function validateClaim() {
+    const fields = claimFields(task)
+    if (
+      Object.keys(answer).length !== 4 ||
+      !fields.relation.enum.includes(relation) ||
+      !fields.first.enum.includes(first) ||
+      !fields.second.enum.includes(second) ||
+      !(relation === "unknown"
+        ? first === 0 && second === 0
+        : a && (relation === "mention" ? second === 0 : relation === "member" ? group?.group : b && a !== b))
+    )
+      throw Error("Ungültige Diagrammzuordnung")
+  }
+
+  validateClaim()
   function result(status, reason) {
     return { rule: task.rule, status, reason, sources: [source, target] }
   }
@@ -777,7 +794,7 @@ export function evaluateClaim(task, answer) {
     )
   }
   if (a.kind !== "process" || b.kind !== "process") return uncertain()
-  if (relation === "yes" || relation === "no") {
+  function decisionBranch() {
     if (a.type !== "decision" || a.links.length !== 2) return uncertain()
     const yes = a.links.find((e) => /^ja$/iu.test(e.label)),
       no = a.links.find((e) => /^nein$/iu.test(e.label))
@@ -795,6 +812,10 @@ export function evaluateClaim(task, answer) {
         b.text +
         "“.",
     )
+  }
+
+  if (relation === "yes" || relation === "no") {
+    return decisionBranch()
   }
   // A single, acyclic sequence is required. Never infer precedence across alternatives.
   function path(from, to) {

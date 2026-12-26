@@ -5,9 +5,48 @@ const formLabel = (line) =>
     .replace(/ +/g, " ")
     .trim()
 
+// Build the inspection index from the source positions. Expanded documents already have it.
+function imageReferences(document) {
+  if (document.source?.imageReview) return document.source.imageReview
+  const images = []
+  function scan(blocks, section) {
+    for (const b of blocks) {
+      if (b.type === "image") images.push({ section, kind: b.kind })
+      if (b.type === "list") for (const item of b.items) if (item.children) scan(item.children, section)
+      if (b.type === "definition" && b.list) scan([b.list], section)
+    }
+  }
+  function visit(sections) {
+    for (const s of sections) {
+      scan(s.blocks ?? [], s.id)
+      if (s.children) visit(s.children)
+    }
+  }
+  visit(document.sections)
+  return images
+}
+
 // Expand compact text, form fields and tables for inspection.
 export function expandDocument(document) {
+  // Normalize nested source text without expanding the surrounding cell or list item.
+  function list(b) {
+    return {
+      ...b,
+      items: b.items.map((item) => {
+        if (!item.children) return item
+        const { children, ...rest } = item
+        const parts = children.filter((part) => part.type !== "image").map(block)
+        if (parts.length) return { ...rest, children: parts }
+        return rest.marker || rest.footnoteRefs ? rest : rest.text
+      }),
+    }
+  }
   function block(b) {
+    if (b.type === "list") return list(b)
+    if (b.type === "flowchart" && "sourceVerified" in b) {
+      const { sourceVerified, ...chart } = b
+      return { ...chart, reviewStatus: sourceVerified === true ? "sourceVerified" : "pendingReview" }
+    }
     if (["citation", "documentInfo", "note"].includes(b.type)) {
       const text =
         b.type === "note"
@@ -19,10 +58,13 @@ export function expandDocument(document) {
     if (b.type === "formLine")
       return { type: "paragraph", ...(b.role && { role: b.role }), text: formLabel(b) }
     if (b.type === "table") {
-      const { uppercaseMarks = [], ...table } = b
+      // A table's semantic role is not a review exclusion.
+      const { uppercaseMarks = [], role, ...table } = b
+      if (role) table.tableRole = role
       function value(cell, i) {
         if (typeof cell === "boolean") return cell ? (uppercaseMarks.includes(i + 1) ? "X" : "x") : "-"
         if (cell?.type === "formLine") return formLabel(cell) || null
+        if (cell?.blocks) return { ...cell, blocks: cell.blocks.map(block) }
         return cell
       }
       return { ...table, rows: b.rows.map((row) => row.map(value)) }
@@ -68,11 +110,21 @@ export function expandDocument(document) {
     })
   }
   function section(s) {
-    const out = { ...s, blocks: expandBlocks(s.blocks ?? []) }
+    const { contentStatus, ...sectionData } = s
+    const out = {
+      ...sectionData,
+      ...(contentStatus && { reviewStatus: contentStatus }),
+      blocks: expandBlocks((s.blocks ?? []).filter((b) => b.type !== "image")),
+    }
     if (s.children) out.children = s.children.map(section)
     return out
   }
-  return { ...document, sections: document.sections.map(section) }
+  const imageReview = imageReferences(document)
+  return {
+    ...document,
+    ...(imageReview.length && { source: { ...document.source, imageReview } }),
+    sections: document.sections.map(section),
+  }
 }
 
 // Only explicitly bounded checks may narrow the default whole-document search.
@@ -83,12 +135,13 @@ export function hasInaccessibleContent(document, scope) {
     return (
       value.type === "flowchart" ||
       (scope && value.type === "formLine") ||
-      "role" in value ||
+      ("role" in value && value.type !== "table") ||
+      "contentStatus" in value ||
       "reviewStatus" in value ||
       Object.values(value).some(restricted)
     )
   }
-  const images = document.source?.imageReview ?? []
+  const images = imageReferences(document)
   if (!scope) return images.length > 0 || restricted(document.sections)
   const { roots, imageKinds = [] } = scope
   if (!roots?.length) return true
@@ -126,8 +179,13 @@ export function diagramEvidence(document) {
   function collect(sections) {
     for (const section of sections) {
       if (section.role || section.reviewStatus) continue
-      for (const [index, block] of section.blocks.entries()) {
-        if (block.type !== "flowchart" || block.role || block.reviewStatus !== "sourceVerified") continue
+      for (const [index, block] of (section.blocks ?? []).entries()) {
+        if (
+          block.type !== "flowchart" ||
+          block.role ||
+          !(block.sourceVerified === true || block.reviewStatus === "sourceVerified")
+        )
+          continue
         const { note, type, title = section.title, ...chart } = block
         charts.push({ section: section.id, chartId: section.id + ":" + (index + 1), type, title, ...chart })
       }

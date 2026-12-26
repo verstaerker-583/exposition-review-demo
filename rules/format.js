@@ -19,12 +19,12 @@ export const RULES = {
   },
 }
 
-function result(document, rule, key, section, term, reason, sources) {
+function result(document, rule, key, { term = key[0], reason, sources }) {
   const status = reason ? "finding" : "clear"
   return {
     id: [document.id, rule, ...key].join("/"),
     rule,
-    section,
+    section: key[0],
     term,
     verdict: status,
     assessment: { rule, status, reason: reason || "Keine Abweichung festgestellt.", sources },
@@ -82,15 +82,10 @@ function contents(document, sections) {
       const listed = peers.filter((k) => index.has(k))
       if (listed.length < 0.9 * peers.length) continue
       tasks.push(
-        result(
-          document,
-          "F01",
-          [id],
-          id,
-          id,
-          `Für „${id} ${title}“ fehlt der Eintrag. Auf dieser Ebene stehen ${listed.length} von ${peers.length} Abschnitten im Inhaltsverzeichnis.`,
-          [heading, index.get(listed[0])[0].source],
-        ),
+        result(document, "F01", [id], {
+          reason: `Für „${id} ${title}“ fehlt der Eintrag. Auf dieser Ebene stehen ${listed.length} von ${peers.length} Abschnitten im Inhaltsverzeichnis.`,
+          sources: [heading, index.get(listed[0])[0].source],
+        }),
       )
       continue
     }
@@ -102,10 +97,10 @@ function contents(document, sections) {
       else if (!titleMatches(label, s))
         reason = `Im Verzeichnis steht bei ${id} „${label}“, als Überschrift „${title}“.`
       tasks.push(
-        result(document, "F01", entries.length === 1 ? [id] : [id, source.location], id, id, reason, [
-          heading,
-          source,
-        ]),
+        result(document, "F01", entries.length === 1 ? [id] : [id, source.location], {
+          reason,
+          sources: [heading, source],
+        }),
       )
     }
   }
@@ -135,6 +130,19 @@ function lists(document, sections) {
       const patterns = mixed ? new Map() : runs
       if (mixed) runs.clear()
       let prior
+      function styleRun(kind, value, style, j) {
+        let run = patterns.get(kind)
+        if (
+          !run ||
+          (!j && (value <= run.last || (value !== run.last + 1 && !run.styles.has(style)))) ||
+          (value === 1 && prior?.kind !== kind)
+        ) {
+          run = { last: 0, styles: new Map() }
+          patterns.set(kind, run)
+        }
+        return run
+      }
+
       b.items.forEach((item, j) => {
         const marker = b.marker ? b.marker.replace(/^1/u, String((b.start ?? 1) + j)) : item.marker
         const match = /^(\(?)(\d+|[a-zA-Z])([.)\]]{1,2})$/u.exec(marker)
@@ -155,15 +163,8 @@ function lists(document, sections) {
           text: marker + " " + (item.text ?? item),
         }
         const style = prefix + "#" + suffix
-        let run = patterns.get(kind)
-        if (
-          !run ||
-          (!j && (value <= run.last || (value !== run.last + 1 && !run.styles.has(style)))) ||
-          (value === 1 && prior?.kind !== kind)
-        ) {
-          run = { last: 0, styles: new Map() }
-          patterns.set(kind, run)
-        }
+
+        const run = styleRun(kind, value, style, j)
         const dominant = [...run.styles.values()].sort((a, right) => right.count - a.count)
         const evidence = [source]
         let reason
@@ -185,7 +186,11 @@ function lists(document, sections) {
         run.last = value
         prior = { kind, value, source, marker, jump }
         tasks.push(
-          result(document, "F02", [s.id, String(i + 1), String(j + 1)], s.id, marker, reason, evidence),
+          result(document, "F02", [s.id, String(i + 1), String(j + 1)], {
+            term: marker,
+            reason,
+            sources: evidence,
+          }),
         )
       })
     })

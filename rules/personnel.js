@@ -214,7 +214,7 @@ export function personnelTasks({ document, lines }) {
         t.type === "table" && !t.role && !t.reviewStatus ? [{ t, i }] : [],
       )
       let checks = []
-      if (!excluded.test(context) && !/siehe (?:Anlage|Anhang)|in (?:der )?Anlage/i.test(context)) {
+      function checkLists() {
         for (const { t, i } of tables) {
           const rows = local.filter((l) => l.id.startsWith(section.id + ":" + (i + 1) + ":") && l.context)
           if (!excluded.test(t.caption ?? "")) checks.push(check(t, rows, group))
@@ -223,6 +223,10 @@ export function personnelTasks({ document, lines }) {
           const linked = indirect(group, lines, local)
           if (linked) checks.push(linked)
         }
+      }
+
+      if (!excluded.test(context) && !/siehe (?:Anlage|Anhang)|in (?:der )?Anlage/i.test(context)) {
+        checkLists()
       }
       if (!checks.length)
         checks = [

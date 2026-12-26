@@ -47,17 +47,22 @@ function headers(table, width) {
   if (table.columns) return table.columns
   if (!table.headerRows) return []
   const grid = table.headerRows.map(() => [])
+  function place(cell, i, j) {
+    for (let r = i; r < i + (cell?.rowSpan ?? 1); r++) {
+      if (!grid[r]) return false
+      for (let c = j; c < j + (cell?.colSpan ?? 1); c++) {
+        if (c >= width || c in grid[r]) return false
+        grid[r][c] = cell
+      }
+    }
+    return true
+  }
+
   for (const [i, row] of table.headerRows.entries()) {
     let j = 0
     for (const cell of row) {
       while (j in grid[i]) j++
-      for (let r = i; r < i + (cell?.rowSpan ?? 1); r++) {
-        if (!grid[r]) return []
-        for (let c = j; c < j + (cell?.colSpan ?? 1); c++) {
-          if (c >= width || c in grid[r]) return []
-          grid[r][c] = cell
-        }
-      }
+      if (!place(cell, i, j)) return []
     }
     if (grid[i].length !== width || Object.keys(grid[i]).length !== width) return []
   }
@@ -140,8 +145,8 @@ function assess(table, columns, following, incomplete, collect) {
   }
   if (issues.length) return issues
   let active = false
-  for (const [i, row] of table.rows.entries()) {
-    if (table.deletedRows?.includes(i + 1)) continue
+  function checkRow(i, row) {
+    if (table.deletedRows?.includes(i + 1)) return
     const where = "Zeile " + (i + 1)
     const prior = issues.length
     const cells = row.map((cell, j) => {
@@ -152,7 +157,7 @@ function assess(table, columns, following, incomplete, collect) {
         rights.includes(j) ? [i + 1, j + 1] : null,
       )
     })
-    if (issues.length !== prior) continue
+    if (issues.length !== prior) return
     const name = cells[index]
     if (
       row.length !== width ||
@@ -161,7 +166,7 @@ function assess(table, columns, following, incomplete, collect) {
       reference.test(cells.join(" "))
     ) {
       issue("open", where, "Geltungsbereich oder Verweis unklar.")
-      continue
+      return
     }
     const unknown = rights.find((j) => cells[j] && !mark.test(cells[j]) && !negative.test(cells[j]))
     if (unknown !== undefined) {
@@ -173,6 +178,10 @@ function assess(table, columns, following, incomplete, collect) {
     } else if (!category.test(name)) issue("open", where, "Luftfahrzeugkategorie unklar.")
     else if (marked) active = true
     else if (rights.every((j) => !cells[j])) issue("finding", where, "Alle Rechtsspalten sind leer.")
+  }
+
+  for (const [i, row] of table.rows.entries()) {
+    checkRow(i, row)
   }
   // An external document can explain scope but cannot fill a visibly broken row.
   if (!active && !issues.length) {
@@ -212,6 +221,21 @@ export function caeScopeTasks({ document, lines }) {
   const candidates = []
   const supplements = []
   const byId = new Map(lines.map((l) => [l.id, l]))
+  function followingNotes(section, blocks, i) {
+    const following = []
+    let redirect = false
+    for (let j = i + 2; j <= blocks.length; j++) {
+      const line = byId.get(section.id + ":" + j + ":1")
+      if (!line || line.context) break
+      if (!noteMarker.test(line.text)) {
+        redirect = reference.test(line.text)
+        break
+      }
+      following.push(line)
+    }
+    return { following, redirect }
+  }
+
   function visit(sections) {
     for (const section of sections) {
       if (section.reviewStatus || section.role) continue
@@ -230,17 +254,7 @@ export function caeScopeTasks({ document, lines }) {
           !scope.test(lead.title)
         )
           continue
-        const following = []
-        let redirect = false
-        for (let j = i + 2; j <= blocks.length; j++) {
-          const line = byId.get(section.id + ":" + j + ":1")
-          if (!line || line.context) break
-          if (!noteMarker.test(line.text)) {
-            redirect = reference.test(line.text)
-            break
-          }
-          following.push(line)
-        }
+        const { following, redirect } = followingNotes(section, blocks, i)
         const context = [lead.title, lead.text, before[0]?.text, table.caption].join(" ")
         function collect(note, where, [line, column]) {
           if (note.length > 1800) return

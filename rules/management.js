@@ -259,6 +259,40 @@ export function managementTasks({ document, lines, view }) {
       }
     }
     const open = (why) => answer("open", "orgLinks", why)
+    function checkAssignment() {
+      const label = chartLabel(node, role)
+      if (placeholder.test(name)) {
+        if (name || label || lines.some((l) => l !== line && roleOf(l.text) === role && l.text.includes(":")))
+          return open("Weitere Namensangabe zur Funktion möglich.")
+        return answer(
+          "finding",
+          "roleName",
+          "In der Leitungstabelle fehlt der Name zur ausgewiesenen Funktion.",
+        )
+      }
+      if (!person.test(name) || /siehe|anlage|gruppe|team|gemäß/i.test(name))
+        return open("Name nicht eindeutig.")
+      if (label && !(label === name || (label.startsWith(name + " ") && /\(Stv\.\)/i.test(label))))
+        return open("Namensangaben in Benennung und Organigramm nicht eindeutig zuordenbar.")
+      if (!duty) return open("Keine eindeutige Aufgabenbeschreibung zum Funktionstitel.")
+      if (role === "am" && chart.reachable.size === 1)
+        return open("Keine Verbindung zu einer weiteren Funktion belegt.")
+      if (role !== "am" && !chart.reachable.has(node.node)) {
+        if (node.node.groups.some((g) => /unterstell|verantwort|leitung durch|berichtet/i.test(g)))
+          return open("Verbindung über Gruppierung möglich.")
+        return answer(
+          "finding",
+          "orgLinks",
+          "Die Funktion hat im Organigramm keine Verbindung zum verantwortlichen Betriebsleiter.",
+        )
+      }
+      return answer(
+        "clear",
+        "orgLinks",
+        "Funktion, Name, Aufgaben und Einordnung im Organigramm sind zugeordnet.",
+      )
+    }
+
     if (
       ignored.test(line.text) ||
       lines.some((l) => l.section === line.section && !l.context && ignored.test(l.text))
@@ -280,36 +314,6 @@ export function managementTasks({ document, lines, view }) {
       return open("Mehrere Benennungen zur selben Funktion.")
     if (!chart.complete || !node)
       return open("Keine eindeutige Verbindung mit einem geprüften Organigrammknoten.")
-    const label = chartLabel(node, role)
-    if (placeholder.test(name)) {
-      if (name || label || lines.some((l) => l !== line && roleOf(l.text) === role && l.text.includes(":")))
-        return open("Weitere Namensangabe zur Funktion möglich.")
-      return answer(
-        "finding",
-        "roleName",
-        "In der Leitungstabelle fehlt der Name zur ausgewiesenen Funktion.",
-      )
-    }
-    if (!person.test(name) || /siehe|anlage|gruppe|team|gemäß/i.test(name))
-      return open("Name nicht eindeutig.")
-    if (label && !(label === name || (label.startsWith(name + " ") && /\(Stv\.\)/i.test(label))))
-      return open("Namensangaben in Benennung und Organigramm nicht eindeutig zuordenbar.")
-    if (!duty) return open("Keine eindeutige Aufgabenbeschreibung zum Funktionstitel.")
-    if (role === "am" && chart.reachable.size === 1)
-      return open("Keine Verbindung zu einer weiteren Funktion belegt.")
-    if (role !== "am" && !chart.reachable.has(node.node)) {
-      if (node.node.groups.some((g) => /unterstell|verantwort|leitung durch|berichtet/i.test(g)))
-        return open("Verbindung über Gruppierung möglich.")
-      return answer(
-        "finding",
-        "orgLinks",
-        "Die Funktion hat im Organigramm keine Verbindung zum verantwortlichen Betriebsleiter.",
-      )
-    }
-    return answer(
-      "clear",
-      "orgLinks",
-      "Funktion, Name, Aufgaben und Einordnung im Organigramm sind zugeordnet.",
-    )
+    return checkAssignment()
   })
 }

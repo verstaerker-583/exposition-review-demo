@@ -70,6 +70,18 @@ export function fileStamp(time = new Date()) {
 }
 
 // Reset uses epoch milliseconds. Organization capacity limits use durations.
+function unitDelay(headers, waitMs) {
+  for (const unit of ["requests", "tokens"]) {
+    if (headers.get("x-ratelimit-remaining-" + unit) !== "0") continue
+    const reset = headers.get("x-ratelimit-reset-" + unit) ?? ""
+    const duration = reset
+      .matchAll(/([\d.]+)(ms|s|m|h)/g)
+      .reduce((ms, [, n, u]) => ms + Number(n) * { ms: 1, s: 1000, m: 60000, h: 3600000 }[u], 0)
+    if (duration > 0) waitMs = Math.max(waitMs ?? 0, duration)
+  }
+  return waitMs
+}
+
 function limits({ headers, status }, error) {
   const retryAfter = headers.get("retry-after")
   const retry =
@@ -89,20 +101,57 @@ function limits({ headers, status }, error) {
     const delay = Number(headers.get("x-ratelimit-reset")) - now
     if (delay > 0) waitMs = Math.max(waitMs ?? 0, delay)
   }
-  for (const unit of ["requests", "tokens"]) {
-    if (headers.get("x-ratelimit-remaining-" + unit) !== "0") continue
-    const reset = headers.get("x-ratelimit-reset-" + unit) ?? ""
-    const duration = reset
-      .matchAll(/([\d.]+)(ms|s|m|h)/g)
-      .reduce((ms, [, n, u]) => ms + Number(n) * { ms: 1, s: 1000, m: 60000, h: 3600000 }[u], 0)
-    if (duration > 0) waitMs = Math.max(waitMs ?? 0, duration)
-  }
+  waitMs = unitDelay(headers, waitMs)
   return { ...(retry && { retry }), ...(waitMs !== undefined && { waitMs }) }
 }
 
 export async function digest(text) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
   return new Uint8Array(hash).toHex()
+}
+
+function responseError(data) {
+  return data?.error ?? data?.choices?.[0]?.error
+}
+function completionResult(response, entry) {
+  const { requestKey, request, requestedAt, version } = entry
+  const error = responseError(entry.response)
+  const type = error?.metadata?.error_type
+  const errorType = typeof type === "string" && /^[a-z0-9_]{1,80}$/.test(type) ? type : undefined
+  if (errorType) entry.errorType = errorType
+  const control = limits(response, error)
+  if (!response.ok)
+    return {
+      requestKey,
+      taskId: entry.taskId,
+      model: request.model,
+      error: response.status,
+      errorType,
+      requestedAt,
+      version,
+      ...control,
+    }
+  const { id, usage, model, provider, choices } = entry.response
+  if (!model && entry.response.error) {
+    const code = entry.response.error.code
+    throw Error(["OpenRouter-Fehler", Number.isInteger(code) && code, errorType].filter(Boolean).join(" "))
+  }
+  if (model !== request.model) throw Error("Unerwartetes Antwortmodell")
+  const choice = choices?.[0]
+  return {
+    ...control,
+    requestKey,
+    taskId: entry.taskId,
+    id,
+    usage,
+    model,
+    provider,
+    errorType,
+    finish: error ? "error" : choice?.finish_reason,
+    content: choice?.message?.content,
+    requestedAt,
+    version,
+  }
 }
 
 export async function complete(body, key, signal, log, version) {
@@ -136,43 +185,7 @@ export async function complete(body, key, signal, log, version) {
     } catch (e) {
       if (response.ok) throw e
     }
-    const error = entry.response?.error ?? entry.response?.choices?.[0]?.error
-    const type = error?.metadata?.error_type
-    const errorType = typeof type === "string" && /^[a-z0-9_]{1,80}$/.test(type) ? type : undefined
-    if (errorType) entry.errorType = errorType
-    const control = limits(response, error)
-    if (!response.ok)
-      return {
-        requestKey,
-        taskId: entry.taskId,
-        model: request.model,
-        error: response.status,
-        errorType,
-        requestedAt,
-        version,
-        ...control,
-      }
-    const { id, usage, model, provider, choices } = entry.response
-    if (!model && entry.response.error) {
-      const code = entry.response.error.code
-      throw Error(["OpenRouter-Fehler", Number.isInteger(code) && code, errorType].filter(Boolean).join(" "))
-    }
-    if (model !== request.model) throw Error("Unerwartetes Antwortmodell")
-    const choice = choices?.[0]
-    return {
-      ...control,
-      requestKey,
-      taskId: entry.taskId,
-      id,
-      usage,
-      model,
-      provider,
-      errorType,
-      finish: error ? "error" : choice?.finish_reason,
-      content: choice?.message?.content,
-      requestedAt,
-      version,
-    }
+    return completionResult(response, entry)
   } catch (error) {
     entry.error = error.name
     throw error
