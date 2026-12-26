@@ -290,12 +290,21 @@ export function caeView(source) {
   return prepareDocument(source).view
 }
 
-export function generateTasks({ document, aspect, ...options }) {
-  return planFor(
-    prepareDocument(document),
-    DIMENSIONS.find((d) => d.id === aspect),
-    options,
-  )
+export function prepareReview(document) {
+  const input = prepareDocument(document)
+  return {
+    view: input.view,
+    plan: ({ aspect, ...options }) =>
+      planFor(
+        input,
+        DIMENSIONS.find((d) => d.id === aspect),
+        options,
+      ),
+  }
+}
+
+export function generateTasks({ document, ...options }) {
+  return prepareReview(document).plan(options)
 }
 
 function planFor(input, scope, { regulations, terminology }) {
