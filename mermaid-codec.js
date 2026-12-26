@@ -119,7 +119,76 @@ function writeNodes(lines, nodes, laneIds, ref, legend) {
   check(!used.size)
 }
 
+// Mermaid rotates titles without fitting them to the lane height.
+// Record only the spaces replaced for layout, preserving original line breaks.
+function wrapLane(text, extra) {
+  let start = 0
+  return text.replace(/\n| (?=\S)/gu, (separator, index) => {
+    if (separator === " ") {
+      const next = text.slice(index + 1).match(/^\S+/u)[0]
+      if (index + 1 + next.length - start <= 18) return separator
+      ;(extra.wrap ??= []).push(index)
+    }
+    start = index + 1
+    return "\n"
+  })
+}
+
+// Reference each nested group once. Listing its nodes again would move them out of the group.
+function writeGroups(lines, { nodes, groups = [], lanes = [], edges }, ref) {
+  function group(name, label, members, nested = false) {
+    check(members.length && new Set(members).size === members.length)
+    // A long title can widen the cluster into neighboring nodes. Keep soft breaks
+    // distinct from explicit line breaks (<br/>) for the roundtrip.
+    const title = escapeLabel(label)
+    const wrapped = label.length > 40 ? title.replace(" (", "<br>(") : title
+    lines.push("subgraph " + name + '["' + wrapped + '"]')
+    if (nested) lines.push("direction TB")
+    lines.push(...members, "end")
+  }
+  const laneByNode = new Map(nodes.map((n) => [n.id, n.lane]))
+  const groupByNode = new Map()
+  for (const [i, g] of groups.entries()) {
+    const name = (g.parent ? "parent" : "group") + i
+    const members = g.parent ? [g.parent, ...g.members] : g.members
+    group(name, g.label ?? " ", members.map(ref))
+    const lane = laneByNode.get(members[0])
+    for (const id of members) {
+      check(laneByNode.get(id) === lane)
+      if (lane) {
+        check(!groupByNode.has(id))
+        groupByNode.set(id, name)
+      }
+    }
+  }
+  // An unassigned open end would create an empty lane in Mermaid.
+  const anchors = nodes.filter((n) => !n.lane && n.connectorSymbol === "none")
+  for (const { id, text, ...extra } of lanes) {
+    check(/^lane[1-9][0-9]*$/.test(id) && text)
+    const members = nodes.filter((n) => n.lane === id)
+    for (const anchor of anchors) {
+      const links = edges.filter((e) => e.from === anchor.id || e.to === anchor.id)
+      if (links.length !== 1) continue
+      const { from, to } = links[0]
+      if (laneByNode.get(from === anchor.id ? to : from) === id) {
+        members.push(anchor)
+        ;(extra.anchors ??= []).push(anchor.id)
+      }
+    }
+    const title = wrapLane(text, extra)
+    if (Object.keys(extra).length) lines.push(comment("lane", extra))
+    const names = new Set(members.map((n) => groupByNode.get(n.id) ?? ref(n.id)))
+    group(
+      id,
+      join(title, refs(extra)),
+      [...names],
+      members.some((n) => groupByNode.has(n.id)),
+    )
+  }
+}
+
 export function mermaidSource(chart) {
+  check(!("lane" in chart))
   const { type: chartType, nodes, edges, groups, lanes = [], directed, ...meta } = chart
   const ids = new Set(nodes.map((n) => n.id))
   check(chartType === "flowchart" && ids.size && ids.size === nodes.length)
@@ -129,30 +198,11 @@ export function mermaidSource(chart) {
   }
   if (meta.start) ref(meta.start)
   if (!edges.length && directed === false) meta.directed = false
-  const lines = ["flowchart TB", comment("chart-v1", meta)]
+  const lines = [lanes.length ? "swimlane-beta LR" : "flowchart TB", comment("chart-v1", meta)]
   const laneIds = lanes.map((lane) => lane.id)
   check(new Set(laneIds).size === laneIds.length)
   writeNodes(lines, nodes, laneIds, ref, meta.legend)
-  function group(name, label, members) {
-    check(members.length && new Set(members).size === members.length)
-    lines.push("subgraph " + name + '["' + escapeLabel(label) + '"]', ...members.map(ref), "end")
-  }
-  for (const [i, g] of (groups ?? []).entries()) {
-    group(
-      (g.parent ? "parent" : "group") + i,
-      g.label ?? " ",
-      g.parent ? [g.parent, ...g.members] : g.members,
-    )
-  }
-  for (const { id, text, ...extra } of lanes) {
-    check(/^lane[1-9][0-9]*$/.test(id) && text)
-    if (Object.keys(extra).length) lines.push(comment("lane", extra))
-    group(
-      id,
-      join(text, refs(extra)),
-      nodes.filter((n) => n.lane === id).map((n) => n.id),
-    )
-  }
+  writeGroups(lines, chart, ref)
   const shared = captions(chart)
   for (const e of edges) {
     const arrow =
@@ -163,6 +213,12 @@ export function mermaidSource(chart) {
   return lines.join("\n")
 }
 
+function readLane(chart, id, label, members, { anchors = [], wrap = [], ...meta } = {}) {
+  const text = strip(label, refs(meta)).replace(/\n/gu, (c, i) => (wrap.includes(i) ? " " : c))
+  ;(chart.lanes ??= []).push({ id, text, ...meta })
+  for (const node of members) if (!anchors.includes(node.id)) node.lane = id
+}
+
 // Parse the canonical profile, never arbitrary Mermaid directives or generated SVG.
 export function parseMermaid(source) {
   const lines = source.split("\n")
@@ -171,7 +227,7 @@ export function parseMermaid(source) {
     const prefix = "%% " + tag + " "
     if (lines[i]?.startsWith(prefix)) return JSON.parse(lines[i++].slice(prefix.length))
   }
-  check(lines[i++] === "flowchart TB")
+  check(["flowchart TB", "swimlane-beta LR"].includes(lines[i++]))
   const nodes = [],
     edges = [],
     byId = new Map()
@@ -198,26 +254,30 @@ export function parseMermaid(source) {
     i = readStyle(lines, i, name, node)
   }
   if (chart.legend) i += chart.legend.length // Re-encoding verifies each class definition.
+  const groupMembers = new Map()
   while (i < lines.length) {
     const data = read("lane")
     const match = /^subgraph (lane|group|parent)(\d+)\["([^"]*)"\]$/.exec(lines[i])
     if (!match) break
     const [, kind, number, title] = match
-    const label = unescapeLabel(title)
+    const label = unescapeLabel(title.replace("<br>", " "))
     i++
     const members = []
+    if (lines[i] === "direction TB") i++
     while (lines[i] !== "end") {
-      const node = byId.get(lines[i++])
-      check(node)
-      members.push(node)
+      const name = lines[i++]
+      if (kind === "lane" && groupMembers.has(name)) members.push(...groupMembers.get(name))
+      else {
+        const node = byId.get(name)
+        check(node)
+        members.push(node)
+      }
     }
     i++
     if (kind === "lane") {
-      const text = strip(label, refs(data ?? {}))
-      const id = "lane" + number
-      ;(chart.lanes ??= []).push({ id, text, ...data })
-      for (const node of members) node.lane = id
+      readLane(chart, "lane" + number, label, members, data)
     } else {
+      groupMembers.set(kind + number, [...members])
       const group = {}
       if (kind === "parent") group.parent = members.shift().id
       else group.label = label

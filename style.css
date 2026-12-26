@@ -662,6 +662,12 @@ main a[href] {
   fill: var(--surface);
   stroke: var(--control);
 }
+#view .manual figure svg .root > .cluster-label text {
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
 #view .manual figure svg .flowchart-link {
   stroke: var(--muted);
 }

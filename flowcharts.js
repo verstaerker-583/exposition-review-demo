@@ -17,7 +17,7 @@ function mermaid() {
       securityLevel: "strict",
       suppressErrorRendering: true,
       flowchart: {
-        subGraphTitleMargin: { top: 6, bottom: 14 },
+        subGraphTitleMargin: { top: 6, bottom: 26 },
         curve: "monotoneY",
         nodeSpacing: 44,
         rankSpacing: 30,
@@ -74,14 +74,18 @@ function linkNotes(image, chart, noteId) {
 async function draw(figure, chart, noteId, placeholder) {
   const api = await mermaid()
   if (!figure.isConnected) return
-  // Dagre sizes neighboring clusters by their nodes, even when lane titles are wider.
-  const layout = chart.lanes?.some((lane) => lane.text.length > 40)
-    ? "---\nconfig:\n  flowchart:\n    nodeSpacing: 150\n    rankSpacing: 68\n    subGraphTitleMargin: {top: 6, bottom: 34}\n---\n"
-    : ""
-  const { svg } = await api.render("chart" + ++serial, layout + mermaidSource(chart))
+  const chartId = "chart" + ++serial
+  const { svg } = await api.render(chartId, mermaidSource(chart))
   if (!figure.isConnected) return
   const image = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement
   if (image.localName !== "svg" || image.querySelector("script,foreignObject,a")) throw Error("SVG")
+  // Paint group titles above crossing edges in ordinary flowcharts.
+  if (!chart.lanes?.length)
+    for (const title of image.querySelectorAll(".clusters > .cluster > .cluster-label"))
+      title.closest(".root").append(title)
+  // Native lane IDs are local to the diagram, but the SVG is inline.
+  for (const lane of image.querySelectorAll(".cluster:has(.swimlane-title)"))
+    lane.id = chartId + "-" + lane.id
   // Keep the routed lines but remove the layout anchors at open ends.
   for (const anchor of image.querySelectorAll(".node.openEnd")) {
     // Mermaid stops at the circle perimeter. Start outgoing lines at its center.
@@ -118,7 +122,6 @@ export function diagram(chart, node, noteId) {
   }
   const figure = node("figure")
   if (chart.title) figure.append(node("figcaption", chart.title, ...linksFor(chart)))
-  if (chart.lane) figure.append(node("p", chart.lane))
   const placeholder = node("p")
   figure.append(placeholder)
   for (const item of chart.legend ?? []) {
