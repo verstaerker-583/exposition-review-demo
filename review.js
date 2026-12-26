@@ -78,6 +78,7 @@ import { SIGNATURES, statements } from "./rules/signatures.js"
 import { COMMITMENT } from "./rules/commitment.js"
 import { PERMIT_REGISTER, permitRegister } from "./rules/permit-register.js"
 import { PERMITS, permits, permitTerms } from "./rules/permits.js"
+import { FINDING_LEVEL, findingLevel } from "./rules/finding-level.js"
 import { CAE_CONDITIONS, caeConditions } from "./rules/cae-conditions.js"
 import { CAE_PROCEDURES, caeProcedures } from "./rules/cae-procedures.js"
 import { RULES as REPORTING, reportingTasks, reportingResult } from "./rules/reporting.js"
@@ -101,9 +102,10 @@ function caeBasis(...terms) {
 }
 const modules = {
   conditions: {
-    rules: { ...ARC, K05: STATEMENTS.K05, ...CAE_CONDITIONS, K40: PERMITS.K40 },
+    rules: { ...ARC, K05: STATEMENTS.K05, ...CAE_CONDITIONS, K40: PERMITS.K40, ...FINDING_LEVEL },
     tasks: (input, plan, terminology, regulations) => [
       ...arcTasks(input, regulations),
+      ...findingLevel(input, regulations ?? caeBasis("findingLevel")),
       ...permits(input, regulations ?? caeBasis(...permitTerms.K40, "permitProcedure"), "K40"),
       ...caeConditions(input, regulations ?? caeBasis("arcForm", "managerAuthority")),
     ],
