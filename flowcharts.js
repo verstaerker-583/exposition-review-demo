@@ -1,3 +1,5 @@
+import { mermaidSource, raised } from "./mermaid-codec.js"
+
 let library
 function mermaid() {
   return (library ??= new Promise((resolve, reject) => {
@@ -31,78 +33,6 @@ function mermaid() {
     })
     return api
   }))
-}
-
-const shapes = {
-  start: "stadium",
-  terminal: "stadium",
-  documents: "doc",
-  subroutine: "subproc",
-  decision: "diam",
-  junction: "f-circ",
-  process: "rect",
-  connector: "f-circ",
-}
-// Escape list markers through Mermaid's quoted strings and Markdown parser.
-const escapeLabel = (text) =>
-  text
-    .replace(/^- /gmu, "\\\\\\\\- ")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll('"', "&quot;")
-    .replace(/\r?\n/gu, "<br/>")
-const nodeLabel = (n) => n.text ?? n.labels?.join("\n") ?? ""
-
-const raised = (marker) => marker.replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d])
-function withRefs(text, item) {
-  return [text, ...(item.footnoteRefs ?? []).map(raised)].filter(Boolean).join(" ")
-}
-function mermaidSource(chart) {
-  const ids = new Map(chart.nodes.map((n, i) => [n.id, "n" + i]))
-  const lines = ["flowchart TB"]
-  for (const n of chart.nodes) {
-    const id = ids.get(n.id)
-    lines.push(
-      `${id}@{ shape: ${shapes[n.type]}, label: "${escapeLabel(withRefs(nodeLabel(n), n))}" }`,
-      "class " + id + " " + (n.connectorSymbol === "none" ? "openEnd" : n.type),
-    )
-  }
-  const groups = [
-    ...(chart.groups ?? []),
-    ...(chart.lanes ?? []).map((lane) => ({
-      label: withRefs(lane.text ?? lane, lane),
-      members: chart.nodes.filter((n) => n.lane === (lane.text ?? lane)).map((n) => n.id),
-    })),
-  ]
-  for (const [i, g] of groups.entries()) {
-    const members = g.parent ? [g.parent, ...g.members] : g.members
-    lines.push(
-      `subgraph group${i}["${escapeLabel(g.label ?? " ")}"]`,
-      ...members.map((id) => ids.get(id)),
-      "end",
-    )
-  }
-  // Place the common caption once, on the middle incoming line.
-  const captions = new Map()
-  for (const node of chart.nodes) {
-    if (!node.incomingLabel) continue
-    const incoming = chart.edges.filter((edge) => edge.to === node.id)
-    captions.set(incoming[Math.floor(incoming.length / 2)], node.incomingLabel)
-  }
-  for (const e of chart.edges) {
-    const arrow =
-      e.lineStyle === "dashed"
-        ? chart.directed === false
-          ? "-.-"
-          : "-.->"
-        : chart.directed === false
-          ? "---"
-          : "-->"
-    const text = [e.label, captions.get(e)].filter(Boolean).join("\n")
-    const label = text ? '|"' + escapeLabel(text) + '"|' : ""
-    lines.push(ids.get(e.from) + " " + arrow + label + " " + ids.get(e.to))
-  }
-  return lines.join("\n")
 }
 
 let serial = 0

@@ -1,0 +1,265 @@
+const shapes = new Map(
+  Object.entries({
+    start: "rounded",
+    terminal: "terminal",
+    documents: "document",
+    subroutine: "subroutine",
+    decision: "decision",
+    junction: "small-circle",
+    process: "process",
+    connector: "filled-circle",
+  }),
+)
+const types = new Map([...shapes].map(([type, shape]) => [shape, type]))
+
+function check(ok) {
+  if (!ok) throw new Error("Ungültiges Mermaid-Flussdiagramm")
+}
+
+// Keep ordinary IDs readable and reserve Z for escaped code points.
+const key = (id) => "n" + id.replace(/[^a-zA-Y0-9]/gu, (c) => "Z" + c.codePointAt(0).toString(16) + "Z")
+const decode = (id) =>
+  id.slice(1).replace(/Z([0-9a-f]+)Z/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+const escapes = new Map(
+  Object.entries({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "\\": "&bsol;",
+    "\r": "&crarr;",
+    "\n": "<br/>",
+    "|": "&vert;",
+    "%": "&percnt;",
+  }),
+)
+function escapeLabel(text) {
+  return text.replace(/[&<>"\\\r\n|%]/gu, (c) => escapes.get(c)).replace(/(^|<br\/>)- /gu, "$1\\\\\\\\- ")
+}
+function unescapeLabel(text) {
+  text = text.replaceAll("\\\\\\\\- ", "- ")
+  for (const [char, entity] of [...escapes].reverse()) text = text.replaceAll(entity, char)
+  return text
+}
+
+export const raised = (marker) => marker.replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d])
+const refs = (item) => (item.footnoteRefs ?? []).map(raised).join(" ")
+const join = (label, suffix, separator = " ") => [label, suffix].filter(Boolean).join(separator)
+function strip(label, suffix, separator = " ") {
+  if (!suffix) return label
+  if (label === suffix) return ""
+  check(label.endsWith(separator + suffix))
+  return label.slice(0, -suffix.length - separator.length)
+}
+
+// Only the middle incoming edge carries the shared caption in the drawing.
+function captions({ nodes, edges }) {
+  const result = new Map()
+  for (const node of nodes) {
+    if (!node.incomingLabel) continue
+    const incoming = edges.filter((edge) => edge.to === node.id)
+    check(incoming.length)
+    result.set(incoming[Math.floor(incoming.length / 2)], node.incomingLabel)
+  }
+  return result
+}
+
+function comment(tag, data) {
+  return (
+    "%% " +
+    tag +
+    " " +
+    JSON.stringify(data, (_, value) =>
+      value && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(
+            Object.keys(value)
+              .sort()
+              .map((k) => [k, value[k]]),
+          )
+        : value,
+    )
+      .replaceAll("%", "\\u0025")
+      .replaceAll("<", "\\u003c")
+  )
+}
+
+function writeNodes(lines, nodes, roles, ref) {
+  for (const { id, type, text, labels, lane, borderStyle, ...extra } of nodes) {
+    check(shapes.has(type) && (!lane || roles.includes(lane)))
+    const name = ref(id)
+    if (labels) extra.lengths = labels.map((label) => label.length)
+    if (Object.keys(extra).length) lines.push(comment("node", extra))
+    const label = join(text ?? labels?.join("\n"), refs(extra))
+    lines.push(
+      name + "@{ shape: " + shapes.get(type) + ', label: "' + escapeLabel(label) + '" }',
+      "class " + name + " " + (extra.connectorSymbol === "none" ? "openEnd" : type),
+    )
+    if (borderStyle === "dashed") lines.push("style " + name + " stroke-dasharray:5 5")
+  }
+}
+
+export function mermaidSource(chart) {
+  const { type: chartType, nodes, edges, groups, lanes, directed, ...meta } = chart
+  const ids = new Set(nodes.map((n) => n.id))
+  check(chartType === "flowchart" && ids.size && ids.size === nodes.length)
+  function ref(id) {
+    check(id && ids.has(id))
+    return key(id)
+  }
+  if (meta.start) ref(meta.start)
+  if (!edges.length && directed === false) meta.directed = false
+  const lines = ["flowchart TB", comment("chart-v1", meta)]
+  const roles = (lanes ?? []).map((lane) => lane.text ?? lane)
+  check(new Set(roles).size === roles.length)
+  writeNodes(lines, nodes, roles, ref)
+  function group(name, label, members) {
+    check(members.length && new Set(members).size === members.length)
+    lines.push("subgraph " + name + '["' + escapeLabel(label) + '"]', ...members.map(ref), "end")
+  }
+  for (const [i, g] of (groups ?? []).entries()) {
+    group(
+      (g.parent ? "parent" : "group") + i,
+      g.label ?? " ",
+      g.parent ? [g.parent, ...g.members] : g.members,
+    )
+  }
+  for (const [i, lane] of (lanes ?? []).entries()) {
+    if (typeof lane === "object") {
+      const { text, ...extra } = lane
+      lines.push(comment("lane", extra))
+    }
+    group(
+      "lane" + i,
+      join(roles[i], refs(lane)),
+      nodes.filter((n) => n.lane === roles[i]).map((n) => n.id),
+    )
+  }
+  const shared = captions(chart)
+  for (const e of edges) {
+    const arrow =
+      e.lineStyle === "dashed" ? (directed === false ? "-.-" : "-.->") : directed === false ? "---" : "-->"
+    const label = join(e.label, shared.get(e), "\n")
+    lines.push(ref(e.from) + " " + arrow + (label ? '|"' + escapeLabel(label) + '"|' : "") + " " + ref(e.to))
+  }
+  return lines.join("\n")
+}
+
+// Parse the canonical profile, never arbitrary Mermaid directives or generated SVG.
+export function parseMermaid(source) {
+  const lines = source.split("\n")
+  let i = 0
+  function read(tag) {
+    const prefix = "%% " + tag + " "
+    if (lines[i]?.startsWith(prefix)) return JSON.parse(lines[i++].slice(prefix.length))
+  }
+  check(lines[i++] === "flowchart TB")
+  const nodes = [],
+    edges = [],
+    byId = new Map()
+  const chart = { ...read("chart-v1"), type: "flowchart", nodes, edges }
+  while (i < lines.length) {
+    const extra = read("node") ?? {}
+    const match = /^(n\w+)@\{ shape: ([\w-]+), label: "([^"]*)" \}$/.exec(lines[i])
+    if (!match) break
+    const [, name, shape, label] = match
+    const { lengths, ...data } = extra
+    const node = { id: decode(name), type: types.get(shape), ...data }
+    const text = strip(unescapeLabel(label), refs(node))
+    if (lengths) {
+      let offset = 0
+      node.labels = lengths.map((length) => {
+        const start = offset
+        offset += length + 1
+        return text.slice(start, start + length)
+      })
+    } else if (text) node.text = text
+    nodes.push(node)
+    byId.set(name, node)
+    i += 2 // The class and style are checked by canonical re-encoding below.
+    if (lines[i]?.startsWith("style ")) {
+      node.borderStyle = "dashed"
+      i++
+    }
+  }
+  while (i < lines.length) {
+    const data = read("lane")
+    const match = /^subgraph (lane|group|parent)\d+\["([^"]*)"\]$/.exec(lines[i])
+    if (!match) break
+    const [, kind, title] = match
+    const label = unescapeLabel(title)
+    i++
+    const members = []
+    while (lines[i] !== "end") {
+      const node = byId.get(lines[i++])
+      check(node)
+      members.push(node)
+    }
+    i++
+    if (kind === "lane") {
+      const text = strip(label, refs(data ?? {}))
+      ;(chart.lanes ??= []).push(data ? { text, ...data } : text)
+      for (const node of members) node.lane = text
+    } else {
+      const group = {}
+      if (kind === "parent") group.parent = members.shift().id
+      else group.label = label
+      group.members = members.map((n) => n.id)
+      ;(chart.groups ??= []).push(group)
+    }
+  }
+  readEdges(lines, i, chart)
+  check(mermaidSource(chart) === source)
+  return chart
+}
+
+function readEdges(lines, i, chart) {
+  const { edges } = chart
+  while (i < lines.length) {
+    const match = /^(n\w+) (-\.->?|--[->])(?:\|"([^"]*)"\|)? (n\w+)$/.exec(lines[i++])
+    check(match)
+    const [, from, arrow, label, to] = match
+    const edge = { from: decode(from), to: decode(to) }
+    if (arrow.endsWith("-")) chart.directed = false
+    if (arrow.includes(".")) edge.lineStyle = "dashed"
+    if (label) edge.label = unescapeLabel(label)
+    edges.push(edge)
+  }
+  for (const [edge, caption] of captions(chart)) {
+    const label = strip(edge.label, caption, "\n")
+    if (label) edge.label = label
+    else delete edge.label
+  }
+}
+
+// A continuation between drawings is not an edge within either drawing.
+export function mermaidSet(charts, connections) {
+  const sources = new Map()
+  for (const [id, chart] of charts) sources.set(id, mermaidSource(chart))
+  for (const [index, link] of connections.entries()) {
+    const { fromChart, fromNode, toChart, toNode, type } = link
+    check(["next", "sameStep", "return"].includes(type))
+    check(charts.get(fromChart)?.nodes.some((n) => n.id === fromNode))
+    check(charts.get(toChart)?.nodes.some((n) => n.id === toNode))
+    sources.set(
+      fromChart,
+      sources.get(fromChart) + "\n" + comment("link", [index, type, fromNode, toChart, toNode]),
+    )
+  }
+  return sources
+}
+
+export function parseMermaidSet(sources) {
+  const charts = new Map(),
+    connections = []
+  for (const [fromChart, source] of sources) {
+    const [body, ...links] = source.split("\n%% link ")
+    charts.set(fromChart, parseMermaid(body))
+    for (const link of links) {
+      const [index, type, fromNode, toChart, toNode] = JSON.parse(link)
+      check(Number.isSafeInteger(index) && index >= 0 && !Object.hasOwn(connections, index))
+      connections[index] = { fromChart, fromNode, toChart, toNode, type }
+    }
+  }
+  for (const [id, source] of mermaidSet(charts, connections)) check(sources.get(id) === source)
+  return { charts, connections }
+}
