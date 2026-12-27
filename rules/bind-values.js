@@ -1,6 +1,7 @@
 import { provisionsFor, resolveMapping } from "./shared.js"
 import {
   arcValues,
+  aircraftScopeValue,
   validityYears,
   mappedValue,
   retentionValue,
@@ -76,6 +77,7 @@ export function bindValues(basis, law = basis, resolve) {
   let arc
   for (const [id, row] of Object.entries(basis.requirements)) {
     function value(key) {
+      if (id === "caoScope" || id === "aircraftRegime") return aircraftScopeValue(basis, id, key)
       const certificate = certificateValue(basis, id, key)
       if (certificate !== undefined) return certificate
       if (key === "carrierLaw" || key === "maintenanceLaw") return reference(basis, law, id, key)
@@ -126,8 +128,8 @@ function reference(basis, law, id, key) {
   if (key === "maintenanceLaw") return root.id.slice(3)
   const [document, section, path] = partT
     ? [root.id, "Artikel 1", ["b)"]]
-    : id === "managementProcedure"
-      ? ["Part-CAMO", "CAMO.A.315", ["b)", "4."]]
+    : id === "managementProcedure" || id === "ampCopy"
+      ? ["Part-CAMO", "CAMO.A.315", ["b)", id === "ampCopy" ? "2." : "4."]]
       : ["Part-CAMO", "CAMO.A.305", ["b)"]]
   const target = resolveMapping(partT ? law : basis, { document, section, path })?.target
   const text = target?.content?.[0] ?? target

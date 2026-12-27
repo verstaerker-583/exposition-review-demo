@@ -1,5 +1,5 @@
 import { count, durations } from "./normalize.js"
-import { provisionsFor, resolveMapping } from "./shared.js"
+import { mappingClause, provisionsFor, resolveMapping } from "./shared.js"
 
 // Keep separate paragraphs for provisions that specify several different obligations.
 function paragraphs(node) {
@@ -11,11 +11,13 @@ function paragraphs(node) {
 export function normTexts(basis, id, use = "statement") {
   const anchors = provisionsFor(basis, id, use)
   if (!anchors.length) throw Error("Normbezug fehlt: " + id)
-  return anchors.map((m) => {
-    const target = resolveMapping(basis, m)?.target
-    if (!target) throw Error("Normbezug fehlt: " + id)
-    return paragraphs(target)
-  })
+  return anchors.map((anchor) => normLines(basis, anchor))
+}
+
+function normLines(basis, anchor) {
+  const target = resolveMapping(basis, anchor)?.target
+  if (!target) throw Error("Normbezug fehlt: " + anchor.section)
+  return paragraphs(target)
 }
 
 // A projection is private to this loaded basis. Never rewrite a source or a quotation.
@@ -41,14 +43,10 @@ function single(id, values) {
   return values[0]
 }
 
-export function normValue(basis, id, pattern, use = "statement", { document, point, convert } = {}) {
-  const anchors = provisionsFor(basis, id, use)
-  const texts = normTexts(basis, id, use)
-    .map((lines, i) => ({ lines, anchor: anchors[i] }))
-    .filter(
-      ({ anchor }) =>
-        (!document || anchor.document === document) && (!point || anchor.path?.at(-1) === point),
-    )
+export function normValue(basis, id, pattern, use = "statement", { document, point, child, convert } = {}) {
+  const anchors = provisionsFor(basis, id, use).filter(
+    (anchor) => (!document || anchor.document === document) && (!point || anchor.path?.at(-1) === point),
+  )
   const parallel = [
     "arcExtensionLimit",
     "arcInitialValidity",
@@ -58,11 +56,12 @@ export function normValue(basis, id, pattern, use = "statement", { document, poi
     "reviewIncomplete",
     "occurrenceFollowUp",
   ]
-  if (texts.length > 1 && !parallel.includes(id)) throw Error("Normbezug nicht eindeutig: " + id)
+  if (anchors.length > 1 && !parallel.includes(id)) throw Error("Normbezug nicht eindeutig: " + id)
   return single(
     id,
-    texts.map(({ lines, anchor }) => {
-      const matches = normMatch(basis, anchor, lines.join(" "), pattern)
+    anchors.map((mapping) => {
+      const anchor = child ? { ...mapping, path: [...mapping.path, child] } : mapping
+      const matches = normMatch(basis, anchor, normLines(basis, anchor).join(" "), pattern)
       if (matches.length !== 1) throw Error("Sollwert nicht eindeutig: " + id)
       return convert ? convert(matches[0][1]) : matches[0][1]
     }),
@@ -143,7 +142,34 @@ export function arcValues(basis) {
   return values
 }
 
+// Keep the classification criteria together, including exceptions and alternative thresholds.
+export function aircraftScopeValue(basis, id, key) {
+  if (key === "carrierLaw")
+    return normValue(
+      basis,
+      id,
+      /Verordnung \(EG\) Nr\. (\d+\/\d+) zugelassenen Luftfahrtunternehmens/gu,
+      "statement",
+      { document: "Part-CAO" },
+    )
+  if (key === "turbopropMass")
+    return normValue(
+      basis,
+      id,
+      /Startmasse von (\d[\d ]*) kg oder darunter, die mit mehreren Turboprop-Triebwerken/gu,
+      "statement",
+      { point: "(7)" },
+    )
+  const ref = { complexAircraft: "Artikel 2(u)", mlScope: "Artikel 3(2)" }[key]
+  const anchors = provisionsFor(basis, id, "statement").filter((m) => mappingClause(m) === ref)
+  if (anchors.length !== 1) throw Error("Normbezug nicht eindeutig: " + id + "/" + key)
+  return normLines(basis, anchors[0]).join(" ")
+}
+
 const patterns = {
+  legacyDate: /Verordnung zur Prüfung von Luftfahrtgerät vom (\d+\. \p{L}+ \d{4})/gu,
+  legacyEdition: /in der am (\d+\. \p{L}+ \d{4}) geltenden Fassung/gu,
+  recognitionEffects: /zuständigen Stelle als (eine [^.]+?) anerkannt werden/gu,
   approvalLaw: /Verordnung \(EU\) (\d+\/\d+)/gu,
   repairLaw: /geringfügigen Änderungen und Reparaturen im Sinne der Verordnung \(EU\) Nr\. (\d+\/\d+)/gu,
   preliminaryDays: /binnen (\p{L}+|\d+) Tagen ab dem Tag der Mitteilung/gu,
@@ -174,6 +200,35 @@ const patterns = {
 }
 
 export function mappedValue(basis, id, key) {
+  if (key === "applicableLaws") {
+    const [anchor] = provisionsFor(basis, id, "statement")
+    const [, ...acts] = normTexts(basis, id)[0]
+    const numbers = acts.map((text) => {
+      const refs = normMatch(basis, anchor, text, /^die Verordnung \(EU\) (?:Nr\. )?(\d+\/\d+)/giu)
+      return single(
+        id,
+        refs.map((m) => m[1]),
+      )
+    })
+    if (!numbers.length) throw Error("Normbezug fehlt: " + id)
+    return new Intl.ListFormat("de").format(numbers)
+  }
+  if (key === "reviewExperience" || key === "additionalExperience") {
+    const extra = key === "additionalExperience"
+    const point = (extra ? "b" : "a") + (basis.regime === "DEMAR" ? "" : ")")
+    const raw = normValue(
+      basis,
+      id,
+      /(\p{L}+|\d+) Jahre? Erfahrung in der Aufrechterhaltung der Lufttüchtigkeit/gu,
+      "statement",
+      { point, child: extra ? undefined : "1" },
+    )
+    const years = count(raw)
+    if (!years) throw Error("Ungültige Erfahrungsdauer: " + id)
+    if (!extra) return years === 1 ? "ein Jahr" : raw + " Jahre"
+    if (years === 1) return "Ein zusätzliches Jahr dieser Erfahrung kann"
+    return raw[0].toUpperCase() + raw.slice(1) + " zusätzliche Jahre dieser Erfahrung können"
+  }
   const pattern = patterns[key]
   if (!pattern) throw Error("Unbekannter Sollwert: " + key)
   if (key === "notification")

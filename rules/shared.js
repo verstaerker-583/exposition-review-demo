@@ -708,6 +708,10 @@ export function neededFacts({ requires }, facts = new Map()) {
   return missing
 }
 
+export function mappingClause({ section, path = [] }) {
+  return section + path.map((p) => "(" + p.trim().replace(/^\(|[.)]$/gu, "") + ")").join("")
+}
+
 export function reviewIds(link, policy) {
   if (!Object.hasOwn(policy.usage, link.use)) throw Error("Unknown mapping use " + link.use)
   if (link.use !== "evidence" && link.use !== "statement") return []

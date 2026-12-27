@@ -1,6 +1,6 @@
 import { loadDeadlines } from "./arc-deadlines.js"
 import { arcValues, mappedValue } from "./norm-values.js"
-import { mappedTarget, neededFacts, reviewIds, resolveMapping } from "./shared.js"
+import { mappingClause, mappedTarget, neededFacts, reviewIds, resolveMapping } from "./shared.js"
 import { compileRetention, loadRetention } from "./retention.js"
 import { loadRequirements } from "./required-content.js"
 import { loadAssignmentLimits } from "./object-assignment.js"
@@ -8,12 +8,32 @@ import { quantity, count } from "./normalize.js"
 import { compileOperatingLimits, loadOperatingLimits } from "./operating-limits.js"
 import { bindValues } from "./bind-values.js"
 
+// Guidance provides search hints only. Follow explicit references once, within this basis.
+function guidanceChapters(mappings) {
+  const hints = new Map()
+  for (const mapping of mappings) {
+    for (const link of mapping.links) {
+      if (link.use !== "guidance") continue
+      const clause = mappingClause(mapping).replace(/^(?:AMC|GM)\d* /u, "")
+      for (const ref of [clause, ...(link.via ?? []), ...(link.relatedTo ?? [])]) {
+        hints.getOrInsertComputed(ref, () => []).push(link.chapters)
+      }
+    }
+  }
+  return hints
+}
+
 export function requirementCatalog(reg) {
+  const hints = guidanceChapters(reg.mappings)
   const catalog = new Map()
   for (const mapping of reg.mappings) {
     const target = resolveMapping(reg, mapping)?.target
     if (!target) throw Error("Normstelle fehlt: " + mapping.section)
+    const groups = hints.get(mappingClause(mapping)) ?? []
+    const split = mapping.links.filter((link) => link.requirementIds).length > 1
     for (const link of mapping.links) {
+      // A clause can cover several procedures. Keep their chapter groups separate.
+      const extra = groups.filter((group) => !split || group.some((ch) => link.chapters?.includes(ch))).flat()
       for (const id of reviewIds(link, reg.mappingPolicy)) {
         const requirement = reg.requirements[id]
         if (!requirement) throw Error("Anforderung fehlt: " + id)
@@ -25,6 +45,7 @@ export function requirementCatalog(reg) {
         }))
         if (item.use !== link.use) throw Error("Widersprüchliche Zuordnung: " + id)
         item.chapters.push(...link.chapters)
+        if (extra.length) (item.guidance ??= []).push(...extra)
         item.anchors.push(
           mapping.document +
             " " +
@@ -59,28 +80,31 @@ export function prepareRequirements(catalog) {
         (r.key === "CAE" && ["V25", "V26", "V45", "K70"].includes(r.rule)) ||
         ["V07", "V09", "K05", "K07", "K09"].includes(r.rule),
     )
-    .map(({ key, rule, id, text, when, anchors, chapters, dependsOn, requires, use, supplement }) => {
-      const dependency = rows.find((r) => r.key === key && r.id === dependsOn)
-      const shared = new Set(
-        [...neededFacts({ requires })].flatMap((fact) => [...hints.get(hint(key, supplement, fact))]),
-      )
-      for (const chapter of chapters) shared.delete(chapter)
-      return {
-        key,
-        rule,
-        id,
-        text,
-        when,
-        anchors,
-        requires,
-        ...(supplement && { supplement }),
-        ...(shared.size && { fallback: [...shared] }),
-        use,
-        chapters: [...new Set(chapters)],
-        related: dependency?.chapters ?? [],
-        ...(dependency && { dependency: dependency.text }),
-      }
-    })
+    .map(
+      ({ key, rule, id, text, when, anchors, chapters, dependsOn, requires, use, supplement, guidance }) => {
+        const dependency = rows.find((r) => r.key === key && r.id === dependsOn)
+        const shared = new Set(
+          [...neededFacts({ requires })].flatMap((fact) => [...hints.get(hint(key, supplement, fact))]),
+        )
+        for (const chapter of guidance ?? []) shared.add(chapter)
+        for (const chapter of chapters) shared.delete(chapter)
+        return {
+          key,
+          rule,
+          id,
+          text,
+          when,
+          anchors,
+          requires,
+          ...(supplement && { supplement }),
+          ...(shared.size && { fallback: [...shared] }),
+          use,
+          chapters: [...new Set(chapters)],
+          related: dependency?.chapters ?? [],
+          ...(dependency && { dependency: dependency.text }),
+        }
+      },
+    )
 }
 
 export function initializeEngine(cae, rows) {

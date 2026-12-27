@@ -14,7 +14,7 @@ export const RULES = {
 
 export const STATEMENTS = {
   K05: {
-    version: 9,
+    version: 10,
     mode: "model",
     name: "Bedingungen und Rechtsfolgen",
     question:
@@ -199,18 +199,33 @@ function focusEvidence(term, sources) {
   return [focus.question]
 }
 
-// Only operative passages can trigger the national statement comparisons.
-function germanScope({ title, text }) {
-  if (/abkürz|glossar|verzeichnis|änderungsstand|revisions?|abbreviations|references/iu.test(title))
+const REFERENCE_LIST =
+  /abkürz|glossar|verzeichnis|änderungsstand|revisions?|abbreviations|references|list of (?:applicable )?regulations/iu
+
+// A citation needs a statement of its own. A national approval also needs a relevant activity.
+function germanStatement(sentence) {
+  if (REFERENCE_LIST.test(sentence)) return false
+  if (/\b(?:siehe|vgl|Verweis auf|see|cf|stands for|steht für|bedeutet|means|refer to)\b/iu.test(sentence))
     return false
-  if (/\bLuftGerPV\b|Verordnung zur Prüfung von Luftfahrtgerät/iu.test(text))
-    return /(?:gemäß|\b(?:nach|gilt|gelten|anzuwenden|anwendbar|unterliegt|erfolgt|zuständig|ist|sind|muss|darf|wird|werden|applies|under|according to)\b)/iu.test(
-      text,
+  const rest = sentence.replace(/\bLuftGerPV\b|Verordnung zur Prüfung von Luftfahrtgerät/giu, "")
+  if (rest !== sentence) {
+    const words = rest.replace(/\b(?:Abs|Absatz|Nr|Satz|Art|Section|para|die|der|the)\b/giu, "")
+    if (/^[\s§\d.()[\]]*[-–—:|]/u.test(words)) return false
+    return (
+      /\b(?:gilt|greift|anwendbar|anzuwenden|applies|applicable)\b/iu.test(words) ||
+      (words.match(/\p{L}{3,}/gu)?.length ?? 0) >= 2
     )
+  }
   return (
-    /deutsch(?:e[nrsm]?)?\b|Deutschland|German(?:y)?\b/iu.test(text) &&
-    /nationale[nrsm]? (?:Ergänzungs)?genehmigung|national (?:supplementary )?approval/iu.test(text)
+    /\b(?:deutsche[nrsm]? nationale[nrsm]? (?:Ergänzungs)?genehmigung|German national (?:supplementary )?approval)\b/iu.test(
+      sentence,
+    ) && /Lufttüchtigkeit|Instandhaltung|Nachprüfung|airworthiness|maintenance/iu.test(sentence)
   )
+}
+
+function germanScope({ title, text, context }) {
+  if (REFERENCE_LIST.test(title) || REFERENCE_LIST.test(context)) return false
+  return text.split(/(?<!\bAbs|\bNr|\bArt|\bgem|\bpara)[.!?;]\s+/iu).some(germanStatement)
 }
 
 export function requirementTasks(input, code = "V07", items = catalog, pilot) {
