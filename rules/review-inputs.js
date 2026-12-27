@@ -1,0 +1,117 @@
+import { loadDeadlines } from "./arc-deadlines.js"
+import { arcValues, mappedValue } from "./norm-values.js"
+import { mappedTarget, neededFacts, reviewIds, resolveMapping } from "./shared.js"
+import { compileRetention, loadRetention } from "./retention.js"
+import { loadRequirements } from "./required-content.js"
+import { loadAssignmentLimits } from "./object-assignment.js"
+import { quantity, count } from "./normalize.js"
+import { compileOperatingLimits, loadOperatingLimits } from "./operating-limits.js"
+import { bindValues } from "./bind-values.js"
+
+export function requirementCatalog(reg) {
+  const catalog = new Map()
+  for (const mapping of reg.mappings) {
+    const target = resolveMapping(reg, mapping)?.target
+    if (!target) throw Error("Normstelle fehlt: " + mapping.section)
+    for (const link of mapping.links) {
+      for (const id of reviewIds(link, reg.mappingPolicy)) {
+        const requirement = reg.requirements[id]
+        if (!requirement) throw Error("Anforderung fehlt: " + id)
+        const item = catalog.getOrInsertComputed(id, () => ({
+          ...requirement,
+          use: link.use,
+          anchors: [],
+          chapters: [],
+        }))
+        if (item.use !== link.use) throw Error("Widersprüchliche Zuordnung: " + id)
+        item.chapters.push(...link.chapters)
+        item.anchors.push(
+          mapping.document +
+            " " +
+            mapping.section +
+            " " +
+            (mapping.path ?? []).join("/") +
+            " → " +
+            link.chapters.join(", "),
+        )
+      }
+    }
+  }
+  if (catalog.size !== Object.keys(reg.requirements).length) throw Error("Zuordnung fehlt")
+
+  return catalog
+}
+
+export function prepareRequirements(catalog) {
+  // Unassigned mappings must not affect searches for other questions.
+  const rows = catalog.filter((row) => row.rule)
+  // Share search hints within a basis, never findings or applicability.
+  const hints = new Map()
+  for (const row of rows)
+    for (const fact of neededFacts(row)) {
+      const chapters = hints.getOrInsertComputed(row.key + "/" + fact, () => new Set())
+      for (const chapter of row.chapters) chapters.add(chapter)
+    }
+  return rows
+    .filter(
+      (r) =>
+        (r.key === "CAE" && ["V25", "V26", "V45", "K70"].includes(r.rule)) ||
+        ["V07", "V09", "K05", "K07", "K09"].includes(r.rule),
+    )
+    .map(({ key, rule, id, text, when, anchors, chapters, dependsOn, requires, use }) => {
+      const dependency = rows.find((r) => r.key === key && r.id === dependsOn)
+      const shared = new Set(
+        [...neededFacts({ requires })].flatMap((fact) => [...hints.get(key + "/" + fact)]),
+      )
+      for (const chapter of chapters) shared.delete(chapter)
+      return {
+        key,
+        rule,
+        id,
+        text,
+        when,
+        anchors,
+        requires,
+        ...(shared.size && { fallback: [...shared] }),
+        use,
+        chapters: [...new Set(chapters)],
+        related: dependency?.chapters ?? [],
+        ...(dependency && { dependency: dependency.text }),
+      }
+    })
+}
+
+export function initializeEngine(cae, rows) {
+  const operatingLimits = compileOperatingLimits(cae)
+
+  const deadlines = arcValues(cae)
+
+  const mass = (key) => quantity(mappedValue(cae, "aircraftType", key), "kg").value
+  const occupants = count(mappedValue(cae, "aircraftType", "occupants"))
+  if (!Number.isInteger(occupants)) throw Error("Insassenzahl fehlt")
+  const ratings = mappedTarget(cae, "componentRating", "evidence")
+    .content.filter(Array.isArray)
+    .map(([, s]) => s.match(/^C\d+(?=:)/)[0])
+  if (!ratings.length) throw Error("Berechtigungen fehlen")
+  const assignmentLimits = {
+    airplane: mass("airplane"),
+    helicopter: mass("helicopter"),
+    occupants,
+    ratings,
+  }
+
+  const requirements = prepareRequirements(rows)
+  const retention = compileRetention(cae)
+  loadOperatingLimits(operatingLimits)
+  loadDeadlines(deadlines)
+  loadAssignmentLimits(assignmentLimits)
+  loadRequirements(requirements)
+  loadRetention(retention)
+  return { operatingLimits, deadlines, assignmentLimits, requirements, retention }
+}
+
+export function initializeInputs(basis) {
+  const cae = bindValues(basis)
+  const rows = Array.from(requirementCatalog(cae), ([id, item]) => ({ key: cae.subject, id, ...item }))
+  return initializeEngine(cae, rows)
+}

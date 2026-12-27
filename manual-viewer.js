@@ -539,8 +539,8 @@ function reviewTools() {
     load("spelling-variants.json"),
     load("abbreviation-exceptions.json"),
   ])
-    .then(([ui, words, phrases]) => {
-      if (ui.reviewProfile.basis !== versions.basis) throw Error("Prüfgrundlage stimmt nicht überein")
+    .then(async ([ui, words, phrases]) => {
+      await ui.loadInputs(versions, load)
       const lists = ui.loadLanguageLists(words, phrases, versions.terminology)
       ui.initializeRules(versions.released)
       return { ui, lists }

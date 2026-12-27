@@ -1,0 +1,185 @@
+import { provisionsFor, resolveMapping } from "./shared.js"
+import {
+  arcValues,
+  mappedValue,
+  retentionValue,
+  normTexts,
+  normMatch,
+  normValue,
+  useNormResolver,
+} from "./norm-values.js"
+
+import { count } from "./normalize.js"
+
+// M.A.901 uses different clocks for advance reviews, copies and inconclusive results.
+const militaryArc = {
+  repetitions: /höchstens (\p{L}+|\d+)-?mal um die Dauer/gu,
+  extension: /um die Dauer von jeweils (\p{L}+|\d+) Jahre? verlängern/gu,
+  controlMonths: /in den vorangegangenen (\p{L}+|\d+) Monaten/gu,
+  advance: /um eine Höchstdauer von (\p{L}+|\d+) Tagen/gu,
+  copy: /innerhalb von (\p{L}+|\d+) Tagen an das LufABw/gu,
+  resultHours: /innerhalb von (\p{L}+|\d+) Stunden ab dem Zeitpunkt/gu,
+}
+
+function cameValue(basis, id, key) {
+  if (basis.regime === "DEMAR" && Object.hasOwn(militaryArc, key)) {
+    const n = normValue(basis, id, militaryArc[key], "statement", { convert: count })
+    if (key === "extension") return n === 1 ? "ein Jahr" : n + " Jahre"
+    return n
+  }
+  if (key === "marcForm" || key === "authorityForm")
+    return normValue(
+      basis,
+      id,
+      key === "marcForm"
+        ? /Ein MARC \(DEMAR Form (\d+[a-z]?)\)/gu
+        : /durch das LufABw \(DEMAR Form (\d+[a-z]?)\)/gu,
+    )
+  if (key === "formM" || key === "formML")
+    return normValue(basis, id, /EASA-Formblatt (\d+[a-z]?)/gu, "statement", {
+      document: key === "formM" ? "Part-M" : "Part-ML",
+    })
+  if (key === "copy" || key === "advance") return mappedValue(basis, id, key)
+}
+
+export class UnclearNorm extends Error {}
+
+// Only the resolved handbook basis is passed to the rules and model.
+export function bindValues(basis, law = basis, resolve) {
+  if (resolve)
+    useNormResolver(basis, (question) => {
+      const source = resolveMapping(basis, question)?.source ?? resolveMapping(law, question)?.source
+      return resolve({ ...question, revision: source?.sha256 })
+    })
+  let arc
+  for (const [id, row] of Object.entries(basis.requirements)) {
+    function value(key) {
+      if (basis.subject === "CAME") {
+        const came = cameValue(basis, id, key)
+        if (came !== undefined) return came
+      }
+      if (key === "carrierLaw" || key === "maintenanceLaw") return reference(basis, law, id, key)
+      if (key === "levels") return levels(basis)
+      if (key === "retentionStart") return retentionValue(basis, id).start
+      if (key === "retention") {
+        const { minimum, raw } = retentionValue(basis, id)
+        return (minimum ? "mindestens " : "") + raw.replace(/(Jahre|Monate)n$/u, "$1")
+      }
+      if (!["extension", "repetitions", "days", "advance", "copy"].includes(key))
+        return mappedValue(basis, id, key)
+      arc ??= arcValues(basis)
+      if (key === "extension") return arc.years + (count(arc.years) === 1 ? " Jahr" : " Jahre")
+      if (!Object.hasOwn(arc, key)) throw Error("Unbekannter Sollwert: " + key)
+      return arc[key]
+    }
+    for (const field of ["text", "when"])
+      row[field] = row[field].replace(/\{(\w+)\}/gu, (token, key) => {
+        try {
+          return value(key)
+        } catch (error) {
+          if (error instanceof UnclearNorm && resolve.pending) return token
+          throw error
+        }
+      })
+  }
+  return basis
+}
+
+function reference(basis, law, id, key) {
+  if (id === "deMaintenanceFramework") {
+    const refs = normMatch(
+      basis,
+      provisionsFor(basis, id, "statement")[0],
+      normTexts(basis, id)[0][0],
+      /Verordnung \(EU\) Nr\. (\d+\/\d+)/gu,
+    )
+    if (refs.length !== 1) throw Error("Verordnung prüfen: " + id)
+    return refs[0][1]
+  }
+  const partT = id === "partTProcedures"
+  const root =
+    partT &&
+    law.documents.find(
+      (d) =>
+        d.source === basis.documents.find((doc) => doc.id === "Part-T").source && /^EU \d+\/\d+$/.test(d.id),
+    )
+  if (key === "maintenanceLaw") return root.id.slice(3)
+  const [document, section, path] = partT
+    ? [root.id, "Artikel 1", ["b)"]]
+    : id === "managementProcedure"
+      ? ["Part-CAMO", "CAMO.A.315", ["b)", "4."]]
+      : ["Part-CAMO", "CAMO.A.305", ["b)"]]
+  const target = resolveMapping(partT ? law : basis, { document, section, path })?.target
+  const text = target?.content?.[0] ?? target
+  if (typeof text !== "string") throw Error("Normbezug fehlt: " + id)
+  const refs = normMatch(
+    basis,
+    { document, section, path },
+    text,
+    /Verordnung \(EG\) Nr\. (\d+\/\d+)[^.]{0,88}zugelassenen? Luftfahrtunternehmen/gu,
+  )
+  if (refs.length !== 1) throw Error("Luftfahrtunternehmen: " + id)
+  return refs[0][1]
+}
+
+function level(basis, anchor, [text], cae) {
+  const matches = normMatch(
+    basis,
+    anchor,
+    text,
+    /Beanstandung der Stufe (\d+) .*?(?:(schwerwiegende|wesentliche) )?(Nichterfüllung|Nichteinhaltung).*?(herabsetzt|herabsetzen) (und|oder) die Flugsicherheit (ernsthaft )?(gefährden kann|gefährden könnte|gefährdet)\./gu,
+  )
+  const m = matches.length === 1 && matches[0]
+  if (!m || (m[4] === "herabsetzt") !== (m[7] === "gefährdet")) throw Error("Beanstandungsstufe prüfen")
+  const [, n, weight, kind, verb, join, serious = ""] = m
+  const possible = verb === "herabsetzen"
+  const effect = cae
+    ? (possible ? "mögliche" : "tatsächliche") +
+      " Herabsetzung " +
+      join +
+      " " +
+      (serious ? "ernsthafte " : "") +
+      "Gefährdung"
+    : "die die Sicherheit " +
+      verb +
+      " " +
+      join +
+      " die Flugsicherheit " +
+      serious +
+      (possible ? "gefährden kann" : "gefährdet")
+  return { n, weight, kind, effect }
+}
+
+function levels(basis) {
+  const cae = basis.subject === "CAE"
+  const anchors = provisionsFor(basis, "findingLevel", "statement")
+  const defs = normTexts(basis, "findingLevel").map((lines, i) => level(basis, anchors[i], lines, cae))
+  const a = defs.find((d) => d.weight),
+    b = defs.find((d) => !d.weight)
+  if (defs.length !== 2 || !a || !b || a.n === b.n) throw Error("Beanstandungsstufen nicht eindeutig")
+  const first =
+    "Stufe " + a.n + " erfordert " + (cae ? "" : "eine ") + a.weight + " " + a.kind + ", " + a.effect + ". "
+  if (cae) return first + "Bei Stufe " + b.n + " genügen " + b.effect + "."
+  const mapping = anchors[defs.indexOf(a)]
+  const items = resolveMapping(basis, mapping)
+    .target.content.filter(Array.isArray)
+    .map(([label]) => Number(label))
+  if (!items.length || items.some((v, i) => v !== i + 1)) throw Error("Fälle der Beanstandungsstufe prüfen")
+  const ref = mapping.section + "(" + mapping.path[0].replace(")", "") + ")"
+  return (
+    first +
+    "Die Fälle nach " +
+    ref +
+    "(" +
+    items[0] +
+    ") bis (" +
+    items.at(-1) +
+    ") zählen dazu. Für Stufe " +
+    b.n +
+    " genügt eine " +
+    b.kind +
+    ", " +
+    b.effect +
+    "."
+  )
+}

@@ -206,5 +206,3 @@ export function deadlineTasks({ document, lines, view }, regulations) {
   }
   return tasks
 }
-
-loadDeadlines({"repetitions":"zwei","years":"ein","days":"30","advance":"90","copy":"zehn"})

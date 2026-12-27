@@ -166,5 +166,3 @@ export function operatingTasks({ document, lines, view }, basis = bounds) {
   }
   return tasks
 }
-
-loadOperatingLimits({"planners":1,"inclusive":false,"start":"Durchführung","days":15,"engines":1,"power":450})

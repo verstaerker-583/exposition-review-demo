@@ -1,3 +1,4 @@
+import { initializeInputs } from "./rules/review-inputs.js"
 import * as engine from "./review.js"
 import { resultKey, prepareModel, runModel, modelError } from "./model-client.js"
 import { fileStamp, digest, MAX_TOKENS, defaultModel, fetchModels, supportsReview } from "./openrouter.js"
@@ -102,6 +103,20 @@ const RULE_KEY = "exposition-review.disabledRules"
 const disabled = new Set()
 const unpublished = new Set()
 const ruleChoices = new Map()
+export async function loadInputs({ basis, inputs }, load) {
+  const parts = await Promise.all(
+    Object.entries(inputs).map(async ([file, hash]) => {
+      const data = await load(file)
+      if ((await digest(JSON.stringify(data))) !== hash) throw Error("Prüfgrundlage veraltet: " + file)
+      return data
+    }),
+  )
+  const data = Object.assign({}, ...parts)
+  if (engine.reviewProfile.basis !== basis || data.subject !== basis)
+    throw Error("Prüfgrundlage stimmt nicht überein")
+  return initializeInputs(data)
+}
+
 export function initializeRules(released = {}) {
   try {
     const saved = JSON.parse(localStorage.getItem(RULE_KEY) ?? "[]")

@@ -212,5 +212,3 @@ export function retentionTasks({ document, lines, normalized = normalizationProt
   }
   return tasks
 }
-
-loadRetention([{"id":"transferRetention","months":36,"minimum":false,"provision":"EASA CAO.A.090(c), CAO.A.090(a)(4), CAO.A.090(a)(5)"},{"id":"issuerRetention","months":60,"minimum":false,"provision":"EASA CAO.A.090(c), CAO.A.090(a)(3), CAO.A.090(a)(4), CAO.A.090(a)(5)"},{"id":"maintenanceRetention","months":36,"minimum":false,"provision":"EASA CAO.A.090(b), CAO.A.090(a)(1)"},{"id":"permitRetention","months":60,"minimum":false,"provision":"EASA CAO.A.090(a)(3)"}])
