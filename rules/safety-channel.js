@@ -52,7 +52,9 @@ export function safetyChannel(input, regulations) {
     {
       rule: "V24",
       terms: [term],
-      applies: (req) => /Internes Sicherheitsmeldesystem beschreiben/.test(req.text),
+      applies: (req) =>
+        req.requires.includes("internalReportingChannel") &&
+        /internes Sicherheitsmeldesystem/iu.test(req.text),
       messages: {
         clear: "Die Beschreibung verbindet Sicherheitsereignisse mit dem internen Meldeweg.",
         finding:

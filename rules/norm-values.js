@@ -155,6 +155,8 @@ const patterns = {
   mass: /Startmasse von mehr als ([\d ]+) kg/gu,
   licence: /Nr\. (\d+\/\d+) zugelassenen Luftfahrtunternehmen/gu,
   months: /alle (\p{L}+|\d+) Monate/gu,
+  emptyKg: /Leermasse über (\d+) Kilogramm/gu,
+  takeoffKg: /Startmasse über (\d+) Kilogramm/gu,
   kg: /über (\d+) Kilogramm/gu,
 }
 
