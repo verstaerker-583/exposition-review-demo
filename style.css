@@ -612,7 +612,6 @@ main a[href] {
 }
 .manual figure > svg {
   display: block;
-  max-width: none;
   margin: 1em auto;
 }
 /* Mermaid embeds ID-scoped styles. Keep the SVG responsive to scheme changes. */

@@ -16,16 +16,7 @@ function mermaid() {
       deterministicIds: true,
       securityLevel: "strict",
       suppressErrorRendering: true,
-      flowchart: {
-        subGraphTitleMargin: { top: 6, bottom: 26 },
-        curve: "monotoneY",
-        nodeSpacing: 44,
-        rankSpacing: 30,
-        padding: 10,
-        wrappingWidth: 130,
-        useMaxWidth: false,
-        htmlLabels: false,
-      },
+      flowchart: { padding: 6, rankSpacing: 30, useMaxWidth: false },
       themeVariables: {
         fontFamily: "Arial, sans-serif",
         fontSize: "15px",
@@ -83,34 +74,6 @@ function linkNotes(image, chart, noteId) {
   if (image.querySelectorAll("a").length !== refs.length) throw Error("Fußnoten")
 }
 
-// Mermaid can size lanes before wrapping titles or laying out nested groups.
-// Fit the frames to the rendered content without moving nodes or edges.
-function fitLanes(image) {
-  const lanes = Array.from(image.querySelectorAll(".cluster.swimlane"), (lane) => {
-    const body = lane.querySelector(".swimlane-body")
-    const label = lane.querySelector(".swimlane-label")
-    return { body, label, title: lane.querySelector(".swimlane-title"), box: label.getBBox() }
-  })
-  if (!lanes.length) return
-  const bounds = image.getBBox()
-  const bottom = bounds.y + bounds.height
-  const divider = Math.min(...lanes.map(({ body }) => body.y.baseVal.value)) - 6
-  const height = Math.max(...lanes.map(({ box }) => box.height)) + 12
-  for (const { body, label, title, box } of lanes) {
-    body.setAttribute("y", divider)
-    body.setAttribute("height", bottom - divider)
-    title.setAttribute("y", divider - height)
-    title.setAttribute("height", height)
-    const x = title.x.baseVal.value + (title.width.baseVal.value - box.width) / 2 - box.x
-    const y = divider - (height + box.height) / 2 - box.y
-    label.setAttribute("transform", `translate(${x},${y})`)
-  }
-  const view = image.viewBox.baseVal
-  view.y = divider - height - 8
-  view.height = bottom + 8 - view.y
-  image.setAttribute("height", view.height)
-}
-
 async function draw(figure, chart, noteId, placeholder) {
   const api = await mermaid()
   if (!figure.isConnected) return
@@ -119,7 +82,6 @@ async function draw(figure, chart, noteId, placeholder) {
   if (!figure.isConnected) return
   const image = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement
   if (image.localName !== "svg" || image.querySelector("script,foreignObject,a")) throw Error("SVG")
-  image.setAttribute("width", image.viewBox.baseVal.width)
   if (chart.lanes?.length) image.setAttribute("aria-roledescription", "swimlane")
   else for (const title of image.querySelectorAll(".cluster-label")) image.append(title)
   // Keep the routed lines but remove the layout anchors at open ends.
@@ -135,7 +97,6 @@ async function draw(figure, chart, noteId, placeholder) {
     path.setAttribute("d", "M-7 -7 H7 V1 L0 7 L-7 1 Z")
   placeholder.before(image)
   try {
-    fitLanes(image)
     linkNotes(image, chart, noteId)
   } catch (error) {
     image.remove()

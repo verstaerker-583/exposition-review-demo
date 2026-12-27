@@ -170,7 +170,8 @@ function writeGroups(lines, { nodes, groups = [], lanes = [], edges }, ref) {
   }
 }
 
-const swimlaneHeader = "swimlane-beta TD"
+const swimlaneHeader = "swimlane-beta LR"
+const normalizeHeader = (source) => source.replace(/^swimlane-beta TD(?=\n)/, swimlaneHeader)
 
 export function mermaidSource(chart) {
   check(!("lane" in chart))
@@ -209,6 +210,7 @@ function readLane(chart, label, members, { anchors = [], ...meta } = {}) {
 
 // Parse the canonical profile, never arbitrary Mermaid directives or generated SVG.
 export function parseMermaid(source) {
+  source = normalizeHeader(source)
   const lines = source.split("\n")
   let i = 0
   function read(tag) {
@@ -340,6 +342,7 @@ export function parseMermaidSet(sources) {
       connections[index] = { fromChart, fromNode, toChart, toNode, type }
     }
   }
-  for (const [id, source] of mermaidSet(charts, connections)) check(sources.get(id) === source)
+  for (const [id, source] of mermaidSet(charts, connections))
+    check(normalizeHeader(sources.get(id)) === source)
   return { charts, connections }
 }
