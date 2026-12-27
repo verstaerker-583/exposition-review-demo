@@ -1,4 +1,11 @@
-import { cellParts, hasInaccessibleContent, quotedAnswer, quotedFormat } from "./shared.js"
+import {
+  cellParts,
+  headerPaths,
+  tableRows,
+  hasInaccessibleContent,
+  quotedAnswer,
+  quotedFormat,
+} from "./shared.js"
 
 export const RULES = {
   V01: {
@@ -41,33 +48,6 @@ const reference = /separat|anlage\b|siehe|anhang|ausgelagert|weitere rechte|verw
 const marker = /(?:\*+\)?|\(\d+\)|\[\d+\]|\d+\)|[¹²³⁴⁵⁶⁷⁸⁹⁰]+|[†‡])/u
 const suffixMarker = new RegExp(marker.source + "$", "u")
 const noteMarker = new RegExp("^" + marker.source, "u")
-
-// Locate leaf columns under spanning headers. Ambiguous layouts remain open.
-function headers(table, width) {
-  if (table.columns) return table.columns
-  if (!table.headerRows) return []
-  const grid = table.headerRows.map(() => [])
-  function place(cell, i, j) {
-    for (let r = i; r < i + (cell?.rowSpan ?? 1); r++) {
-      if (!grid[r]) return false
-      for (let c = j; c < j + (cell?.colSpan ?? 1); c++) {
-        if (c >= width || c in grid[r]) return false
-        grid[r][c] = cell
-      }
-    }
-    return true
-  }
-
-  for (const [i, row] of table.headerRows.entries()) {
-    let j = 0
-    for (const cell of row) {
-      while (j in grid[i]) j++
-      if (!place(cell, i, j)) return []
-    }
-    if (grid[i].length !== width || Object.keys(grid[i]).length !== width) return []
-  }
-  return grid.at(-1)
-}
 
 function assess(table, columns, following, incomplete, collect) {
   const issues = []
@@ -150,12 +130,7 @@ function assess(table, columns, following, incomplete, collect) {
     const where = "Zeile " + (i + 1)
     const prior = issues.length
     const cells = row.map((cell, j) => {
-      const span = table.rowSpans?.find(([r, c, n]) => j + 1 === c && i >= r && i < r + n - 1)
-      return value(
-        span ? table.rows[span[0] - 1][j] : cell,
-        where + " · " + head[j],
-        rights.includes(j) ? [i + 1, j + 1] : null,
-      )
+      return value(cell, where + " · " + head[j], rights.includes(j) ? [i + 1, j + 1] : null)
     })
     if (issues.length !== prior) return
     const name = cells[index]
@@ -180,7 +155,7 @@ function assess(table, columns, following, incomplete, collect) {
     else if (rights.every((j) => !cells[j])) issue("finding", where, "Alle Rechtsspalten sind leer.")
   }
 
-  for (const [i, row] of table.rows.entries()) {
+  for (const [i, { cells: row }] of tableRows(table).entries()) {
     checkRow(i, row)
   }
   // An external document can explain scope but cannot fill a visibly broken row.
@@ -248,7 +223,7 @@ export function caeScopeTasks({ document, lines }) {
           (l) => l && !l.context && scope.test(l.title + " " + l.text) && declared.test(l.text),
         )
         if (!lead) continue
-        const columns = headers(table, table.rows[0].length)
+        const columns = headerPaths(table).map((path) => path.at(-1))
         if (
           !columns.some((c) => c?.rowAxis || axis.test(c?.text ?? c) || right.test(c?.text ?? c)) &&
           !scope.test(lead.title)

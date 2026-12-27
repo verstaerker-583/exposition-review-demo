@@ -1,3 +1,4 @@
+import { markText } from "./table-marks.js"
 import { diagram, stopCharts } from "./flowcharts.js"
 const context = { confirmChange }
 const manualName = (id) => id.split("-")[0]
@@ -210,9 +211,9 @@ function htmlTable(b, linked, block) {
   const grid = node("table")
   if (b.role) grid.dataset.role = b.role
   if (b.caption) grid.append(node("caption", b.caption))
-  function cell(c, i) {
+  function cell(c, i, r) {
     if (typeof c === "boolean") {
-      const mark = node("abbr", c ? (b.uppercaseMarks?.includes(i + 1) ? "X" : "x") : "-")
+      const mark = node("abbr", markText(c, b.uppercaseMarks, r + 1, i + 1))
       mark.title = c ? "Ja" : "Nein"
       return [mark]
     }
@@ -235,12 +236,12 @@ function htmlTable(b, linked, block) {
   }
   const heads = b.headerRows ?? (b.columns ? [b.columns] : [])
   if (heads.length) grid.append(node("thead", ...heads.map((h) => heading(h))))
-  const rows = b.rows.map((cells) =>
+  const rows = b.rows.map((cells, r) =>
     node(
       "tr",
       ...cells.map((c, i) => {
-        const label = b.rowHeader === i + 1 && c != null
-        const values = cell(c, i)
+        const label = i < (b.rowHeaders ?? 0) && c != null
+        const values = cell(c, i, r)
         const term = label && ["abbreviations", "definitions"].includes(b.role)
         const td = node(label ? "th" : "td", ...(term ? [node("dfn", ...values)] : values))
         if (label) td.scope = "row"

@@ -18,6 +18,23 @@ export function normTexts(basis, id, use = "statement") {
   })
 }
 
+// A projection is private to this loaded basis. Never rewrite a source or a quotation.
+const resolvers = new WeakMap()
+export function useNormResolver(basis, resolve) {
+  resolvers.set(basis, resolve)
+}
+
+export function normMatch(basis, anchor, text, pattern) {
+  const match = (input) => [...input.matchAll(pattern)]
+  const hits = match(text)
+  if (hits.length || !resolvers.has(basis)) return hits
+  const { document, section, path } = anchor
+  const source = basis.documents.find((d) => d.id === document)?.source
+  const question = { source, document, section, path, text, pattern: pattern.source }
+  const projection = resolvers.get(basis)(question)
+  return projection ? match(projection) : []
+}
+
 // Parallel references may supply one shared value only when they agree.
 function single(id, values) {
   if (new Set(values).size !== 1 || !values[0]) throw Error("Sollwert nicht eindeutig: " + id)
@@ -30,8 +47,13 @@ function normValue(basis, id, pattern, use) {
     throw Error("Normbezug nicht eindeutig: " + id)
   return single(
     id,
-    texts.map((lines) => {
-      const matches = [...lines.join(" ").matchAll(pattern)]
+    texts.map((lines, i) => {
+      const matches = normMatch(
+        basis,
+        provisionsFor(basis, id, use ?? "statement")[i],
+        lines.join(" "),
+        pattern,
+      )
       if (matches.length !== 1) throw Error("Sollwert nicht eindeutig: " + id)
       return single(
         id,
@@ -45,23 +67,33 @@ const starts = {
   maintenanceRetention: [/für den Betrieb freigegeben hat/, "Freigabe"],
   transferRetention: [/übertragen wurde/, "Übertragung"],
   issuerRetention: [/ausgestellt bzw\. erteilt wurde/, "Ausstellung oder Erteilung"],
-  permitRetention: [/Fluggenehmigung erteilt wurde/, "Erteilung"],
+  permitRetention: [/(?<=an dem die Fluggenehmigung )erteilt wurde(?=,)/, "Erteilung"],
   personnelRetention: [/nachdem die Person die Organisation verlassen hat/, "Ausscheiden"],
 }
 const context = {
-  transferRetention: /übertragen wurde/,
+  transferRetention: /nachdem die (?:Führung|Verantwortung) /,
   issuerRetention: /Unterscheidet sich die Organisation/,
   permitRetention: /Kopie jeder erteilten Fluggenehmigung/,
 }
 
 export function retentionValue(basis, id) {
+  const anchors = provisionsFor(basis, id, "statement")
   const hits = normTexts(basis, id)
-    .flat()
-    .filter((line) => !context[id] || context[id].test(line))
-    .flatMap((line) =>
+    .flatMap((lines, i) => lines.map((line) => ({ line, anchor: anchors[i] })))
+    .filter(({ line }) => !context[id] || context[id].test(line))
+    .flatMap(({ line, anchor }) =>
       durations(line).map((d) => ({
         ...d,
-        start: starts[id]?.[0].test(line) ? starts[id][1] : undefined,
+        start:
+          starts[id] &&
+          normMatch(
+            basis,
+            anchor,
+            id === "permitRetention" ? line.slice(d.before.length + d.raw.length).trim() : line,
+            new RegExp(starts[id][0], "gu"),
+          ).length === 1
+            ? starts[id][1]
+            : undefined,
         minimum: /mindestens\s*$/i.test(d.before),
       })),
     )
@@ -73,15 +105,19 @@ export function retentionValue(basis, id) {
 }
 
 export function arcValues(basis) {
-  const repetitions = normValue(basis, "arcExtensionLimit", /höchstens (\p{L}+|\d+)-?mal hintereinander/gu)
+  const repetitions = normValue(
+    basis,
+    "arcExtensionLimit",
+    /höchstens (\p{L}+|\d+)-?(?:mal) hintereinander/gu,
+  )
   const years = normValue(
     basis,
     "arcExtensionLimit",
     /um jeweils (\p{L}+|\d+) (?:weiteres? )?Jahre? verlängert/gu,
   )
   const days = single("extensionStart", [
-    normValue(basis, "extensionStart", /innerhalb von (\d+) Tagen vor dem Ablaufdatum/gu),
-    normValue(basis, "extensionStart", /mehr als (\d+) Tage vor Ablauf/gu),
+    normValue(basis, "extensionStart", /innerhalb von (\d+) Tagen (?:vor dem Ablaufdatum)/gu),
+    normValue(basis, "extensionStart", /mehr als (\d+) Tage (?:vor Ablauf)/gu),
   ])
   const values = { repetitions, years, days }
   if (basis.subject === "CAME")
@@ -103,7 +139,8 @@ const patterns = {
     /bei der (nur eine Person|höchstens (?:\d+|\p{L}+) Personen) sowohl für die Planung als auch für die Ausführung aller Instandhaltungsaufgaben/gu,
   powerOperator: /Kolbentriebwerken mit einer Ausgangsleistung von (unter|höchstens) \d+ PS/gu,
   noticeStart: /Tagen ab dem Tag, an dem die Änderungen (vorgenommen|genehmigt) wurden/gu,
-  notification: /Eintragungsmitgliedstaats (so bald wie möglich|unverzüglich) davon in Kenntnis setzen/gu,
+  notification:
+    /Eintragungsmitgliedstaats (so bald wie möglich|zum frühestmöglichen Zeitpunkt|unverzüglich) davon in Kenntnis setzen/gu,
   defectTiming: /Prüfanweisungen (unverzüglich|umgehend) zu melden/gu,
   firstFlight: /Nachprüfung ((?:vor|nach) dem ersten Flug)/gu,
   airplane: /Flugzeuge .*?mehr als ([\d ]+) kg/gu,
@@ -123,6 +160,7 @@ export function mappedValue(basis, id, key) {
   const pattern = patterns[key]
   if (!pattern) throw Error("Unbekannter Sollwert: " + key)
   const raw = normValue(basis, id, pattern, id === "aircraftType" ? "evidence" : "statement")
+  if (key === "notification" && raw === "zum frühestmöglichen Zeitpunkt") return "so bald wie möglich"
   if (key === "noticeStart") return raw === "vorgenommen" ? "Durchführung" : "Genehmigung"
   if (key === "defectTiming") return raw + "e"
   if (key === "planners" && raw === "nur eine Person") return "einer einzigen Person"

@@ -1,3 +1,5 @@
+import { markText } from "../table-marks.js"
+
 const formLabel = (line) =>
   line.parts
     .filter((p) => typeof p === "string")
@@ -61,13 +63,13 @@ export function expandDocument(document) {
       // A table's semantic role is not a review exclusion.
       const { uppercaseMarks = [], role, ...table } = b
       if (role) table.tableRole = role
-      function value(cell, i) {
-        if (typeof cell === "boolean") return cell ? (uppercaseMarks.includes(i + 1) ? "X" : "x") : "-"
+      function value(cell, i, r) {
+        if (typeof cell === "boolean") return markText(cell, uppercaseMarks, r + 1, i + 1)
         if (cell?.type === "formLine") return formLabel(cell) || null
         if (cell?.blocks) return { ...cell, blocks: cell.blocks.map(block) }
         return cell
       }
-      return { ...table, rows: b.rows.map((row) => row.map(value)) }
+      return { ...table, rows: b.rows.map((row, r) => row.map((cell, i) => value(cell, i, r))) }
     }
     if (typeof b === "string") return { type: "paragraph", text: b }
     if (b.type === "referenceIndex" && typeof b.entries[0] === "string")
@@ -289,6 +291,7 @@ export function cellParts(cell, markers = true) {
 }
 
 function cellText(cell) {
+  if (cell?.type === "note") return [cell.label, cell.text].filter(Boolean).join(" ")
   if (cell?.rowAxis) return cell.columnAxis + " / " + cell.rowAxis
   if (typeof cell === "string") return cell
   if (cell?.type === "formLine") return formLabel(cell)
@@ -296,6 +299,76 @@ function cellText(cell) {
   return [cell?.text, ...(cell?.footnotes ?? []).map((n) => n.marker + " " + n.text)]
     .filter(Boolean)
     .join(" ")
+}
+
+// Keep each heading once per path, even when it occupies several header rows.
+export function headerPaths(table) {
+  const width = table.rows[0].length
+  const paths = Array.from({ length: width }, () => [])
+  const until = Array(width).fill(0)
+  const heads = table.headerRows ?? (table.columns ? [table.columns] : [])
+  for (const [i, row] of heads.entries()) {
+    let x = 0
+    for (const cell of row) {
+      while (until[x] > i) x++
+      const end = x + (cell?.colSpan ?? 1)
+      const bottom = i + (cell?.rowSpan ?? 1)
+      if (end > width || bottom > heads.length) return []
+      for (; x < end; x++) {
+        if (until[x] > i) return []
+        until[x] = bottom
+        paths[x].push(cell)
+      }
+    }
+    if (until.some((y) => y <= i)) return []
+  }
+  return paths
+}
+
+export function tableRows(table) {
+  const base = headerPaths(table)
+  const rows = table.rows.map((row) => row.slice())
+  const occupied = rows.map(() => new Set())
+  for (const [r, c, n] of table.rowSpans ?? [])
+    for (let i = r; i < r + n - 1; i++) {
+      rows[i][c - 1] = rows[r - 1][c - 1]
+      occupied[i].add(c - 1)
+    }
+  // Resolve each coordinate while keeping horizontal continuations empty in the quoted line.
+  const values = rows.slice()
+  for (const [r, c, n] of table.colSpans ?? []) {
+    if (values[r - 1] === rows[r - 1]) values[r - 1] = rows[r - 1].slice()
+    values[r - 1].fill(rows[r - 1][c - 1], c, c + n - 1)
+  }
+  let columns = base,
+    group
+  return rows.map((cells, i) => {
+    const heading = table.subheaders?.find((h) => h.before === i + 1)
+    if (heading?.rowGroup) {
+      group = heading.cells
+      columns = base
+    } else if (heading) {
+      columns = base.slice()
+      let j = 0
+      for (const cell of heading.cells) {
+        while (occupied[i].has(j)) j++
+        for (let k = 0; k < (cell?.colSpan ?? 1); k++, j++)
+          columns[j] = cell?.rowAxis ? [cell] : [...base[j], cell]
+      }
+    }
+    const corner = columns[0]?.at(-1)
+    const rowHeaders = cells.slice(0, table.rowHeaders ?? 0).filter((c) => c != null)
+    return {
+      cells,
+      values: values[i],
+      columns,
+      rowHeaders,
+      group,
+      heading,
+      columnAxis: corner?.columnAxis,
+      rowAxis: corner?.rowAxis,
+    }
+  })
 }
 
 function passages(sections) {
@@ -337,19 +410,15 @@ function passages(sections) {
 
           const heads = part.headerRows ?? []
           heads.forEach((h, i) => emit(rowText(h), prefix + "K" + (i + 1)))
-          part.rows.forEach((row, i) => {
+          // Quote each heading once in source order. Repeating parents per column biases evidence ranking.
+          const header = part.columns ?? heads.flat()
+          let labels = header
+          tableRows(part).forEach(({ cells, heading }, i) => {
+            if (heading) labels = heading.rowGroup ? [...header, ...heading.cells] : heading.cells
             if (part.deletedRows?.includes(i + 1)) return
-            const group = part.subheaders?.findLast((h) => h.before <= i + 1)
-            if (group?.before === i + 1) emit(rowText(group.cells), prefix + "Z" + (i + 1))
-            const columns = part.columns ?? part.headerRows?.flat() ?? []
-            const header = group?.rowGroup ? [...columns, ...group.cells] : (group?.cells ?? columns)
-            const line = rowText(
-              row.map((cell, j) => {
-                const span = part.rowSpans?.find(([r, c, n]) => j + 1 === c && i >= r && i < r + n - 1)
-                return span ? part.rows[span[0] - 1][j] : cell
-              }),
-            )
-            if (/[\p{L}\d]/u.test(line)) emit(line, prefix + (i + 1), rowText(header))
+            if (heading) emit(rowText(heading.cells), prefix + "Z" + (i + 1))
+            const line = rowText(cells)
+            if (/[\p{L}\d]/u.test(line)) emit(line, prefix + (i + 1), rowText(labels))
           })
         }
         if (part.type === "list")
