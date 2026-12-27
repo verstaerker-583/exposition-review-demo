@@ -1,12 +1,9 @@
 import { markText } from "./table-marks.js"
 import { diagram, stopCharts } from "./flowcharts.js"
 const context = { confirmChange }
-const manualName = (id) => id.split("-")[0]
-function compareManuals(a, b) {
-  return manualName(a).localeCompare(manualName(b), "de")
-}
 function sectionLabel(id, title, short = false) {
-  if (!/^[A-Z0-9]$|\d|\./u.test(id)) return title
+  if (!title || title === id) return id
+  if (/^\p{L}{2,}$/u.test(id) && title.toLowerCase().includes(id.toLowerCase())) return title
   return short ? id : id + " " + title
 }
 const view = document.querySelector("#view")
@@ -286,6 +283,13 @@ async function loadCatalog() {
     catalog ??= files
   }
 }
+function compareManuals(a, b) {
+  return (catalog[a].group ?? a).localeCompare(catalog[b].group ?? b, "de")
+}
+function canReview(id) {
+  if (id == null) return Object.keys(catalog).some(canReview)
+  return !!versions.basis && Object.hasOwn(catalog, id) && catalog[id].basis === versions.basis
+}
 async function load(url) {
   const response = await fetch(url, { cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer" })
   if (!response.ok) throw Error("HTTP " + response.status)
@@ -305,7 +309,8 @@ function jump() {
 
 async function loadManual(id) {
   if (manuals.has(id)) return manuals.get(id)
-  const url = new URL(catalog[id], document.baseURI)
+  const entry = catalog[id]
+  const url = new URL(typeof entry === "string" ? entry : entry.url, document.baseURI)
   if (!["http:", "https:"].includes(url.protocol)) throw Error()
   const doc = await load(url)
   if (doc.id !== id || !Array.isArray(doc.sections)) throw Error()
@@ -368,9 +373,17 @@ async function manual(requested) {
     return items.flatMap((s) => [s.id, ...identifiers(s.children ?? [])])
   }
   const ids = identifiers(selected.sections)
-    .filter((id) => id.length > 1 && /[.\d]/u.test(id))
+    .filter(Boolean)
     .sort((a, b) => b.length - a.length)
-    .map(RegExp.escape)
+    .map((id) => {
+      // Short and ordinary words are ambiguous without an explicit cross-reference.
+      const cue = id.length === 1 || (/^\p{L}+$/u.test(id) && !/^\p{Lu}+$/u.test(id))
+      return (
+        (cue
+          ? "(?<=\\b(?:Kapitel|Abschnitt|Teil|Anlage|Anhang|siehe|Chapter|Section|Part|Annex|Appendix|see)\\s)"
+          : "") + RegExp.escape(id)
+      )
+    })
   const reference = !ids.length
     ? undefined
     : new RegExp("(?<![\\p{L}\\p{N}_.])(" + ids.join("|") + ")(?![\\p{L}\\p{N}_]|\\.[\\p{L}\\p{N}])", "gu")
@@ -459,7 +472,7 @@ async function manual(requested) {
   const nodes = new Map()
   function sections(items, depth) {
     for (const s of items) {
-      const first = s.blocks[0]
+      const first = s.blocks?.[0]
       const heading = first?.type === "heading" ? first : null
       const text = heading?.text ?? sectionLabel(s.id, s.title)
       const title = node("h" + Math.min(depth, 6), ...inlineContent({ text, form: s.form }))
@@ -468,7 +481,7 @@ async function manual(requested) {
       if (!heading) article.append(title)
       const noteId = (marker) => address(s.id, "note-" + marker)
       let number = 0
-      for (const b of s.blocks) {
+      for (const b of s.blocks ?? []) {
         const part = node("div")
         part.prepend(block(b, part, noteId, address(s.id, number + 1), b === heading ? title : null))
         let targets = b.type === "image" ? [] : [part]
@@ -504,6 +517,7 @@ async function manual(requested) {
   root.append(article)
   root.dataset.manual = selected.id
   jump()
+  if (!canReview(selected.id)) return
   try {
     const [{ markFindings }, data] = await results(selected.id)
     if (article.isConnected) markFindings(selected, nodes, data, node)
@@ -526,6 +540,7 @@ function reviewTools() {
     load("abbreviation-exceptions.json"),
   ])
     .then(([ui, words, phrases]) => {
+      if (ui.reviewProfile.basis !== versions.basis) throw Error("Prüfgrundlage stimmt nicht überein")
       const lists = ui.loadLanguageLists(words, phrases, versions.terminology)
       ui.initializeRules(versions.released)
       return { ui, lists }
@@ -539,12 +554,11 @@ function reviewTools() {
 const reviews = new Map()
 async function results(requested, compare = false) {
   const { ui } = await reviewTools()
-  await loadCatalog()
   if (saved == null) {
     const stored = await load("model-results.json").catch(() => null)
     saved ??= stored
   }
-  const editions = Object.keys(catalog)
+  const editions = Object.keys(catalog).filter(canReview)
   const latest = editions[0]
   const selected = [requested, context.edition, latest].find((id) => editions.includes(id))
   editions.sort(compareManuals)
@@ -581,17 +595,27 @@ async function render() {
   }[page]
   for (const link of document.querySelectorAll("nav a"))
     link.ariaCurrent = link.hash === "#" + page ? "page" : null
-  document.title = pageTitle.textContent + " · Exposition Review · CAE"
+  document.title = pageTitle.textContent + " · Exposition Review"
   if (previous && previous.hash !== "#" + page) pageTitle.focus({ preventScroll: true })
   if (page === "manual") return manual(selection[0])
   view.replaceChildren("Ansicht wird geladen …")
   try {
+    await loadCatalog()
+    if (hash !== location.hash) return
+    const requested = selection[0] || context.edition
+    if (!canReview(requested)) {
+      view.replaceChildren(
+        node("p", "Für diese Handbuchfassung ist keine Prüfung verfügbar."),
+        manualLink("Handbuch öffnen", manualAnchor(requested)),
+      )
+      return
+    }
     if (page === "catalog") {
       const { ui, lists } = await reviewTools()
       if (hash !== location.hash) return
       return ui.catalog({ context, view, node, table, lists })
     }
-    const [{ check }, data] = await results(selection[0], page === "comparison")
+    const [{ check }, data] = await results(requested, page === "comparison")
     if (hash !== location.hash) return
     view.replaceChildren()
     check({

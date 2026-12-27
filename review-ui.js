@@ -33,7 +33,7 @@ import {
   selectChecks,
 } from "./review.js"
 
-export { loadLanguageLists, planDocument } from "./review.js"
+export { loadLanguageLists, planDocument, reviewProfile } from "./review.js"
 const logs = []
 async function keysFor(documents, sources) {
   const keys = new Map()

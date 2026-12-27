@@ -111,9 +111,11 @@ import {
 } from "./rules/required-content.js"
 import { RULES as OBJECTS, assignmentTasks } from "./rules/object-assignment.js"
 import { RULES as OPERATING, operatingTasks, compileOperatingLimits } from "./rules/operating-limits.js"
+export const reviewProfile = { basis: "CAE", documentType: "Combined Airworthiness Exposition" }
+
 function caeBasis(...terms) {
   return {
-    subject: "CAE",
+    subject: reviewProfile.basis,
     regime: "EASA",
     requirements: Object.fromEntries(terms.map((id) => [id, catalogRequirement(id)])),
   }
