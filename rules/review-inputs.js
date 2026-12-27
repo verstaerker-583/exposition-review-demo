@@ -110,8 +110,16 @@ export function initializeEngine(cae, rows) {
   return { operatingLimits, deadlines, assignmentLimits, requirements, retention }
 }
 
-export function initializeInputs(basis) {
-  const cae = bindValues(basis)
-  const rows = Array.from(requirementCatalog(cae), ([id, item]) => ({ key: cae.subject, id, ...item }))
-  return initializeEngine(cae, rows)
+export function initializeInputs(basis, key) {
+  const { subject, regime } = basis
+  if (
+    !(key === "CAE" && subject === "CAE" && regime === "EASA") &&
+    !(subject === "CAME" && ["EASA", "DEMAR"].includes(regime) && key === subject + "-" + regime)
+  )
+    throw Error("Prüfgrundlage stimmt nicht überein")
+  bindValues(basis)
+  const rows = Array.from(requirementCatalog(basis), ([id, item]) => ({ key, id, ...item }))
+  return subject === "CAE"
+    ? initializeEngine(basis, rows)
+    : { regulations: basis, items: prepareRequirements(rows) }
 }

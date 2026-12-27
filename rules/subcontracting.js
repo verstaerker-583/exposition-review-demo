@@ -1,0 +1,146 @@
+import { activeProcedure } from "./change-evidence.js"
+import { evidenceTasks } from "./evidence-tasks.js"
+
+const procedure = "subcontractProcedure"
+export const subcontractTerms = ["subcontractControl", "authorityAccess", "reportingAccess"]
+export const SUBCONTRACTING = {
+  V22: {
+    version: 2,
+    mode: "local",
+    aspect: "completeness",
+    name: "Unterauftragskontrolle",
+    question: "Wie überwacht die CAMO untervergebene Aufgaben?",
+    explanation:
+      "Prüfhandlung und Anlass oder Turnus gemeinsam belegen. Eigene Instandhaltungsgenehmigungen der Werft getrennt behandeln.",
+  },
+  K43: {
+    version: 2,
+    mode: "local",
+    aspect: "conditions",
+    name: "Unteraufträge und Zugang",
+    question: "Unter welcher Genehmigung arbeiten Unterauftragnehmer und wer erhält Zugang?",
+    explanation:
+      "Behördenzugang zur Organisation und Zugang zum internen Meldesystem getrennt prüfen. Eine rein interne Aufgabenerfüllung muss ausdrücklich belegt sein.",
+  },
+}
+
+const patterns = [
+  [
+    procedure,
+    /(?:prüft|kontrolliert) die (?:Arbeiten|Tätigkeiten) der Unterauftragnehmer (?:nie|monatlich|vor Freigabe|quartalsweise)|(?:never )?(?:reviews|checks) subcontracted tasks(?: each quarter| before release| monthly)?/i,
+    /nie|never/i,
+  ],
+  [
+    "subcontractControl",
+    /^(?:(?:Alle|Unsere|Sämtliche) Unterauftragnehmer arbeiten (?:nicht )?(?:unter der Genehmigung der CAMO|(?:unter|im Rahmen) unserer CAMO-Genehmigung)|(?:Every|Each) (?:CAMO )?subcontractor (?:operates|works) (?:outside|under) (?:the|our) CAMO approval)[.]/i,
+    /nicht|outside/i,
+  ],
+  [
+    "reportingAccess",
+    /^(?:(?:Alle|Unsere|Sämtliche) Unterauftragnehmer haben (?:keinen|freien) Zugang zum internen Sicherheitsmeldesystem|(?:Each|Every) (?:CAMO )?subcontractor (?:is denied|has) access to our internal safety reporting system|Access to the internal safety reporting (?:system|scheme) is (?:open|denied) to every subcontractor)[.]/i,
+    /keinen|denied/i,
+  ],
+]
+function access(text, military) {
+  const match =
+    /^(?:(?:Die |Das )?(.+?) (?:erhält|hat) (?:keinen|vollen|unbeschränkten) (?:Zugang|Zutritt) zu (?:allen Unterauftragnehmern|den Räumen der Unterauftragnehmer)|(?:All subcontractors|(?:Every|Each) (?:CAMO )?subcontractor must) (?:deny|grant|provide) (?:unrestricted )?access to the (.+?))[.]/i.exec(
+      text,
+    )
+  if (!match) return
+  const authority = match[1] || match[2]
+  if ((military ? /^LufABw$/ : /^(?:LBA|ACG|zuständige Behörde|competent authority)$/i).test(authority))
+    return /keinen|deny/i.test(match[0]) ? "finding" : "clear"
+}
+function statements(line, military, add) {
+  for (const sentence of line.text.split(/(?<=[.!?])\s+/)) {
+    for (const [term, pattern, negative] of patterns) {
+      const match = pattern.exec(sentence)
+      if (!match || /\b(?:not|kein|never|nicht)\b/i.test(sentence.slice(0, match.index))) continue
+      if (
+        term === procedure &&
+        !negative.test(match[0]) &&
+        !/monthly|each quarter|before release|monatlich|vor Freigabe|quartalsweise/i.test(match[0])
+      )
+        continue
+      add(term, negative.test(match[0]) ? "finding" : "clear", line)
+    }
+    const status = access(sentence, military)
+    if (status) add("authorityAccess", status, line)
+  }
+}
+function collect(lines, military) {
+  const facts = []
+  function add(term, status, ...sources) {
+    facts.push({ term, status, sources })
+  }
+  for (const line of lines) {
+    const { text } = line
+    statements(line, military, add)
+    if (
+      /Reports can be made by .+subcontractors,.+ via https?:/i.test(text) &&
+      /report|meld/i.test(line.title)
+    )
+      add("reportingAccess", "clear", line)
+    if (
+      /tasks performed by subcontractors.+meetings.+bi-weekly report/i.test(text) &&
+      /report shall be reviewed by/i.test(text)
+    )
+      add(procedure, "clear", line)
+    if (
+      !military &&
+      /only sub-contract to organisations which are specified by .+ current EASA Form 14/i.test(text)
+    ) {
+      const instruction = lines.find(
+        (l) =>
+          l.section === line.section &&
+          /All subcontractors have to follow the procedures described in this exposition/i.test(l.text),
+      )
+      if (instruction) add("subcontractControl", "clear", line, instruction)
+    }
+  }
+  return facts
+}
+const specs = {
+  subcontractProcedure: /Kontrolle der an Unterauftragnehmer vergebenen Tätigkeiten/,
+  subcontractControl: /im Rahmen der Genehmigung der CAMO/,
+  authorityAccess: /Zugang (?:der zuständigen Behörde|des LufABw) zur unterbeauftragten Organisation/,
+  reportingAccess: /Jedem Unterauftragnehmer Zugang zum internen Sicherheitsmeldesystem/,
+}
+export function subcontracting(input, regulations) {
+  const lines = activeProcedure(input).filter((l) => /sub[- ]?contract|Unterauftr/i.test(l.text))
+  const facts = collect(lines, /LufABw/.test(regulations.requirements.authorityAccess?.text))
+  const excluded = lines.filter((l) =>
+    /Keine Unterauftragnehmer[.] Alle CAMO-Aufgaben werden intern ausgeführt|perform every CAMO task internally.+no CAMO subcontract/i.test(
+      l.text,
+    ),
+  )
+  const conflict =
+    facts.length ||
+    lines.some((l) =>
+      /vergibt .+im Unterauftrag|we subcontract |we have subcontracted|CAMO-Aufgaben werden (?:teilweise )?untervergeben/i.test(
+        l.text,
+      ),
+    )
+  if (excluded.length)
+    for (const term of Object.keys(specs))
+      facts.push({
+        term,
+        status: conflict ? "open" : "clear",
+        sources: excluded.concat(lines.filter((l) => !excluded.includes(l) && conflict)),
+      })
+  const messages = {
+    clear: "Das Verfahren belegt diese Vorgabe.",
+    finding: "Das Verfahren schließt die geforderte Maßnahme ausdrücklich aus.",
+    open: "Die Angaben zu Unteraufträgen widersprechen sich.",
+  }
+  const applies = (req, term) => specs[term].test(req.text)
+  const tasks = evidenceTasks(input.document, regulations, facts, [
+    { rule: "K43", terms: subcontractTerms, applies, messages },
+    { rule: "V22", terms: [procedure], applies, messages },
+  ])
+  if (excluded.length && !conflict)
+    for (const task of tasks)
+      task.assessment.reason =
+        "Nicht anwendbar · Die CAMO erledigt alle Aufgaben selbst. Es bestehen keine CAMO-Unteraufträge."
+  return tasks
+}

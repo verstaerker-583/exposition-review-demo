@@ -293,7 +293,7 @@ const modules = {
     },
   },
 }
-export const ruleDefinitions = Object.fromEntries(
+const caeDefinitions = Object.fromEntries(
   DIMENSIONS.flatMap(({ dimension, id }) =>
     Object.entries(modules[id]?.rules ?? {}).map(([code, rule]) => [
       code,
@@ -301,19 +301,49 @@ export const ruleDefinitions = Object.fromEntries(
     ]),
   ),
 )
+export let ruleDefinitions = caeDefinitions
 export const ruleVersion = (code) => ruleDefinitions[code].version
 export const ruleAspect = (code) => ruleDefinitions[code]?.aspect
 export function rulesFor(id) {
-  return Object.keys(modules[id]?.rules ?? {})
+  return Object.keys(ruleDefinitions).filter((code) => ruleAspect(code) === id)
 }
 
 // Plain text descriptions for exported protocols.
-export const rules = Object.fromEntries(
-  Object.entries(ruleDefinitions).map(([code, { name, question, explanation }]) => [
-    code,
-    name + ": " + question + " " + explanation,
-  ]),
-)
+function descriptions() {
+  return Object.fromEntries(
+    Object.entries(ruleDefinitions).map(([code, { name, question, explanation }]) => [
+      code,
+      name + ": " + question + " " + explanation,
+    ]),
+  )
+}
+export let rules = descriptions()
+let cameChecks
+// One active basis per page. Switching basis reloads the document and its module state.
+export async function activateCame({ regulations, items }) {
+  const { cameDefinitions, camePlan, prepareCameBasis } = await import("./rules/came.js")
+  const basis = prepareCameBasis(regulations, items)
+  const definitions = cameDefinitions(basis, caeDefinitions)
+  const key = "CAME-" + regulations.regime
+  cameChecks = (manual) => {
+    const { tasks, sections } = camePlan(manual, basis)
+    const groups = Map.groupBy(tasks, (task) => {
+      if (!Object.hasOwn(definitions, task.rule)) throw Error("Fehlende Regel: " + task.rule)
+      return definitions[task.rule].aspect
+    })
+    const plans = DIMENSIONS.filter((d) => groups.has(d.id)).map(({ dimension, id: aspect }) => ({
+      documentId: manual.id,
+      dimension,
+      aspect,
+      sections,
+      rules: rulesFor(aspect),
+      tasks: groups.get(aspect),
+    }))
+    return { basis: key, plans, layout: {} }
+  }
+  ruleDefinitions = definitions
+  rules = descriptions()
+}
 
 export function expandCivil(data) {
   if (data.documentType) return { ...data, documents: data.documents.map(expandDocument) }
@@ -964,7 +994,7 @@ export function planDocument(manual) {
     id: manual.id,
     date: manual.versionDate,
     outline: outline(manual.sections),
-    checks: browserPlans(manual),
+    checks: cameChecks ? cameChecks(manual) : browserPlans(manual),
   }
 }
 

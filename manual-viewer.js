@@ -279,7 +279,7 @@ const manuals = new Map()
 let catalog
 async function loadCatalog() {
   if (catalog == null) {
-    const files = await load("manuals.json")
+    const files = await load(prefix + "manuals.json")
     catalog ??= files
   }
 }
@@ -310,7 +310,7 @@ function jump() {
 async function loadManual(id) {
   if (manuals.has(id)) return manuals.get(id)
   const entry = catalog[id]
-  const url = new URL(typeof entry === "string" ? entry : entry.url, document.baseURI)
+  const url = new URL(typeof entry === "string" ? entry : entry.url, new URL(prefix, document.baseURI))
   if (!["http:", "https:"].includes(url.protocol)) throw Error()
   const doc = await load(url)
   if (doc.id !== id || !Array.isArray(doc.sections)) throw Error()
@@ -526,22 +526,16 @@ async function manual(requested) {
   }
 }
 
-let tools, saved, versions
-const storageKey = "exposition-review.protocol"
-try {
-  saved = JSON.parse(sessionStorage.getItem(storageKey))
-} catch {
-  // Browser storage is optional.
-}
+let tools, saved, versions, storageKey, prefix
 function reviewTools() {
   return (tools ??= Promise.all([
     import("./review-ui.js"),
-    load("spelling-variants.json"),
-    load("abbreviation-exceptions.json"),
+    prefix ? null : load("spelling-variants.json"),
+    prefix ? null : load("abbreviation-exceptions.json"),
   ])
     .then(async ([ui, words, phrases]) => {
-      await ui.loadInputs(versions, load)
-      const lists = ui.loadLanguageLists(words, phrases, versions.terminology)
+      await ui.loadInputs(versions, (file) => load(prefix + file))
+      const lists = prefix ? {} : ui.loadLanguageLists(words, phrases, versions.terminology)
       ui.initializeRules(versions.released)
       return { ui, lists }
     })
@@ -567,7 +561,7 @@ async function results(requested, compare = false) {
       const source = saved?.documents.find((d) => d.id === id) ?? { id, records: [] }
       if (reviews.has(id)) return reviews.get(id)
       const doc = ui.planDocument(await loadManual(id))
-      const review = await ui.loadReview(doc, source, versions.bases, versions.coverage)
+      const review = await ui.loadReview(doc, source, versions.bases ?? {}, versions.coverage)
       if (saved) reviews.set(id, review)
       return review
     }),
@@ -647,7 +641,36 @@ async function render() {
 }
 
 export function start(metadata) {
-  versions = metadata
+  const keys = [metadata.basis, ...Object.keys(metadata.profiles ?? {})].filter(Boolean)
+  const basis = new URL(location.href).searchParams.get("basis") ?? keys[0]
+  prefix = basis === "CAE" ? "" : basis + "/"
+  versions = basis === metadata.basis ? metadata : metadata.profiles?.[basis]
+  if (
+    !keys.includes(basis) ||
+    versions?.basis !== basis ||
+    (prefix && !["CAME-EASA", "CAME-DEMAR"].includes(basis))
+  )
+    throw Error("Unbekannte Prüfgrundlage")
+  if (keys.length > 1)
+    pageTitle.after(
+      select(
+        "Prüfgrundlage",
+        keys.map((key) => [key, key]),
+        basis,
+        (key) => {
+          const url = new URL("index.html", document.baseURI)
+          url.searchParams.set("basis", key)
+          location.assign(url)
+        },
+      ),
+    )
+  storageKey = "exposition-review." + (prefix ? basis + "." : "") + "protocol"
+  try {
+    saved = JSON.parse(sessionStorage.getItem(storageKey))
+  } catch {
+    // Browser storage is optional.
+  }
+  if (prefix) saved ??= { documents: [] }
   window.onhashchange = render
   render()
 }

@@ -99,7 +99,8 @@ function download(name, data) {
 let model = defaultModel
 const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 4 }) + " USD"
 
-const RULE_KEY = "exposition-review.disabledRules"
+let storagePrefix = "exposition-review."
+const ruleKey = () => storagePrefix + "disabledRules"
 const disabled = new Set()
 const unpublished = new Set()
 const ruleChoices = new Map()
@@ -112,14 +113,17 @@ export async function loadInputs({ basis, inputs }, load) {
     }),
   )
   const data = Object.assign({}, ...parts)
-  if (engine.reviewProfile.basis !== basis || data.subject !== basis)
-    throw Error("Prüfgrundlage stimmt nicht überein")
-  return initializeInputs(data)
+  const inputsForReview = initializeInputs(data, basis)
+  if (data.subject === "CAME") {
+    await engine.activateCame(inputsForReview)
+    storagePrefix = "exposition-review." + basis + "."
+  }
+  return inputsForReview
 }
 
 export function initializeRules(released = {}) {
   try {
-    const saved = JSON.parse(localStorage.getItem(RULE_KEY) ?? "[]")
+    const saved = JSON.parse(localStorage.getItem(ruleKey()) ?? "[]")
     // Older clients stored only explicitly disabled codes.
     for (const [code, value] of Array.isArray(saved) ? saved.map((id) => [id, false]) : Object.entries(saved))
       ruleChoices.set(code, value)
@@ -174,7 +178,7 @@ const clientId = (() => {
 const books = new Map()
 function bookFor(doc) {
   if (books.has(doc.id)) return books.get(doc.id)
-  const key = "exposition-review.v1." + doc.id
+  const key = storagePrefix + "v1." + doc.id
   let raw = null,
     blocked = false,
     notes = new Map(),
@@ -308,6 +312,7 @@ export function catalog({ context, view, node, table, lists }) {
   let group
   for (const area of dimensions) {
     const codes = rulesFor(area.id)
+    if (!codes.length && !area.mode) continue
     if (group !== area.group) root.append(node("h2", (group = area.group)))
     const items = node("ul")
     items.setAttribute("role", "list")
@@ -339,7 +344,7 @@ export function catalog({ context, view, node, table, lists }) {
           if (!box.checked) ruleChoices.set(code, false)
           else if (unpublished.has(code)) ruleChoices.set(code, ruleDefinitions[code].version)
           else ruleChoices.delete(code)
-          localStorage.setItem(RULE_KEY, JSON.stringify(Object.fromEntries(ruleChoices)))
+          localStorage.setItem(ruleKey(), JSON.stringify(Object.fromEntries(ruleChoices)))
         } catch {
           if (!warning.isConnected) root.prepend(warning)
         }
