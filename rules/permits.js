@@ -15,7 +15,7 @@ export const PERMITS = {
       "Eigene Ausstellung von Antrag und Vorbereitung für die Behörde unterscheiden. Eine Antragsform allein belegt kein Ausstellungsrecht.",
   },
   K40: {
-    version: 1,
+    version: 2,
     mode: "local",
     aspect: "conditions",
     name: "Rechte für Fluggenehmigungen",
@@ -91,13 +91,18 @@ function procedureEvidence(text, add) {
 }
 function privileges(text, regulations, add) {
   const req = regulations.requirements.permitRights
-  const prerequisite = req?.text.match(/(?:CAMO|CAO)\.A\.\d+\([a-z]\)(?:\(\d+\) und \(\d+\))?/)?.[0]
-  if (prerequisite && text.replace(" and (", " und (").endsWith(prerequisite + ".")) {
-    const match =
-      /(?:erteilt Fluggenehmigungen (auch ohne die Rechte|nur mit den Rechten) nach|issues permits to fly (even without|only with) the privileges under) /i.exec(
-        text,
-      )
-    if (match) add(rights, /ohne|without/i.test(match[0]) ? "finding" : "clear")
+  const prerequisite = req?.text.match(/((?:CAMO|CAO)\.A\.\d+\([a-z]\))(?:(\(\d+\)) und (\(\d+\)))?/)
+  const claim =
+    /(?:erteilt Fluggenehmigungen (?:auch ohne die Rechte|nur mit den Rechten|auch ohne das Recht|nur mit dem Recht) nach|issues permits to fly (?:even without|only with) the privileges? under) (.+)\.$/i.exec(
+      text,
+    )
+  if (prerequisite && claim) {
+    const [required, clause, first, second] = prerequisite
+    const stated = claim[1].replace(" and (", " und (").replace(" or (", " oder (")
+    if (stated === required) add(rights, /ohne|without/i.test(claim[0]) ? "finding" : "clear")
+    // CAO.A.095(d) uses “und” in German and “or” in English.
+    else if (first && [clause + first, clause + second, clause + first + " oder " + second].includes(stated))
+      add(rights, "open")
   }
   const type = regulations.regime === "DEMAR" ? "MARC" : "ARC"
   const issue =
@@ -112,7 +117,7 @@ function applies(req, term, clause) {
   return {
     [procedure]: /^Verfahren zur Ausstellung von Fluggenehmigungen/,
     [conditions]: /^Im Verfahren beschreiben, wie die Organisation die Übereinstimmung/,
-    [rights]: /^(?:Rechte der Organisation nach|Beide Rechte nach)/,
+    [rights]: /^Rechte der Organisation nach/,
     [aircraft]: /^Im Regelfall|^Die Organisation muss zur Ausstellung eines MARC/,
   }[term].test(req.text)
 }

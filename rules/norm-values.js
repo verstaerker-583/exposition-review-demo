@@ -41,24 +41,26 @@ function single(id, values) {
   return values[0]
 }
 
-function normValue(basis, id, pattern, use) {
+export function normValue(basis, id, pattern, use = "statement", { document, convert } = {}) {
+  const anchors = provisionsFor(basis, id, use)
   const texts = normTexts(basis, id, use)
-  if (texts.length > 1 && !["arcExtensionLimit", "extensionStart"].includes(id))
-    throw Error("Normbezug nicht eindeutig: " + id)
+    .map((lines, i) => ({ lines, anchor: anchors[i] }))
+    .filter(({ anchor }) => !document || anchor.document === document)
+  const parallel = [
+    "arcExtensionLimit",
+    "extensionStart",
+    "reviewAdvance",
+    "arcCopyDeadline",
+    "reviewIncomplete",
+    "occurrenceFollowUp",
+  ]
+  if (texts.length > 1 && !parallel.includes(id)) throw Error("Normbezug nicht eindeutig: " + id)
   return single(
     id,
-    texts.map((lines, i) => {
-      const matches = normMatch(
-        basis,
-        provisionsFor(basis, id, use ?? "statement")[i],
-        lines.join(" "),
-        pattern,
-      )
+    texts.map(({ lines, anchor }) => {
+      const matches = normMatch(basis, anchor, lines.join(" "), pattern)
       if (matches.length !== 1) throw Error("Sollwert nicht eindeutig: " + id)
-      return single(
-        id,
-        matches.map((m) => m[1]),
-      )
+      return convert ? convert(matches[0][1]) : matches[0][1]
     }),
   )
 }
@@ -123,18 +125,18 @@ export function arcValues(basis) {
   if (basis.subject === "CAME")
     values.validity = normValue(basis, "arcExtensionLimit", /Geltungsdauer von (\p{L}+|\d+) Jahre?/gu)
   if (basis.subject === "CAE") {
-    values.advance = normValue(basis, "reviewAdvance", /bis zu (\d+) Tage vor dem Ablaufdatum/gu)
-    values.copy = normValue(
-      basis,
-      "arcCopyDeadline",
-      /innerhalb von (\p{L}+|\d+) Tagen nach Ausstellung oder Verlängerung/gu,
-    )
+    values.advance = mappedValue(basis, "reviewAdvance", "advance")
+    values.copy = mappedValue(basis, "arcCopyDeadline", "copy")
   }
   if (Object.values(values).some((v) => !count(v))) throw Error("ARC-Grenzwerte prüfen")
   return values
 }
 
 const patterns = {
+  preliminaryDays: /binnen (\p{L}+|\d+) Tagen ab dem Tag der Mitteilung/gu,
+  finalMonths: /innerhalb von höchstens (\p{L}+|\d+) Monaten ab dem Tag der Meldung/gu,
+  advance: /bis zu (\d+) Tage vor dem Ablaufdatum/gu,
+  copy: /innerhalb von (\p{L}+|\d+) Tagen nach Ausstellung oder Verlängerung/gu,
   planners:
     /bei der (nur eine Person|höchstens (?:\d+|\p{L}+) Personen) sowohl für die Planung als auch für die Ausführung aller Instandhaltungsaufgaben/gu,
   powerOperator: /Kolbentriebwerken mit einer Ausgangsleistung von (unter|höchstens) \d+ PS/gu,

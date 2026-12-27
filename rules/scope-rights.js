@@ -17,14 +17,14 @@ export const SCOPE_RIGHTS = {
       "V08 für vollständige Objekttabellen nutzen. Bei reinen Luftfahrzeugrechten Teil-ML, Kategorie und Masse einbeziehen. Keine externe Urkunde rekonstruieren.",
   },
   V46: {
-    version: 1,
+    version: 2,
     mode: "local",
     aspect: "completeness",
-    name: "Arbeiten am eingebauten Triebwerk",
+    name: "Arbeiten an eingebauten Triebwerken und Komponenten",
     question:
-      "Ist bei gesonderten Triebwerks- oder Komponentenrechten die Kontrolle beschriebener Arbeiten am eingebauten Triebwerk geregelt?",
+      "Ist bei gesonderten Triebwerks- oder Komponentenrechten die Kontrolle der Arbeiten im eingebauten Zustand geregelt?",
     explanation:
-      "Nur ausdrücklich beanspruchte Arbeiten im eingebauten Zustand verfolgen. Reine Luftfahrzeugrechte abgrenzen.",
+      "Reine Luftfahrzeugrechte abgrenzen. Bei unterschiedlicher Reichweite der Sprachfassungen von Anlage I(d) bleibt die Bewertung offen.",
   },
   K70: {
     version: 1,
@@ -40,12 +40,19 @@ export const SCOPE_RIGHTS = {
 function controls(group) {
   const result = []
   for (const l of group) {
+    const component = /Unter der Komponentenberechtigung /i.test(l.text)
+    const mountedEngine =
+      component &&
+      /am eingebauten Motor .+keine vollständigen Motoren/i.test(l.text) &&
+      !/\b(?:nicht|nie|niemals)\b/i.test(l.text)
+    if (component && !mountedEngine && /eingebauten (?:Motor|Komponenten?)\b/i.test(l.text)) {
+      result.push({ term: "componentControl", status: "open", sources: [l] })
+      continue
+    }
     const term =
       /Unter der Triebwerksberechtigung .*?(?:Base|Line) Maintenance am eingebauten Triebwerk/i.test(l.text)
         ? "engineControl"
-        : /Unter der Komponentenberechtigung .*am eingebauten Motor .*keine vollständigen Motoren/i.test(
-              l.text,
-            )
+        : mountedEngine
           ? "componentControl"
           : null
     if (!term) continue
