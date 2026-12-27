@@ -582,6 +582,8 @@ export function selectEvidence(
             )
           : entries,
       )
+  if (ranked && !groups[0].length && requirement.fallback)
+    groups.push(rankedEvidence(entries, [], requirement.fallback, requirement))
   for (const group of groups) {
     for (const { line, size } of group) {
       if (selected.has(line) || size > room) continue
@@ -611,4 +613,42 @@ export function selectEvidence(
       ),
     )
   return { sources, complete }
+}
+
+// Resolve one object's search needs. Unknown conditions need evidence of their own.
+export function neededFacts({ requires }, facts = new Map()) {
+  const missing = new Set()
+  function request(name) {
+    if (facts.get(name) == null) missing.add(name)
+  }
+  for (const need of requires) {
+    if (typeof need === "string") request(need)
+    else if (need.anyOf) {
+      if (!need.anyOf.some((name) => facts.get(name) != null)) need.anyOf.forEach(request)
+    } else if (facts.get(need.if) === true) need.then.forEach(request)
+    else if (facts.get(need.if) !== false) missing.add(need.if)
+  }
+  return missing
+}
+
+export function reviewIds(link, policy) {
+  if (!Object.hasOwn(policy.usage, link.use)) throw Error("Unknown mapping use " + link.use)
+  if (link.use !== "evidence" && link.use !== "statement") return []
+  if (link.via && policy.maxReferenceDepth < 1) return []
+  if (link.basis && link.use !== "statement") throw Error("Supplementary link cannot require evidence")
+  return link.requirementIds
+}
+
+export function provisionsFor({ mappings = [], mappingPolicy }, id, use) {
+  return mappings.filter((m) =>
+    m.links.some((link) => link.use === use && reviewIds(link, mappingPolicy).includes(id)),
+  )
+}
+
+// A scalar limit must have one unambiguous source in the applicable handbook mapping.
+export function mappedTarget(basis, id, use, resolve) {
+  const anchors = provisionsFor(basis, id, use)
+  const target = anchors.length === 1 && resolve(basis, anchors[0])?.target
+  if (!target) throw Error("Normbezug nicht eindeutig: " + id)
+  return target
 }

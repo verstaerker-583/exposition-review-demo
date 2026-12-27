@@ -1,3 +1,4 @@
+import { mappedTarget, neededFacts } from "./shared.js"
 import { count, quantity } from "./normalize.js"
 
 export const RULES = {
@@ -16,12 +17,35 @@ export function loadOperatingLimits(values) {
   bounds = values
 }
 
-export function compileOperatingLimits({ requirements }) {
-  const days = requirements.noticeDeadline.text.match(/Frist von (\d+) Tagen ab Durchführung/)
-  const engines = requirements.singlePlannerHelicopter.text.match(/mehr als (\w+) Kolbentriebwerk/)
-  const power = requirements.singlePlannerEngine.text.match(/Kolbentriebwerke unter (\d+) PS/)
-  if (!days || !count(engines?.[1] ?? "") || !power) throw Error("Unbekannte Grenzwerte der CAE")
-  return { days: Number(days[1]), engines: count(engines[1]), power: Number(power[1]) }
+export function compileOperatingLimits(basis, resolve) {
+  function limit(id, fact, pattern, facts) {
+    const target = mappedTarget(basis, id, "statement", resolve)
+    const lines =
+      typeof target === "string" ? [target] : target.content.filter(Array.isArray).map(([, text]) => text)
+    const matches = lines.flatMap((line) => [...line.matchAll(pattern)])
+    const value = matches.length === 1 && count(matches[0][1])
+    if (!value || !neededFacts(basis.requirements[id], facts).has(fact))
+      throw Error("Grenzwert prüfen: " + id)
+    return value
+  }
+  return {
+    days: limit(
+      "noticeDeadline",
+      "notificationPeriod",
+      /innerhalb von (\w+) Tagen ab dem Tag, an dem die Änderungen vorgenommen wurden/gu,
+    ),
+    engines: limit(
+      "singlePlannerHelicopter",
+      "pistonEngineCount",
+      /Hubschraubern mit mehr als (\w+) Kolbentriebwerk/gu,
+    ),
+    power: limit(
+      "singlePlannerEngine",
+      "powerRating",
+      /Kolbentriebwerken mit einer Ausgangsleistung von unter (\d+) PS/gu,
+      new Map([["pistonEngine", true]]),
+    ),
+  }
 }
 const blocked =
   /historisch|ausnahme|abweichend|außer|sofern|falls|jedoch|entwurf|beispiel|früher|statt |nicht |keine?|weder|geplant|beantragt|siehe|\?|\*/i

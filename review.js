@@ -186,7 +186,7 @@ const modules = {
       const operating = !regulations
         ? operatingTasks(input)
         : regulations.subject === "CAE" && regulations.regime === "EASA"
-          ? operatingTasks(input, compileOperatingLimits(regulations))
+          ? operatingTasks(input, compileOperatingLimits(regulations, resolveMapping))
           : []
       return [
         ...scopeRights(input, regulations ?? caeBasis(...scopeTerms.K70), operating, true),

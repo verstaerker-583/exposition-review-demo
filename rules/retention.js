@@ -1,3 +1,4 @@
+import { provisionsFor } from "./shared.js"
 import { durations, normalizationProtocol } from "./normalize.js"
 
 export const RULES = {
@@ -84,7 +85,7 @@ const topics = {
 
 // Compile only mapped statement requirements. A missing duration never inherits one from another regime.
 export function compileRetention(regulations, resolve) {
-  const { subject, regime, requirements, mappings } = regulations
+  const { subject, regime, requirements } = regulations
   if (
     !((subject === "CAE" && regime === "EASA") || (subject === "CAME" && ["EASA", "DEMAR"].includes(regime)))
   )
@@ -92,16 +93,11 @@ export function compileRetention(regulations, resolve) {
   const result = []
   for (const [id, topic] of Object.entries(topics)) {
     const req = requirements[id]
-    if (!req) continue
-    if (!topic.when.test(req.when)) {
-      if (id === "permitRetention" && regime === "DEMAR" && !durations(req.text).length) continue
-      throw new Error("Anwendungsbedingung prüfen: " + id)
-    }
+    if (!req || !req.requires.includes("retentionPeriod")) continue
+    if (!topic.when.test(req.when)) throw new Error("Anwendungsbedingung prüfen: " + id)
     const amounts = durations(req.text)
     if (amounts.length !== 1 || amounts[0].conflict) throw new Error("Frist prüfen: " + id)
-    const anchors = mappings.filter((m) =>
-      m.links.some((l) => l.use === "statement" && l.requirementIds.includes(id)),
-    )
+    const anchors = provisionsFor(regulations, id, "statement")
     if (!anchors.length || anchors.some((m) => !resolve(regulations, m)?.target))
       throw new Error("Normbezug fehlt: " + id)
     const provision = anchors
