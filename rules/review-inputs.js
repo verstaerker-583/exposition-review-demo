@@ -47,9 +47,10 @@ export function prepareRequirements(catalog) {
   const rows = catalog.filter((row) => row.rule)
   // Share search hints within a basis, never findings or applicability.
   const hints = new Map()
+  const hint = (key, supplement, fact) => [key, supplement, fact].join("/")
   for (const row of rows)
     for (const fact of neededFacts(row)) {
-      const chapters = hints.getOrInsertComputed(row.key + "/" + fact, () => new Set())
+      const chapters = hints.getOrInsertComputed(hint(row.key, row.supplement, fact), () => new Set())
       for (const chapter of row.chapters) chapters.add(chapter)
     }
   return rows
@@ -58,10 +59,10 @@ export function prepareRequirements(catalog) {
         (r.key === "CAE" && ["V25", "V26", "V45", "K70"].includes(r.rule)) ||
         ["V07", "V09", "K05", "K07", "K09"].includes(r.rule),
     )
-    .map(({ key, rule, id, text, when, anchors, chapters, dependsOn, requires, use }) => {
+    .map(({ key, rule, id, text, when, anchors, chapters, dependsOn, requires, use, supplement }) => {
       const dependency = rows.find((r) => r.key === key && r.id === dependsOn)
       const shared = new Set(
-        [...neededFacts({ requires })].flatMap((fact) => [...hints.get(key + "/" + fact)]),
+        [...neededFacts({ requires })].flatMap((fact) => [...hints.get(hint(key, supplement, fact))]),
       )
       for (const chapter of chapters) shared.delete(chapter)
       return {
@@ -72,6 +73,7 @@ export function prepareRequirements(catalog) {
         when,
         anchors,
         requires,
+        ...(supplement && { supplement }),
         ...(shared.size && { fallback: [...shared] }),
         use,
         chapters: [...new Set(chapters)],

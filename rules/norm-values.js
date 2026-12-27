@@ -41,13 +41,17 @@ function single(id, values) {
   return values[0]
 }
 
-export function normValue(basis, id, pattern, use = "statement", { document, convert } = {}) {
+export function normValue(basis, id, pattern, use = "statement", { document, point, convert } = {}) {
   const anchors = provisionsFor(basis, id, use)
   const texts = normTexts(basis, id, use)
     .map((lines, i) => ({ lines, anchor: anchors[i] }))
-    .filter(({ anchor }) => !document || anchor.document === document)
+    .filter(
+      ({ anchor }) =>
+        (!document || anchor.document === document) && (!point || anchor.path?.at(-1) === point),
+    )
   const parallel = [
     "arcExtensionLimit",
+    "arcInitialValidity",
     "extensionStart",
     "reviewAdvance",
     "arcCopyDeadline",
@@ -106,6 +110,14 @@ export function retentionValue(basis, id) {
   return hit
 }
 
+export function validityYears(basis) {
+  const pattern =
+    basis.regime === "DEMAR"
+      ? /Gültigkeitsdauer von (\p{L}+|\d+) Jahre?/gu
+      : /Geltungsdauer von (\p{L}+|\d+) Jahre?/gu
+  return normValue(basis, "arcInitialValidity", pattern, "statement", { convert: count })
+}
+
 export function arcValues(basis) {
   const repetitions = normValue(
     basis,
@@ -122,8 +134,7 @@ export function arcValues(basis) {
     normValue(basis, "extensionStart", /mehr als (\d+) Tage (?:vor Ablauf)/gu),
   ])
   const values = { repetitions, years, days }
-  if (basis.subject === "CAME")
-    values.validity = normValue(basis, "arcExtensionLimit", /Geltungsdauer von (\p{L}+|\d+) Jahre?/gu)
+  if (basis.subject === "CAME") values.validity = validityYears(basis)
   if (basis.subject === "CAE") {
     values.advance = mappedValue(basis, "reviewAdvance", "advance")
     values.copy = mappedValue(basis, "arcCopyDeadline", "copy")
@@ -133,6 +144,8 @@ export function arcValues(basis) {
 }
 
 const patterns = {
+  approvalLaw: /Verordnung \(EU\) (\d+\/\d+)/gu,
+  repairLaw: /geringfügigen Änderungen und Reparaturen im Sinne der Verordnung \(EU\) Nr\. (\d+\/\d+)/gu,
   preliminaryDays: /binnen (\p{L}+|\d+) Tagen ab dem Tag der Mitteilung/gu,
   finalMonths: /innerhalb von höchstens (\p{L}+|\d+) Monaten ab dem Tag der Meldung/gu,
   advance: /bis zu (\d+) Tage vor dem Ablaufdatum/gu,
@@ -163,8 +176,11 @@ const patterns = {
 export function mappedValue(basis, id, key) {
   const pattern = patterns[key]
   if (!pattern) throw Error("Unbekannter Sollwert: " + key)
+  if (key === "notification")
+    return normValue(basis, id, pattern, "statement", {
+      convert: (timing) => (timing === "zum frühestmöglichen Zeitpunkt" ? "so bald wie möglich" : timing),
+    })
   const raw = normValue(basis, id, pattern, id === "aircraftType" ? "evidence" : "statement")
-  if (key === "notification" && raw === "zum frühestmöglichen Zeitpunkt") return "so bald wie möglich"
   if (key === "noticeStart") return raw === "vorgenommen" ? "Durchführung" : "Genehmigung"
   if (key === "defectTiming") return raw + "e"
   if (key === "planners" && raw === "nur eine Person") return "einer einzigen Person"

@@ -14,7 +14,7 @@ export const RULES = {
 
 export const STATEMENTS = {
   K05: {
-    version: 8,
+    version: 9,
     mode: "model",
     name: "Bedingungen und Rechtsfolgen",
     question:
@@ -199,14 +199,41 @@ function focusEvidence(term, sources) {
   return [focus.question]
 }
 
+// Only operative passages can trigger the national statement comparisons.
+function germanScope({ title, text }) {
+  if (/abkürz|glossar|verzeichnis|änderungsstand|revisions?|abbreviations|references/iu.test(title))
+    return false
+  if (/\bLuftGerPV\b|Verordnung zur Prüfung von Luftfahrtgerät/iu.test(text))
+    return /(?:gemäß|\b(?:nach|gilt|gelten|anzuwenden|anwendbar|unterliegt|erfolgt|zuständig|ist|sind|muss|darf|wird|werden|applies|under|according to)\b)/iu.test(
+      text,
+    )
+  return (
+    /deutsch(?:e[nrsm]?)?\b|Deutschland|German(?:y)?\b/iu.test(text) &&
+    /nationale[nrsm]? (?:Ergänzungs)?genehmigung|national (?:supplementary )?approval/iu.test(text)
+  )
+}
+
 export function requirementTasks(input, code = "V07", items = catalog, pilot) {
   items = items.filter((item) => item.rule === code)
+  const national = items.some((item) => item.supplement === "DE") && input.lines.find(germanScope)
+  items = items.filter(({ supplement }) => !supplement || (supplement === "DE" && national))
   const method = pilot?.base ?? code
   if (pilot?.base) pilot = undefined
   const statement = STATEMENTS[method] ?? (pilot?.aspect === "definitions" ? pilot : undefined)
   const schema = code === "V09" ? objectFormat : statement ? statementFormat : format
   return items.flatMap((item) => {
-    const { key, rule, id: term, chapters, related, requires, use, fallback, ...requirement } = item
+    const {
+      key,
+      rule,
+      id: term,
+      chapters,
+      related,
+      requires,
+      use,
+      fallback,
+      supplement,
+      ...requirement
+    } = item
     if (use !== (statement ? "statement" : "evidence")) throw Error("Mapping use mismatch: " + term)
     const { sources, complete } = selectEvidence(
       input,
@@ -217,7 +244,11 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
         : {
             ...requirement,
             fallback,
-            search: input.search ? input.search(term) : subjectSearch(neededFacts({ requires })),
+            search: supplement
+              ? ({ line }) => (line === national ? 100 : 0)
+              : input.search
+                ? input.search(term)
+                : subjectSearch(neededFacts({ requires })),
           },
     )
     if (!sources.length) return []

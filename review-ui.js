@@ -112,7 +112,11 @@ export async function loadInputs({ basis, inputs }, load) {
       return data
     }),
   )
-  const data = Object.assign({}, ...parts)
+  const laws = parts.filter((part) => part.documents)
+  const data = Object.assign({}, ...parts, {
+    documents: laws.flatMap((law) => law.documents),
+    sources: Object.assign({}, ...laws.map((law) => law.sources)),
+  })
   const inputsForReview = initializeInputs(data, basis)
   if (data.subject === "CAME") {
     await engine.activateCame(inputsForReview)

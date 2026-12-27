@@ -1,6 +1,7 @@
 import { provisionsFor, resolveMapping } from "./shared.js"
 import {
   arcValues,
+  validityYears,
   mappedValue,
   retentionValue,
   normTexts,
@@ -21,7 +22,28 @@ const militaryArc = {
   resultHours: /innerhalb von (\p{L}+|\d+) Stunden ab dem Zeitpunkt/gu,
 }
 
-function cameValue(basis, id, key) {
+function certificateValue(basis, id, key) {
+  if (key === "validity") {
+    const years = validityYears(basis)
+    if (!Number.isInteger(years)) throw Error("Ungültige Jahreszahl: " + id)
+    return years === 1 ? "ein Jahr" : years + " Jahre"
+  }
+  if (key === "certificateLaw")
+    return normValue(
+      basis,
+      id,
+      /Lufttüchtigkeitszeugnis wurde gemäß der Verordnung \(EU\) Nr\. (\d+\/\d+)/gu,
+      "statement",
+      {
+        document: "Part-M",
+        point: "(b)",
+      },
+    )
+  if (key === "inspectionHours")
+    return normValue(basis, id, /(\d+)-Stunden- oder Jahresinspektion/gu, "statement", {
+      document: "Part-ML",
+      point: "(3)",
+    })
   if (basis.regime === "DEMAR" && Object.hasOwn(militaryArc, key)) {
     const n = normValue(basis, id, militaryArc[key], "statement", { convert: count })
     if (key === "extension") return n === 1 ? "ein Jahr" : n + " Jahre"
@@ -54,10 +76,8 @@ export function bindValues(basis, law = basis, resolve) {
   let arc
   for (const [id, row] of Object.entries(basis.requirements)) {
     function value(key) {
-      if (basis.subject === "CAME") {
-        const came = cameValue(basis, id, key)
-        if (came !== undefined) return came
-      }
+      const certificate = certificateValue(basis, id, key)
+      if (certificate !== undefined) return certificate
       if (key === "carrierLaw" || key === "maintenanceLaw") return reference(basis, law, id, key)
       if (key === "levels") return levels(basis)
       if (key === "retentionStart") return retentionValue(basis, id).start

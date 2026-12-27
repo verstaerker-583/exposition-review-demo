@@ -57,7 +57,7 @@ function finance({ text, context }) {
     return /\b(?:nicht|keine|no|cannot|not)\b/i.test(body) ? "finding" : "clear"
 }
 export function arcForm({ requirements }) {
-  return /EASA-Formblatt (\d+[a-z]?)\b/i.exec(requirements.arcForm?.text)?.[1]?.toLowerCase()
+  return /Teil-ML EASA-Formblatt (\d+[a-z]?)\b/i.exec(requirements.arcForm?.text)?.[1]?.toLowerCase()
 }
 
 export function caeConditions({ document, lines }, regulations) {
@@ -82,7 +82,7 @@ export function caeConditions({ document, lines }, regulations) {
     {
       rule: "K37",
       terms: ["arcForm"],
-      applies: (req) => /ARC-Formblatt .+nach Teil-ML\.$/.test(req.when),
+      applies: (req) => req.when.includes("Teil-ML") && Boolean(required),
       messages: {
         clear: "Die genannte Formnummer stimmt überein.",
         finding: "Das genannte Formblatt weicht von der vorgeschriebenen Nummer ab.",
