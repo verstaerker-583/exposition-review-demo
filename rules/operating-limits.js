@@ -26,18 +26,39 @@ export function compileOperatingLimits(basis) {
     return value
   }
   return {
+    planners: plannerLimit(basis),
+    inclusive: mappedValue(basis, "singlePlannerEngine", "powerOperator") === "höchstens",
+    start: mappedValue(basis, "noticeDeadline", "noticeStart"),
     days: limit("noticeDeadline", "notificationPeriod", "notice"),
     engines: limit("singlePlannerHelicopter", "pistonEngineCount", "engines"),
     power: limit("singlePlannerEngine", "powerRating", "power", new Map([["pistonEngine", true]])),
   }
 }
+export function plannerLimit(basis) {
+  const condition = basis.mappings
+    ? mappedValue(basis, "singlePlannerAircraft", "planners")
+    : basis.requirements.singlePlannerAircraft?.when
+  const n = condition?.includes("einer einzigen Person")
+    ? 1
+    : count(condition?.match(/höchstens (\p{L}+|\d+) Personen/u)?.[1] ?? "")
+  if (!n) throw Error("Personenzahl prüfen: singlePlannerAircraft")
+  return n
+}
+
+export function plannerCount(text) {
+  if (/(?:eine einzige person|eine person allein|nur eine person)\b/i.test(text)) return 1
+  return count(text.match(/(?:nur|höchstens|genau) (\p{L}+|\d+) Personen\b/iu)?.[1] ?? "")
+}
+
 const blocked =
   /historisch|ausnahme|abweichend|außer|sofern|falls|jedoch|entwurf|beispiel|früher|statt |nicht |keine?|weder|geplant|beantragt|siehe|\?|\*/i
-function notice(text, days) {
+function notice(text, { days, start }) {
   if (
-    !/(?:ab|nach) (?:der |ihrer )?(?:durchführung|umsetzung|dem tag, an dem die änderungen (?:vorgenommen|durchgeführt) wurden)/i.test(
-      text,
-    )
+    start === "Genehmigung"
+      ? !/(?:ab|nach) (?:der |ihrer )?Genehmigung/i.test(text)
+      : !/(?:ab|nach) (?:der |ihrer )?(?:durchführung|umsetzung|dem tag, an dem die änderungen (?:vorgenommen|durchgeführt) wurden)/i.test(
+          text,
+        )
   )
     return
   const times = [
@@ -52,7 +73,7 @@ function notice(text, days) {
   return amount.value <= quantity(String(days), "Tage").value
 }
 
-function powerLimit(text, limit) {
+function powerLimit(text, { power: limit, inclusive }) {
   if (/elektro|turbine|strahltriebwerk/i.test(text)) return
   const matches = [
     ...text.matchAll(
@@ -63,7 +84,7 @@ function powerLimit(text, limit) {
   const [, word, n] = matches[0]
   if (!word || /^(?:über|ab)$/i.test(word) || /[.\d]$/.test(text.slice(0, matches[0].index))) return
   const value = Number(n.replace(",", "."))
-  return /^(?:unter|weniger als)$/i.test(word) ? value <= limit : value < limit
+  return inclusive || /^(?:unter|weniger als)$/i.test(word) ? value <= limit : value < limit
 }
 
 function rotorLimit(text, limit) {
@@ -114,13 +135,13 @@ export function operatingTasks({ document, lines, view }, basis = bounds) {
     if (view.get(line.id).changeNotice) {
       add(
         "noticeDeadline",
-        /sonstige[nr]? änderungen|CAO\.A\.105\s*\(b\)/i.test(context) ? notice(text, basis.days) : undefined,
-        "CAO.A.105(b) · " + basis.days + " Tage ab Durchführung",
+        /sonstige[nr]? änderungen|CAO\.A\.105\s*\(b\)/i.test(context) ? notice(text, basis) : undefined,
+        "CAO.A.105(b) · " + basis.days + " Tage ab " + basis.start,
       )
     }
     const single = (p) =>
       p?.section === section &&
-      /(?:eine einzige person|eine person allein|nur eine person)/i.test(p.text) &&
+      plannerCount(p.text) <= basis.planners &&
       /plan/i.test(p.text) &&
       /ausführ|führt.*aus/i.test(p.text) &&
       /(?:alle[rn]?|sämtliche[rn]?) instandhaltungsaufgaben/i.test(p.text)
@@ -138,12 +159,12 @@ export function operatingTasks({ document, lines, view }, basis = bounds) {
     else if (/vollständige\p{L}* (?:kolben)?(?:triebwerk|motor)/iu.test(text))
       add(
         "singlePlannerEngine",
-        powerLimit(text, basis.power),
-        "CAO.A.020(a)(3)(c) · Unter " + basis.power + " PS",
+        powerLimit(text, basis),
+        "CAO.A.020(a)(3)(c) · " + (basis.inclusive ? "Höchstens " : "Unter ") + basis.power + " PS",
         sources,
       )
   }
   return tasks
 }
 
-loadOperatingLimits({"days":15,"engines":1,"power":450})
+loadOperatingLimits({"planners":1,"inclusive":false,"start":"Durchführung","days":15,"engines":1,"power":450})

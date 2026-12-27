@@ -1,3 +1,4 @@
+import { plannerLimit, plannerCount } from "./operating-limits.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 export const PLANNING = {
@@ -20,11 +21,11 @@ export const PLANNING = {
       "Prüfung der Genehmigung, personeller und materieller Voraussetzungen sowie Freigabe zusammenführen. Frist und Vorabmitteilung getrennt halten.",
   },
 }
-function allocation(lines, add) {
-  const sole = lines.find((l) =>
-    /^(?:Eine einzige Person|Nur eine Person) plant (?:sämtliche|alle) Instandhaltungsaufgaben und führt sie aus\./i.test(
-      l.text,
-    ),
+function allocation(lines, add, max) {
+  const sole = lines.find(
+    (l) =>
+      plannerCount(l.text) <= max &&
+      /\bplan(?:t|en) (?:sämtliche|alle) Instandhaltungsaufgaben und führ(?:t|en) sie aus\./i.test(l.text),
   )
   for (const l of lines) {
     const s = l.text
@@ -72,15 +73,18 @@ export function maintenancePlanning(input, regulations, rule) {
     term = solo ? "singlePlannerAircraft" : "scopeControl",
     facts = []
   const active = input.lines.filter((l) => !obsoleteChart(l.title) && !/:note\d+$/.test(l.id))
+  const max = solo ? plannerLimit(regulations) : undefined
   const inspect = solo ? allocation : control
   for (const lines of Object.values(Object.groupBy(active, (l) => l.section)))
-    inspect(lines, (status, ...sources) => facts.push({ term, status, sources }))
+    inspect(lines, (status, ...sources) => facts.push({ term, status, sources }), max)
   const shared = facts.some((f) => f.status === "shared")
   const conflict =
     shared &&
-    active.some(
-      (l) => /allein|einzige Person|nur eine Person/i.test(l.text) && /Instandhaltungsaufgaben/.test(l.text),
-    )
+    (max > 1 ||
+      active.some(
+        (l) =>
+          /allein|einzige Person|nur eine Person/i.test(l.text) && /Instandhaltungsaufgaben/.test(l.text),
+      ))
   for (const f of facts) if (f.status === "shared") f.status = conflict ? "open" : "clear"
   return evidenceTasks(input.document, regulations, facts, [
     {
@@ -97,7 +101,9 @@ export function maintenancePlanning(input, regulations, rule) {
             : "Der Antrieb ist zulässig."
           : "Genehmigungsumfang, Ressourcen und Freigabe werden kontrolliert.",
         finding: solo
-          ? "Der Antrieb ist bei alleiniger Planung und Ausführung ausgeschlossen."
+          ? max > 1
+            ? "Der Antrieb ist bei dieser Personenzahl ausgeschlossen."
+            : "Der Antrieb ist bei alleiniger Planung und Ausführung ausgeschlossen."
           : "Auf die Kontrolle wird ausdrücklich verzichtet.",
         open: "Die Verfahrensangaben widersprechen sich.",
       },

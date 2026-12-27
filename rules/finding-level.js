@@ -16,27 +16,19 @@ export const FINDING_LEVEL = {
 const term = "findingLevel"
 function threshold({ when, text }) {
   const ref = when.match(/nach ((?:DEMAR )?CAMO\.B\.350|CAO\.A\.115)\./)?.[1]
-  const [one, two] = text.split(/(?:Für |Bei )Stufe 2 /)
-  if (
-    !ref ||
-    !two ||
-    !/tatsächliche Herabsetzung und ernsthafte Gefährdung|herabsetzt oder die Flugsicherheit ernsthaft gefährdet/.test(
-      one,
-    )
-  )
-    return
-  const both = /Herabsetzung und/.test(one)
-  if (
-    !(
-      both
-        ? /mögliche Herabsetzung und (?:ernsthafte )?Gefährdung/
-        : /herabsetzen oder die Flugsicherheit (?:ernsthaft )?gefährden kann/
-    ).test(two)
-  )
-    return
-  return { ref, both, serious: /ernsthaft/.test(two.split(".")[0]) }
+  const levels = new Map()
+  for (const [, id, definition] of text.matchAll(/Stufe (\d+) ([^.]+)/gu)) {
+    if (!/Herabsetzung|herabsetz/.test(definition)) return
+    levels.set(Number(id), {
+      possible: /mögliche|gefährden kann/.test(definition),
+      both: /Herabsetzung und|herabsetz(?:t|en) und/.test(definition),
+      serious: definition.includes("ernsthaft"),
+      significant: /schwerwiegende|wesentliche/.test(definition),
+    })
+  }
+  if (ref && levels.size) return { ref, levels }
 }
-function check(text, n, spec) {
+function check(text, spec) {
   const de = text.match(
     /(?:Nichteinhaltung|Nichterfüllung)[^.;]*?die (?:die Sicherheit|den Sicherheitsstandard(?: (?:des|eines) Luftfahrzeugs)?) (herabsetzt|herabsetzen) (und|oder) die Flugsicherheit (ernsthaft )?(gefährdet|gefährden kann)(?=[.,;]|$)/i,
   )
@@ -48,12 +40,12 @@ function check(text, n, spec) {
   const possible = /herabsetzen|may|could/i.test(match[1])
   if (possible !== /kann|^endanger$/i.test(match[4])) return "open"
   if (
-    possible !== (n === 2) ||
+    possible !== spec.possible ||
     /und|and/i.test(match[2]) !== spec.both ||
-    Boolean(match[3]) !== (n === 1 || spec.serious)
+    Boolean(match[3]) !== spec.serious
   )
     return "finding"
-  if (n === 1 && !/wesentliche |schwerwiegende |significant /i.test(text)) return "open"
+  if (spec.significant && !/wesentliche |schwerwiegende |significant /i.test(text)) return "open"
   return "clear"
 }
 function classify(line, spec) {
@@ -64,14 +56,19 @@ function classify(line, spec) {
     (!spec.ref.startsWith("DEMAR") && text.includes("DEMAR CAMO.B.350"))
   )
     return []
-  const chunks = text.split(/(?=(?:Stufe|level) [12]\b)/i).slice(1)
-  return chunks.map((part) => ({ n: Number(part.match(/\d/)[0]), line, part }))
+  const chunks = text.split(/(?=(?:Stufe|level) \d+\b)/i).slice(1)
+  return chunks
+    .map((part) => ({ n: Number(part.match(/\d+/)[0]), line, part }))
+    .filter(({ n }) => spec.levels.has(n))
 }
-function internal(lines) {
+function internal(lines, spec) {
   const context = lines.filter((l) =>
     /innerbetriebliche[nr]? Prüfung|internal audit/i.test(l.text + " " + l.title),
   )
-  const defs = lines.filter((l) => /Als Beanstandung der Stufe [12] gilt|level [12] finding is/i.test(l.text))
+  const defs = lines.filter((l) => {
+    const id = l.text.match(/Als Beanstandung der Stufe (\d+) gilt|level (\d+) finding is/i)
+    return id && spec.levels.has(Number(id[1] ?? id[2]))
+  })
   if (!defs.length || !defs.every((d) => context.some((c) => c.section === d.section))) return []
   if (
     lines.some((l) =>
@@ -96,23 +93,23 @@ export function findingLevel(input, regulations) {
   )
   const rows = lines
     .flatMap((l) => classify(l, spec))
-    .map(({ n, line, part }) => ({ n, line, status: check(part.split(/[.!?] +/)[0], n, spec) }))
+    .map(({ n, line, part }) => ({ n, line, status: check(part.split(/[.!?] +/)[0], spec.levels.get(n)) }))
 
   // CAE references distinguish individual definitions even within the same paragraph.
   if (regulations.subject === "CAE" && rows.length)
     return [...Map.groupBy(rows, (r) => r.n)].flatMap(([n, group]) =>
-      assess(input, regulations, group, lines).map((task) => ({ ...task, id: task.id + "/" + n })),
+      assess(input, regulations, group, lines, spec).map((task) => ({ ...task, id: task.id + "/" + n })),
     )
-  return assess(input, regulations, rows, lines)
+  return assess(input, regulations, rows, lines, spec)
 }
-function assess(input, regulations, rows, lines) {
+function assess(input, regulations, rows, lines, spec) {
   const bad = rows.filter((x) => x.status === "finding")
   const status = bad.length ? "finding" : rows.some((x) => x.status === "open") ? "open" : "clear"
   const sources = [...bad, ...rows].map((x) => x.line)
   const facts = rows.length
     ? [{ term, status, sources }]
     : regulations.subject === "CAE"
-      ? internal(lines)
+      ? internal(lines, spec)
       : []
   return evidenceTasks(input.document, regulations, facts, [
     {

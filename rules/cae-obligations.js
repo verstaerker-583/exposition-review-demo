@@ -145,15 +145,13 @@ function recognition(s, all, add) {
     if (prior) add(/erkennt die Person förmlich als ARS an/.test(s) ? "clear" : "open", prior)
   }
 }
-function incomplete(s, all, add) {
+function incomplete(s, all, add, requirement) {
   if (/Lufttüchtigkeitsprüfung nach Teil-ML nicht abgeschlossen werden/.test(s)) {
     if (/ausschließlich den Halter|verzichtet .*auf die Meldung an die Behörde/.test(s)) add("finding")
-    if (
-      /informiert (?:der Prüfer|die CAO) die zuständige Behörde des Eintragungsmitgliedstaats (?:unverzüglich|so bald wie möglich)/.test(
-        s,
-      )
-    )
-      add("clear")
+    const timing = s.match(
+      /informiert (?:der Prüfer|die CAO) die zuständige Behörde des Eintragungsmitgliedstaats (unverzüglich|so bald wie möglich)/,
+    )?.[1]
+    if (timing) add(timing === "unverzüglich" || requirement.endsWith(timing + ".") ? "clear" : "open")
   }
   if (/Prüfung der Lufttüchtigkeit mit nicht eindeutigem Ergebnis .*LBA/.test(s)) add("open")
   if (/In solchen Fällen ist der Leiter .*Lufttüchtigkeit zu benachrichtigen/.test(s)) {
@@ -245,7 +243,7 @@ const checks = {
     "Unmöglicher Prüfabschluss",
     "Werden Behörde und Meldezeitpunkt beim unmöglichen Abschluss berücksichtigt?",
     "Eine Meldung gefährlicher Mängel und eine feste Höchstfrist sind gesondert zu beurteilen.",
-    "so bald wie möglich",
+    "Behörde des Eintragungsmitgliedstaats",
     incomplete,
     "Adressat und Zeitpunkt stimmen überein.",
     "Die Behördenmeldung ist ausgeschlossen.",
@@ -295,7 +293,12 @@ export function caeObligations(input, regulations, rule) {
     changes(input, regulations, active, (status, ...sources) => facts.push({ term, status, sources }))
   else
     for (const l of active)
-      inspect(l.text, active, (status, ...more) => facts.push({ term, status, sources: [l, ...more] }))
+      inspect(
+        l.text,
+        active,
+        (status, ...more) => facts.push({ term, status, sources: [l, ...more] }),
+        regulations.requirements[term].text,
+      )
   return evidenceTasks(input.document, regulations, facts, [
     { rule, terms: [term], applies: () => true, messages },
   ])
