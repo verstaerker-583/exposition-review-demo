@@ -18,7 +18,7 @@ export const CIVIL_SEARCH = {
   },
   K14: { version: 1, base: "K07", aspect: "roles", mode: "model", name: "Rollen im englischen CAME" },
   K12: {
-    version: 2,
+    version: 3,
     base: "K05",
     aspect: "conditions",
     mode: "model",

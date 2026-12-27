@@ -1,8 +1,9 @@
+import { bilingualEvidence, civilFocus } from "./came-evidence.js"
 import { decodeReply, neededFacts, selectEvidence } from "./shared.js"
 
 export const RULES = {
   V07: {
-    version: 6,
+    version: 7,
     name: "Pflichtinhalt belegen",
     mode: "model",
     question: "Ist der geforderte Inhalt unter den genannten Voraussetzungen belegt?",
@@ -13,7 +14,7 @@ export const RULES = {
 
 export const STATEMENTS = {
   K05: {
-    version: 7,
+    version: 8,
     mode: "model",
     name: "Bedingungen und Rechtsfolgen",
     question:
@@ -188,10 +189,12 @@ const focusByTerm = {
   },
 }
 
+const focusMatch = (focus, text) => focus.signal.test(text) && !focus.exclude?.test(text)
+
 function focusEvidence(term, sources) {
   const focus = focusByTerm[term]
   if (!focus) return []
-  const matches = ({ text }) => focus.signal.test(text) && !focus.exclude?.test(text)
+  const matches = ({ text }) => focusMatch(focus, text)
   sources.sort((a, b) => Number(matches(b)) - Number(matches(a)))
   return [focus.question]
 }
@@ -375,7 +378,21 @@ function statementGap(task, content, sources, evidenceIds) {
     return "Die erste Fundstelle belegt keine Vorabmitteilung."
 }
 
-function prioritizeCitations(proof, { priority, method }) {
+// Reuse retrieval priorities only within the cited evidence, never the candidate pool.
+function citationOrder({ job }, proof, term) {
+  if (proof.applicable !== "yes" || !["present", "consistent"].includes(proof.content)) return
+  const lines = proof.sources.filter((p) => proof.evidenceIds.includes(p.id))
+  if (job.basis === "CAME-EASA" && ["V07", "K05", "K12"].includes(job.rule))
+    return (
+      civilFocus(term, lines) ?? (bilingualEvidence.questions[term] && bilingualEvidence.focus(term, lines))
+    )
+  const focus = job.rule === "V07" && focusByTerm[term]
+  if (focus) return lines.filter((p) => focusMatch(focus, p.text)).map((p) => p.id)
+}
+
+function prioritizeCitations(proof, { semantic, term }) {
+  const { method } = semantic
+  const priority = semantic.priority ?? citationOrder(semantic, proof, term)
   if (!priority || (method === "K05" && priority.includes(proof.evidenceIds[0]))) return
   const cited = new Set(proof.evidenceIds)
   const id = priority.find((value) => cited.has(value))
@@ -399,7 +416,7 @@ function missingRolePair(task, sources, evidenceIds) {
 function assessRequirement(task, reply) {
   const proof = readProof(task, reply)
   if (!proof) return
-  prioritizeCitations(proof, task.semantic)
+  prioritizeCitations(proof, task)
   const { conditionId, applicable, evidenceIds, reason, content, sources } = proof
   const { job, complete } = task.semantic
   const always = job.requirement.when === "always"
