@@ -206,6 +206,7 @@ button.paid:disabled {
   margin: 0 0 0 auto;
 }
 .scroll,
+.manual article div:has(> table),
 .original,
 .manual figure {
   overflow: auto;
@@ -218,13 +219,14 @@ summary {
   padding: 9px 0;
 }
 table {
+  white-space: normal;
   border-collapse: collapse;
   width: 100%;
 }
 th,
 td {
   padding: 12px;
-  text-align: left;
+  text-align: start;
   border-bottom: 1px solid var(--line);
 }
 @media (hover: hover) {
@@ -232,7 +234,7 @@ td {
     background: var(--soft);
   }
 }
-td a {
+.scroll td a {
   display: block;
 }
 .case,
@@ -274,12 +276,6 @@ td a {
   border-left: 3px solid var(--accent);
   white-space: pre-wrap;
 }
-.original table {
-  white-space: normal;
-}
-.original td {
-  padding: 5px;
-}
 .confirm {
   width: min(28rem, 94vw);
 }
@@ -319,6 +315,9 @@ textarea {
 }
 .rating {
   font-size: 0;
+}
+.rating select {
+  min-width: max-content;
 }
 .progress {
   display: flex;
@@ -438,21 +437,6 @@ main a[href] {
   white-space: nowrap;
   margin-left: 8px;
 }
-:is(.protocol, .comparison) table {
-  white-space: normal;
-}
-.protocol table {
-  table-layout: fixed;
-}
-.protocol th:first-child {
-  width: 32%;
-}
-.protocol th:nth-child(2) {
-  width: 10%;
-}
-.protocol th:nth-child(3) {
-  width: 26%;
-}
 .comparison .selectedEdition {
   color: var(--ink);
   font-weight: 700;
@@ -541,21 +525,19 @@ main a[href] {
   font-style: normal;
 }
 .manual article a:not(.marker, .toc a) {
-  display: inline;
   white-space: nowrap;
-  overflow-wrap: normal;
 }
-.manual article div:has(> table) {
-  overflow: auto;
-}
-.manual table {
-  white-space: normal;
+:is(.manual, .original) table {
   font-size: 14px;
 }
-.manual :is(td, th) {
-  padding: 8px;
+:is(.manual, .original) :is(td, th) {
+  border: 1px solid var(--control);
+  padding: 4px;
+  min-width: 4em;
   vertical-align: top;
-  min-width: 6em;
+}
+:is(.manual, .original) td {
+  overflow-wrap: normal;
 }
 .manual :is(div, h2, h3, h4, h5, h6)[id] {
   scroll-margin-top: 12px;
@@ -597,12 +579,6 @@ main a[href] {
 }
 .manual article p:has(> b:only-child) {
   margin: 1.25em 0 0.25em;
-}
-.manual article :is(td, th) {
-  border: 1px solid var(--control);
-}
-.manual article th {
-  overflow-wrap: normal;
 }
 .manual figure {
   margin: 16px 0;

@@ -48,30 +48,25 @@ function select(label, options, value, change) {
 }
 
 function table(headers, rows, current) {
-  const container = node(
-    "div",
-    node(
-      "table",
-      node("thead", node("tr", ...headers.map((h) => node("th", h)))),
-      node(
-        "tbody",
-        ...rows.map((row) =>
-          node(
-            "tr",
-            ...row.map((c, i) => {
-              const cell = node("td", c)
-              cell.dataset.label = headers[i]
-              return cell
-            }),
-          ),
-        ),
-      ),
-    ),
-  )
+  const grid = node("table")
+  grid
+    .createTHead()
+    .insertRow()
+    .append(...headers.map((title) => node("th", title)))
+  const body = grid.createTBody()
+  for (const values of rows) {
+    const row = body.insertRow()
+    values.forEach((value, i) => {
+      const cell = row.insertCell()
+      cell.append(value)
+      if (current) cell.dataset.label = headers[i]
+    })
+  }
   if (current) {
     const column = headers.indexOf(current)
-    for (const row of container.querySelector("table").rows) row.cells[column].className = "selectedEdition"
+    for (const row of grid.rows) row.cells[column].className = "selectedEdition"
   }
+  const container = node("div", grid)
   container.className = "scroll"
   return container
 }
