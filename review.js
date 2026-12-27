@@ -361,9 +361,7 @@ export function expandCivil(data) {
   }
   const ref = data.referenceIndex
   const documents = Object.fromEntries(Object.entries(ref.documents).map(([k, v]) => [k, index(v)]))
-  const referenceIndex = { ...ref, documents }
-  if (ref.previous) referenceIndex.previous = index(ref.previous)
-  return { ...data, referenceIndex }
+  return { ...data, referenceIndex: { ...ref, documents } }
 }
 
 // Limit terminology discovery to the same provisions as the manual review.
