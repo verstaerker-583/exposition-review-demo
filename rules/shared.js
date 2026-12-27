@@ -129,6 +129,10 @@ export function expandDocument(document) {
   }
 }
 
+export function inChapter(roots, id) {
+  return roots.some((root) => id === root || id.startsWith(root + "."))
+}
+
 // Only explicitly bounded checks may narrow the default whole-document search.
 export function hasInaccessibleContent(document, scope) {
   function restricted(value) {
@@ -147,13 +151,12 @@ export function hasInaccessibleContent(document, scope) {
   if (!scope) return images.length > 0 || restricted(document.sections)
   const { roots, imageKinds = [] } = scope
   if (!roots?.length) return true
-  const inside = (id) => roots.some((root) => id === root || id.startsWith(root + "."))
   const ancestor = (id) => roots.some((root) => root.startsWith(id + "."))
   const selected = new Set()
   function visit(sections, within = false) {
     for (const section of sections) {
       const { id, children = [], ...content } = section
-      const include = within || inside(id)
+      const include = within || inChapter(roots, id)
       if (include) selected.add(id)
       if (
         (include || ancestor(id)) &&
@@ -167,7 +170,11 @@ export function hasInaccessibleContent(document, scope) {
   if (visit(document.sections) || !selected.size) return true
   return images.some(
     ({ section, kind }) =>
-      !section || selected.has(section) || inside(section) || ancestor(section) || imageKinds.includes(kind),
+      !section ||
+      selected.has(section) ||
+      inChapter(roots, section) ||
+      ancestor(section) ||
+      imageKinds.includes(kind),
   )
 }
 
@@ -586,10 +593,9 @@ export function passageIndex(lines) {
 // Rank explicit norm references and distinctive words across the whole manual.
 // Keep adjacent context and one hop of chapter links. Never infer applicability from rank.
 function rankedEvidence(entries, chapters, related, requirement) {
-  const within = (roots, id) => roots.some((root) => id === root || id.startsWith(root + "."))
   const links = new Set()
   for (const { line, links: targets } of entries)
-    if (within(chapters, line.section)) for (const target of targets) links.add(target)
+    if (inChapter(chapters, line.section)) for (const target of targets) links.add(target)
   const query = [requirement.text, requirement.when, ...requirement.anchors].join(" ").toLowerCase()
   const terms = new Set(query.match(/\b[a-z]+\.a\.\d+\b|\b\d+[a-z]\b|\p{L}{7,}/gu))
   const cited = new Set()
@@ -610,14 +616,14 @@ function rankedEvidence(entries, chapters, related, requirement) {
     if (cited.has(line.section)) return 11
     if (
       specific.size &&
-      !within(chapters, line.section) &&
-      !within(referenced, line.section) &&
-      !within(related, line.section)
+      !inChapter(chapters, line.section) &&
+      !inChapter(referenced, line.section) &&
+      !inChapter(related, line.section)
     )
       return 0
 
-    let score = within(chapters, line.section) ? 5 : within(related, line.section) ? 3 : 0
-    if (within(referenced, line.section)) score += 2
+    let score = inChapter(chapters, line.section) ? 5 : inChapter(related, line.section) ? 3 : 0
+    if (inChapter(referenced, line.section)) score += 2
     for (const term of terms) if (text.includes(term)) score += /\d/.test(term) ? 9 : 2
     return score
   })
@@ -653,11 +659,7 @@ export function selectEvidence(
   const groups = ranked
     ? [rankedEvidence(entries, chapters, related, requirement)]
     : [chapters, related, null].map((roots) =>
-        roots
-          ? entries.filter(({ line }) =>
-              roots.some((root) => line.section === root || line.section.startsWith(root + ".")),
-            )
-          : entries,
+        roots ? entries.filter(({ line }) => inChapter(roots, line.section)) : entries,
       )
   if (ranked && !groups[0].length && requirement.fallback)
     groups.push(rankedEvidence(entries, [], requirement.fallback, requirement))

@@ -3,7 +3,7 @@ import { decodeReply, neededFacts, selectEvidence } from "./shared.js"
 
 export const RULES = {
   V07: {
-    version: 7,
+    version: 8,
     name: "Pflichtinhalt belegen",
     mode: "model",
     question: "Ist der geforderte Inhalt unter den genannten Voraussetzungen belegt?",
@@ -14,7 +14,7 @@ export const RULES = {
 
 export const STATEMENTS = {
   K05: {
-    version: 11,
+    version: 12,
     mode: "model",
     name: "Bedingungen und Rechtsfolgen",
     question:
@@ -23,7 +23,7 @@ export const STATEMENTS = {
       "Die Prüfung berücksichtigt Anwendungsbereich und Ausnahmen. Eine nicht erwähnte Voraussetzung allein belegt keinen Widerspruch.",
   },
   K07: {
-    version: 7,
+    version: 8,
     mode: "model",
     name: "Zuständigkeiten und Berechtigungen",
     question:

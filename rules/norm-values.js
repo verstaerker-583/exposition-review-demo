@@ -200,6 +200,21 @@ const patterns = {
   kg: /über (\d+) Kilogramm/gu,
 }
 
+const qualificationPoints = {
+  gliderExperience: "(1)",
+  otherExperience: "(1)",
+  gliderExtra: "(2)",
+  otherExtra: "(2)",
+}
+
+function qualification(basis, id, key) {
+  const pattern = key.startsWith("glider")
+    ? /mindestens (\p{L}+|\d+) Jahr(?:en?)?(?: Erfahrung in der Aufrechterhaltung der Lufttüchtigkeit)? bei Segelflugzeugen und Ballonen/gu
+    : /mindestens (\p{L}+|\d+) Jahr(?:en?)? bei allen anderen Luftfahrzeugen/gu
+  const raw = normValue(basis, id, pattern, "statement", { point: "a)", child: qualificationPoints[key] })
+  return experienceDuration(raw, id)
+}
+
 function experience(basis, id, extra) {
   const point = (extra ? "b" : "a") + (basis.regime === "DEMAR" ? "" : ")")
   const raw = normValue(
@@ -209,6 +224,10 @@ function experience(basis, id, extra) {
     "statement",
     { point, child: extra ? undefined : "1" },
   )
+  return experienceDuration(raw, id, extra)
+}
+
+function experienceDuration(raw, id, extra = false) {
   const years = count(raw)
   if (!years) throw Error("Ungültige Erfahrungsdauer: " + id)
   if (!extra) return years === 1 ? "ein Jahr" : raw + " Jahre"
@@ -217,6 +236,7 @@ function experience(basis, id, extra) {
 }
 
 export function mappedValue(basis, id, key) {
+  if (Object.hasOwn(qualificationPoints, key)) return qualification(basis, id, key)
   if (key === "applicableLaws") {
     const [anchor] = provisionsFor(basis, id, "statement")
     const [, ...acts] = normTexts(basis, id)[0]

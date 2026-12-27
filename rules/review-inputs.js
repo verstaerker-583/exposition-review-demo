@@ -1,6 +1,6 @@
 import { loadDeadlines } from "./arc-deadlines.js"
 import { arcValues, mappedValue } from "./norm-values.js"
-import { mappingClause, mappedTarget, neededFacts, reviewIds, resolveMapping } from "./shared.js"
+import { inChapter, mappingClause, mappedTarget, neededFacts, reviewIds, resolveMapping } from "./shared.js"
 import { compileRetention, loadRetention } from "./retention.js"
 import { loadRequirements } from "./required-content.js"
 import { loadAssignmentLimits } from "./object-assignment.js"
@@ -15,9 +15,8 @@ function guidanceChapters(mappings) {
     for (const link of mapping.links) {
       if (link.use !== "guidance") continue
       const clause = mappingClause(mapping).replace(/^(?:AMC|GM)\d* /u, "")
-      for (const ref of [clause, ...(link.via ?? []), ...(link.relatedTo ?? [])]) {
-        hints.getOrInsertComputed(ref, () => []).push(link.chapters)
-      }
+      const targets = link.hintFor ? [link.hintFor] : [clause, ...(link.via ?? []), ...(link.relatedTo ?? [])]
+      for (const target of targets) hints.getOrInsertComputed(target, () => []).push(link.chapters)
     }
   }
   return hints
@@ -33,7 +32,9 @@ export function requirementCatalog(reg) {
     const split = mapping.links.filter((link) => link.requirementIds).length > 1
     for (const link of mapping.links) {
       // A clause can cover several procedures. Keep their chapter groups separate.
-      const extra = groups.filter((group) => !split || group.some((ch) => link.chapters?.includes(ch))).flat()
+      const extra = groups
+        .filter((group) => !split || group.some((ch) => inChapter(link.chapters ?? [], ch)))
+        .flat()
       for (const id of reviewIds(link, reg.mappingPolicy)) {
         const requirement = reg.requirements[id]
         if (!requirement) throw Error("Anforderung fehlt: " + id)
@@ -42,10 +43,11 @@ export function requirementCatalog(reg) {
           use: link.use,
           anchors: [],
           chapters: [],
+          guidance: hints.get(id)?.flat() ?? [],
         }))
         if (item.use !== link.use) throw Error("Widersprüchliche Zuordnung: " + id)
         item.chapters.push(...link.chapters)
-        if (extra.length) (item.guidance ??= []).push(...extra)
+        item.guidance.push(...extra)
         item.anchors.push(
           mapping.document +
             " " +
@@ -60,6 +62,11 @@ export function requirementCatalog(reg) {
   }
   if (catalog.size !== Object.keys(reg.requirements).length) throw Error("Zuordnung fehlt")
 
+  for (const item of catalog.values()) {
+    item.chapters = [...new Set(item.chapters)]
+    item.guidance = [...new Set(item.guidance)].filter((ch) => !inChapter(item.chapters, ch))
+    if (!item.guidance.length) delete item.guidance
+  }
   return catalog
 }
 
@@ -99,7 +106,7 @@ export function prepareRequirements(catalog) {
           ...(supplement && { supplement }),
           ...(shared.size && { fallback: [...shared] }),
           use,
-          chapters: [...new Set(chapters)],
+          chapters,
           related: dependency?.chapters ?? [],
           ...(dependency && { dependency: dependency.text }),
         }

@@ -2,7 +2,7 @@ import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const SAFETY_POLICY = {
   K45: {
-    version: 2,
+    version: 3,
     mode: "local",
     aspect: "roles",
     name: "Sicherheitsverantwortung",
@@ -95,6 +95,7 @@ function provisions(lines, add) {
   }
 }
 export function safetyPolicy(input, regulations) {
+  const advisory = /Sollvorgabe/u.test(regulations.requirements[account]?.text)
   const lines = activeProcedure(input),
     facts = []
   function add(term, status, ...sources) {
@@ -102,7 +103,7 @@ export function safetyPolicy(input, regulations) {
   }
   for (const l of lines) {
     const status = accountable(l.text)
-    if (status) add(account, status, l)
+    if (status) add(account, advisory && status === "finding" ? "open" : status, l)
     if (/trage unmittelbar die letzte Verantwortung für die Sicherheit/.test(l.text)) {
       const signed = lines.find(
         (r) => r.section === l.section && /^Gez\. .+, verantwortliche Betriebsleiterin/.test(r.text),
@@ -119,7 +120,9 @@ export function safetyPolicy(input, regulations) {
       messages: {
         clear: "Die Leitung behält die unmittelbare Verantwortung.",
         finding: "Die Leitung gibt die Sicherheitsverantwortung ausdrücklich ab.",
-        open: "Die Angaben zur Verantwortung widersprechen einander.",
+        open: advisory
+          ? "Eine Abgabe der unmittelbaren Verantwortung ist beschrieben."
+          : "Die Angaben zur Verantwortung widersprechen einander.",
       },
     },
     {
