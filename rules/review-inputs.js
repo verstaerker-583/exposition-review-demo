@@ -9,32 +9,34 @@ import { compileOperatingLimits, loadOperatingLimits } from "./operating-limits.
 import { bindValues } from "./bind-values.js"
 
 // Guidance provides search hints only. Follow explicit references once, within this basis.
-function guidanceChapters(mappings) {
+export function guidanceFor(mappings) {
   const hints = new Map()
   for (const mapping of mappings) {
     for (const link of mapping.links) {
       if (link.use !== "guidance") continue
       const clause = mappingClause(mapping).replace(/^(?:AMC|GM)\d* /u, "")
       const targets = link.hintFor ? [link.hintFor] : [clause, ...(link.via ?? []), ...(link.relatedTo ?? [])]
-      for (const target of targets) hints.getOrInsertComputed(target, () => []).push(link.chapters)
+      for (const target of targets) hints.getOrInsertComputed(target, () => []).push(link)
     }
   }
-  return hints
+  return (mapping, link, id) => {
+    // A clause can cover several procedures. Keep their chapter groups separate.
+    const groups = hints.get(mappingClause(mapping)) ?? []
+    const split = mapping.links.filter((item) => item.requirementIds).length > 1
+    return [
+      ...(hints.get(id) ?? []),
+      ...groups.filter((group) => !split || group.chapters.some((ch) => inChapter(link.chapters, ch))),
+    ]
+  }
 }
 
 export function requirementCatalog(reg) {
-  const hints = guidanceChapters(reg.mappings)
+  const hints = guidanceFor(reg.mappings)
   const catalog = new Map()
   for (const mapping of reg.mappings) {
     const target = resolveMapping(reg, mapping)?.target
     if (!target) throw Error("Normstelle fehlt: " + mapping.section)
-    const groups = hints.get(mappingClause(mapping)) ?? []
-    const split = mapping.links.filter((link) => link.requirementIds).length > 1
     for (const link of mapping.links) {
-      // A clause can cover several procedures. Keep their chapter groups separate.
-      const extra = groups
-        .filter((group) => !split || group.some((ch) => inChapter(link.chapters ?? [], ch)))
-        .flat()
       for (const id of reviewIds(link, reg.mappingPolicy)) {
         const requirement = reg.requirements[id]
         if (!requirement) throw Error("Anforderung fehlt: " + id)
@@ -43,11 +45,11 @@ export function requirementCatalog(reg) {
           use: link.use,
           anchors: [],
           chapters: [],
-          guidance: hints.get(id)?.flat() ?? [],
+          guidance: [],
         }))
         if (item.use !== link.use) throw Error("Widersprüchliche Zuordnung: " + id)
         item.chapters.push(...link.chapters)
-        item.guidance.push(...extra)
+        for (const hint of hints(mapping, link, id)) item.guidance.push(...hint.chapters)
         item.anchors.push(
           mapping.document +
             " " +

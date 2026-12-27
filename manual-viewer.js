@@ -517,10 +517,10 @@ function reviewTools() {
     prefix ? null : load("abbreviation-exceptions.json"),
   ])
     .then(async ([ui, words, phrases]) => {
-      await ui.loadInputs(versions, (file) => load(prefix + file))
+      const { regulations } = await ui.loadInputs(versions, (file) => load(prefix + file))
       const lists = prefix ? {} : ui.loadLanguageLists(words, phrases, versions.terminology)
       ui.initializeRules(versions.released)
-      return { ui, lists }
+      return { ui, lists, regulations }
     })
     .catch((error) => {
       tools = undefined
@@ -552,11 +552,42 @@ async function results(requested, compare = false) {
   return [ui, { documents, editions, latest }]
 }
 
+async function referenceView(page, requested, query, hash) {
+  if (page === "compliance") {
+    const editions = Object.keys(catalog).filter(canReview)
+    const edition = requested || editions[0]
+    const [{ compliance }, { regulations }, doc] = await Promise.all([
+      import("./compliance.js"),
+      reviewTools(),
+      loadManual(edition),
+    ])
+    if (hash !== location.hash) return
+    context.edition = edition
+    return compliance({
+      basis: regulations,
+      mapping: versions.mapping,
+      doc,
+      editions: editions.sort(compareManuals),
+      query,
+      view,
+      node,
+      select,
+      htmlBlock,
+      manualAnchor,
+    })
+  }
+
+  const { ui, lists } = await reviewTools()
+  if (hash !== location.hash) return
+  ui.catalog({ context, view, node, table, lists })
+  jump()
+}
+
 async function render() {
   const hash = location.hash
   const [path, query] = hash.slice(1).split("?")
   const [route, ...selection] = path.split("/")
-  const page = ["manual", "comparison", "protocol", "catalog"].includes(route) ? route : "check"
+  const page = ["manual", "comparison", "protocol", "compliance", "catalog"].includes(route) ? route : "check"
   if (page === "manual" && selection[0] && view.firstChild?.dataset?.manual === selection[0]) {
     jump()
     return
@@ -565,6 +596,7 @@ async function render() {
   const previous = document.querySelector("nav a[aria-current]")
   pageTitle.textContent = {
     manual: "Handbuch",
+    compliance: "Compliance",
     catalog: "Regelkatalog",
     check: "Prüfen",
     comparison: "Vergleichen",
@@ -579,7 +611,7 @@ async function render() {
   try {
     await loadCatalog()
     if (hash !== location.hash) return
-    const requested = selection[0] || context.edition
+    const requested = (page !== "catalog" && selection[0]) || context.edition
     if (!canReview(requested)) {
       view.replaceChildren(
         node("p", "Für diese Handbuchfassung ist keine Prüfung verfügbar."),
@@ -587,11 +619,7 @@ async function render() {
       )
       return
     }
-    if (page === "catalog") {
-      const { ui, lists } = await reviewTools()
-      if (hash !== location.hash) return
-      return ui.catalog({ context, view, node, table, lists })
-    }
+    if (["compliance", "catalog"].includes(page)) return await referenceView(page, requested, query, hash)
     const [{ check }, data] = await results(requested, page === "comparison")
     if (hash !== location.hash) return
     view.replaceChildren()
@@ -643,6 +671,7 @@ export function start(metadata) {
         (key) => {
           const url = new URL("index.html", document.baseURI)
           url.searchParams.set("basis", key)
+          if (location.hash.startsWith("#compliance")) url.hash = "compliance"
           location.assign(url)
         },
       ),

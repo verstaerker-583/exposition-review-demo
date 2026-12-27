@@ -122,7 +122,7 @@ export async function loadInputs({ basis, inputs }, load) {
     await engine.activateCame(inputsForReview)
     storagePrefix = "exposition-review." + basis + "."
   }
-  return inputsForReview
+  return { ...inputsForReview, regulations: data }
 }
 
 export function initializeRules(released = {}) {
@@ -361,6 +361,7 @@ export function catalog({ context, view, node, table, lists }) {
         node("p", question),
         node("p", node("em", explanation)),
       )
+      item.id = "catalog/" + code
       if (unpublished.has(code))
         item.append(node("p", "Diese Regelversion ist für die Demo noch nicht freigegeben."))
       items.append(item)
