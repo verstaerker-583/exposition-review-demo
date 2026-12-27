@@ -175,27 +175,26 @@ const normalizeHeader = (source) => source.replace(/^swimlane-beta TD(?=\n)/, sw
 
 export function mermaidSource(chart) {
   check(!("lane" in chart))
-  const { type: chartType, nodes, edges, groups, lanes = [], directed, ...meta } = chart
+  const { type: chartType, nodes, edges, groups, lanes = [], undirected, ...meta } = chart
   const ids = new Set(nodes.map((n) => n.id))
   check(chartType === "flowchart" && ids.size && ids.size === nodes.length)
   function ref(id) {
     check(id && ids.has(id))
     return key(id)
   }
-  if (!edges.length && directed === false) meta.directed = false
+  if (!edges.length && undirected) meta.undirected = true
   const lines = [lanes.length ? swimlaneHeader : "flowchart", comment("chart-v1", meta)]
   writeNodes(lines, nodes, lanes.length, ref, meta.legend)
   writeGroups(lines, chart, ref)
   const shared = captions(chart)
   for (const e of edges) {
-    check(!e.bidirectional || directed !== false)
+    check(!e.bidirectional || !undirected)
     const line = e.lineStyle === "dashed" ? "-.-" : "--"
-    const arrow =
-      directed === false
-        ? e.lineStyle === "dashed"
-          ? line
-          : "---"
-        : (e.bidirectional ? "<" : "") + line + ">"
+    const arrow = undirected
+      ? e.lineStyle === "dashed"
+        ? line
+        : "---"
+      : (e.bidirectional ? "<" : "") + line + ">"
     const label = join(e.label, shared.get(e), "\n")
     lines.push(ref(e.from) + " " + arrow + (label ? '|"' + escapeLabel(label) + '"|' : "") + " " + ref(e.to))
   }
@@ -301,7 +300,7 @@ function readEdges(lines, i, chart) {
     const [, from, arrow, label, to] = match
     const edge = { from: decode(from), to: decode(to) }
     if (arrow.startsWith("<")) edge.bidirectional = true
-    if (arrow.endsWith("-")) chart.directed = false
+    if (arrow.endsWith("-")) chart.undirected = true
     if (arrow.includes(".")) edge.lineStyle = "dashed"
     if (label) edge.label = unescapeLabel(label)
     edges.push(edge)
