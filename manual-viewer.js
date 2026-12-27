@@ -71,6 +71,20 @@ function table(headers, rows, current) {
   return container
 }
 
+function hyperlink(label, href) {
+  return Object.assign(node("a", label), { href })
+}
+const manualLink = (label, id) => hyperlink(label, "#" + id)
+
+function originalLink(label, source, page) {
+  if (typeof source !== "string" || !/^https?:\/\//i.test(source)) return label
+  const link = hyperlink(label, page == null ? source : source.split("#")[0] + "#page=" + page)
+  link.rel = "noreferrer"
+  link.title = "Original öffnen"
+  if (page != null) link.target = "_blank"
+  return link
+}
+
 function contactPart(part) {
   if (typeof part === "string") return part
   const { field, text } = part
@@ -80,20 +94,14 @@ function contactPart(part) {
   if (field === "email" && /^[^\s@?#]+@[^\s@?#]+$/.test(text)) href = "mailto:" + text
   if (field === "url" && /^(https?:\/\/|www\.)/i.test(text))
     href = /^www\./i.test(text) ? "https://" + text : text
-  if (!href) return label
-  const link = node("a", label)
-  link.href = href
-  return link
+  return href ? hyperlink(label, href) : label
 }
 
 function inlineContent(item, linked = (text) => [text]) {
   const { url, revision } = item?.form ?? {}
-  const content = []
-  if (url?.startsWith("https://")) {
-    const link = node("a", item.text)
-    link.href = url
-    content.push(link)
-  } else content.push(...linked(item?.text ?? item, item?.type === "paragraph" ? undefined : item))
+  const content = url?.startsWith("https://")
+    ? [hyperlink(item.text, url)]
+    : linked(item?.text ?? item, item?.type === "paragraph" ? undefined : item)
   if (revision) content.push(" · ", revision)
   return content
 }
@@ -105,18 +113,11 @@ function htmlImage(b, source) {
     sampleForm: "Musterformular",
     workedExample: "Ausfüllbeispiel",
   }
-  const ref = node("p", labels[b.kind] + " im Original · S. ")
+  const ref = node("p", (labels[b.kind] ?? "Abbildung") + " im Original · S. ")
   ref.className = "imageReference"
   for (const [i, page] of b.sourcePages.entries()) {
     if (i) ref.append(", ")
-    if (!/^https?:\/\//i.test(source)) ref.append(String(page))
-    else {
-      const link = node("a", String(page))
-      link.href = source.split("#")[0] + "#page=" + page
-      link.rel = "noreferrer"
-      link.target = "_blank"
-      ref.append(link)
-    }
+    ref.append(originalLink(String(page), source, page))
   }
   return ref
 }
@@ -156,7 +157,7 @@ function htmlBlock(b, linked = (text) => [text ?? ""], source) {
       )
     const content = b.lines ? node("div", ...b.lines.map(paragraph)) : paragraph(b.parts)
     content.className = b.type
-    if (b.emphasis) content.style.fontWeight = "bold"
+    if (b.emphasis) content.classList.add("emphasis")
     return content
   }
   if (b.type === "address")
@@ -291,11 +292,6 @@ async function load(url) {
   return response.json()
 }
 const manualAnchor = (edition, id, block) => ["manual", edition, id, block].filter(Boolean).join("/")
-function manualLink(label, id) {
-  const link = node("a", label)
-  link.href = "#" + id
-  return link
-}
 function jump() {
   const key = decodeURI(location.hash.slice(1))
   const target = document.getElementById(key) ?? document.getElementById(key.split("/", 3).join("/"))
@@ -353,17 +349,9 @@ async function manual(requested) {
   status.remove()
   context.edition = selected.id
   const address = (id, blockNumber) => manualAnchor(selected.id, id, blockNumber)
-  const label = selected.name + " · " + selected.versionDate
+  const label = [selected.name || selected.id, selected.versionDate].filter(Boolean).join(" · ")
   const source = selected.source?.url
-  const manualHeading = node("h2")
-  if (typeof source === "string" && /^https?:\/\//i.test(source)) {
-    const link = node("a", label)
-    link.href = source
-    link.title = "Original öffnen"
-    link.rel = "noreferrer"
-    manualHeading.append(link)
-  } else manualHeading.append(label)
-  root.append(manualHeading)
+  root.append(node("h2", originalLink(label, source)))
   function identifiers(items) {
     return items.flatMap((s) => [s.id, ...identifiers(s.children ?? [])])
   }
@@ -400,19 +388,22 @@ async function manual(requested) {
     }
     const group = notes(b.footnotes)
     const markers = group.toSorted((a, right) => right.marker.length - a.marker.length)
+    function referenceMark(marker, id, title) {
+      const link = manualLink(marker, id)
+      link.setAttribute("aria-label", "Fußnote " + marker)
+      if (title) link.title = title
+      return node("sup", link)
+    }
     function annotated(text, cell) {
-      if (cell?.footnoteRefs) {
-        const marker = cell.footnoteRefs[0]
-        const at = text.indexOf(marker + ")")
-        const link = manualLink(marker, noteId(marker))
-        link.setAttribute("aria-label", "Fußnote " + marker)
-        return [
-          ...linked(text.slice(0, at)),
-          node("sup", link),
-          ...linked(text.slice(at + marker.length + 1)),
-        ]
-      }
       if (!text) return [""]
+      if (cell?.footnoteRefs) {
+        return text.split(/(\d+\))/u).flatMap((token, i) => {
+          const marker = token.slice(0, -1)
+          return i % 2 && cell.footnoteRefs.includes(marker)
+            ? referenceMark(marker, noteId(marker))
+            : linked(token)
+        })
+      }
       const own = notes(cell?.footnotes)
       const candidates = own.length ? own : markers
       const note =
@@ -425,15 +416,12 @@ async function manual(requested) {
       if (!note) return heading ? [text] : linked(text)
       const { marker, body, anchor = marker } = note
       const at = text.lastIndexOf(anchor)
-      const link = manualLink(marker, body.id)
-      link.title = note.text
-      link.setAttribute("aria-label", "Fußnote " + marker)
       const before = text.slice(0, at).trimEnd()
       const box = before.match(/[☑☐]$/)?.[0]
       return [
         ...annotated(box ? before.slice(0, -1).trimEnd() : before),
         ...(box ? [" " + box + " "] : []),
-        node("sup", link),
+        referenceMark(marker, body.id, note.text),
         ...(heading ? [text.slice(at + anchor.length)] : linked(text.slice(at + anchor.length))),
         ...own.map((n) => n.body),
       ]
@@ -461,7 +449,7 @@ async function manual(requested) {
     }
     if (b.type === "referenceIndex") return node("ul", ...b.entries.map((x) => node("li", x)))
     if (b.type === "flowchart") return diagram(b, node, noteId)
-    return node("p", b.text || b.title || "Siehe Original-PDF")
+    return node("p", b.text || b.title || "Siehe Original")
   }
   const article = node("article")
   const nodes = new Map()

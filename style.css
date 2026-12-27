@@ -486,60 +486,84 @@ main a[href] {
   }
 }
 
-.manual article {
-  padding-top: min(3vw, 1rem);
-  line-height: 1.65;
-}
 .manual > h2 {
   margin: 0;
   font: inherit;
 }
-.manual article :is(h2, h3, h4, h5, h6) {
-  margin: 1.5em 0 0.5em;
-  line-height: 1.3;
+.manual article {
+  padding-top: min(3vw, 1rem);
 }
-.manual article > :first-child,
-.manual article > :first-child > :first-child {
-  margin-top: 0;
-}
-.manual :is(h4, h5, h6) {
-  font-size: 1rem;
+:is(.manual article, .original) {
+  line-height: 1.65;
+  :is(h2, h3, h4, h5, h6) {
+    margin: 1.5em 0 0.5em;
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+  :is(h4, h5, h6) {
+    font-size: 1rem;
+  }
+  p,
+  address,
+  dl,
+  ul,
+  ol {
+    margin-block: 0.65em;
+  }
+  address,
+  dfn {
+    font-style: normal;
+  }
+  dfn,
+  .emphasis {
+    font-weight: bold;
+  }
+  dd {
+    margin-inline-start: 1em;
+  }
+  ul {
+    padding-inline-start: 1.6em;
+  }
+  ol {
+    padding-inline-start: 3em;
+  }
+  li,
+  li :is(ul, ol),
+  .citation {
+    margin-block: 0.25em;
+  }
+  li[data-marker]::marker {
+    content: attr(data-marker) " ";
+    font-variant-numeric: tabular-nums;
+  }
+  table {
+    font-size: 14px;
+  }
+  td,
+  th {
+    border: 1px solid var(--control);
+    padding: 4px;
+    min-width: 4em;
+    vertical-align: top;
+  }
+  td {
+    overflow-wrap: normal;
+  }
+  td > p:only-child {
+    margin: 0;
+  }
+  & > :first-child,
+  & > :first-child > :first-child {
+    margin-top: 0;
+  }
 }
 .manual article p {
   white-space: pre-line;
-  margin: 0.65em 0;
 }
-.manual article dfn {
-  font-style: normal;
-  font-weight: bold;
-}
-.manual article dd {
-  margin-inline-start: 1em;
-}
-.manual article p.citation {
+.manual article .citation {
   font-size: 0.9em;
-  margin-block: 0.2em;
 }
-.manual address {
-  margin-block: 0.75em;
-  font-style: normal;
-}
-.manual article a:not(.marker, .toc a) {
-  white-space: nowrap;
-}
-:is(.manual, .original) table {
-  font-size: 14px;
-}
-:is(.manual, .original) :is(td, th) {
-  border: 1px solid var(--control);
-  padding: 4px;
-  min-width: 4em;
-  vertical-align: top;
-}
-:is(.manual, .original) td {
-  overflow-wrap: normal;
-}
-.manual :is(div, h2, h3, h4, h5, h6)[id] {
+.manual article [id] {
   scroll-margin-top: 12px;
 }
 .manual article :has(> .marker) {
@@ -554,31 +578,6 @@ main a[href] {
 }
 .manual article :target {
   background: var(--soft);
-}
-.manual :is(ul, ol) {
-  padding-inline-start: 2.4em;
-  margin: 0.6em 0;
-}
-.manual li {
-  padding-inline-start: 0.35em;
-  margin: 0.25em 0;
-}
-.manual li[data-marker]::marker {
-  content: attr(data-marker) " ";
-  font-variant-numeric: tabular-nums;
-}
-.manual li :is(ul, ol) {
-  margin: 0.25em 0;
-  padding-inline-start: 2.1em;
-}
-.manual article ol:has(> li[data-marker^="("]) {
-  padding-inline-start: 4.2em;
-}
-.manual article div:has(> :is(ul, ol)) + div > :is(ul, ol) {
-  margin-top: 0.25em;
-}
-.manual article p:has(> b:only-child) {
-  margin: 1.25em 0 0.25em;
 }
 .manual figure {
   margin: 16px 0;
@@ -682,11 +681,10 @@ main a[href] {
 }
 .manual article .footnote {
   display: grid;
-  grid-template-columns: 2em 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 0.6em;
   margin: 0.35em 0;
   font-size: 0.9em;
-  scroll-margin-top: 12px;
 }
 .manual article .footnote > sup {
   text-align: right;
@@ -698,9 +696,6 @@ main a[href] {
   max-width: 100%;
   height: 1em;
   border-bottom: 1px solid currentColor;
-}
-.manual article td > p:only-child {
-  margin: 0;
 }
 .manual article .toc {
   list-style: none;
