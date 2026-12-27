@@ -67,6 +67,27 @@ function certificateValue(basis, id, key) {
 
 export class UnclearNorm extends Error {}
 
+// The two civil recipients share a limit only while both clauses agree.
+function reportingHours(basis) {
+  const military = basis.regime === "DEMAR"
+  const section = military ? "CAMO.A.160" : "Art. 4(6)–(9)"
+  const anchor = basis.mappings.find(
+    (m) => m.section === section && m.links.some((l) => l.hintFor === "compliance"),
+  )
+  if (!anchor) return
+  const { target } = resolveMapping(basis, anchor)
+  const texts = military
+    ? [resolveMapping(basis, { ...anchor, path: ["d"] }).target]
+    : target.content.filter((s) => typeof s === "string" && /^\([89]\)/u.test(s))
+  if (texts.length !== (military ? 1 : 2)) return
+  const pattern = military ? /innerhalb von (\d+) Stunden/gu : /nicht später als (\d+) Stunden/gu
+  const limits = texts.map((s) => {
+    const matches = normMatch(basis, anchor, s, pattern)
+    return matches.length === 1 ? Number(matches[0][1]) : undefined
+  })
+  if (new Set(limits).size === 1) return limits[0]
+}
+
 // Only the resolved handbook basis is passed to the rules and model.
 export function bindValues(basis, law = basis, resolve) {
   if (resolve)
@@ -76,6 +97,7 @@ export function bindValues(basis, law = basis, resolve) {
     })
   let arc
   for (const [id, row] of Object.entries(basis.requirements)) {
+    if (id === "compliance") row.reportingHours = reportingHours(basis)
     function value(key) {
       if (id === "caoScope" || id === "aircraftRegime") return aircraftScopeValue(basis, id, key)
       const certificate = certificateValue(basis, id, key)
@@ -97,7 +119,10 @@ export function bindValues(basis, law = basis, resolve) {
     for (const field of ["text", "when"])
       row[field] = row[field].replace(/\{(\w+)\}/gu, (token, key) => {
         try {
-          return value(key)
+          const result = value(key)
+          if (key === "reviewExperience" || key === "additionalExperience")
+            row[key] = count(result.split(" ")[0])
+          return result
         } catch (error) {
           if (error instanceof UnclearNorm && resolve.pending) return token
           throw error

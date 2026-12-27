@@ -84,34 +84,35 @@ export function prepareRequirements(catalog) {
   return rows
     .filter(
       (r) =>
-        (r.key === "CAE" && ["V25", "V26", "V45", "K70"].includes(r.rule)) ||
+        (r.key === "CAE" && ["V14", "V25", "V26", "V45", "K70"].includes(r.rule)) ||
         ["V07", "V09", "K05", "K07", "K09"].includes(r.rule),
     )
-    .map(
-      ({ key, rule, id, text, when, anchors, chapters, dependsOn, requires, use, supplement, guidance }) => {
-        const dependency = rows.find((r) => r.key === key && r.id === dependsOn)
-        const shared = new Set(
-          [...neededFacts({ requires })].flatMap((fact) => [...hints.get(hint(key, supplement, fact))]),
-        )
-        for (const chapter of guidance ?? []) shared.add(chapter)
-        for (const chapter of chapters) shared.delete(chapter)
-        return {
-          key,
-          rule,
-          id,
-          text,
-          when,
-          anchors,
-          requires,
-          ...(supplement && { supplement }),
-          ...(shared.size && { fallback: [...shared] }),
-          use,
-          chapters,
-          related: dependency?.chapters ?? [],
-          ...(dependency && { dependency: dependency.text }),
-        }
-      },
-    )
+    .map((row) => {
+      const { key, rule, id, text, when, anchors, chapters, dependsOn, requires, use, supplement } = row
+      const { guidance, reportingHours } = row
+      const dependency = rows.find((r) => r.key === key && r.id === dependsOn)
+      const shared = new Set(
+        [...neededFacts({ requires })].flatMap((fact) => [...hints.get(hint(key, supplement, fact))]),
+      )
+      for (const chapter of guidance ?? []) shared.add(chapter)
+      for (const chapter of chapters) shared.delete(chapter)
+      return {
+        key,
+        rule,
+        id,
+        text,
+        when,
+        anchors,
+        requires,
+        ...(reportingHours && { reportingHours }),
+        ...(supplement && { supplement }),
+        ...(shared.size && { fallback: [...shared] }),
+        use,
+        chapters,
+        related: dependency?.chapters ?? [],
+        ...(dependency && { dependency: dependency.text }),
+      }
+    })
 }
 
 export function initializeEngine(cae, rows) {

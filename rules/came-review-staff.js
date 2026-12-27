@@ -1,15 +1,16 @@
 import { consensus, evidenceTask } from "./evidence-tasks.js"
+import { durations } from "./normalize.js"
 import { passageIndex } from "./shared.js"
 export const CAME_REVIEW_STAFF = {
   K11: {
-    version: 3,
+    version: 4,
     mode: "local",
     aspect: "roles",
     name: "Erstberechtigung des Prüfpersonals",
     question:
       "Sind Qualifikation und Berechtigung vor der ersten eigenständigen Lufttüchtigkeitsprüfung vorausgesetzt?",
     explanation:
-      "Wiedererlangung und Verlängerung belegen keine Erstberechtigung. Einzelne Qualifikationen, Aufsichtsperson und Personalakten bleiben ungeprüft.",
+      "Wiedererlangung und Verlängerung belegen keine Erstberechtigung. Grund- und Zusatzzeiten getrennt prüfen. Aufsichtsperson und Personalakten bleiben ungeprüft.",
   },
 }
 const later =
@@ -97,6 +98,30 @@ function assessment(line, prior) {
   }
 }
 
+function experienceChecks(lines, requirement) {
+  const checks = []
+  for (const line of lines) {
+    if (/:note\d+$/.test(line.id) || uncertain.test(line.title)) continue
+    const text = line.text
+    for (const period of durations(text)) {
+      const after = text.slice(period.before.length + period.raw.length)
+      if (
+        !/^ (?:Erfahrung in der Aufrechterhaltung der Lufttüchtigkeit|(?:of )?(?:experience in continuing airworthiness|continuing airworthiness experience))\b/i.test(
+          after,
+        )
+      )
+        continue
+      const extra = /(?:replaced by|zusätzlich|ersetzt durch)\s*$/i.test(period.before)
+      if (!extra && !/(?:at least|mindestens)\s*$/i.test(period.before)) continue
+      const years = extra ? requirement.additionalExperience : requirement.reviewExperience
+      const ambiguous = period.conflict || !years || uncertain.test(text.split(/[.;]/)[0])
+      const status = ambiguous ? "open" : period.months < years * 12 ? "finding" : "clear"
+      checks.push({ section: line.section, status, sources: [line] })
+    }
+  }
+  return checks
+}
+
 function decide(groups, norm, military) {
   const decisions = []
   for (const [section, group] of groups) {
@@ -136,20 +161,36 @@ export function cameReviewStaff({ document, lines, index = passageIndex(lines) }
   if (!ref || regulations.subject !== "CAME") return []
   const military = regulations.regime === "DEMAR"
   const decisions = decide(index.bySection, military ? "DEMAR " + ref : ref, military)
-  if (!decisions.length) return []
+  const relevant = lines.filter(
+    (line) =>
+      decisions.some((d) => d.section === line.section) ||
+      /review authorisation|review staff|Lufttüchtigkeitsprüf|\bARS\b/i.test(line.title + " " + line.text),
+  )
+  const checks = experienceChecks(relevant, regulations.requirements.reviewStaff)
+  const legacy =
+    !military &&
+    lines.some((l) => /\bM\.A\.707\b/.test(l.text)) &&
+    !lines.some((l) => /\bCAMO\.A\.\d+/.test(l.text))
+  const failure = !legacy && checks.find((d) => d.status === "finding")
+  if (!decisions.length && !failure) return []
   const term = "reviewStaff",
     rule = "K11"
-  const status = consensus(decisions)
+  const unclear = legacy || checks.some((d) => d.status === "open")
+  const status = failure ? "finding" : unclear ? "open" : consensus(decisions)
   const reason =
     regulations.requirements[term].text +
     " " +
     {
       clear:
         "Qualifikationsanforderung und Berechtigungsverfahren sind für die Erstberechtigung beschrieben. Die Aufsichtsperson bleibt gesondert zu prüfen.",
-      finding:
-        "Die eigenständige Prüfung ist ausdrücklich schon vor oder ohne Qualifikation oder Berechtigung zulässig.",
-      open: "Qualifikation und Erstberechtigung sind nicht gemeinsam eindeutig belegt.",
+      finding: failure
+        ? "Die angegebene Mindesterfahrung unterschreitet die Vorgabe."
+        : "Die eigenständige Prüfung ist ausdrücklich schon vor oder ohne Qualifikation oder Berechtigung zulässig.",
+      open: legacy
+        ? "Die Qualifikation nach M.A.707 belegt keine Erstberechtigung nach Teil-CAMO."
+        : "Qualifikation und Erstberechtigung sind nicht gemeinsam eindeutig belegt.",
     }[status]
-  const sources = [...new Set(decisions.flatMap((d) => d.sources))]
-  return [evidenceTask(document.id, term, { rule, status, reason, sources }, decisions[0].section)]
+  const proof = failure ? [failure] : [...decisions, ...checks]
+  const sources = [...new Set(proof.flatMap((d) => d.sources))]
+  return [evidenceTask(document.id, term, { rule, status, reason, sources }, proof[0].section)]
 }

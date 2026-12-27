@@ -3,7 +3,7 @@ import { obsoleteChart } from "./management.js"
 
 export const MAINTENANCE_EXCEPTIONS = {
   V42: {
-    version: 1,
+    version: 2,
     mode: "local",
     aspect: "completeness",
     name: "Begrenzte Pilotenfreigabe",
@@ -12,7 +12,7 @@ export const MAINTENANCE_EXCEPTIONS = {
       "Gewerblichen Einsatz, verantwortlichen Piloten, Lizenz und praktische Schulung prüfen. Bei Vorflugkontrollen ist die ausdrückliche Erlaubnis der Lufttüchtigkeitsanweisung erforderlich. Piloten-/Eigentümerarbeiten bleiben getrennt.",
   },
   V43: {
-    version: 1,
+    version: 2,
     mode: "local",
     aspect: "completeness",
     name: "Vergabe spezieller Leistungen",
@@ -38,10 +38,12 @@ function authorization(s, pre) {
   )
     return "open"
   if (
-    /ohne Schulung|without training/i.test(s) ||
+    /(?:ohne|trotz fehlender|bei (?:unzureichender|mangelnder)) (?:praktische[rn]? )?Schulung|(?:without|insufficient|inadequate) (?:practical )?training/i.test(
+      s,
+    ) ||
     (pre && /Verbot durch die LTA|AD prohibits crew action/i.test(s))
   )
-    return "finding"
+    return /erteilt .*nicht|keine begrenzte|does not grant/i.test(s) ? "open" : "finding"
   if (
     pre &&
     !/ausdrücklicher Erlaubnis der LTA für die Flugbesatzung|AD expressly permits crew action/i.test(s)
@@ -80,19 +82,36 @@ function pilots(groups, req, term, add) {
     if (ref && excluded && lines.length === 2) add(term, uses.length ? "open" : "clear", excluded, ref)
   }
 }
+function serviceStatus(s) {
+  if (
+    /ohne (?:jede )?(?:Kontrolle|Überwachung)|without any CAO oversight|Arbeitsberichte (?:grundsätzlich )?nicht|Kontrolle .*ausgeschlossen/i.test(
+      s,
+    )
+  )
+    return "finding"
+  if (
+    /an qualifizierte Betriebe und prüft Zulassung und Arbeitsberichte|qualified providers, verifies their certificates and audits the work/i.test(
+      s,
+    )
+  )
+    return /nicht|keine?|\bnot\b/i.test(s) ? "open" : "clear"
+}
+const contract = /vergibt .*?(Schweißarbeiten|Rissprüfungen|Kalibrierungen)|subcontracts (welding)/i
+function contracts(lines, add) {
+  const cases = []
+  for (const l of lines) {
+    const match = contract.exec(l.text)
+    if (!match) continue
+    const status = serviceStatus(l.text)
+    if (status || !/gemäß .*Tabelle/i.test(l.text))
+      cases.push({ activity: match[1]?.toLowerCase() ?? "schweißarbeiten", status: status ?? "open", l })
+  }
+  const checked = new Set(cases.filter((c) => c.status === "clear").map((c) => c.activity))
+  const failures = cases.filter((c) => c.status === "finding" && !checked.has(c.activity))
+  for (const c of failures.length ? failures : cases) add("specialServices", c.status, c.l)
+}
 function service(lines, clause, all, add) {
   const fact = (status, ...sources) => add("specialServices", status, ...sources)
-  for (const l of lines) {
-    const s = l.text
-    if (!/vergibt .*?(?:Schweißarbeiten|Rissprüfungen|Kalibrierungen)|subcontracts welding/i.test(s)) continue
-    if (/ohne Kontrolle durch die CAO|without any CAO oversight/i.test(s)) fact("finding", l)
-    else if (
-      /an qualifizierte Betriebe und prüft Zulassung und Arbeitsberichte|qualified providers, verifies their certificates and audits the work/i.test(
-        s,
-      )
-    )
-      fact("clear", l)
-  }
   const ref = lines.find((l) => l.text.replaceAll(" ", "").includes(clause))
   if (!ref) return
   const find = (re) => lines.find((l) => re.test(l.text))
@@ -124,7 +143,10 @@ export function maintenanceExceptions(input, regulations) {
   const req = regulations.requirements
   for (const term of pilotTerms) if (req[term]) pilots(groups, req[term], term, add)
   const clause = req.specialServices?.when?.match(/CAO\.A\.\d+\(a\)\(2\)/)?.[0]
-  if (clause) for (const lines of groups) service(lines, clause, all, add)
+  if (clause) {
+    contracts(all, add)
+    for (const lines of groups) service(lines, clause, all, add)
+  }
   return evidenceTasks(input.document, regulations, facts, [
     {
       rule: "V42",
@@ -143,7 +165,7 @@ export function maintenanceExceptions(input, regulations) {
       messages: {
         clear: "Qualifikationsnachweis und Kontrolle sind geregelt.",
         finding: "Die Vergabe schließt eine Kontrolle durch die CAO aus.",
-        open: "Die Angaben zur Überwachung widersprechen sich.",
+        open: "Die Kontrolle ist unklar oder die Verfahrensangaben widersprechen sich.",
       },
     },
   ])

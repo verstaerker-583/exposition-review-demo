@@ -2,7 +2,7 @@ import { diagramEvidence, diagramGraph, diagramCitations } from "./shared.js"
 
 export const RULES = {
   V03: {
-    version: 1,
+    version: 2,
     name: "Leitungspersonal und Organigramm",
     mode: "local",
     question: "Sind Leitungsfunktionen mit Namen, Aufgaben und Verbindungen im Organigramm belegt?",
@@ -10,7 +10,7 @@ export const RULES = {
       "CAO.A.025(a)(3) und (4). Geprüft werden ausdrückliche Zuordnungen in Leitungstabellen und Rollenabschnitten sowie die Verbindung zum verantwortlichen Betriebsleiter. Personalunion ist zulässig. Stellvertretungen, die fachliche Angemessenheit und die Richtung der Unterstellung bleiben ungeprüft.",
   },
 }
-export const managementRequirements = ["roleTitle", "roleName", "orgChart", "orgLinks"]
+export const managementRequirements = ["roleTitle", "roleName", "orgLinks"]
 const titles = {
   am: /^(?:verantwortlicher betriebsleiter|accountable manager|AM)\b/i,
   cao: /^betriebsleiter (?:der )?CAO\b/i,
@@ -225,7 +225,7 @@ export function dutyEvidence(lines, role) {
       roleOf(l.title) === role &&
       !ignored.test(l.title + " " + l.text) &&
       !/^.{1,2}\) |nicht (?:zuständig|verantwortlich)|not responsible/i.test(l.text) &&
-      /\b(?:leitet|regelt|verantwortlich|verantwortlicher für|zuständig|sorgt für|überwacht|sicherstellung|durchführung|organisation der|responsible|responsibility|corporate authority|focal point)\b/i.test(
+      /(?<!\p{L})(?:leitet|regelt|verantwortlich|verantwortlicher für|zuständig|sorgt für|überwacht|sicherstellung|durchführung|organisation der|responsible|responsibility|corporate authority|focal point)\b/iu.test(
         l.text,
       ) &&
       l.text.length > 25,

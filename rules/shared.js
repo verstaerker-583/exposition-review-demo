@@ -433,7 +433,7 @@ function passages(sections) {
               emit(rowText(h.cells), prefix + "Z" + (i + 1) + (j ? "." + (j + 1) : "")),
             )
             const line = rowText(cells)
-            if (/[\p{L}\d]/u.test(line)) emit(line, prefix + (i + 1), rowText(labels))
+            if (/[\p{L}\d✓✔]/u.test(line)) emit(line, prefix + (i + 1), rowText(labels))
           })
         }
         if (part.type === "list")

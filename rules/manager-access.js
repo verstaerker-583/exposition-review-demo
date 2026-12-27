@@ -5,7 +5,7 @@ import { nameRequirements } from "./role-names.js"
 
 export const MANAGER_ACCESS = {
   K33: {
-    version: 1,
+    version: 3,
     mode: "local",
     aspect: "roles",
     name: "Direkter Zugang und Berichtswege",
@@ -18,7 +18,7 @@ export const MANAGER_ACCESS = {
 export const accessTerms = ["directAccess", "reportingLines"]
 const [access, report] = accessTerms
 const role =
-  /^(?:Der Sicherheitsmanager|Die Sicherheitsmanagerin|Der Leiter Compliance-Überwachung|Der Leiter Lufttüchtigkeit|The Safety Manager|The Compliance Monitoring Manager|The PCA|The QM) (.+)\.$/i
+  /^(?:Der Sicherheitsmanager|Die Sicherheitsmanagerin|Der Leiter Compliance-Überwachung|Der Leiter Lufttüchtigkeit|The Safety Manager|The Compliance Monitoring Manager|The PCA|The QM|The CM) (.+)\.$/i
 function explicit(text, add) {
   const body = role.exec(text)?.[1]
   if (!body) return
@@ -28,6 +28,12 @@ function explicit(text, add) {
     )
   )
     add(access, /\b(?:keinen|no)\b/i.test(body) ? "finding" : "clear")
+  if (
+    /^(?:may not|must not|cannot) contact the (?:AM|Accountable Manager) directly (?:on|for) (?:compliance(?: (?:and|or) safety)?|safety) matters$|^darf (?:den Accountable Manager|die Betriebsleitung) nicht direkt kontaktieren$/i.test(
+      body,
+    )
+  )
+    add(access, "finding")
   if (
     /^berichtet dem Accountable Manager und ist ihm rechenschaftspflichtig$|^reports to the (?:AM|Accountable Manager) and is accountable for the assigned duties$/i.test(
       body,
@@ -69,6 +75,7 @@ function group(line, view, add) {
 }
 function statements({ view, lines }) {
   const facts = []
+  const indirect = []
   for (const line of lines) {
     if (
       line.context ||
@@ -81,13 +88,12 @@ function statements({ view, lines }) {
       facts.push({ term, status, sources: [line, ...sources] })
     explicit(line.text, add)
     group(line, view, add)
-    if (
-      /(?:^|\. )The PCA and the QM have at all times direct access to the AM\.|(?:^|\. )The CM is an independent person, who reports directly to the AM\./i.test(
-        line.text,
-      )
-    )
+    if (/reports directly to the (?:AM|Accountable Manager)\./i.test(line.text)) indirect.push(line)
+    if (/(?:^|\. )The PCA and the QM have at all times direct access to the AM\./i.test(line.text))
       add(access)
   }
+  if (indirect.length && !facts.some((f) => f.term === access))
+    facts.push({ term: access, status: "open", sources: indirect })
   return facts
 }
 export function managerAccess(input, regulations) {

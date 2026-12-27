@@ -1,10 +1,10 @@
 import { evidenceTasks } from "./evidence-tasks.js"
 import { validName, obsoleteChart } from "./management.js"
-import { matchingAuthorizations } from "./permit-register.js"
+import { registerFacts } from "./permit-register.js"
 
 export const REVIEW_REGISTER = {
   V32: {
-    version: 1,
+    version: 2,
     mode: "local",
     aspect: "completeness",
     name: "Verzeichnis des Prüfpersonals",
@@ -13,7 +13,7 @@ export const REVIEW_REGISTER = {
       "Für Ausstellung und Empfehlungen das Verzeichnis prüfen. Eine reine Verlängerung genügt nicht.",
   },
   K53: {
-    version: 1,
+    version: 2,
     mode: "local",
     aspect: "roles",
     name: "Zuweisung an Prüfpersonal",
@@ -50,7 +50,7 @@ function register(line) {
     !validName(name) ||
     !year ||
     !type ||
-    !/^(berechtigt|authorised|gesperrt|suspended)$/.test(status)
+    !/^(berechtigt|authorised|gesperrt|suspended|nicht berechtigt|not authorised)$/.test(status)
   )
     return
   return { line, name, year, type, allowed: /^(berechtigt|authorised)$/.test(status) }
@@ -62,17 +62,7 @@ function entries(active, people) {
       l.text,
     ),
   )
-  const facts = []
-  for (const person of people) {
-    if (missing) facts.push({ term: list, status: "finding", sources: [missing, person.line] })
-    for (const row of matchingAuthorizations(records, person)) {
-      facts.push(
-        { term: list, status: "clear", sources: [row.line, person.line] },
-        { term: person.term, status: row.allowed ? "clear" : "finding", sources: [person.line, row.line] },
-      )
-    }
-  }
-  return facts
+  return registerFacts(people, records, list, missing, active)
 }
 export function reviewRegister(input, regulations) {
   const active = input.lines.filter(
@@ -94,8 +84,8 @@ export function reviewRegister(input, regulations) {
       applies: (r) => r.text.includes("CAMO.A.305(e) auflisten"),
       messages: {
         clear: "Zugewiesenes Personal ist aufgelistet.",
-        finding: "Die Organisation schließt die Listenführung trotz Zuweisung aus.",
-        open: "Die Angaben zur Liste widersprechen sich.",
+        finding: "Das Verzeichnis oder ein erforderlicher Eintrag fehlt ausdrücklich.",
+        open: "Das Verzeichnis ist unvollständig belegt oder widersprüchlich.",
       },
     },
     {

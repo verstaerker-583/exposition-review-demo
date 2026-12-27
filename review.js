@@ -47,6 +47,7 @@ import { RULES as FORMAT, formatTasks } from "./rules/format.js"
 import { RULES as CAE_SCOPE, NOTE_RULES, caeScopeTasks, noteResult } from "./rules/cae-scope.js"
 import { RULES as PERSONNEL, personnelTasks } from "./rules/personnel.js"
 import { RULES as MANAGEMENT, managementTasks } from "./rules/management.js"
+import { CAME_CHART, organizationTasks } from "./rules/came-chart.js"
 import { RULES as SEMANTIC, semanticTasks, evidenceResult } from "./rules/semantic.js"
 import { RULES as FACILITIES, facilityTasks, facilityResult } from "./rules/facilities.js"
 
@@ -220,6 +221,7 @@ const modules = {
       ...CAE_SCOPE,
       ...PERSONNEL,
       ...MANAGEMENT,
+      ...CAME_CHART,
       ...FACILITIES,
       ...SEMANTIC,
       ...REQUIRED,
@@ -257,6 +259,7 @@ const modules = {
         ...caeProcedures(input, regulations ?? caeBasis("fabrication", "awayMaintenance")),
         ...personnelTasks(input),
         ...managementTasks(input),
+        ...organizationTasks(input, regulations ?? caeBasis("orgChart")),
         ...facilityTasks(input),
         ...semanticTasks(input, "V05"),
         ...semanticTasks(input, "V06"),

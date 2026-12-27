@@ -1,15 +1,16 @@
 import { activeProcedure } from "./change-evidence.js"
-import { evidenceTasks } from "./evidence-tasks.js"
+import { consensus, evidenceTasks } from "./evidence-tasks.js"
+import { quantity } from "./normalize.js"
 export const SYSTEM_PROCEDURES = {
   V41: {
-    version: 1,
+    version: 2,
     mode: "local",
     aspect: "completeness",
     name: "Übergreifende Verfahren",
     question:
       "Belegen die Einzelverfahren Managementsystem, Führung der Lufttüchtigkeit und Einhaltung der einschlägigen Teile?",
     explanation:
-      "Zusammenhängende Prüfschritte über das Handbuch verfolgen. Einzelne Lücken bleiben beim jeweiligen Verfahren. Nur einen ausdrücklichen Gesamtausschluss beanstanden.",
+      "Verfahren über das Handbuch verfolgen. Externe Ereignismeldung von internen Meldungen und Folgeberichten trennen. Ausdrückliche Fristen nur mit passendem Beginn vergleichen.",
   },
   K66: {
     version: 1,
@@ -56,7 +57,35 @@ function applicability(lines, military) {
     : /Part-CAMO and Part-M(?:L)?\b|Teil-CAMO(?:,| und) Teil-M(?:L)?\b/
   return lines.find((l) => law.test(l.title + " " + l.text))
 }
-function integrated(lines, regulations, tasks) {
+function reportingStatus(input, line, regulations) {
+  const { text } = line
+  if (
+    /keine externen (?:Ereignis)?meldungen|kein Verfahren für externe Meldungen|never report occurrences to|no external (?:occurrence )?reporting/i.test(
+      text,
+    )
+  )
+    return "finding"
+  const military = regulations.regime === "DEMAR"
+  const authority = military ? /\bLufABw\b/i : /\b(?:LBA|ACG|zuständige[nr]? Behörde|competent authority)\b/i
+  const event =
+    /meld(?:et|en) (?:alle |relevante |meldepflichtige )*Ereignis|reports? (?:qualifying |mandatory )?(?:events|occurrences)|Erstmeldung (?:nach|an|für)|initial occurrence report/i
+  if (!authority.test(text) || !event.test(text)) return
+  if (/Ereignis[^.]*nicht an|(?:never|do(?:es)? not) report/i.test(text)) return "finding"
+  const limits = input.normalized(line).amounts.filter((a) => a.dimension === "minute")
+  if (!limits.length) return /Frist|deadline|Stunden|hours/i.test(text) ? "open" : "clear"
+  const hours = regulations.requirements.compliance?.reportingHours
+  if (limits.length !== 1 || !Number.isFinite(hours)) return "open"
+  const [limit] = limits
+  if (!/(?:binnen|innerhalb von|within|spätestens nach) $/i.test(text.slice(0, limit.index))) return "open"
+  const start = military
+    ? /^(?:ab|nach) (?:der )?Feststellung|^(?:of|after) detection/i
+    : /^(?:ab|nach) (?:der )?Kenntnis|^(?:of|after) awareness/i
+  if (!start.test(text.slice(limit.index + limit.raw.length).trim())) return "open"
+  if (/außergewöhnlich|exceptional circumstances|Folgebericht|follow-up report/i.test(text)) return "open"
+  return limit.value > quantity(String(hours), "Stunde").value ? "finding" : "clear"
+}
+
+function integrated(input, lines, regulations, tasks) {
   const facts = []
   const law = applicability(lines, regulations.regime === "DEMAR")
   const ops = proof(lines, operational),
@@ -90,8 +119,14 @@ function integrated(lines, regulations, tasks) {
   const standalone = lines.every((l) => l.section === lines[0].section)
   if (ops && (opsChecks || standalone)) add(management, "clear", ...ops)
   if (ms && (systemChecks || standalone)) add(processes, "clear", ...ms)
-  if (ops && ms && law && (standalone || (systemChecks && opsChecks)))
-    add(compliance, "clear", ...ops, ...ms, law)
+  const reports = lines
+    .map((l) => ({ line: l, status: reportingStatus(input, l, regulations) }))
+    .filter((r) => r.status)
+  const status = consensus(reports)
+  const sources = reports.map((r) => r.line)
+  if (status === "finding") add(compliance, status, ...sources)
+  else if (ops && ms && law && (standalone || (systemChecks && opsChecks)))
+    add(compliance, status, ...ops, ...ms, law, ...sources)
   return facts
 }
 function revisions(lines) {
@@ -120,7 +155,7 @@ export function systemProcedures(input, regulations, tasks) {
   return evidenceTasks(
     input.document,
     regulations,
-    [...integrated(lines, regulations, tasks), ...revisions(lines)],
+    [...integrated(input, lines, regulations, tasks), ...revisions(lines)],
     [
       {
         rule: "V41",
@@ -128,8 +163,8 @@ export function systemProcedures(input, regulations, tasks) {
         applies: (r) => /Einhaltung von|Schlüsselprozesse|Management der Aufrechterhaltung/.test(r.text),
         messages: {
           clear: "Die Verfahren sind im Zusammenhang beschrieben.",
-          finding: "Das Handbuch schließt den gesamten Verfahrensbereich ausdrücklich aus.",
-          open: "Die Verfahrensbeschreibungen widersprechen sich.",
+          finding: "Das Handbuch schließt das Verfahren aus oder überschreitet die maßgebliche Meldefrist.",
+          open: "Die Angaben belegen das Verfahren nicht eindeutig.",
         },
       },
       {

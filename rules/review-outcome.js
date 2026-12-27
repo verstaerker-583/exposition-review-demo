@@ -1,7 +1,7 @@
 import { arcForm } from "./cae-conditions.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
-const base = { version: 1, mode: "local", aspect: "conditions" }
+const base = { version: 2, mode: "local", aspect: "conditions" }
 export const OUTCOME = {
   K72: {
     ...base,
@@ -40,6 +40,24 @@ function record(lines, add) {
   const signed = find(/zur Zufriedenheit abgeschlossen.*Unterschrift des Prüfberichtes/)
   if (list && check && signed) add("clear", list, check, signed)
 }
+function completion(s) {
+  if (
+    /darf (?:trotz offener|vor Behebung aller|auch bei unbehobenen) (?:Nichtkonformitäten|Beanstandungen)/i.test(
+      s,
+    )
+  )
+    return "finding"
+  if (
+    !/darf (?:erst|nur) nach (?:Beseitigung|Behebung|Abschluss) (?:sämtlicher|aller) (?:Nichtkonformitäten|Beanstandungen|Abhilfemaßnahmen)/i.test(
+      s,
+    )
+  )
+    return
+  const exception = /außer wenn|es sei denn|ausgenommen|sofern nichts anderes|dies gilt nicht/i.exec(s)
+  if (!exception) return "clear"
+  const condition = s.slice(exception.index)
+  return /Behebung einer Nichtkonformität|offene Nichtkonformität/i.test(condition) ? "finding" : "open"
+}
 function statement(lines, arc, add, form) {
   const scope = lines.find(
     (l) => /Teil-ML/i.test(l.text) && /Lufttüchtigkeitsprüfung|Prüfung der Lufttüchtigkeit/i.test(l.text),
@@ -48,18 +66,8 @@ function statement(lines, arc, add, form) {
   for (const l of lines) {
     const s = form ? l.text.replace(new RegExp("Formblatt " + form + "\\b", "i"), "ARC") : l.text
     if (arc && /(?:ARC|Prüfbescheinigung) darf .*ausgestellt werden/i.test(s)) {
-      if (
-        /darf (?:trotz offener|vor Behebung aller|auch bei unbehobenen) (?:Nichtkonformitäten|Beanstandungen)/i.test(
-          s,
-        )
-      )
-        add("finding", l, scope)
-      if (
-        /darf (?:erst|nur) nach (?:Beseitigung|Behebung|Abschluss) (?:sämtlicher|aller) (?:Nichtkonformitäten|Beanstandungen|Abhilfemaßnahmen)/i.test(
-          s,
-        )
-      )
-        add("clear", l, scope)
+      const status = completion(s)
+      if (status) add(status, l, scope)
     }
     if (
       !arc &&
@@ -67,7 +75,11 @@ function statement(lines, arc, add, form) {
         s,
       )
     ) {
-      if (/nur das Ergebnis, keine Einzelheiten|nur die Details ohne Prüfergebnis/i.test(s))
+      if (
+        /nur das Ergebnis, keine Einzelheiten|nur die Details ohne Prüfergebnis|(?:Ergebnis|Einzelheiten|Prüfschritte|Details) (?:entfällt|entfallen|fehl(?:t|en)|wird nicht|werden nicht)/i.test(
+          s,
+        )
+      )
         add("finding", l, scope)
       else if (
         !/\b(?:nicht|keine?|ohne)\b/i.test(s) &&

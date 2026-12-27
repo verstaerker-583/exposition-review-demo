@@ -5,7 +5,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 export const alternativeTerms = ["alternativeApproval", "alternativeNotification"]
 export const ALTERNATIVE_MEANS = {
   V23: {
-    version: 2,
+    version: 3,
     mode: "local",
     aspect: "completeness",
     name: "Verzeichnis alternativer Nachweisverfahren",
@@ -66,15 +66,36 @@ function prerequisites(lines, military, add) {
     }
   }
 }
+function listedEntry(l, lines) {
+  if (
+    !/^AltMoC (?:#|ID|Nr)/i.test(l.context) ||
+    !/^[^|]*\d *\| .+\| .+CAMO\.A\./i.test(l.text) ||
+    /expired|abgelaufen|draft|beantragt/i.test(l.text)
+  )
+    return
+  return lines.find(
+    (r) =>
+      /approved and may be implemented.+AltMoC is listed in section /i.test(r.text) &&
+      r.text.endsWith(l.section + "."),
+  )
+}
+
+function listStatus(approvals, listed) {
+  const values = [...listed]
+  if (values.length > 1 && values.some((id) => /^(?:keine|none)$/i.test(id))) return "open"
+  if ([...approvals.keys()].every((id) => listed.has(id))) return "clear"
+  return values.every((id) => /^(?:keine|none|[A-Z]+-\d+)$/i.test(id)) ? "finding" : "open"
+}
+
 function listings(lines, add) {
   const approvals = new Map(),
-    empty = []
+    empty = [],
+    sources = [],
+    listed = new Set()
+  const current =
+    /(?:derzeit zugelassenes|currently approved) (?:AltMoC|alternatives Nachweisverfahren|alternative means of compliance) ([\w-]+)/gi
   for (const l of lines) {
-    const m =
-      /(?:derzeit zugelassenes|currently approved) (?:AltMoC|alternatives Nachweisverfahren|alternative means of compliance) ([\w-]+)/i.exec(
-        l.text,
-      )
-    if (m) approvals.set(m[1], l)
+    for (const m of l.text.matchAll(current)) approvals.set(m[1], l)
     if (
       /Liste zugelassener alternativer Nachweisverfahren .+ist leer|None is approved or in use/i.test(
         l.text,
@@ -82,28 +103,19 @@ function listings(lines, add) {
       alternative.test(l.text)
     )
       empty.push(l)
-  }
-  for (const l of lines) {
     const list = /^(?:Liste gültiger AltMoC|Register of current AltMoCs): (.+)\.$/i.exec(l.text)
-    if (list)
-      for (const [id, source] of approvals) {
-        if (list[1].split(/[,;]\s*/).includes(id)) add(register, "clear", l, source)
-        else if (/^(?:keine|none|[A-Z]+-\d+(?:[,;] *[A-Z]+-\d+)*)$/i.test(list[1]))
-          add(register, "finding", l, source)
-      }
-    if (
-      /^AltMoC (?:#|ID|Nr)/i.test(l.context) &&
-      /^[^|]*\d *\| .+\| .+CAMO\.A\./i.test(l.text) &&
-      !/(?:expired|abgelaufen|draft|beantragt)/i.test(l.text)
-    ) {
-      const ref = lines.find(
-        (r) =>
-          /approved and may be implemented.+AltMoC is listed in section /i.test(r.text) &&
-          r.text.endsWith(l.section + "."),
-      )
-      if (ref) add(register, "clear", l, ref)
+    if (list) {
+      sources.push(l)
+      for (const id of list[1].split(/[,;]\s*/)) listed.add(id)
+    }
+    const ref = listedEntry(l, lines)
+    if (ref) {
+      sources.push(l, ref)
+      listed.add(l.text.split(" | ")[0])
     }
   }
+  if (sources.length && (approvals.size || sources.some((l) => l.context)))
+    add(register, listStatus(approvals, listed), ...sources, ...approvals.values())
   return { empty, approvals }
 }
 export function alternativeMeans(input, regulations) {
@@ -140,9 +152,9 @@ export function alternativeMeans(input, regulations) {
       terms: [register],
       applies,
       messages: {
-        clear: "Die Kennung ist im Verzeichnis belegt.",
+        clear: "Alle erkannten gültigen Kennungen sind im Verzeichnis belegt.",
         finding: "Die zugelassene Kennung fehlt im Verzeichnis.",
-        open: "Der Zulassungsstand ist widersprüchlich.",
+        open: "Zulassungsstand oder Verzeichnis sind nicht eindeutig.",
       },
     },
     { rule: "K44", terms: alternativeTerms, applies, messages },

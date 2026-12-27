@@ -3,7 +3,7 @@ import { roleNumber, nameRequirements } from "./role-names.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const ROLE_MANDATES = {
   V40: {
-    version: 1,
+    version: 2,
     mode: "local",
     aspect: "completeness",
     name: "Rollenprofile",
@@ -14,7 +14,8 @@ export const ROLE_MANDATES = {
 }
 export const mandateTerms = ["duties", "responsibilities", "accountability", "authority"]
 function column(value) {
-  if (/^(?:may|can|is authorised to) \w+/i.test(value)) return "authority"
+  if (/\b(?:in (?:a |the )?future|pending approval|subject to future approval)\b/i.test(value)) return
+  if (/^(?:may|can|is authori[sz]ed to) (?!not\b)\w+/i.test(value)) return "authority"
   if (/^(?:reports (?:directly )?to|is accountable to|answers to) /i.test(value)) return "accountability"
   if (/^is (?:responsible|accountable) for /i.test(value)) return "responsibilities"
   if (
@@ -26,8 +27,13 @@ function column(value) {
 }
 function registers(input, requirements, facts) {
   for (const { header, numbers, rows } of input.view.profileRegisters) {
-    const gap = rows.filter((r) => r.vacant)
-    const fields = new Set(rows.filter((r) => !r.vacant).map((r) => column(r.value)))
+    const gap = rows.filter(
+      (r) =>
+        r.vacant ||
+        /currently unspecified|no current authority|authority (?:not yet granted|pending)/i.test(r.value),
+    )
+    const assigned = rows.filter((r) => !gap.includes(r))
+    const fields = new Set(assigned.map((r) => column(r.value)))
     const [term] = fields
     if (fields.size !== 1 || !term) continue
     const roles = mandatory(requirements, term)
@@ -44,7 +50,7 @@ function registers(input, requirements, facts) {
     facts.push({
       term,
       status: gap.length ? "finding" : "clear",
-      sources: [...gap.map((r) => r.line), header, ...rows.filter((r) => !r.vacant).map((r) => r.line)],
+      sources: [...gap.map((r) => r.line), header, ...assigned.map((r) => r.line)],
     })
   }
 }
@@ -67,7 +73,7 @@ function additional(tasks, military) {
   if (ars) return [...evidence, ...ars.assessment.sources]
 }
 const descriptions = {
-  pca: /führt und überwacht die Aufrechterhaltung der Lufttüchtigkeit.*genehmigt .*beauftragt .*sperrt|directs planning, contracts and grounding/i,
+  pca: /führt und überwacht die Aufrechterhaltung der Lufttüchtigkeit.*beauftragt .*sperrt|directs planning, contracts and grounding/i,
   compliance:
     /kontrolliert unabhängig die Einhaltung.*verlangt Abhilfe|has unrestricted access and requires corrective action/i,
   safety:

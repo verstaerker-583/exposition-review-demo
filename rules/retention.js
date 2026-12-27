@@ -4,7 +4,7 @@ import { normalizationProtocol } from "./normalize.js"
 
 export const RULES = {
   K01: {
-    version: 3,
+    version: 4,
     name: "Aufbewahrungsfristen",
     mode: "local",
     question: "Unterschreitet eine ausdrücklich angegebene Aufbewahrungsdauer die einschlägige Frist?",
@@ -18,7 +18,7 @@ const issueDate =
 const transferDate =
   /(?:ab|nach|seit) (?:dem Datum )?(?:der )?(?:dauerhafte[nr] )?Übertragung|(?:from|after|following) (?:the )?(?:date of )?(?:permanent )?transfer\b/i
 const reviewRecords =
-  /\bARC(?:s)?\b|airworthiness review certificate|Bescheinigung über die Prüfung der Lufttüchtigkeit|Empfehlung|recommendation|Prüfprogramm|Prüfbericht|flight test (?:programme?|report)/i
+  /\bARC(?:s)?\b|airworthiness review certificate|Bescheinigung über die Prüfung der Lufttüchtigkeit|Empfehlung|recommendation|Prüfprogramm|Prüfbericht|(?:airworthiness )?review reports?\b|flight test (?:programme?|report)/i
 const previousManager =
   /(?:bisherige|abgebende|frühere) (?:CAO|CAMO|Organisation)|(?:former|previous|transferring) (?:CAMO|CAO|organi[sz]ation)/i
 const separateManager =

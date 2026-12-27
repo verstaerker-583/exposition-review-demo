@@ -3,7 +3,7 @@ import { obsoleteChart } from "./management.js"
 
 export const CAE_CHANGES = {
   K62: {
-    version: 1,
+    version: 2,
     mode: "local",
     aspect: "conditions",
     name: "Vorabmitteilung",
@@ -12,7 +12,7 @@ export const CAE_CHANGES = {
       "Mitteilungszeitpunkt oder vorherige Genehmigung prüfen. Die Zuordnung der einzelnen Änderungen bleibt getrennt.",
   },
   V36: {
-    version: 1,
+    version: 2,
     mode: "local",
     aspect: "completeness",
     name: "Interne Änderungskontrolle",
@@ -21,7 +21,12 @@ export const CAE_CHANGES = {
       "Direkte Verfahren und ausdrücklich einbezogene Prüfschritte gemeinsam auswerten. Arbeitsumfang und Meldefrist getrennt prüfen.",
   },
 }
-function notice(text, clause) {
+function notice({ text, title }, clause) {
+  const explicit = text.replaceAll(" ", "").includes(clause)
+  const scope =
+    /Genehmigungspflichtige Änderungen/i.test(title) ||
+    /Änderungen (?:in der Organisation|(?:dieses|am) Handbuch)/i.test(text)
+  if (!explicit && !scope) return
   if (
     /Änderungen .*bedürfen der vorherigen Genehmigung durch die Genehmigungsbehörde|Änderungen sind dem LBA .*mitzuteilen und bedürfen vor ihrer Umsetzung .*der Genehmigung/.test(
       text,
@@ -29,26 +34,39 @@ function notice(text, clause) {
   )
     return "clear"
   if (
-    !text.includes(clause) ||
+    !explicit ||
     !/meldet|mitzuteilen|notifies/i.test(text) ||
-    !/LBA|Luftfahrt-Bundesamt|zuständigen Behörde|competent authority/i.test(text)
+    !/LBA|Luftfahrt-Bundesamt|zuständigen? Behörde|competent authority/i.test(text)
   )
     return
-  if (/nach (?:der )?(?:Änderung|Durchführung|Umsetzung)|after implementation/i.test(text)) return "finding"
-  if (/vor (?:der )?(?:Änderung|Durchführung|Umsetzung)|before implementation/i.test(text)) return "clear"
+  if (/nicht erst nach|not (?:only )?after/i.test(text)) return "open"
+  if (
+    /(?:nach|nicht vor) (?:der )?(?:Änderung|Durchführung|Umsetzung)|(?:after|not before) implementation/i.test(
+      text,
+    )
+  )
+    return "finding"
+  if (/vor (?:der )?(?:Änderung|Durchführung|Umsetzung)|before implementation/i.test(text))
+    return /nicht|keine?|never|\bnot\b/i.test(text) ? "open" : "clear"
 }
 function control(lines, view, clause, add) {
   for (const l of lines) {
     const s = l.text
     if (s.replaceAll(" ", "").includes(clause)) {
-      if (/ohne interne Kontrolle|verzichtet .*auf jede Kontrolle|without internal control/i.test(s))
+      if (
+        /ohne interne Kontrolle|verzichtet .*auf jede Kontrolle|without internal control|nicht kontrolliert|niemand prüft (?:die )?(?:Regel)?Konformität|not checked for compliance/i.test(
+          s,
+        )
+      ) {
         add("finding", l)
+        continue
+      }
       if (
         /prüft .*Konformität .*dokumentiert die Freigabe|prüft .*Regelkonformität .*gibt sie schriftlich frei|checked for compliance and released in writing/i.test(
           s,
         )
       )
-        add("clear", l)
+        add(/nicht|niemand|keine?|\bnot\b/i.test(s) ? "open" : "clear", l)
       if (/sonstigen Änderungen .*internen Kontrollverfahren/i.test(s)) {
         const check = lines.find((p) => /Vier-Augen-Prinzip zu prüfen/i.test(p.text))
         const sign = lines.find((p) => /gibt die Revision durch seine Unterschrift frei/i.test(p.text))
@@ -85,7 +103,7 @@ export function caeChanges(input, regulations, rule) {
       continue
     }
     for (const l of lines) {
-      const status = notice(l.text, clause)
+      const status = notice(l, clause)
       if (status) add(status, l)
     }
   }
@@ -102,7 +120,7 @@ export function caeChanges(input, regulations, rule) {
           ? "Vorabmitteilung oder vorherige Genehmigung ist vorgesehen."
           : "Prüfung und Freigabe sind beschrieben.",
         finding: prior
-          ? "Die Mitteilung erfolgt erst nach Umsetzung."
+          ? "Die vorgeschriebene Vorabmitteilung ist ausgeschlossen."
           : "Das Verfahren schließt eine interne Kontrolle aus.",
         open: "Die Verfahrensangaben widersprechen sich.",
       },

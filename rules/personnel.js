@@ -2,7 +2,7 @@ import { hasInaccessibleContent } from "./shared.js"
 
 export const RULES = {
   V02: {
-    version: 1,
+    version: 2,
     name: "Personalverzeichnisse und Berechtigungen",
     mode: "local",
     question:

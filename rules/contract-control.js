@@ -3,7 +3,7 @@ import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const CONTRACT_CONTROL = {
   V34: {
-    version: 2,
+    version: 3,
     mode: "local",
     aspect: "completeness",
     name: "Vertrags- und Programmverzeichnisse",
@@ -13,7 +13,7 @@ export const CONTRACT_CONTROL = {
       "Vollständige Übertragung der Führung und reine Instandhaltung trennen. Einzelverträge und Programme über Kennzeichen und Vertragskennung zuordnen.",
   },
   K58: {
-    version: 1,
+    version: 2,
     mode: "local",
     aspect: "conditions",
     name: "Kontrolle vergebener Arbeiten",
@@ -60,38 +60,52 @@ function programException(active, source, ac) {
   })
 }
 
-function programs(active, mil, add) {
-  const links = active.map((l) => mandate(l, mil)).filter(Boolean)
-  for (const line of active) {
-    const de = /Einziges genehmigtes Instandhaltungsprogramm für (\S+) unter (\S+) ist (\S+) Ausgabe/.exec(
-      line.text,
+function programEntry(active, line, { ac, id }) {
+  const de = /Einziges genehmigtes Instandhaltungsprogramm für (\S+) unter (\S+) ist (\S+) Ausgabe/.exec(
+    line.text,
+  )
+  const en = /Only approved maintenance programme for (\S+) under ([^:]+): (\S+) revision/.exec(line.text)
+  const data = de ?? en
+  if (data && data[1] === ac && data[2] === id) return [line]
+  const table = /^.+ \(([^)]+)\) \| (\S+) \| (\S+) \|/.exec(line.text)
+  if (table && table[1] === id && table[3] === ac) {
+    const approved = active.find(
+      (l) =>
+        l.section === line.section &&
+        l.text.includes("approved " + table[2] + " revision") &&
+        l.text.includes("under " + id + ".") &&
+        l.text.includes(ac),
     )
-    const en = /Only approved maintenance programme for (\S+) under ([^:]+): (\S+) revision/.exec(line.text)
-    const table = /^.+ \(([^)]+)\) \| (\S+) \| (\S+) \|/.exec(line.text)
-    for (const { line: source, ac, id } of links) {
-      const data = de ?? en
-      if (data && data[1] === ac && data[2] === id) add(amp, [line, source])
-      if (
-        source.section === line.section &&
-        /führen keine Liste genehmigter Instandhaltungsprogramme|keep no list of approved maintenance programmes/.test(
-          line.text,
-        )
-      ) {
-        const exception = !mil && programException(active, source, ac)
-        if (!exception) add(amp, [line, source], "finding")
-      }
-      if (table && table[1] === id && table[3] === ac) {
-        const approved = active.find(
-          (l) =>
-            l.section === line.section &&
-            l.text.includes("approved " + table[2] + " revision") &&
-            l.text.includes("under " + id + ".") &&
-            l.text.includes(ac),
-        )
-        if (approved) add(amp, [line, approved, source])
-      }
+    if (approved) return [line, approved]
+  }
+}
+
+function programs(active, mil, add) {
+  const sources = []
+  const gaps = []
+  const missing = []
+  for (const link of active.map((l) => mandate(l, mil)).filter(Boolean)) {
+    const { line: source, ac } = link
+    if (!mil && programException(active, source, ac)) continue
+    const entries = active.flatMap((line) => programEntry(active, line, link) ?? [])
+    const omission = active.find(
+      (l) =>
+        (source.section === l.section &&
+          /führen keine Liste genehmigter Instandhaltungsprogramme|keep no list of approved maintenance programmes/i.test(
+            l.text,
+          )) ||
+        (l.text.split(/[\s.,;]+/).includes(ac) &&
+          /Programm .*nicht aufgeführt|programme .*not listed/i.test(l.text)),
+    )
+    if (omission && !entries.length) missing.push(omission, source)
+    else if (!entries.length) gaps.push(source)
+    else {
+      sources.push(...entries, source)
+      if (omission) gaps.push(omission)
     }
   }
+  if (missing.length) add(amp, missing, "finding")
+  else if (sources.length) add(amp, sources.concat(gaps), gaps.length ? "open" : "clear")
 }
 function award(line, law, verified) {
   const text = line.text
@@ -121,7 +135,7 @@ const checks = {
   ],
   [risk]: [
     /bewertet alle Flugsicherheitsgefahren der Aufträge im Managementsystem|assesses all safety hazards of contracted work in the management system/i,
-    /schließt die Flugsicherheitsgefahren aller Aufträge aus dem Managementsystem aus|excludes all safety hazards of contracted work from the management system/i,
+    /schließt die Flugsicherheitsgefahren aller Aufträge aus dem Managementsystem aus|excludes all safety hazards of contracted work from the management system|bewertet (?:alle )?Flugsicherheitsgefahren der Aufträge im Managementsystem (?:ausdrücklich |grundsätzlich )?nicht|does not assess (?:all )?safety hazards of contracted work in the management system/i,
   ],
 }
 function linked(line, { source, id, law, req }, add) {
@@ -135,8 +149,8 @@ function linked(line, { source, id, law, req }, add) {
   if (/führen keine Liste der Instandhaltungsverträge|keep no maintenance contract register/i.test(text))
     add(contract, sources, "finding")
   for (const [term, [yes, no]] of Object.entries(checks)) {
-    if (yes.test(text)) add(term, sources)
     if (no.test(text)) add(term, sources, "finding")
+    else if (yes.test(text)) add(term, sources)
   }
   const ref = req?.text.match(/DEMAR M\.A\.301\(b\), \(c\), \(f\) und \(g\)|ML\.A\.301/)?.[0]
   if (!ref || !text.replace(" and (g)", " und (g)").includes(ref)) return
@@ -221,7 +235,7 @@ export function contractControl(input, regulations, prior) {
       messages: {
         clear: "Die verknüpften Angaben belegen die Anforderung.",
         finding: "Die Verfahrensangabe schließt die Vorgabe ausdrücklich aus.",
-        open: "Widersprüchliche Angaben zur Beauftragung.",
+        open: "Die Angaben belegen die Vorgabe nicht für alle erfassten Verträge eindeutig.",
       },
     })),
   )
