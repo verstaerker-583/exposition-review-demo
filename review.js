@@ -1,6 +1,8 @@
+export { resolveMapping }
 import { createCaeView } from "./rules/cae-view.js"
 import { prepareManual } from "./rules/manual-view.js"
 import {
+  resolveMapping,
   expandDocument,
   hasInaccessibleContent,
   normalizeResponse,
@@ -167,12 +169,12 @@ const modules = {
       ...firstReview(input, regulations ?? caeBasis("reviewSupervisor", "reviewSupervisedCheck")),
       ...caeProgram(input, regulations ?? caeBasis(...caeProgramTerms, "logChanges"), false),
       ...maintenancePlanning(input, regulations ?? caeBasis("singlePlannerAircraft"), "K71"),
-      ...reviewOutcome(input, regulations ?? caeBasis("arcClosure"), "K72"),
+      ...reviewOutcome(input, regulations ?? caeBasis("arcClosure", "arcForm"), "K72"),
       ...reviewOutcome(input, regulations ?? caeBasis("reviewRecord"), "K73"),
       ...caeAuthorization(input, regulations ?? caeBasis("initialApproval"), "K74"),
       ...caeAuthorization(input, regulations ?? caeBasis("staffQualification"), "K76"),
       ...obligationTasks(input, regulations),
-      ...evaluationRights(input, regulations ?? caeBasis("evaluationRights")),
+      ...evaluationRights(input, regulations ?? caeBasis("evaluationRights", "arcForm")),
       ...reviewSubcontract(input, regulations ?? caeBasis("reviewSubcontract")),
       ...permitException(input, regulations ?? caeBasis(...exceptionTerms)),
       ...findingLevel(input, regulations ?? caeBasis("findingLevel")),
@@ -186,11 +188,11 @@ const modules = {
       const operating = !regulations
         ? operatingTasks(input)
         : regulations.subject === "CAE" && regulations.regime === "EASA"
-          ? operatingTasks(input, compileOperatingLimits(regulations, resolveMapping))
+          ? operatingTasks(input, compileOperatingLimits(regulations))
           : []
       return [
         ...scopeRights(input, regulations ?? caeBasis(...scopeTerms.K70), operating, true),
-        ...retentionTasks(input, regulations ? compileRetention(regulations, resolveMapping) : undefined),
+        ...retentionTasks(input, regulations ? compileRetention(regulations) : undefined),
         ...deadlineTasks(input, regulations),
         ...operating,
       ]
@@ -349,36 +351,6 @@ function mappedTerminology(basis) {
     return { id, language, sections }
   })
   return { ...basis, documents }
-}
-
-// Compare markers across editions without changing their printed form.
-export function resolveMapping(regulations, mapping) {
-  const doc = regulations.documents.find((d) => d.id === mapping.document)
-  if (!doc) return
-  const hits = []
-  function visit(sections) {
-    for (const section of sections) {
-      if (section.id === mapping.section) hits.push(section)
-      if (section.children) visit(section.children)
-    }
-  }
-  visit(doc.sections)
-  if (hits.length !== 1) return
-  const section = hits[0]
-  const source = regulations.sources[section.source ?? doc.source ?? doc.id]
-  if (!source) return
-  const marker = (s) => s.trim().replace(/^\(([^()]+)\)$|^([^()]+)[.)]$/, (_, a, b) => a ?? b)
-  let target = section
-  for (const part of mapping.path ?? []) {
-    const points = (target.content ?? [])
-      .flatMap((block) => (block.type === "form" ? block.content : [block]))
-      .filter(Array.isArray)
-    let matches = points.filter(([id]) => id === part)
-    if (!matches.length) matches = points.filter(([id]) => marker(id) === marker(part))
-    if (matches.length !== 1) return
-    target = matches[0][1]
-  }
-  return { source, section, target }
 }
 
 const outcomes = (task) => (["H01", "H02"].includes(task.rule) ? GAP_CONCLUSIONS : CONCLUSIONS)

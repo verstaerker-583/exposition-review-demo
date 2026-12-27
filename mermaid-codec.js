@@ -93,10 +93,12 @@ const classStyles = new Map([
   ["otherStaff", "stroke-width:1px"],
 ])
 
-function writeNodes(lines, nodes, laneIds, ref, legend) {
+function writeNodes(lines, nodes, laneCount, ref, legend) {
   const used = new Set()
   for (const { id, type, text, labels, lane, borderStyle, crossedOut, class: nodeClass, ...extra } of nodes) {
-    check(shapes.has(type) && (!lane || laneIds.includes(lane)))
+    check(
+      shapes.has(type) && (lane === undefined || (Number.isInteger(lane) && lane >= 1 && lane <= laneCount)),
+    )
     const name = ref(id)
     if (labels) extra.lengths = labels.map((label) => label.length)
     if (Object.keys(extra).length) lines.push(comment("node", extra))
@@ -150,23 +152,26 @@ function writeGroups(lines, { nodes, groups = [], lanes = [], edges }, ref) {
   }
   // An unassigned open end would create an empty lane in Mermaid.
   const anchors = nodes.filter((n) => !n.lane && n.connectorSymbol === "none")
-  for (const { id, text, ...extra } of lanes) {
-    check(/^lane[1-9][0-9]*$/.test(id) && text)
-    const members = nodes.filter((n) => n.lane === id)
+  for (const [index, { text, ...extra }] of lanes.entries()) {
+    check(text && !("id" in extra))
+    const position = index + 1
+    const members = nodes.filter((n) => n.lane === position)
     for (const anchor of anchors) {
       const links = edges.filter((e) => e.from === anchor.id || e.to === anchor.id)
       if (links.length !== 1) continue
       const { from, to } = links[0]
-      if (laneByNode.get(from === anchor.id ? to : from) === id) {
+      if (laneByNode.get(from === anchor.id ? to : from) === position) {
         members.push(anchor)
         ;(extra.anchors ??= []).push(anchor.id)
       }
     }
     if (Object.keys(extra).length) lines.push(comment("lane", extra))
     const names = new Set(members.map((n) => groupByNode.get(n.id) ?? ref(n.id)))
-    group(id, join(text, refs(extra)), [...names])
+    group("lane" + position, join(text, refs(extra)), [...names])
   }
 }
+
+const swimlaneHeader = "swimlane-beta TD"
 
 export function mermaidSource(chart) {
   check(!("lane" in chart))
@@ -178,10 +183,8 @@ export function mermaidSource(chart) {
     return key(id)
   }
   if (!edges.length && directed === false) meta.directed = false
-  const lines = [lanes.length ? "swimlane-beta" : "flowchart", comment("chart-v1", meta)]
-  const laneIds = lanes.map((lane) => lane.id)
-  check(new Set(laneIds).size === laneIds.length)
-  writeNodes(lines, nodes, laneIds, ref, meta.legend)
+  const lines = [lanes.length ? swimlaneHeader : "flowchart", comment("chart-v1", meta)]
+  writeNodes(lines, nodes, lanes.length, ref, meta.legend)
   writeGroups(lines, chart, ref)
   const shared = captions(chart)
   for (const e of edges) {
@@ -199,10 +202,10 @@ export function mermaidSource(chart) {
   return lines.join("\n")
 }
 
-function readLane(chart, id, label, members, { anchors = [], ...meta } = {}) {
+function readLane(chart, label, members, { anchors = [], ...meta } = {}) {
   const text = strip(label, refs(meta))
-  ;(chart.lanes ??= []).push({ id, text, ...meta })
-  for (const node of members) if (!anchors.includes(node.id)) node.lane = id
+  const position = (chart.lanes ??= []).push({ text, ...meta })
+  for (const node of members) if (!anchors.includes(node.id)) node.lane = position
 }
 
 // Parse the canonical profile, never arbitrary Mermaid directives or generated SVG.
@@ -213,7 +216,7 @@ export function parseMermaid(source) {
     const prefix = "%% " + tag + " "
     if (lines[i]?.startsWith(prefix)) return JSON.parse(lines[i++].slice(prefix.length))
   }
-  check(["flowchart", "swimlane-beta"].includes(lines[i++]))
+  check(["flowchart", swimlaneHeader].includes(lines[i++]))
   const nodes = [],
     edges = [],
     byId = new Map()
@@ -260,7 +263,7 @@ export function parseMermaid(source) {
     }
     i++
     if (kind === "lane") {
-      readLane(chart, "lane" + number, label, members, data)
+      readLane(chart, label, members, data)
     } else {
       groupMembers.set(kind + number, [...members])
       const group = {}

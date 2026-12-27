@@ -56,12 +56,13 @@ function finance({ text, context }) {
   )
     return /\b(?:nicht|keine|no|cannot|not)\b/i.test(body) ? "finding" : "clear"
 }
+export function arcForm({ requirements }) {
+  return /EASA-Formblatt (\d+[a-z]?)\b/i.exec(requirements.arcForm?.text)?.[1]?.toLowerCase()
+}
+
 export function caeConditions({ document, lines }, regulations) {
   if (regulations.subject !== "CAE" || regulations.regime !== "EASA") return []
-  const required =
-    /^Nach zufriedenstellender Prüfung EASA-Formblatt (\d+[a-z]?) gemäß Anlage IV verwenden\.$/i
-      .exec(regulations.requirements.arcForm?.text)?.[1]
-      ?.toLowerCase()
+  const required = arcForm(regulations)
   const facts = []
   for (const line of lines) {
     if (

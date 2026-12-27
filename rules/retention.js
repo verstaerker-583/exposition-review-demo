@@ -1,5 +1,6 @@
 import { provisionsFor } from "./shared.js"
-import { durations, normalizationProtocol } from "./normalize.js"
+import { retentionValue } from "./norm-values.js"
+import { normalizationProtocol } from "./normalize.js"
 
 export const RULES = {
   K01: {
@@ -84,7 +85,7 @@ const topics = {
 }
 
 // Compile only mapped statement requirements. A missing duration never inherits one from another regime.
-export function compileRetention(regulations, resolve) {
+export function compileRetention(regulations) {
   const { subject, regime, requirements } = regulations
   if (
     !((subject === "CAE" && regime === "EASA") || (subject === "CAME" && ["EASA", "DEMAR"].includes(regime)))
@@ -95,19 +96,16 @@ export function compileRetention(regulations, resolve) {
     const req = requirements[id]
     if (!req || !req.requires.includes("retentionPeriod")) continue
     if (!topic.when.test(req.when)) throw new Error("Anwendungsbedingung prüfen: " + id)
-    const amounts = durations(req.text)
-    if (amounts.length !== 1 || amounts[0].conflict) throw new Error("Frist prüfen: " + id)
+    const { months, minimum } = retentionValue(regulations, id)
     const anchors = provisionsFor(regulations, id, "statement")
-    if (!anchors.length || anchors.some((m) => !resolve(regulations, m)?.target))
-      throw new Error("Normbezug fehlt: " + id)
     const provision = anchors
       .map((m) => m.section + m.path.map((x) => "(" + x.replace(/[.)]$/, "") + ")").join(""))
       .join(", ")
     result.push({
       id,
-      months: amounts[0].months,
+      months,
       ...(id === "transferRetention" && regime === "DEMAR" && { military: true }),
-      minimum: /mindestens/i.test(req.text),
+      minimum,
       provision: regime + " " + provision,
     })
   }

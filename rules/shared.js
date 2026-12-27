@@ -646,9 +646,39 @@ export function provisionsFor({ mappings = [], mappingPolicy }, id, use) {
 }
 
 // A scalar limit must have one unambiguous source in the applicable handbook mapping.
-export function mappedTarget(basis, id, use, resolve) {
+export function mappedTarget(basis, id, use) {
   const anchors = provisionsFor(basis, id, use)
-  const target = anchors.length === 1 && resolve(basis, anchors[0])?.target
+  const target = anchors.length === 1 && resolveMapping(basis, anchors[0])?.target
   if (!target) throw Error("Normbezug nicht eindeutig: " + id)
   return target
+}
+
+// Compare markers across editions without changing their printed form.
+export function resolveMapping(regulations, mapping) {
+  const doc = regulations.documents.find((d) => d.id === mapping.document)
+  if (!doc) return
+  const hits = []
+  function visit(sections) {
+    for (const section of sections) {
+      if (section.id === mapping.section) hits.push(section)
+      if (section.children) visit(section.children)
+    }
+  }
+  visit(doc.sections)
+  if (hits.length !== 1) return
+  const section = hits[0]
+  const source = regulations.sources[section.source ?? doc.source ?? doc.id]
+  if (!source) return
+  const marker = (s) => s.trim().replace(/^\(([^()]+)\)$|^([^()]+)[.)]$/, (_, a, b) => a ?? b)
+  let target = section
+  for (const part of mapping.path ?? []) {
+    const points = (target.content ?? [])
+      .flatMap((block) => (block.type === "form" ? block.content : [block]))
+      .filter(Array.isArray)
+    let matches = points.filter(([id]) => id === part)
+    if (!matches.length) matches = points.filter(([id]) => marker(id) === marker(part))
+    if (matches.length !== 1) return
+    target = matches[0][1]
+  }
+  return { source, section, target }
 }

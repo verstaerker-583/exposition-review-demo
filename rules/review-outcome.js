@@ -1,3 +1,4 @@
+import { arcForm } from "./cae-conditions.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 const base = { version: 1, mode: "local", aspect: "conditions" }
@@ -39,14 +40,14 @@ function record(lines, add) {
   const signed = find(/zur Zufriedenheit abgeschlossen.*Unterschrift des Prüfberichtes/)
   if (list && check && signed) add("clear", list, check, signed)
 }
-function statement(lines, arc, add) {
+function statement(lines, arc, add, form) {
   const scope = lines.find(
     (l) => /Teil-ML/i.test(l.text) && /Lufttüchtigkeitsprüfung|Prüfung der Lufttüchtigkeit/i.test(l.text),
   )
   if (!scope) return
   for (const l of lines) {
-    const s = l.text
-    if (arc && /(?:ARC|Prüfbescheinigung|Formblatt 15c) darf .*ausgestellt werden/i.test(s)) {
+    const s = form ? l.text.replace(new RegExp("Formblatt " + form + "\\b", "i"), "ARC") : l.text
+    if (arc && /(?:ARC|Prüfbescheinigung) darf .*ausgestellt werden/i.test(s)) {
       if (
         /darf (?:trotz offener|vor Behebung aller|auch bei unbehobenen) (?:Nichtkonformitäten|Beanstandungen)/i.test(
           s,
@@ -87,7 +88,7 @@ export function reviewOutcome(input, regulations, rule) {
   if (!arc) record(active, add)
   for (const lines of Object.values(Object.groupBy(active, (l) => l.section))) {
     if (arc) closure(lines, add)
-    statement(lines, arc, add)
+    statement(lines, arc, add, arc && arcForm(regulations))
   }
   return evidenceTasks(input.document, regulations, facts, [
     {

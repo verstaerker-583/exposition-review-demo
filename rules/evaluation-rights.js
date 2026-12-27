@@ -1,3 +1,4 @@
+import { arcForm } from "./cae-conditions.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { scopeRight } from "./cae-scope.js"
 export const EVALUATION_RIGHTS = {
@@ -49,7 +50,12 @@ export function evaluationRights(input, regulations) {
   if (matrix?.verdict === "clear") {
     const scope = matrix.assessment.sources
     const options = scope.filter((l) => l.context).map(rights)
-    const issue = active.find((l) => /Das ARC gemäß EASA Form 15c .*wird wie folgt ausgestellt/.test(l.text))
+    const form = arcForm(regulations)
+    const issue =
+      form &&
+      active.find(
+        (l) => l.text.match(/Das ARC gemäß EASA Form (\d+[a-z]?) .*wird wie folgt ausgestellt/)?.[1] === form,
+      )
     if (options.includes(true) && issue) add("clear", ...scope, issue)
     else if (options.length && options.every((v) => v === false)) add("finding", ...scope)
     else add("open", ...scope)

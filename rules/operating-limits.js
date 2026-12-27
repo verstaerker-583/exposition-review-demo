@@ -1,4 +1,5 @@
-import { mappedTarget, neededFacts } from "./shared.js"
+import { mappedValue } from "./norm-values.js"
+import { neededFacts } from "./shared.js"
 import { count, quantity } from "./normalize.js"
 
 export const RULES = {
@@ -17,34 +18,17 @@ export function loadOperatingLimits(values) {
   bounds = values
 }
 
-export function compileOperatingLimits(basis, resolve) {
-  function limit(id, fact, pattern, facts) {
-    const target = mappedTarget(basis, id, "statement", resolve)
-    const lines =
-      typeof target === "string" ? [target] : target.content.filter(Array.isArray).map(([, text]) => text)
-    const matches = lines.flatMap((line) => [...line.matchAll(pattern)])
-    const value = matches.length === 1 && count(matches[0][1])
+export function compileOperatingLimits(basis) {
+  function limit(id, fact, key, facts) {
+    const value = count(mappedValue(basis, id, key))
     if (!value || !neededFacts(basis.requirements[id], facts).has(fact))
       throw Error("Grenzwert prüfen: " + id)
     return value
   }
   return {
-    days: limit(
-      "noticeDeadline",
-      "notificationPeriod",
-      /innerhalb von (\w+) Tagen ab dem Tag, an dem die Änderungen vorgenommen wurden/gu,
-    ),
-    engines: limit(
-      "singlePlannerHelicopter",
-      "pistonEngineCount",
-      /Hubschraubern mit mehr als (\w+) Kolbentriebwerk/gu,
-    ),
-    power: limit(
-      "singlePlannerEngine",
-      "powerRating",
-      /Kolbentriebwerken mit einer Ausgangsleistung von unter (\d+) PS/gu,
-      new Map([["pistonEngine", true]]),
-    ),
+    days: limit("noticeDeadline", "notificationPeriod", "notice"),
+    engines: limit("singlePlannerHelicopter", "pistonEngineCount", "engines"),
+    power: limit("singlePlannerEngine", "powerRating", "power", new Map([["pistonEngine", true]])),
   }
 }
 const blocked =
