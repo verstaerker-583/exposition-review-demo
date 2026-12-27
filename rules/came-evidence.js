@@ -1,7 +1,7 @@
 // Alternate retrieval for civil CAME. The underlying method still decides the result.
 export const CIVIL_SEARCH = {
   K15: {
-    version: 1,
+    version: 2,
     base: "K05",
     aspect: "conditions",
     mode: "model",
@@ -9,23 +9,23 @@ export const CIVIL_SEARCH = {
     bilingual: true,
   },
   V15: {
-    version: 1,
+    version: 2,
     base: "V07",
     aspect: "completeness",
     mode: "model",
     name: "Verfahren und Verzeichnisse im CAME",
     bilingual: true,
   },
-  K14: { version: 1, base: "K07", aspect: "roles", mode: "model", name: "Rollen im englischen CAME" },
+  K14: { version: 2, base: "K07", aspect: "roles", mode: "model", name: "Rollen im englischen CAME" },
   K12: {
-    version: 3,
+    version: 4,
     base: "K05",
     aspect: "conditions",
     mode: "model",
     name: "Bedingungen im englischen CAME",
   },
   V13: {
-    version: 2,
+    version: 3,
     base: "V07",
     aspect: "completeness",
     mode: "model",
@@ -211,6 +211,8 @@ export const conditionQuestions = {
 }
 
 // Rank the operative clause ahead of background and corroborating passages.
+export const documentChanges =
+  /(?:external|another) manual.{0,120}(?:change|revis|amend)|management documentation.{0,100}(?:change|revis|amend)/iu
 const revisions =
   /amendments?.{0,85}(?:associated|other) manuals|regulatory changes into|aktualisiert.{0,30}(?:CAME|Handbuch)|Managementdokumentation|handbuchänderung/i
 const contracts =
@@ -269,7 +271,7 @@ const topics = {
     "Welche Aufstellung identifiziert die abgeschlossenen Instandhaltungsverträge? Auch ein einziger Vertrag kann die Liste bilden.",
   ],
   ampList: [
-    /genehmigtes? Instandhaltungsprogramm|approved maintenance programmes?|\|\s*[A-Z0-9]{1,2}-[A-Z0-9]{3,5}\s*\|/i,
+    /genehmigtes? Instandhaltungsprogramm|approved (?:maintenance programmes?|programmes? listed)|\|\s*[A-Z0-9]{1,2}-[A-Z0-9]{3,5}\s*\|/i,
     /program|Flugzeug|owner.operator|as contracted|Vertrag|AMP register/i,
     "Welche Liste ordnet genehmigte Programme den Luftfahrzeugen zu? Tabellen mit AMP und Kennzeichen berücksichtigen. Prüfe den Genehmigungsstand. Unterscheide den Einzelvertrag über die Führung vom Gruppenvertrag.",
   ],
@@ -279,7 +281,7 @@ export const bilingualEvidence = {
   search(term) {
     const [direct, related] = topics[term]
     return ({ line }) =>
-      direct.test(line.text)
+      direct.test(line.text) || (term === "processChanges" && documentChanges.test(line.text))
         ? 60
         : related.test(line.text)
           ? 36

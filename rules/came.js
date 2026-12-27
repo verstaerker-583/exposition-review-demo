@@ -66,7 +66,7 @@ import { staffingEvidence, cameStaffing, CAME_STAFFING } from "./came-staffing.j
 import { cameConditions, CAME_CONDITIONS } from "./came-conditions.js"
 import { prepareCame } from "./came-view.js"
 export { cameView } from "./came-view.js"
-import { requirementTasks } from "./required-content.js"
+import { localProofs, requirementTasks } from "./required-content.js"
 import { facilityTasks } from "./facilities.js"
 import { declarationTasks } from "./declaration.js"
 import { amendmentTasks, CAME_AMENDMENTS } from "./amendments.js"
@@ -141,7 +141,7 @@ export const CAME_RULES = {
     name: "Angaben je Objekt",
     explanation: "Prüft die Zuordnung der geforderten Angaben zu einzelnen Objekten.",
     aspect: "completeness",
-    version: 3,
+    version: 4,
     mode: "model",
     question:
       "Welche konkrete Angabe verlangt requirement.text je Objekt? Erfasse alle betroffenen Rollen oder Personen einzeln, auch solche ohne Angabe. Liefere pro Objekt genau ein Paar aus object (Originalbezeichnung), value (nur der zugeordnete Wert im selben Satz) und id (Passagen-ID). Ein Platzhalter oder die ausdrückliche Angabe, dass ein Eintrag fehlt, ist kein Wert. Gib in diesen Fällen value als leere Zeichenfolge zurück. Keine Aussagen über mehrere Objekte zusammenfassen. Keine Sammelobjekte oder Normen als Objekt. Nenne alle verwendeten IDs in evidenceIds. Setze content auf enumerated, wenn die Objektmenge vollständig erfasst ist, auch bei leeren Werten, sonst uncertain. Begründe knapp.",
@@ -150,7 +150,7 @@ export const CAME_RULES = {
     name: "Begriffsbestimmungen",
     explanation: "Vergleicht eigene Definitionen mit der anwendbaren Vorschrift.",
     aspect: "definitions",
-    version: 3,
+    version: 4,
     mode: "model",
     question:
       "Widerspricht die eigene Begriffsbestimmung der ausdrücklich vorgeschriebenen Bedeutung? Prüfe jede behauptete Zugehörigkeit einzeln. Eine zutreffende Teilmenge ist consistent. Eine Liste allein schließt nur bei ausdrücklich abschließender Aufzählung weitere Elemente aus. Prüfe getrennt jede Verneinung oder Ausnahme. Ein ausdrücklicher Ausschluss einer vorgeschriebenen Teilmenge ist immer conflict, auch ohne Aufzählung. Bei einem Verwendungsverbot prüfe die Übernahme als eigenen Fachbegriff. Bloße Schreibvarianten, Zitate und historische Verwendungen sind kein Bedeutungswiderspruch.",
@@ -201,7 +201,7 @@ export function prepareCameBasis(regulations, items) {
 }
 
 export function cameDefinitions({ regulations, items }, shared) {
-  const codes = new Set(["V04", "V05", "V11", "K01", ...items.map((item) => item.rule)])
+  const codes = new Set(["V04", "V05", "K01", ...items.map((item) => item.rule)])
   for (const { primary } of Object.values(regulations.requirements)) if (primary) codes.add(primary)
   return Object.fromEntries(
     [...codes].map((code) => {
@@ -244,7 +244,7 @@ export function camePlan(source, { regulations, items, retention }) {
     ...facilities,
     ...sites(input, regulations, facilities),
     ...declarationTasks(input, regulations),
-    ...amendmentTasks(input, regulations, manual),
+    ...(regulations.regime === "EASA" ? amendmentTasks(input, regulations, manual) : []),
     ...records,
     ...issuerRecords(input, regulations, records),
     ...cameLimits(input, regulations, extension),
@@ -300,6 +300,7 @@ export function camePlan(source, { regulations, items, retention }) {
   ]
   tasks.push(...roleMandates(input, regulations, tasks))
   tasks.push(...systemProcedures(input, regulations, tasks))
+  const proofs = localProofs(tasks)
   for (const rule of new Set(items.map((item) => item.rule))) {
     const selected = CIVIL_SEARCH[rule]
       ? {
@@ -316,7 +317,7 @@ export function camePlan(source, { regulations, items, retention }) {
       : rule === "V09" || rule === "K07"
         ? structured
         : input
-    tasks.push(...requirementTasks(selected, rule, items, CAME_RULES[rule]))
+    tasks.push(...requirementTasks({ ...selected, proofs }, rule, items, CAME_RULES[rule]))
   }
   return {
     tasks,

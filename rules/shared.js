@@ -592,12 +592,14 @@ export function passageIndex(lines) {
 
 // Rank explicit norm references and distinctive words across the whole manual.
 // Keep adjacent context and one hop of chapter links. Never infer applicability from rank.
-function rankedEvidence(entries, chapters, related, requirement) {
+function rankedEvidence(entries, chapters, related, requirement, view) {
   const links = new Set()
   for (const { line, links: targets } of entries)
-    if (inChapter(chapters, line.section)) for (const target of targets) links.add(target)
+    if (inChapter(chapters, line.section))
+      for (const target of targets) if (!view?.get(line.id)?.references.get(target)?.book) links.add(target)
   const query = [requirement.text, requirement.when, ...requirement.anchors].join(" ").toLowerCase()
-  const terms = new Set(query.match(/\b[a-z]+\.a\.\d+\b|\b\d+[a-z]\b|\p{L}{7,}/gu))
+  const words = query.match(/\b[a-z]+\.a\.\d+\b|\b\d+[a-z]\b|\p{L}{7,}/gu) ?? []
+  const terms = new Set(words.map((word) => word.replace(/(?<=\p{L}{7})e[nrs]?$/u, "")))
   const cited = new Set()
   const norms = query.match(/\b[a-z]+\.a\.\d+\([a-z]\)/g) ?? []
   for (const { line, norm } of entries) if (norm && norms.includes(norm)) cited.add(line.section)
@@ -607,6 +609,7 @@ function rankedEvidence(entries, chapters, related, requirement) {
     entries.filter(({ text }) => identifiers.some((id) => text.includes(id))).map(({ line }) => line.section),
   )
   const parents = new Set([...specific].map((s) => s.split(".").slice(0, -1).join(".")))
+  const fallback = requirement.fallback ?? []
   const weights = entries.map((entry) => {
     const { line, text } = entry
     const bonus = requirement.search?.(entry)
@@ -614,18 +617,14 @@ function rankedEvidence(entries, chapters, related, requirement) {
     if (specific.has(line.section)) return identifiers.some((id) => text.includes(id)) ? 16 : 9
     if (parents.has(line.section)) return 12
     if (cited.has(line.section)) return 11
-    if (
-      specific.size &&
-      !inChapter(chapters, line.section) &&
-      !inChapter(referenced, line.section) &&
-      !inChapter(related, line.section)
-    )
-      return 0
-
     let score = inChapter(chapters, line.section) ? 5 : inChapter(related, line.section) ? 3 : 0
+    if (!score && inChapter(fallback, line.section)) score = 1
     if (inChapter(referenced, line.section)) score += 2
+    if (requirement.domestic?.has(line.section)) score += 4
+    if (specific.size && !score) return 0
     for (const term of terms) if (text.includes(term)) score += /\d/.test(term) ? 9 : 2
-    return score
+    // Length alone gives long paragraphs more opportunities for incidental matches.
+    return score * Math.sqrt(1000 / (500 + text.length))
   })
   function priority({ line }, i) {
     const nearby = [i - 1, i + 1].filter((j) => entries[j]?.line.section === line.section)
@@ -644,35 +643,8 @@ function rankedEvidence(entries, chapters, related, requirement) {
     .map(({ entry }) => entry)
 }
 
-// Chapter mappings guide the search. Only complete coverage can prove absence.
-export function selectEvidence(
-  { lines, source, index = passageIndex(lines) },
-  chapters,
-  related,
-  requirement,
-  limit = 11200,
-) {
-  const entries = index.evidence(lines)
-  const selected = new Set()
-  let room = limit
-  const ranked = requirement && entries.reduce((sum, e) => sum + e.size, 0) > limit
-  const groups = ranked
-    ? [rankedEvidence(entries, chapters, related, requirement)]
-    : [chapters, related, null].map((roots) =>
-        roots ? entries.filter(({ line }) => inChapter(roots, line.section)) : entries,
-      )
-  if (ranked && !groups[0].length && requirement.fallback)
-    groups.push(rankedEvidence(entries, [], requirement.fallback, requirement))
-  for (const group of groups) {
-    for (const { line, size } of group) {
-      if (selected.has(line) || size > room) continue
-      selected.add(line)
-      room -= size
-    }
-    if (room < 100 || selected.size === lines.length) break
-  }
-  const sources = lines.filter((line) => selected.has(line))
-  // Only fully represented text can prove absence. Richer structures need local checks.
+// A complete excerpt must also cover the original structures and references.
+function fullyRepresented(source, sources, view) {
   function represented(sections) {
     return sections.every(
       ({ blocks = [], children = [], references }) =>
@@ -681,16 +653,63 @@ export function selectEvidence(
         represented(children),
     )
   }
-  const complete =
-    sources.length > 0 &&
-    sources.length === lines.length &&
+  return (
     represented(source.sections) &&
     !hasInaccessibleContent(source) &&
-    !sources.some(({ text }) =>
-      /\b(?:siehe|vgl\.|see(?=\s+(?:section|chapter|part|table|[A-Z]?\.?\d))|refer to|anhang|anlage|appendix|auszug|excerpt)\s/i.test(
-        text,
-      ),
+    !sources.some(
+      ({ id, text }) =>
+        view
+          ?.get(id)
+          ?.references.values()
+          .some((ref) => ref.book && !ref.target) ||
+        /\b(?:siehe|vgl\.|see(?=\s+(?:section|chapter|part|table|[A-Z]?\.?\d))|refer to|anhang|anlage|appendix|auszug|excerpt)\s/i.test(
+          text,
+        ),
     )
+  )
+}
+
+// Chapter mappings guide the search. Only complete coverage can prove absence.
+export function selectEvidence(
+  { lines, source, view, index = passageIndex(lines) },
+  chapters,
+  related,
+  requirement,
+  limit = 11200,
+) {
+  const entries = index.evidence(lines)
+  const selected = new Set()
+  let room = limit
+  // Local rules can also supply chart nodes and procedural lists outside the text index.
+  const preferred = requirement.preferred ?? new Map()
+  const extra = new Map(preferred)
+  for (const { line } of entries) extra.delete(line.id)
+  const candidates = extra.size ? [...entries, ...index.evidence([...extra.values()])] : entries
+  function include({ line, size }) {
+    if (size > room || selected.has(line)) return
+    selected.add(line)
+    room -= size
+  }
+  // Resolve only attachments supplied with this handbook, one hop from a selected passage.
+  function includeAttachments(line) {
+    for (const ref of view?.get(line.id)?.references.values() ?? []) {
+      if (!ref.book || !ref.target) continue
+      const linked = index.bySection.get(ref.target)
+      if (linked) index.evidence(linked).forEach(include)
+    }
+  }
+  for (const entry of candidates) if (preferred.has(entry.line.id)) include(entry)
+  const ranked = candidates.reduce((sum, e) => sum + e.size, 0) > limit
+  for (const entry of ranked ? rankedEvidence(entries, chapters, related, requirement, view) : entries) {
+    include(entry)
+    if (ranked && entry.links.length && selected.has(entry.line)) includeAttachments(entry.line)
+  }
+  const sources = candidates.filter((e) => selected.has(e.line)).map((e) => e.line)
+  const complete =
+    sources.length > 0 &&
+    !extra.size &&
+    sources.length === lines.length &&
+    fullyRepresented(source, sources, view)
   return { sources, complete }
 }
 

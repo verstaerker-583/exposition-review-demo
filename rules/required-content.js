@@ -1,9 +1,9 @@
-import { bilingualEvidence, civilFocus } from "./came-evidence.js"
+import { bilingualEvidence, civilFocus, documentChanges } from "./came-evidence.js"
 import { decodeReply, neededFacts, selectEvidence } from "./shared.js"
 
 export const RULES = {
   V07: {
-    version: 8,
+    version: 9,
     name: "Pflichtinhalt belegen",
     mode: "model",
     question: "Ist der geforderte Inhalt unter den genannten Voraussetzungen belegt?",
@@ -14,7 +14,7 @@ export const RULES = {
 
 export const STATEMENTS = {
   K05: {
-    version: 12,
+    version: 13,
     mode: "model",
     name: "Bedingungen und Rechtsfolgen",
     question:
@@ -23,7 +23,7 @@ export const STATEMENTS = {
       "Die Prüfung berücksichtigt Anwendungsbereich und Ausnahmen. Eine nicht erwähnte Voraussetzung allein belegt keinen Widerspruch.",
   },
   K07: {
-    version: 8,
+    version: 9,
     mode: "model",
     name: "Zuständigkeiten und Berechtigungen",
     question:
@@ -103,7 +103,58 @@ function comparisonInstructions(code, statement, complete) {
   ]
 }
 
+const reviewSupervision =
+  /review under supervision|prüfung unter aufsicht|eignungsfeststellung.{0,150}aufsicht/iu
 const subjects = {
+  changeTypes: /(?:vorab|vorherig|ohne).{0,55}genehmig|(?:change|amendment).{0,80}prior approval/iu,
+  initialIssue: /initial (?:cae|came|issue|edition).{0,85}approv|erstausgabe.{0,80}genehmig/iu,
+  supervision: reviewSupervision,
+  authoritySupervision: reviewSupervision,
+  supervisedReviewProcedure: reviewSupervision,
+  programCopy:
+    /(?:kopie|copy).{0,55}(?:\b(?:amp|ihp)\b|programm|maintenance program)|(?:\b(?:amp|ihp)\b|programm|maintenance program).{0,55}(?:kopie|copy)/iu,
+  reportingProcedure: /(?:meld|bericht).{0,95}(?:mängel|hersteller)|mängel.{0,80}(?:melden|hersteller)/iu,
+  recordProtection:
+    /(?:sicher|schütz|schutz|protect).{0,80}(?:diebstahl|verlust|beschädig|theft|damage|loss)|verschlüsselung|wiederherstellungstest/iu,
+  externalReportingProcedure:
+    /meldung (?:geht|erfolgt) an|(?:melden|meldung|report|weiterleit|leitet).{0,135}(?:stunden|hours?|behörde|easa|lba)|flugsicherheit.{0,100}melden/iu,
+  reportingStructure: /reports? directly to|berichte[nt].{0,30}(?:direkt|unmittelbar)/iu,
+  applicableMaintenanceData: /(?:repair|modification|änderung|reparatur).{0,60}(?:data|unterlagen)/iu,
+  preliminaryResults: /preliminary (?:results|findings|analysis)|vorläufige.{0,30}(?:analyse|ergebnis)/iu,
+  providerApprovalRequirement:
+    /(?:order|auftrag).{0,120}(?:approval|genehmigung)|(?:approval|genehmigung).{0,65}(?:werft|workshop|scope)/iu,
+  maintenanceRelease: /(?:work package|maintenance).{0,60}(?:release|freigabe)|freigabe.{0,60}auftrag/iu,
+  qualificationRequirements:
+    /(?:licen[cs]e|degree|lizenz|abschluss).{0,80}(?:training|experience|erfahrung|ausbildung)|airworthiness experience/iu,
+  signatoryRole: /(?:signs?|unterzeichn).{0,35}(?:form|\bm?arc\b)/iu,
+  issueProhibition: /(?:discrepanc|doubt|zweifel|beanstandung).{0,65}(?:issue|ausstell|arc)/iu,
+  recommendationAssignment: /no recommendations?|keine empfehlungen/iu,
+  subcontractingProhibition:
+    /no (?:camo )?subcontract|(?:vergeben|prüfung).{0,80}(?:unterauftrag|untervergabe)/iu,
+  managementDocuments: documentChanges,
+  reviewTiming:
+    /(?:anticipat|perform(?:ed)? up to|in advance|vorgezogen|vorzieh).{0,80}(?:days?|tage?)|(?:days?|tage?).{0,50}(?:before|in advance|vorgezogen|vor ablauf)/iu,
+  notificationStart:
+    /(?:\bm?arc\b|review certificate).{0,100}(?:transmit|sent|send|forward|erhält|übermittel|weiterleit)|(?:transmit|sent|send|forward|erhält|übermittel|weiterleit).{0,100}(?:\bm?arc\b|review certificate)/iu,
+  consecutiveExtensions:
+    /verlänger.{0,80}(?:mal|monat|jahr)|(?:mal|monat|jahr).{0,65}verlänger|extend.{0,80}(?:times|months?|years?)/iu,
+  arrangementIdentifier:
+    /instandhaltungs(?:vertrag|verträge|vereinbarung)|vertrag.{0,45}werft|maintenance (?:agreement|contract)/iu,
+  riskManagementProcess: /risikomanagement|risk management|risikobewertung/iu,
+  developmentSteps: /prüfprogramm.{0,80}(?:entwickelt|tätigkeiten)/iu,
+  investigationSteps: /prüfprogramm.{0,120}untersuchungen/iu,
+  reportIssueSteps: /prüfbericht.{0,60}(?:zusammengefasst|ausgestellt|erstellt)/iu,
+  programApprovalProcedure: /indirect (?:approval|privileges)|indirekte.{0,30}genehmigung/iu,
+  certificateCopy:
+    /(?:retain|keep|aufbewahr).{0,85}(?:certificate|bescheinigung|\bm?arc\b)|(?:kopie|copy|copies).{1,40}\bm?arc\b.{1,75}(?:aufbewahr|retain|keep)/iu,
+  reviewOutcome:
+    /(?:stellen|erteil|ausstellung|unterzeichnet|kopie des|issue|signs? form).{1,55}\bm?arc\b|\bm?arc\b.{1,45}(?:ausstell|erteil|issue)|(?:prüfung|ergebnis).{0,40}nicht eindeutig|unklar.{0,20}(?:resultat|ergebnis)/iu,
+  certificateIssueSequence:
+    /(?:befund|beanstandung|abweichung).{0,80}(?:offen|beheb|beseitig)|open (?:finding|nonconformity)|unresolved discrepanc|satisfactory closure/iu,
+  validityPeriod:
+    /(?:\bm?arc\b|bescheinigung).{0,85}(?:gilt|gültig|valid)|validity of (?:the )?(?:arc|certificate)/iu,
+  supportRequirement:
+    /(?:physisch|physical).{0,110}(?:hilft|helfen|unterstütz|assist)|(?:unterstütz|assist).{0,75}(?:physisch|physical)/iu,
   operatingConditions:
     /arbeiten an anderen orten|instandhaltung.{0,80}(?:außerhalb|anderen orten)|(?:außerhalb|anderen orten).{0,80}instandhaltung/iu,
   fundingAuthority: /finanzier|finanziell|geldmittel|mittelbereitstellung/iu,
@@ -112,7 +163,10 @@ const subjects = {
 
 function subjectSearch(needs) {
   const patterns = [...needs].map((name) => subjects[name]).filter(Boolean)
-  return ({ text }) => (patterns.some((pattern) => pattern.test(text)) ? 20 : 0)
+  return ({ text, line }) => {
+    if (patterns.some((pattern) => pattern.test(text))) return 20
+    return line.context && patterns.some((pattern) => pattern.test(line.context)) ? 14 : 0
+  }
 }
 
 // Prioritize the actor and activity together, retaining every selected passage as context.
@@ -228,9 +282,22 @@ function germanScope({ title, text, context }) {
   return text.split(/(?<!\bAbs|\bNr|\bArt|\bgem|\bpara)[.!?;]\s+/iu).some(germanStatement)
 }
 
+// Keep only original passages, keyed by question within this review. Never share verdicts.
+export function localProofs(tasks) {
+  const proofs = new Map()
+  for (const { term, assessment } of tasks) {
+    if (!term || !assessment?.sources) continue
+    const lines = proofs.getOrInsertComputed(term, () => new Map())
+    for (const line of assessment.sources) lines.set(line.id, line)
+  }
+  return proofs
+}
+
 export function requirementTasks(input, code = "V07", items = catalog, pilot) {
   items = items.filter((item) => item.rule === code)
-  const national = items.some((item) => item.supplement === "DE") && input.lines.find(germanScope)
+  const domestic = items.some((item) => item.supplement === "DE") ? input.lines.filter(germanScope) : []
+  const national = domestic[0]
+  const sections = new Set(domestic.map((line) => line.section))
   items = items.filter(({ supplement }) => !supplement || (supplement === "DE" && national))
   const method = pilot?.base ?? code
   if (pilot?.base) pilot = undefined
@@ -250,22 +317,19 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
       ...requirement
     } = item
     if (use !== (statement ? "statement" : "evidence")) throw Error("Mapping use mismatch: " + term)
-    const { sources, complete } = selectEvidence(
-      input,
-      chapters,
-      related,
-      pilot
-        ? undefined
-        : {
-            ...requirement,
-            fallback,
-            search: supplement
-              ? ({ line }) => (line === national ? 100 : 0)
-              : input.search
-                ? input.search(term)
-                : subjectSearch(neededFacts({ requires })),
-          },
+    const search = input.search?.(term)
+    // Search for conditional facts too. Only the evaluation determines applicability.
+    const subject = subjectSearch(
+      neededFacts({ requires: requires.flatMap((r) => (r.then ? [r.if, ...r.then] : r)) }),
     )
+    const { sources, complete } = selectEvidence(input, chapters, related, {
+      ...requirement,
+      preferred: input.proofs?.get(term),
+      domestic: supplement && sections,
+      fallback,
+      search: (entry) =>
+        supplement && entry.line === national ? 100 : Math.max(search?.(entry) ?? 0, subject(entry)),
+    })
     if (!sources.length) return []
     const question = input.questions?.[term]
     const focus = question ? [question] : pilot ? [] : focusEvidence(term, sources)

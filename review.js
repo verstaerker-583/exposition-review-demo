@@ -106,6 +106,7 @@ import { RULES as DEADLINES, deadlineTasks } from "./rules/arc-deadlines.js"
 import {
   RULES as REQUIRED,
   STATEMENTS,
+  localProofs,
   requirementTasks,
   catalogRequirement,
   requirementResult,
@@ -496,7 +497,8 @@ function planFor(input, scope, { regulations, terminology }) {
   plan.tasks = modules[aspect]?.tasks(input, plan, terminology, regulations) ?? []
   if (!regulations || (regulations.subject === "CAE" && regulations.regime === "EASA"))
     for (const code of plan.rules)
-      if (REQUIRED[code] || STATEMENTS[code]) plan.tasks.push(...requirementTasks(input, code))
+      if (REQUIRED[code] || STATEMENTS[code])
+        plan.tasks.push(...requirementTasks({ ...input, proofs: localProofs(plan.tasks) }, code))
   return plan
 }
 

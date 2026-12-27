@@ -46,7 +46,10 @@ function certificateValue(basis, id, key) {
       point: "(3)",
     })
   if (basis.regime === "DEMAR" && Object.hasOwn(militaryArc, key)) {
-    const n = normValue(basis, id, militaryArc[key], "statement", { convert: count })
+    const n = normValue(basis, id, militaryArc[key], "statement", {
+      point: key === "controlMonths" ? "b" : undefined,
+      convert: count,
+    })
     if (key === "extension") return n === 1 ? "ein Jahr" : n + " Jahre"
     return n
   }
