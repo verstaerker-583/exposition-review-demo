@@ -47,12 +47,23 @@ function linkNotes(image, chart, noteId) {
   const refs = [...chart.nodes, ...(chart.lanes ?? [])].flatMap((n) => n.footnoteRefs ?? [])
   if (!refs.length) return
   const markers = new Map(refs.map((m) => [raised(m), m]))
+  for (const span of image.querySelectorAll("text:not(:has(tspan)), tspan:not(:has(tspan))")) {
+    const parts = span.textContent.split(/([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/u)
+    if (parts.length === 1) continue
+    span.replaceChildren(
+      ...parts.map((part) => {
+        if (!markers.has(part)) return part
+        const ref = document.createElementNS(image.namespaceURI, "tspan")
+        ref.classList.add("reference")
+        ref.textContent = part
+        return ref
+      }),
+    )
+  }
   for (const label of image.querySelectorAll("text")) {
-    for (const span of label.querySelectorAll("tspan:not(:has(tspan))")) {
-      const token = span.textContent.trim()
+    for (const ref of label.querySelectorAll(".reference")) {
+      const token = ref.textContent
       const marker = markers.get(token)
-      if (!marker) continue
-      span.classList.add("reference")
       const offset = label.textContent.lastIndexOf(token)
       const first = label.getExtentOfChar(offset)
       const last = label.getExtentOfChar(offset + token.length - 1)
@@ -64,6 +75,7 @@ function linkNotes(image, chart, noteId) {
       hit.setAttribute("y", first.y)
       hit.setAttribute("width", last.x + last.width - first.x + 4)
       hit.setAttribute("height", first.height)
+      if (label.hasAttribute("transform")) link.setAttribute("transform", label.getAttribute("transform"))
       link.append(hit)
       label.parentNode.append(link)
     }
@@ -107,27 +119,20 @@ async function draw(figure, chart, noteId, placeholder) {
   if (!figure.isConnected) return
   const image = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement
   if (image.localName !== "svg" || image.querySelector("script,foreignObject,a")) throw Error("SVG")
-  // Paint group titles above crossing edges in ordinary flowcharts.
-  if (!chart.lanes?.length)
-    for (const title of image.querySelectorAll(".clusters > .cluster > .cluster-label"))
-      title.closest(".root").append(title)
-  // Native lane IDs are local to the diagram, but the SVG is inline.
-  for (const lane of image.querySelectorAll(".cluster:has(.swimlane-title)"))
-    lane.id = chartId + "-" + lane.id
+  image.setAttribute("width", image.viewBox.baseVal.width)
+  if (chart.lanes?.length) image.setAttribute("aria-roledescription", "swimlane")
+  else for (const title of image.querySelectorAll(".cluster-label")) image.append(title)
   // Keep the routed lines but remove the layout anchors at open ends.
   for (const anchor of image.querySelectorAll(".node.openEnd")) {
     // Mermaid stops at the circle perimeter. Start outgoing lines at its center.
-    const id = anchor.id.split("-").at(-2)
+    const id = anchor.dataset.id
     const { e, f } = anchor.transform.baseVal.consolidate().matrix
-    for (const line of image.querySelectorAll(`.flowchart-link[data-id^="L_${id}_"]`))
+    for (const line of image.querySelectorAll(`.flowchart-link[data-id^="L_${id}_"] > path:not(.marker)`))
       line.setAttribute("d", line.getAttribute("d").replace(/^M[-.0-9]+,[-.0-9]+/, `M${e},${f}`))
     anchor.remove()
   }
   for (const path of image.querySelectorAll(".connector path"))
     path.setAttribute("d", "M-7 -7 H7 V1 L0 7 L-7 1 Z")
-  // Mermaid sets an inline !important fill on filled circles.
-  for (const path of image.querySelectorAll(".junction path, .connector path"))
-    path.style.removeProperty("fill")
   placeholder.before(image)
   try {
     fitLanes(image)

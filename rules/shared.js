@@ -340,22 +340,27 @@ export function tableRows(table) {
     if (values[r - 1] === rows[r - 1]) values[r - 1] = rows[r - 1].slice()
     values[r - 1].fill(rows[r - 1][c - 1], c, c + n - 1)
   }
+  const groups = [],
+    byRow = Map.groupBy(table.subheaders ?? [], (h) => h.before)
   let columns = base,
     group
   return rows.map((cells, i) => {
-    const heading = table.subheaders?.find((h) => h.before === i + 1)
-    if (heading?.rowGroup) {
-      group = heading.cells
-      columns = base
-    } else if (heading) {
-      columns = base.slice()
-      let j = 0
-      for (const cell of heading.cells) {
-        while (occupied[i].has(j)) j++
-        for (let k = 0; k < (cell?.colSpan ?? 1); k++, j++)
-          columns[j] = cell?.rowAxis ? [cell] : [...base[j], cell]
+    const headings = byRow.get(i + 1) ?? []
+    for (const heading of headings)
+      if (heading.rowGroup) {
+        groups.length = (heading.level ?? 1) - 1
+        groups.push(heading.cells)
+        group = groups.flat()
+        columns = base
+      } else {
+        columns = base.slice()
+        let j = 0
+        for (const cell of heading.cells) {
+          while (occupied[i].has(j)) j++
+          for (let k = 0; k < (cell?.colSpan ?? 1); k++, j++)
+            columns[j] = cell?.rowAxis ? [cell] : [...base[j], cell]
+        }
       }
-    }
     const corner = columns[0]?.at(-1)
     const rowHeaders = cells.slice(0, table.rowHeaders ?? 0).filter((c) => c != null)
     return {
@@ -364,7 +369,7 @@ export function tableRows(table) {
       columns,
       rowHeaders,
       group,
-      heading,
+      headings,
       columnAxis: corner?.columnAxis,
       rowAxis: corner?.rowAxis,
     }
@@ -413,10 +418,13 @@ function passages(sections) {
           // Quote each heading once in source order. Repeating parents per column biases evidence ranking.
           const header = part.columns ?? heads.flat()
           let labels = header
-          tableRows(part).forEach(({ cells, heading }, i) => {
-            if (heading) labels = heading.rowGroup ? [...header, ...heading.cells] : heading.cells
+          tableRows(part).forEach(({ cells, headings, group }, i) => {
+            const last = headings.at(-1)
+            if (last) labels = last.rowGroup ? [...header, ...group] : last.cells
             if (part.deletedRows?.includes(i + 1)) return
-            if (heading) emit(rowText(heading.cells), prefix + "Z" + (i + 1))
+            headings.forEach((h, j) =>
+              emit(rowText(h.cells), prefix + "Z" + (i + 1) + (j ? "." + (j + 1) : "")),
+            )
             const line = rowText(cells)
             if (/[\p{L}\d]/u.test(line)) emit(line, prefix + (i + 1), rowText(labels))
           })

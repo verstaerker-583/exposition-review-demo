@@ -662,7 +662,7 @@ main a[href] {
   fill: var(--surface);
   stroke: var(--control);
 }
-#view .manual figure svg .root > .cluster-label text {
+#view .manual figure svg > .cluster-label {
   paint-order: stroke;
   stroke: var(--surface);
   stroke-width: 4px;
@@ -671,7 +671,7 @@ main a[href] {
 #view .manual figure svg .flowchart-link {
   stroke: var(--muted);
 }
-#view .manual figure svg marker :is(path, polygon, circle) {
+#view .manual figure svg .flowchart-link .marker {
   stroke: var(--muted);
   fill: var(--muted);
 }

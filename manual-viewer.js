@@ -255,11 +255,11 @@ function htmlTable(b, linked, block) {
     }
   applySpans(b, rows)
   let body
-  const headers = new Map(b.subheaders?.map((h) => [h.before, h]))
+  const headers = Map.groupBy(b.subheaders ?? [], (h) => h.before)
   rows.forEach((row, i) => {
-    const h = headers.get(i + 1)
-    if (!body || h?.rowGroup) grid.append((body = node("tbody")))
-    if (h) body.append(heading(h.cells, h.rowGroup))
+    const group = headers.get(i + 1) ?? []
+    if (!body || group.some((h) => h.rowGroup)) grid.append((body = node("tbody")))
+    for (const h of group) body.append(heading(h.cells, h.rowGroup))
     body.append(row)
   })
   return grid

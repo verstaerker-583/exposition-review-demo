@@ -10,7 +10,7 @@ export const RULES = {
     mode: "local",
   },
   C04: {
-    version: 18,
+    version: 19,
     name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
     explanation:
@@ -26,6 +26,34 @@ function linkPrompt(target) {
     "clear/compatible bei passendem Beleg. finding/incompatible nur bei eindeutig fehlender oder abweichender Information im vollständigen Ziel. Bei unklarem Bezug oder unvollständiger Grundlage open/uncertain. Für finding wähle in quotes genau zwei Abschnittsnummern als ganze Zahlen aus den eckigen Klammern, zuerst aus sources[0], dann aus sources[1]. Bei clear und open immer []. Keine Zitate abschreiben. Ziel ist " +
     target.section +
     "."
+  )
+}
+
+// A page reference identifies a form but cannot establish its fields or instructions.
+function formUsage(source, dest) {
+  const words = (title) =>
+    title
+      ?.toLowerCase()
+      .replace(/ungen\b/gu, "ung")
+      .match(/\p{L}{5,}/gu) ?? []
+  const topic = words(dest.title)
+  const context = words(source.title)
+  if (!topic.length || !context.includes(topic[0]) || (topic.length > 1 && !context.includes(topic[1])))
+    return false
+
+  const parts = source.text.split(dest.section)
+  if (parts.length !== 2) return false
+  const [before, after] = parts
+  const prefix = before.split(/[.!?]\s+/u).at(-1)
+  if (/^(?:siehe (?:das )?)?(?:Formblatt|Formular) (?:in )?(?:Anhang |Anlage )?$/iu.test(prefix))
+    return /^(?: ist zu verwenden)?\.?$/iu.test(after)
+  return (
+    /^(?:(?:Die|Der|Das) )?\p{L}+ (?:wird|werden) auf (?:dem|einem) (?:Formblatt|Formular) (?:gemäß |nach |in )?(?:Anhang |Anlage )?$/iu.test(
+      prefix,
+    ) &&
+    /^ (?:dokumentiert|festgehalten|vermerkt)(?: und vo[nm] [\p{L} ]+ unterschrieben)?\.?(?: Das (?:Formblatt|Formular) ist archivierungspflichtig(?: wie [\p{L} ]+)?\.)?$/iu.test(
+      after,
+    )
   )
 }
 
@@ -596,8 +624,22 @@ export function linkTasks({ document, lines, normalized, view }) {
       ...(dest.diagrams ? { graph: graphs.get(id) } : { prompt: "" }),
       sourceTitle: index.get(source.section)?.title,
     }
-    if ((!dest.text && !dest.diagrams) || section.reviewStatus || section.role) task.verdict = "open"
-    else if (namedEntry(source, dest) || confirmsRegister(source, dest)) task.verdict = "clear"
+    if (section.reviewStatus || section.role) task.verdict = "open"
+    else if (!dest.text && !dest.diagrams) {
+      task.verdict = "open"
+      if (section.form?.sourcePages?.length) {
+        if (formUsage(source, dest)) task.verdict = "clear"
+        task.assessment = {
+          rule: task.rule,
+          status: task.verdict,
+          reason:
+            task.verdict === "clear"
+              ? `Der Verweis auf das Formblatt „${dest.title}“ ist durch Abschnitt ${id} belegt.`
+              : `Für das Formblatt in ${id} sind nur Titel und Originalseiten belegt. Der Verweis bleibt offen.`,
+          sources: task.sources,
+        }
+      }
+    } else if (namedEntry(source, dest) || confirmsRegister(source, dest)) task.verdict = "clear"
     else if (task.graph) {
       const branch = exactBranch(task, normalized)
       if (branch) task.branch = branch

@@ -37,10 +37,9 @@ const escapes = new Map(
   }),
 )
 function escapeLabel(text) {
-  return text.replace(/[&<>"\\\r\n|%]/gu, (c) => escapes.get(c)).replace(/(^|<br\/>)- /gu, "$1\\\\\\\\- ")
+  return text.replace(/[&<>"\\\r\n|%]/gu, (c) => escapes.get(c))
 }
 function unescapeLabel(text) {
-  text = text.replaceAll("\\\\\\\\- ", "- ")
   for (const [char, entity] of [...escapes].reverse()) text = text.replaceAll(entity, char)
   return text
 }
