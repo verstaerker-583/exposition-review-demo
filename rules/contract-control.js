@@ -3,7 +3,7 @@ import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const CONTRACT_CONTROL = {
   V34: {
-    version: 1,
+    version: 2,
     mode: "local",
     aspect: "completeness",
     name: "Vertrags- und Programmverzeichnisse",
@@ -51,6 +51,15 @@ function mandate(line, mil) {
     return
   return { line, id, ac }
 }
+function programException(active, source, ac) {
+  return active.some(({ text, section }) => {
+    if (!/ML\.A\.302\s*\(e\)/iu.test(text) || /nicht anwendbar|gilt nicht|does not apply/iu.test(text))
+      return false
+    const registrations = text.match(/\b[A-Z0-9]{1,2}-[A-Z0-9]{3,5}\b/gu)
+    return registrations ? registrations.includes(ac) : section === source.section
+  })
+}
+
 function programs(active, mil, add) {
   const links = active.map((l) => mandate(l, mil)).filter(Boolean)
   for (const line of active) {
@@ -67,8 +76,10 @@ function programs(active, mil, add) {
         /führen keine Liste genehmigter Instandhaltungsprogramme|keep no list of approved maintenance programmes/.test(
           line.text,
         )
-      )
-        add(amp, [line, source], "finding")
+      ) {
+        const exception = !mil && programException(active, source, ac)
+        if (!exception) add(amp, [line, source], "finding")
+      }
       if (table && table[1] === id && table[3] === ac) {
         const approved = active.find(
           (l) =>

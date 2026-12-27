@@ -14,7 +14,7 @@ export const RULES = {
 
 export const STATEMENTS = {
   K05: {
-    version: 10,
+    version: 11,
     mode: "model",
     name: "Bedingungen und Rechtsfolgen",
     question:
@@ -205,21 +205,21 @@ const REFERENCE_LIST =
 // A citation needs a statement of its own. A national approval also needs a relevant activity.
 function germanStatement(sentence) {
   if (REFERENCE_LIST.test(sentence)) return false
-  if (/\b(?:siehe|vgl|Verweis auf|see|cf|stands for|steht für|bedeutet|means|refer to)\b/iu.test(sentence))
-    return false
   const rest = sentence.replace(/\bLuftGerPV\b|Verordnung zur Prüfung von Luftfahrtgerät/giu, "")
+  const claim = rest.replace(/\((?:siehe|vgl|see|cf|refer to)\b[^)]*\)/giu, "")
+  if (/\b(?:siehe|vgl|Verweis auf|see|cf|refer to)\b/iu.test(claim)) return false
+  if (/\b(?:stands for|steht für|bedeutet|means|aufgeführt|listed)\b/iu.test(claim)) return false
   if (rest !== sentence) {
-    const words = rest.replace(/\b(?:Abs|Absatz|Nr|Satz|Art|Section|para|die|der|the)\b/giu, "")
-    if (/^[\s§\d.()[\]]*[-–—:|]/u.test(words)) return false
-    return (
-      /\b(?:gilt|greift|anwendbar|anzuwenden|applies|applicable)\b/iu.test(words) ||
-      (words.match(/\p{L}{3,}/gu)?.length ?? 0) >= 2
-    )
+    const words = claim.replace(/\b(?:Abs|Absatz|Nr|Satz|Art|Section|para|die|der|the)\b/giu, "")
+    if (/\b(?:gilt|greift|anwendbar|anzuwenden|applies|applicable)\b/iu.test(words)) return true
+    if (/^[\s§\d.()[\]]*[-–—:|(]/u.test(words))
+      return /\b(?:ist|sind|muss|müssen|darf|dürfen|wird|werden|wir|must|shall|we)\b/iu.test(words)
+    return (words.match(/\p{L}{3,}/gu)?.length ?? 0) >= 2
   }
   return (
     /\b(?:deutsche[nrsm]? nationale[nrsm]? (?:Ergänzungs)?genehmigung|German national (?:supplementary )?approval)\b/iu.test(
-      sentence,
-    ) && /Lufttüchtigkeit|Instandhaltung|Nachprüfung|airworthiness|maintenance/iu.test(sentence)
+      claim,
+    ) && /Lufttüchtigkeit|Instandhaltung|Nachprüfung|airworthiness|maintenance/iu.test(claim)
   )
 }
 

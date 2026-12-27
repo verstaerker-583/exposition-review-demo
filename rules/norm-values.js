@@ -69,6 +69,7 @@ export function normValue(basis, id, pattern, use = "statement", { document, poi
 }
 
 const starts = {
+  reviewStaffRetention: [/nachdem die betreffende Person die Organisation verlassen hat/, "Ausscheiden"],
   maintenanceRetention: [/für den Betrieb freigegeben hat/, "Freigabe"],
   transferRetention: [/übertragen wurde/, "Übertragung"],
   issuerRetention: [/ausgestellt bzw\. erteilt wurde/, "Ausstellung oder Erteilung"],
@@ -99,7 +100,7 @@ export function retentionValue(basis, id) {
           ).length === 1
             ? starts[id][1]
             : undefined,
-        minimum: /mindestens\s*$/i.test(d.before),
+        minimum: /mindestens(?: für die Dauer von)?\s*$/i.test(d.before),
       })),
     )
   if (hits.length !== 1 || hits[0].conflict) throw Error("Frist prüfen: " + id)
@@ -199,6 +200,22 @@ const patterns = {
   kg: /über (\d+) Kilogramm/gu,
 }
 
+function experience(basis, id, extra) {
+  const point = (extra ? "b" : "a") + (basis.regime === "DEMAR" ? "" : ")")
+  const raw = normValue(
+    basis,
+    id,
+    /(\p{L}+|\d+) Jahre? Erfahrung in der Aufrechterhaltung der Lufttüchtigkeit/gu,
+    "statement",
+    { point, child: extra ? undefined : "1" },
+  )
+  const years = count(raw)
+  if (!years) throw Error("Ungültige Erfahrungsdauer: " + id)
+  if (!extra) return years === 1 ? "ein Jahr" : raw + " Jahre"
+  if (years === 1) return "Ein zusätzliches Jahr dieser Erfahrung kann"
+  return raw[0].toUpperCase() + raw.slice(1) + " zusätzliche Jahre dieser Erfahrung können"
+}
+
 export function mappedValue(basis, id, key) {
   if (key === "applicableLaws") {
     const [anchor] = provisionsFor(basis, id, "statement")
@@ -213,22 +230,13 @@ export function mappedValue(basis, id, key) {
     if (!numbers.length) throw Error("Normbezug fehlt: " + id)
     return new Intl.ListFormat("de").format(numbers)
   }
-  if (key === "reviewExperience" || key === "additionalExperience") {
-    const extra = key === "additionalExperience"
-    const point = (extra ? "b" : "a") + (basis.regime === "DEMAR" ? "" : ")")
-    const raw = normValue(
-      basis,
-      id,
-      /(\p{L}+|\d+) Jahre? Erfahrung in der Aufrechterhaltung der Lufttüchtigkeit/gu,
-      "statement",
-      { point, child: extra ? undefined : "1" },
-    )
-    const years = count(raw)
-    if (!years) throw Error("Ungültige Erfahrungsdauer: " + id)
-    if (!extra) return years === 1 ? "ein Jahr" : raw + " Jahre"
-    if (years === 1) return "Ein zusätzliches Jahr dieser Erfahrung kann"
-    return raw[0].toUpperCase() + raw.slice(1) + " zusätzliche Jahre dieser Erfahrung können"
-  }
+  if (key === "reviewExperience" || key === "additionalExperience")
+    return experience(basis, id, key === "additionalExperience")
+  if (key === "ampReviewInterval")
+    return normValue(basis, id, /muss (mindestens [^.]+?) auf seine Wirksamkeit hin/gu, "statement", {
+      document: "Part-ML",
+      point: "(9)",
+    })
   const pattern = patterns[key]
   if (!pattern) throw Error("Unbekannter Sollwert: " + key)
   if (key === "notification")
