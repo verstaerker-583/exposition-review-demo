@@ -345,23 +345,19 @@ function recommendation({ text }) {
     noRight.test(text) &&
     !/Ausstellungsrecht|Recht zur (?:eigenen )?Ausstellung|privilege to issue (?:the |an )?ARC/i.test(text)
   const recipient = /Behörde|authority|LBA|ACG/i.test(text)
-  if (
-    !(
-      ml ||
-      /M\.A\.901|Part[ -]M|Teil[ -]M|controlled environment|überwacht\w* Umgebung/i.test(text) ||
-      missing
-    )
-  )
+  if (!(
+    ml ||
+    /M\.A\.901|Part[ -]M|Teil[ -]M|controlled environment|überwacht\w* Umgebung/i.test(text) ||
+    missing
+  ))
     return
-  if (
-    !(
-      arc.test(text) ||
-      /airworthiness review|Lufttüchtigkeitsprüfung|ML?\.A\.901|Empfehlungsweg|CAMO\.A\.125\(e\)\(2\)/i.test(
-        text,
-      ) ||
-      (recipient && ml)
-    )
-  )
+  if (!(
+    arc.test(text) ||
+    /airworthiness review|Lufttüchtigkeitsprüfung|ML?\.A\.901|Empfehlungsweg|CAMO\.A\.125\(e\)\(2\)/i.test(
+      text,
+    ) ||
+    (recipient && ml)
+  ))
     return
   const required = sentences(text).some((s) => assigned.test(s) && recommendationRoute.test(s))
   if ((ml || missing) && required) {

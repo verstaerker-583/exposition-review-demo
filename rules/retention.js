@@ -80,9 +80,10 @@ const topics = {
 // Compile only mapped statement requirements. A missing duration never inherits one from another regime.
 export function compileRetention(regulations) {
   const { subject, regime, requirements } = regulations
-  if (
-    !((subject === "CAE" && regime === "EASA") || (subject === "CAME" && ["EASA", "DEMAR"].includes(regime)))
-  )
+  if (!(
+    (subject === "CAE" && regime === "EASA") ||
+    (subject === "CAME" && ["EASA", "DEMAR"].includes(regime))
+  ))
     throw new TypeError("Unbekannte Prüfgrundlage")
   const result = []
   for (const [id, topic] of Object.entries(topics)) {
