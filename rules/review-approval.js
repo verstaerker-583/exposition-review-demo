@@ -5,10 +5,7 @@ export const REVIEW_APPROVAL = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Beaufsichtigte Erstprüfung",
-    question: "Sind Eigenleistung unter Aufsicht, Verfahrensgenehmigung und förmliche Anerkennung belegt?",
-    explanation:
-      "Voraussetzungen der Erstberechtigung getrennt prüfen. Aufsichtsperson und Wiedererlangung bleiben gesondert.",
+    explanation: "Nur Erstberechtigung. Aufsichtsperson und Wiedererlangung zählen gesondert.",
   },
 }
 export const approvalTerms = ["reviewSupervisedCheck", "reviewFormalRecognition", "reviewProcedureApproval"]

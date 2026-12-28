@@ -3,19 +3,17 @@ import { diagramEvidence, diagramGraph, classify } from "./shared.js"
 export const RULES = {
   H03: {
     version: 1,
-    name: "Unterbrochene Prozesspfade",
     question: "Sind alle Prozessschritte erreichbar und die Übergänge vollständig?",
     explanation:
-      "Geprüft werden kurze, verifizierte Flussdiagramme auf offene Anschlüsse, fehlende Entscheidungszweige, Schleifen ohne Ausgang und fehlende Rückwege.",
+      "Nur kurze, verifizierte Flussdiagramme. Kritisch sind offene Anschlüsse, fehlende Entscheidungszweige oder Rückwege und Schleifen ohne Ausgang.",
     mode: "local",
   },
   H04: {
     version: 2,
-    name: "Unklare Prozessübergänge",
     question:
       "Sind die Voraussetzungen für den nächsten Prozessschritt auf allen vorgesehenen Wegen erfüllt?",
     explanation:
-      "Kurze Genehmigungsabläufe werden lokal geprüft. Für weitere Übergänge in Text und Diagrammen ordnet das Modell mögliche Belege zu.",
+      "Kurze Genehmigungsabläufe sind direkt prüfbar. Bei weiteren Übergängen in Text und Diagrammen liefert die KI mögliche Belege.",
     mode: "mixed",
   },
 }

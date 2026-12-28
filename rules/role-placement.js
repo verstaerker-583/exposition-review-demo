@@ -8,10 +8,8 @@ export const ROLE_PLACEMENT = {
     version: 1,
     mode: "local",
     aspect: "roles",
-    name: "Funktionstitel und Einordnung",
-    question: "Stimmen Funktionstitel und Anbindung im Organigramm mit der Benennung überein?",
     explanation:
-      "Gleichwertige Titel über die gemeinsame Funktion zuordnen. Verbindung zur Betriebsleitung ohne Richtung prüfen. Ohne Namen nur die Funktionsdarstellung vergleichen. Mehrfachbesetzungen bleiben offen.",
+      "Gleichwertige Titel zählen je Funktion, die Leitungsverbindung ohne Richtung. Ohne Namen zählt nur die Funktion. Mehrfachbesetzungen bleiben offen.",
   },
 }
 const checks = Object.entries(nameRequirements).flatMap(([role, id]) =>

@@ -7,10 +7,7 @@ export const COMMITMENT = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Dauerhafte Bindung",
-    question: "Bindet sich die Organisation dauerhaft an Vorschriften und Handbuch?",
-    explanation:
-      "Geltungsdauer und Bezug zu Handbuch und anwendbaren Vorschriften prüfen. Die Zeichnung wird getrennt beurteilt.",
+    explanation: "Die Zeichnung der Erklärung wird gesondert beurteilt.",
   },
 }
 const term = "declaration"

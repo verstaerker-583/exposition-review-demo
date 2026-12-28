@@ -6,28 +6,15 @@ export const EVALUATION = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Prüfprogramme nach Teil 21",
-    question: "Sind Berechtigte, Entwicklung, Untersuchungen und Berichterstellung beschrieben?",
     explanation:
-      "Nur Verfahren zum Zusatzrecht prüfen. Standläufe, gewöhnliche Lufttüchtigkeitsprüfungen und Instandhaltungsprogramme abgrenzen.",
+      "Nur das Zusatzrecht. Standläufe, gewöhnliche Lufttüchtigkeitsprüfungen und Instandhaltungsprogramme sind ausgenommen.",
   },
-  K56: {
-    version: 1,
-    mode: "local",
-    aspect: "conditions",
-    name: "Voraussetzungen für Prüfprogramme",
-    question: "Sind die erforderlichen Rechte, Personalbedingungen und Aufzeichnungen vorgesehen?",
-    explanation:
-      "Grundrechte der Organisation, persönliche Berechtigung und Aufbewahrung eigenständig anhand der jeweiligen Vorschrift bewerten.",
-  },
+  K56: { version: 1, mode: "local", aspect: "conditions" },
   K57: {
     version: 1,
     mode: "local",
     aspect: "roles",
-    name: "Genehmigung für das Prüfluftfahrzeug",
-    question:
-      "Setzt das Zusatzrecht die Genehmigung der Organisation zur Lufttüchtigkeitsprüfung für das betroffene Luftfahrzeug voraus?",
-    explanation: "Die persönliche Qualifikation ersetzt die Genehmigung der Organisation nicht.",
+    explanation: "Persönliche Qualifikation allein belegt keine Genehmigung der Organisation.",
   },
 }
 export const evaluationTerms = {

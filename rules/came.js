@@ -138,21 +138,21 @@ export const CAME_RULES = {
   ...CAME_CONDITIONS,
   ...CAME_AMENDMENTS,
   V09: {
-    name: "Angaben je Objekt",
-    explanation: "Prüft die Zuordnung der geforderten Angaben zu einzelnen Objekten.",
+    explanation:
+      "Nur Zuordnungen je Person oder Funktion im selben Satz. Platzhalter und ausdrückliche Fehlanzeigen sind keine Werte.",
     aspect: "completeness",
     version: 5,
     mode: "model",
-    question:
+    prompt:
       "Welche konkrete Angabe verlangt requirement.text je Objekt? Erfasse alle betroffenen Rollen oder Personen einzeln, auch solche ohne Angabe. Liefere pro Objekt genau ein Paar aus object (Originalbezeichnung), value (nur der zugeordnete Wert im selben Satz) und id (Passagen-ID). Ein Platzhalter oder die ausdrückliche Angabe, dass ein Eintrag fehlt, ist kein Wert. Gib in diesen Fällen value als leere Zeichenfolge zurück. Keine Aussagen über mehrere Objekte zusammenfassen. Keine Sammelobjekte oder Normen als Objekt. Nenne alle verwendeten IDs in evidenceIds. Setze content auf enumerated, wenn die Objektmenge vollständig erfasst ist, auch bei leeren Werten, sonst uncertain. Begründe knapp.",
   },
   K09: {
-    name: "Begriffsbestimmungen",
-    explanation: "Vergleicht eigene Definitionen mit der anwendbaren Vorschrift.",
+    explanation:
+      "Offene Listen lassen weitere Elemente zu. Ausdrückliche Ausschlüsse und die Übernahme verbotener Fachbegriffe zählen einzeln. Schreibvarianten, Zitate und historische Verwendungen sind ausgenommen.",
     aspect: "definitions",
     version: 4,
     mode: "model",
-    question:
+    prompt:
       "Widerspricht die eigene Begriffsbestimmung der ausdrücklich vorgeschriebenen Bedeutung? Prüfe jede behauptete Zugehörigkeit einzeln. Eine zutreffende Teilmenge ist consistent. Eine Liste allein schließt nur bei ausdrücklich abschließender Aufzählung weitere Elemente aus. Prüfe getrennt jede Verneinung oder Ausnahme. Ein ausdrücklicher Ausschluss einer vorgeschriebenen Teilmenge ist immer conflict, auch ohne Aufzählung. Bei einem Verwendungsverbot prüfe die Übernahme als eigenen Fachbegriff. Bloße Schreibvarianten, Zitate und historische Verwendungen sind kein Bedeutungswiderspruch.",
   },
 }

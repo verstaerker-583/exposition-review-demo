@@ -1,4 +1,4 @@
-import { dimensions, ruleDefinitions, rulesFor } from "./review.js"
+import { dimensions, rulesFor } from "./review.js"
 import { mappingClause, resolveMapping, reviewIds } from "./rules/shared.js"
 import { normText } from "./norm-text.js"
 
@@ -38,7 +38,7 @@ function pairs(basis, { rules, planned }) {
         rule,
         aspect,
         status,
-        terms,
+        questions: terms.map((term) => ({ term })),
         unique: ids.length === 1 && byNorm.size === 1,
         clause: mappingClause(norm),
         approval: [...notes].join(" · "),
@@ -121,7 +121,10 @@ export function compliance({
   return refreshResults
 
   function refreshResults(next) {
-    for (const row of sorted) if (row.rule) row.result = next?.(row, norms)
+    for (const { rule, norm, unique, questions } of sorted) {
+      if (!rule) continue
+      for (const q of questions) q.result = next?.({ rule, norm, unique, term: q.term }, norms)
+    }
     draw()
   }
 
@@ -159,13 +162,7 @@ export function compliance({
     return cell
   }
 
-  function questionCell({ rule, result }) {
-    const cell = node("td")
-    cell.className = "mappingQuestion"
-    if (!rule) {
-      cell.append("–")
-      return cell
-    }
+  function resultSignal(result) {
     const signal = node(result ? "a" : "span")
     signal.className = "mappingSignal"
     signal.title = result?.label ?? "Kein zuordenbares Prüfergebnis"
@@ -174,8 +171,24 @@ export function compliance({
       signal.href = result.href
       signal.dataset.status = result.status
     } else signal.setAttribute("role", "img")
-    cell.append(node("div", signal, node("span", ruleDefinitions[rule].question)))
+    return signal
+  }
+
+  function questionCell({ rule, questions }) {
+    const cell = node("td")
+    cell.className = "mappingQuestion"
+    for (const { term, result } of questions) {
+      const line = node("div", basis.requirements[term].question)
+      if (rule) line.prepend(resultSignal(result))
+      cell.append(line)
+    }
     return cell
+  }
+
+  function sameQuestions(a, b) {
+    return (
+      a.length === b.length && a.every((q, i) => q.term === b[i].term && q.result?.href === b[i].result?.href)
+    )
   }
 
   function table(items, label) {
@@ -191,7 +204,7 @@ export function compliance({
     const key = byRule ? (row) => (row.rule ? row.rule + "/" + row.approval : row) : (row) => row.norm
     for (const list of Map.groupBy(items, key).values()) {
       const body = grid.createTBody()
-      const shared = byRule && list.every((row) => row.result?.href === list[0].result?.href)
+      const shared = byRule && list.every((row) => sameQuestions(row.questions, list[0].questions))
       for (const row of list) {
         const tr = body.insertRow()
         tr.className = "mappingRow"

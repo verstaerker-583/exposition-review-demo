@@ -5,17 +5,13 @@ const base = { version: 2, mode: "local", aspect: "conditions" }
 export const OUTCOME = {
   K72: {
     ...base,
-    name: "ARC nach Abhilfe",
-    question: "Ist die Ausstellung vor Beseitigung der Nichtkonformitäten ausgeschlossen?",
     explanation:
-      "Für Teil-ML den Abschluss und die Ausstellungsbedingungen verbinden. Zulässig zurückgestellte Mängel nach ML.A.403 getrennt behandeln.",
+      "Nur Prüfabschluss und Ausstellung nach Teil-ML. Zulässige Rückstellungen nach ML.A.403 zählen gesondert.",
   },
   K73: {
     ...base,
-    name: "Inhalt des Prüfberichts",
-    question: "Hält der Prüfbericht Einzelheiten und Ergebnis fest?",
     explanation:
-      "Prüfvermerke, Checkliste und Abschlussbestätigung zusammen auswerten. Die Ablage des ARC allein genügt nicht.",
+      "Prüfvermerke, Checkliste und Abschlussbestätigung zählen mit. Die ARC-Ablage allein genügt nicht.",
   },
 }
 function closure(lines, add) {

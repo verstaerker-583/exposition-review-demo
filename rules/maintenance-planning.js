@@ -6,19 +6,15 @@ export const PLANNING = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Alleinige Instandhaltungsplanung",
-    question: "Ist bei alleiniger Planung und Ausführung der Antrieb zugelassen?",
     explanation:
-      "Sämtliche Aufgaben einer Person von gemeinsam geplanter Arbeit und fallweiser Vertretung trennen. Leistung und Motorenzahl gesondert prüfen.",
+      "Gemeinsame Planung und fallweise Vertretung sind ausgenommen. Leistung und Motorenzahl zählen einzeln.",
   },
   V47: {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Kontrolle des Arbeitsumfangs",
-    question: "Beschreibt das Änderungsverfahren die Kontrolle einer Erweiterung des Arbeitsumfangs?",
     explanation:
-      "Prüfung der Genehmigung, personeller und materieller Voraussetzungen sowie Freigabe zusammenführen. Frist und Vorabmitteilung getrennt halten.",
+      "Bei Erweiterungen zählen Genehmigung, personelle und materielle Voraussetzungen sowie Freigabe. Frist und Vorabmitteilung zählen gesondert.",
   },
 }
 function allocation(lines, add, max) {

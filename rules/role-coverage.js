@@ -9,10 +9,8 @@ export const ROLE_COVERAGE = {
     version: 4,
     mode: "local",
     aspect: "completeness",
-    name: "Ständige Leitungsfunktionen",
-    question: "Sind für die stets geforderten Funktionen Titel, Namen und Verbindungen zur Leitung belegt?",
     explanation:
-      "Die Teilprüfung erfasst nur den unbedingt geforderten Personenkreis. Zusatzrollen, Gruppenbesetzung und Berichtsrichtung bleiben gesondert zu prüfen.",
+      "Nur stets vorgeschriebene Funktionen. Zusatzrollen, Gruppenbesetzung und Berichtsrichtung zählen gesondert.",
   },
 }
 

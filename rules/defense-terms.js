@@ -6,10 +6,8 @@ export const DEFENSE_TERMS = {
     version: 1,
     mode: "local",
     aspect: "definitions",
-    name: "Begriffe der DEMAR",
-    question: "Entsprechen die eigenen Fachbegriffe den DEMAR-Definitionen?",
     explanation:
-      "Vorgeschriebene Zugehörigkeiten, Qualifikation, Einsatzgrenzen und Begriffsverzicht getrennt vergleichen. Eine offene Aufzählung schließt weitere Elemente nicht aus. Historische Verfahren und Zitate ausnehmen.",
+      "Offene Listen lassen weitere Elemente zu. Historische Verfahren und Zitate sind ausgenommen.",
   },
 }
 const [product, component, equipment, article, usage] = [

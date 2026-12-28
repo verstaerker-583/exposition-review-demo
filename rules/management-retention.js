@@ -7,11 +7,8 @@ export const MANAGEMENT_RETENTION = {
     version: 1,
     mode: "local",
     aspect: "limits",
-    name: "Management- und Vertragsakten",
-    question:
-      "Erreichen Managementaufzeichnungen und Verträge einschließlich Unteraufträgen die jeweilige Mindestfrist?",
     explanation:
-      "Fristen je Aussage und Fristbeginn trennen. Nur ausdrücklich einbezogene Unteraufträge gemeinsam mit Verträgen beurteilen.",
+      "Fristen zählen je Aussage und Fristbeginn. Vertragsfristen gelten für Unteraufträge nur bei ausdrücklicher Einbeziehung.",
   },
 }
 const records =

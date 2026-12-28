@@ -4,11 +4,8 @@ export const RULES = {
   V04: {
     version: 6,
     mode: "model",
-    name: "Einrichtungen und Standorte",
-    question:
-      "Sind Einrichtungen beschrieben und ihren Standorten zugeordnet? Sind Instandhaltungsorte genannt?",
     explanation:
-      "CAO.A.025(a)(9) und CAO.A.095(a)(1). Geprüft werden ausdrückliche Zuordnungen in A.3 und C.5. Standortangaben werden auch in Listen und über eindeutige Kapitelverweise geprüft. Bei leerem Standortfeld prüft das Modell einen eindeutig zugehörigen Absatz auf einen aktuellen Standort. Fehlanzeigen setzen ein abgeschlossenes, auswertbares Verzeichnis voraus. Zugehörige Lagepläne und Verweise werden berücksichtigt. Externe Genehmigungen bleiben ungeprüft.",
+      "In A.3 und C.5 zählen Listen, Lagepläne, eindeutige Verweise und bei leerem Feld zugehörige aktuelle Standortangaben. Fehlanzeigen erfordern ein abgeschlossenes, auswertbares Verzeichnis. Externe Genehmigungen bleiben ungeprüft.",
   },
 }
 const address = /\b\d{4,5}\s+\p{Lu}\p{L}{2,}/u

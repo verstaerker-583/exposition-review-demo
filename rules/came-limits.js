@@ -7,10 +7,8 @@ export const CAME_LIMITS = {
     version: 4,
     aspect: "limits",
     mode: "local",
-    name: "Verlängerung des ARC",
-    question: "Stimmen Anzahl, Dauer und Beginn des Verlängerungsjahrs?",
     explanation:
-      "Für englische CAME nach Teil-M oder Teil-ML. Kopieversand und Ausstellung sind keine Verlängerung.",
+      "Nur Verlängerungen im englischen CAME nach Teil-M oder Teil-ML. Kopieversand und Ausstellung sind ausgenommen.",
   },
 }
 const numbers = {

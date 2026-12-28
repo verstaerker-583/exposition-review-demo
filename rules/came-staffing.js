@@ -6,10 +6,8 @@ export const CAME_STAFFING = {
     version: 3,
     mode: "local",
     aspect: "completeness",
-    name: "Personalressourcen und Bedarfsplanung",
-    question: "Sind die personellen Ressourcen und die Anpassung des Personalplans beschrieben?",
     explanation:
-      "Allgemeine Zusagen, ausgefüllte Personalübersichten und anlassbezogene Planänderungen getrennt belegen. Die tatsächliche Personalstärke bleibt ungeprüft.",
+      "Zusagen, ausgefüllte Personalübersichten und anlassbezogene Planänderungen zählen getrennt. Die tatsächliche Personalstärke bleibt ungeprüft.",
   },
 }
 

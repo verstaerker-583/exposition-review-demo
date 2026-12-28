@@ -6,11 +6,7 @@ export const RULES = {
   K04: {
     version: 3,
     mode: "local",
-    name: "ARC-Fristen und Grenzwerte",
-    question:
-      "Widersprechen die Fristen für Prüfung, Verlängerung oder Kopieversand den Vorgaben aus Teil-ML?",
-    explanation:
-      "Geprüft werden vorgezogene Prüfungen bei gleichbleibendem Intervall, Anzahl, Dauer und Beginn der Verlängerung sowie der Kopieversand an die Behörde. Unklare Bezugsdaten bleiben offen.",
+    explanation: "Nur Teil-ML. Bei unklarem Bezugsdatum bleibt der Vergleich offen.",
   },
 }
 let civil

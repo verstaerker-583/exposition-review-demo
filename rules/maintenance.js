@@ -5,11 +5,8 @@ export const MAINTENANCE = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Vertragsverwaltung und Betriebsauswahl",
-    question:
-      "Ist bei Vertragspflicht die Schriftform mit Betreiberabsprache und die Auswahl eines für die Arbeiten genehmigten Betriebs geregelt?",
     explanation:
-      "Allgemeine Auswahlregeln oder belegte Vertrags- und Vergabeverfahren prüfen. Abweichende militärische Genehmigungen setzen die Zulassungsstrategie des Musters voraus. Keine Genehmigung aus fehlenden Angaben ableiten.",
+      "Die Genehmigung muss aus Auswahlregeln oder Vertrags- und Vergabeverfahren hervorgehen. Abweichende militärische Genehmigungen setzen die Zulassungsstrategie des Musters voraus.",
   },
 }
 export const maintenanceTerms = ["maintenanceProvider", "maintenanceContract"]

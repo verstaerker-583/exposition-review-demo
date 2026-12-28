@@ -6,20 +6,15 @@ export const EXTENSION_CONDITIONS = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Lufttüchtigkeit bei ARC-Verlängerung",
-    question:
-      "Ist die Verlängerung bei nachgewiesener Luftuntüchtigkeit oder begründeten Zweifeln ausgeschlossen?",
     explanation:
-      "Explizite Erlaubnisse und Verbote je angesprochenem Ausschlussgrund prüfen. Keine Aussagen zur Erstausstellung ableiten.",
+      "Nur ausdrückliche Erlaubnisse und Verbote je Ausschlussgrund. Die Erstausstellung bleibt offen.",
   },
   K27: {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Kopie nach MARC-Verlängerung",
-    question: "Wird eine Kopie jeder einschlägigen verlängerten MARC aufbewahrt?",
     explanation:
-      "Nur Verlängerungen von MARC des LufABw oder einer anderen CAMO erfassen. Erstausstellung und Dauer der Aufbewahrung bleiben gesondert.",
+      "Nur Verlängerungen von MARC des LufABw oder einer anderen CAMO. Erstausstellung und Aufbewahrungsdauer zählen gesondert.",
   },
 }
 const english =

@@ -3,11 +3,9 @@ import { diagramEvidence, diagramGraph, diagramCitations } from "./shared.js"
 export const RULES = {
   V03: {
     version: 2,
-    name: "Leitungspersonal und Organigramm",
     mode: "local",
-    question: "Sind Leitungsfunktionen mit Namen, Aufgaben und Verbindungen im Organigramm belegt?",
     explanation:
-      "CAO.A.025(a)(3) und (4). Geprüft werden ausdrückliche Zuordnungen in Leitungstabellen und Rollenabschnitten sowie die Verbindung zum verantwortlichen Betriebsleiter. Personalunion ist zulässig. Stellvertretungen, die fachliche Angemessenheit und die Richtung der Unterstellung bleiben ungeprüft.",
+      "Nur ausdrückliche Zuordnungen in Leitungstabellen und Rollenabschnitten samt Verbindung zum verantwortlichen Betriebsleiter. Personalunion ist zulässig. Vertretung, fachliche Angemessenheit und Unterstellungsrichtung bleiben offen.",
   },
 }
 export const managementRequirements = ["roleTitle", "roleName", "orgLinks"]

@@ -3,18 +3,16 @@ import { blockLocation, passageId, cellText, diagramEvidence } from "./shared.js
 export const RULES = {
   H01: {
     version: 1,
-    name: "Unvollständige Listen, Tabellen und Diagramme",
     question: "Sind die angekündigten Inhalte vollständig?",
     explanation:
-      "Geprüft werden die Anzahl der Listeneinträge und Diagramme sowie die Belegung der angekündigten Tabellenfelder. Untergliederungen und Fortsetzungen werden berücksichtigt. „N/Z“ zählt als Eintrag.",
+      "Listenlänge, Diagrammzahl und Tabellenfelder schließen Untergliederungen und Fortsetzungen ein. „N/Z“ zählt als Eintrag.",
     mode: "local",
   },
   H02: {
     version: 2,
-    name: "Fehlende Zahlen- und Grenzwerte",
     question: "Sind alle erforderlichen Zahlen- und Grenzwerte angegeben und eindeutig zugeordnet?",
     explanation:
-      "Geprüft werden kurze, als vollständig angekündigte Fallunterscheidungen. Zuständigkeiten sind ausgenommen.",
+      "Nur kurze, als vollständig ausgewiesene Fallunterscheidungen. Zuständigkeiten sind ausgenommen.",
     mode: "mixed",
   },
 }

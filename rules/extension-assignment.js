@@ -5,11 +5,8 @@ export const EXTENSION_ASSIGNMENT = {
     version: 1,
     mode: "local",
     aspect: "roles",
-    name: "Verlängerung in Verfahren und Organigramm",
-    question:
-      "Ist die allein benannte Person im Verfahren und im Organigramm derselben Verlängerung zugeordnet?",
     explanation:
-      "Nur exklusive Zuordnungen desselben Geltungsbereichs vergleichen. Aus der Verbindung zur Leitung keine Berichtsrichtung ableiten.",
+      "Nur exklusive Zuordnungen im selben Geltungsbereich. Die Verbindung zur Leitung belegt keine Berichtsrichtung.",
   },
 }
 export const assignmentTerms = ["roleDutiesMatchExtension", "roleChartMatchExtension"]

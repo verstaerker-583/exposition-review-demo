@@ -6,11 +6,8 @@ export const SAFETY_REPORTING = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Internes Sicherheitsmeldesystem",
-    question:
-      "Wie erfasst, bewertet und bearbeitet die Organisation Pflichtmeldungen und sonstige Sicherheitshinweise?",
     explanation:
-      "Erfassung, Bewertung, Ursachen, Faktoren, Risikobehandlung und Weitergabe getrennt prüfen. Nur Verfahren mit passendem Meldeumfang verknüpfen. Die normative Stärke folgt der jeweiligen Anforderung.",
+      "Nur Verfahren mit passendem Meldeumfang. Der Verbindlichkeitsgrad jeder Anforderung bleibt maßgeblich.",
   },
 }
 const specs = {

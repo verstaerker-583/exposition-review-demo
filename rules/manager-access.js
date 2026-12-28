@@ -8,11 +8,8 @@ export const MANAGER_ACCESS = {
     version: 3,
     mode: "local",
     aspect: "roles",
-    name: "Direkter Zugang und Berichtswege",
-    question:
-      "Sind unmittelbarer Zugang zur Betriebsleitung und Rechenschaftspflicht der benannten Funktionen klar geregelt?",
     explanation:
-      "Zugangsrecht und Berichtsweg getrennt prüfen. Das Organigramm belegt die Zuordnung der Personen, allein aber keine Berichtsrichtung. Einzelbelege gelten nur für die genannten Funktionen.",
+      "Zugangsrecht und Berichtsweg brauchen eigene Belege je Funktion. Das Organigramm allein belegt keine Berichtsrichtung.",
   },
 }
 export const accessTerms = ["directAccess", "reportingLines"]

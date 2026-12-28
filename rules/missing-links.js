@@ -3,18 +3,15 @@ import { selectContext, diagramEvidence, diagramGraph, diagramCitations } from "
 export const RULES = {
   C03: {
     version: 4,
-    name: "Fehlendes Verweisziel",
     question: "Existiert der genannte Abschnitt?",
     explanation:
-      "Geprüft werden interne Abschnittsverweise. Bei ausdrücklich benannten Fremdhandbüchern bleibt die Existenz des externen Ziels ungeprüft. Mehrdeutige Formularnummern lassen sich nicht immer eindeutig zuordnen.",
+      "Nur interne Verweise. Ziele in ausdrücklich genannten Fremdhandbüchern und nicht eindeutig zuordenbare Formularnummern bleiben offen.",
     mode: "local",
   },
   C04: {
     version: 19,
-    name: "Unpassendes Verweisziel",
     question: "Enthält das Verweisziel die angekündigte Information?",
-    explanation:
-      "Geprüft wird die inhaltliche Übereinstimmung von Verweis und Verweisziel. Eine thematische Übereinstimmung allein genügt nicht.",
+    explanation: "Dasselbe Thema allein genügt nicht.",
     mode: "mixed",
   },
 }

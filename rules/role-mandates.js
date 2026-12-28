@@ -6,10 +6,8 @@ export const ROLE_MANDATES = {
     version: 2,
     mode: "local",
     aspect: "completeness",
-    name: "Rollenprofile",
-    question: "Sind Pflichten, Zuständigkeiten, Rechenschaft und Befugnisse je Funktion beschrieben?",
     explanation:
-      "Vollständig abgegrenzte Register je Spalte auswerten. Sonst die Besetzung und die anwendbaren Zusatzrollen anhand der beanspruchten Rechte klären.",
+      "Vollständige Register zählen je Spalte. Sonst gelten Besetzung und Zusatzrollen nach den beanspruchten Rechten.",
   },
 }
 export const mandateTerms = ["duties", "responsibilities", "accountability", "authority"]

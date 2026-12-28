@@ -6,10 +6,8 @@ export const WORK_RECORDS = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Arbeitsnachweise",
-    question: "Erfasst die Dokumentation alle Einzelheiten der ausgeführten Arbeiten?",
     explanation:
-      "Vollständige Arbeitsberichte von bloßen Zusammenfassungen und Freigaben unterscheiden. Aufbewahrungsfrist und tatsächliche Vollständigkeit einzelner Akten bleiben gesondert.",
+      "Zusammenfassungen und Freigaben allein genügen nicht. Fristen und Vollständigkeit einzelner Akten zählen gesondert.",
   },
 }
 

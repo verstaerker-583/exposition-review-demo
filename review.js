@@ -312,16 +312,32 @@ export function rulesFor(id) {
   return Object.keys(ruleDefinitions).filter((code) => ruleAspect(code) === id)
 }
 
-// Plain text descriptions for exported protocols.
-function descriptions() {
-  return Object.fromEntries(
-    Object.entries(ruleDefinitions).map(([code, { name, question, explanation }]) => [
-      code,
-      name + ": " + question + " " + explanation,
-    ]),
-  )
+// A check may cover several requirements. Keep the link by ID for individual findings.
+const texts = new Map()
+export function loadRuleTexts(requirements, links = requirements) {
+  texts.clear()
+  const entries = Object.entries(links)
+  for (const [code, { question, aspect }] of Object.entries(ruleDefinitions)) {
+    if (question) {
+      texts.set(code, { title: question, questions: [question] })
+      continue
+    }
+    const rows = entries.filter(([, r]) => r.primary === code || r.rule === code || r.extra?.includes(code))
+    if (!rows.length) throw Error("Keine Prüffrage für " + code)
+    const byId = new Map(rows.map(([id]) => [id, requirements[id].question]))
+    const questions = [...byId.values()]
+    const family = rows[0][1].family
+    const group = rows.every(([, r]) => r.family === family) && family
+    const title =
+      questions.length === 1 ? questions[0] : group || DIMENSIONS.find((d) => d.id === aspect).label
+    texts.set(code, { title, questions, byId })
+  }
 }
-export let rules = descriptions()
+export function ruleText(code, term) {
+  const text = texts.get(code)
+  const question = text.byId?.get(term)
+  return question ? { title: question, questions: [question] } : text
+}
 let cameChecks
 // One active basis per page. Switching basis reloads the document and its module state.
 export async function activateCame({ regulations, items }) {
@@ -346,7 +362,6 @@ export async function activateCame({ regulations, items }) {
     return { basis: key, plans, layout: {} }
   }
   ruleDefinitions = definitions
-  rules = descriptions()
 }
 
 export function expandCivil(data) {
@@ -1205,7 +1220,9 @@ export function reviewEntries(doc, rows, records = []) {
       date: doc.date,
       rule: r.rule,
       version: ruleVersion(r.rule),
-      description: rules[r.rule],
+      description: [...ruleText(r.rule, r.term).questions, ruleDefinitions[r.rule].explanation]
+        .filter(Boolean)
+        .join(" "),
       location: r.location,
       target: r.target ?? "",
       resultClass: r.resultClass,

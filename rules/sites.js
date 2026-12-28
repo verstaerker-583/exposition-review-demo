@@ -7,10 +7,8 @@ export const SITES = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Einrichtungen und Standorte im CAME",
-    question: "Sind Einrichtungen beschrieben und ihren Standorten zugeordnet?",
     explanation:
-      "Vollständige Verzeichnisse, Standortangaben und räumlich zusammenhängende Einrichtungen prüfen. Vorlagen und unaufgelöste Verweise offenlassen.",
+      "Vollständige Verzeichnisse und räumlich zusammenhängende Einrichtungen zählen mit. Vorlagen und ungeklärte Verweise bleiben offen.",
   },
 }
 export const siteTerms = ["facilities", "location"]

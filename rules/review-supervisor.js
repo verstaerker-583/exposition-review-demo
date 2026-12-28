@@ -4,11 +4,8 @@ export const REVIEW_SUPERVISOR = {
     version: 1,
     mode: "local",
     aspect: "roles",
-    name: "Aufsicht bei der Erstprüfung",
-    question:
-      "Beaufsichtigt die Behörde oder bereits zugelassenes Prüfpersonal der Organisation die Erstprüfung?",
     explanation:
-      "Die Wiedererlangung einer Berechtigung und allgemeine Schulungsaufsicht bleiben außer Betracht. Fehlt die Aufsichtsperson, bleibt ihre Eignung offen.",
+      "Wiedererlangung und allgemeine Schulungsaufsicht sind ausgenommen. Ohne Angabe der Aufsichtsperson bleibt ihre Eignung offen.",
   },
 }
 const later =

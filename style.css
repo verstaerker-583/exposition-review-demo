@@ -785,6 +785,9 @@ main a[href] {
   display: flex;
   gap: 8px;
 }
+.mappingQuestion > div + div {
+  margin-top: 4px;
+}
 .mappingSignal {
   display: grid;
   place-items: center;
@@ -877,9 +880,6 @@ main a[href] {
   }
   .mappingQuestion {
     grid-column: 1/-1;
-  }
-  .mappingRow[data-rule=""] .mappingQuestion {
-    display: none;
   }
   .byRule .mappingQuestion[rowspan] {
     order: 1;

@@ -7,11 +7,8 @@ export const TRANSFER_RETENTION = {
     version: 1,
     mode: "local",
     aspect: "limits",
-    name: "Kopien bei Übertragung der Führung",
-    question:
-      "Bewahrt die bisherige Organisation die vorgeschriebenen Kopien ab der Übertragung für die vorgesehene Dauer auf?",
     explanation:
-      "Fristbeginn, bisherige Verantwortung und Umfang der Kopien je Aussage prüfen. Vertragsende, Betriebseinstellung und Fristen des Empfängers getrennt behandeln.",
+      "Auch der Umfang der Kopien zählt. Vertragsende, Betriebseinstellung und Empfängerfristen sind getrennte Fälle.",
   },
 }
 const from = /^(?:ab|nach) (?:der )?Übertragung(?: auf)?$|^(?:from|after) (?:the )?transfer$/i

@@ -5,18 +5,13 @@ export const ISSUER_RECORDS = {
     version: 1,
     mode: "local",
     aspect: "limits",
-    name: "Fristen für Aussteller",
-    question: "Stimmen die Fristen für Fluggenehmigungen und getrennte Ausstellerrollen?",
-    explanation:
-      "Fristbeginn und Dauer aus der Aufbewahrungsprüfung verwenden. Eigene Führung und Ausschluss der Ausstellung getrennt belegen.",
+    explanation: "Eigene Führung und Ausschluss der Ausstellung brauchen getrennte Belege.",
   },
   K55: {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Militärische Fluggenehmigungen",
-    question: "Bewahrt die Organisation eine Kopie jeder erteilten Fluggenehmigung auf?",
-    explanation: "Nur eigene Erteilung nach DEMAR prüfen. Keine zivile Frist übertragen.",
+    explanation: "Nur eigene Erteilung nach DEMAR. Zivile Fristen sind ausgenommen.",
   },
 }
 export const issuerRecordTerms = ["permitRetention", "issuerRetention"]

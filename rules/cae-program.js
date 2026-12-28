@@ -10,10 +10,7 @@ export const CAE_PROGRAM = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Bordbuchsystem der CAO",
-    question: "Folgen spätere Änderungen des Bordbuchsystems dem einschlägigen CAO-Verfahren?",
-    explanation:
-      "Nur eine ausdrücklich gewählte CAO-Klausel für spätere Änderungen vergleichen. Teil-ML und Erstgenehmigungen trennen.",
+    explanation: "Nur ausdrücklich gewählte CAO-Klauseln. Teil-ML und Erstgenehmigungen sind ausgenommen.",
   },
 }
 const criteria = {

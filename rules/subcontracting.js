@@ -8,19 +8,14 @@ export const SUBCONTRACTING = {
     version: 3,
     mode: "local",
     aspect: "completeness",
-    name: "Unterauftragskontrolle",
-    question: "Wie überwacht die CAMO untervergebene Aufgaben?",
     explanation:
-      "Prüfhandlung und Anlass oder Turnus gemeinsam belegen. Eigene Instandhaltungsgenehmigungen der Werft getrennt behandeln.",
+      "Je Kontrolle zählen Prüfhandlung und Anlass oder Turnus. Eigene Genehmigungen der Werft zählen gesondert.",
   },
   K43: {
     version: 3,
     mode: "local",
     aspect: "conditions",
-    name: "Unteraufträge und Zugang",
-    question: "Welche Aufgaben darf die CAMO vergeben und wem muss sie Zugang gewähren?",
-    explanation:
-      "Den allgemeinen Behördenzugang auch ohne Unteraufträge prüfen. Genehmigung, Umfang der Vergabe und Zugang zum internen Meldesystem getrennt betrachten.",
+    explanation: "Der allgemeine Behördenzugang gilt auch ohne Unteraufträge.",
   },
 }
 

@@ -5,19 +5,14 @@ export const PROGRAM_APPROVAL = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Indirekte Programmgenehmigung",
-    question: "Ist das beanspruchte indirekte Genehmigungsverfahren beschrieben?",
-    explanation:
-      "Geltungsbereich, Vorbereitung, Prüfung und Freigabe des Programms einschließlich Änderungen auswerten.",
+    explanation: "Zum Verfahren gehören Geltungsbereich, Vorbereitung, Prüfung und Freigabe.",
   },
   K49: {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Bedingungen der indirekten Genehmigung",
-    question: "Stimmen Verfahrensgenehmigung, Vertragsgrundlage und Aufsicht?",
     explanation:
-      "Behördliche Genehmigung des Verfahrens von der einzelnen Programmrevision trennen. Vertragsgrundlage und Aufsicht nur bei einschlägiger Aussage prüfen.",
+      "Verfahrensgenehmigung und einzelne Programmrevision sind getrennte Fälle. Vertragsgrundlage und Aufsicht zählen nur bei einschlägigen Angaben.",
   },
 }
 export const programTerms = ["indirectAmpAuthority", "indirectAmpScope", "ampOversight"]

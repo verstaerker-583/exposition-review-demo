@@ -7,10 +7,8 @@ export const ROLE_DUTIES = {
     version: 1,
     mode: "local",
     aspect: "roles",
-    name: "Zuständigkeiten im Verfahren",
-    question: "Stimmen die benannten Zuständigkeiten mit der Aufgabenverteilung im Verfahren überein?",
     explanation:
-      "Für jede Funktion die Benennung mit gesonderten Aufgabenbelegen vergleichen. Mitwirkung anderer Personen allein ist kein Widerspruch.",
+      "Je Funktion zählt die gesondert belegte Aufgabenverteilung. Mitwirkung anderer allein ist kein Widerspruch.",
   },
 }
 const terms = {

@@ -5,10 +5,8 @@ export const MANAGEMENT_PROCEDURES = {
     version: 2,
     mode: "local",
     aspect: "completeness",
-    name: "Unterweisung und Dokumentenänderung",
-    question: "Wie werden Aufgaben vermittelt und Änderungen der Managementdokumentation gelenkt?",
     explanation:
-      "Unterweisung und Kenntnisnahme zusammen prüfen. Bei Verweis auf das CAME dessen Änderungsverfahren mit der betroffenen Dokumentation verbinden.",
+      "Unterweisung und Kenntnisnahme gehören zusammen. Ein CAME-Verweis muss das Änderungsverfahren mit der betroffenen Dokumentation verbinden.",
   },
 }
 export const managementTerms = ["processOwnership", "processChanges", "amendments"]

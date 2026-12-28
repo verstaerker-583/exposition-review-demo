@@ -5,11 +5,8 @@ export const REVIEW_PROCEDURE = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Ablauf der Lufttüchtigkeitsprüfung",
-    question:
-      "Sind Aktenprüfung, Untersuchung des Luftfahrzeugs und Abschluss sowie gegebenenfalls die beaufsichtigte Erstprüfung beschrieben?",
     explanation:
-      "Prüfschritte im selben Verfahren verbinden. Verweise aus der Erstberechtigung bis zum beschriebenen Ablauf verfolgen.",
+      "Die Schritte müssen demselben Verfahren angehören. Verweise aus der Erstberechtigung auf den Ablauf zählen mit.",
   },
 }
 export const procedureTerms = ["reviewProcedure", "supervision"]

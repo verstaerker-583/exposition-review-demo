@@ -7,19 +7,14 @@ export const REVIEW_REGISTER = {
     version: 2,
     mode: "local",
     aspect: "completeness",
-    name: "Verzeichnis des Prüfpersonals",
-    question: "Ist das zugewiesene Prüfpersonal im Berechtigungsverzeichnis aufgeführt?",
-    explanation:
-      "Für Ausstellung und Empfehlungen das Verzeichnis prüfen. Eine reine Verlängerung genügt nicht.",
+    explanation: "Eine reine Verlängerung genügt nicht.",
   },
   K53: {
     version: 2,
     mode: "local",
     aspect: "roles",
-    name: "Zuweisung an Prüfpersonal",
-    question: "Stimmt der Auftrag mit der persönlichen ARS-Berechtigung überein?",
     explanation:
-      "Nur identische Personen, Muster und Zeiträume vergleichen. Gemeinsame ARS-Berechtigungen genügen.",
+      "Nur bei gleicher Person, gleichem Muster und Zeitraum. Gemeinsame ARS-Berechtigungen genügen.",
   },
 }
 export const reviewAssignments = ["reviewAssignment", "recommendationAssignment"]

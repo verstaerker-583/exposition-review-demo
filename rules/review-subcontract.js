@@ -6,9 +6,8 @@ export const REVIEW_SUBCONTRACT = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Untervergabe der Lufttüchtigkeitsprüfung",
-    question: "Bleibt die Prüfung nach Teil-ML bei der prüfenden Organisation?",
-    explanation: "Die Untervergabe der Prüfung von Instandhaltung, Führung und Unterstützung trennen.",
+    explanation:
+      "Die Vergabe von Instandhaltung, Führung oder Unterstützung belegt keine Untervergabe der Prüfung nach Teil-ML.",
   },
 }
 const term = "reviewSubcontract"

@@ -6,20 +6,15 @@ export const SYSTEM_PROCEDURES = {
     version: 2,
     mode: "local",
     aspect: "completeness",
-    name: "Übergreifende Verfahren",
-    question:
-      "Belegen die Einzelverfahren Managementsystem, Führung der Lufttüchtigkeit und Einhaltung der einschlägigen Teile?",
     explanation:
-      "Verfahren über das Handbuch verfolgen. Externe Ereignismeldung von internen Meldungen und Folgeberichten trennen. Ausdrückliche Fristen nur mit passendem Beginn vergleichen.",
+      "Externe, interne und Folgemeldungen zählen getrennt. Nur ausdrückliche Fristen mit passendem Beginn sind vergleichbar.",
   },
   K66: {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Stand der Managementverfahren",
-    question:
-      "Verweist das CAME auf denselben vollständigen Satz von Managementverfahren wie die Dokumentenlenkung?",
-    explanation: "Kennung und Revision beider Aussagen vergleichen. Keine externe Fassung voraussetzen.",
+    explanation:
+      "Nur Kennung und Revision beider Angaben im Handbuch. Eine externe Fassung ist nicht erforderlich.",
   },
 }
 export const systemTerms = ["managementProcedure", "keyProcesses", "compliance"]

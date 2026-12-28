@@ -5,10 +5,7 @@ export const SAFETY_CHANNEL = {
     version: 3,
     mode: "local",
     aspect: "completeness",
-    name: "Interner Meldeweg",
-    question: "Ist ein interner Meldeweg für Sicherheitsereignisse beschrieben?",
-    explanation:
-      "Gegenstand und internen Meldeweg verbinden. Externe Pflichtmeldungen allein reichen nicht aus.",
+    explanation: "Externe Pflichtmeldungen allein genügen nicht.",
   },
 }
 const term = "safetyReporting"

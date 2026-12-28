@@ -5,11 +5,8 @@ export const ACCESS_CONTROL = {
     version: 2,
     mode: "local",
     aspect: "completeness",
-    name: "Vorübergehender Komponentenausbau",
-    question:
-      "Bleibt der Ausbau zur besseren Zugänglichkeit unter der Luftfahrzeugberechtigung kontrolliert?",
     explanation:
-      "Ausbauzweck, Freigabe und Grenzen der zulässigen Instandhaltungsunterlagen zusammen prüfen. Eine eigenständige Komponentenberechtigung bleibt gesondert.",
+      "Maßgeblich sind Ausbauzweck, Freigabe und Grenzen der Instandhaltungsunterlagen. Komponentenrechte zählen gesondert.",
   },
 }
 function access(lines, add, generalOrder) {

@@ -11,30 +11,22 @@ export const SCOPE_RIGHTS = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Objekte und Berechtigungen",
-    question: "Ist die erforderliche Objektzuordnung im erklärten Arbeitsumfang vorhanden?",
     explanation:
-      "V08 für vollständige Objekttabellen nutzen. Bei reinen Luftfahrzeugrechten Teil-ML, Kategorie und Masse einbeziehen. Keine externe Urkunde rekonstruieren.",
+      "Vollständige Objekttabellen zählen, bei reinen Luftfahrzeugrechten auch Teil-ML, Kategorie und Masse. Externe Urkunden bleiben ungeprüft.",
   },
   V46: {
     version: 2,
     mode: "local",
     aspect: "completeness",
-    name: "Arbeiten an eingebauten Triebwerken und Komponenten",
-    question:
-      "Ist bei gesonderten Triebwerks- oder Komponentenrechten die Kontrolle der Arbeiten im eingebauten Zustand geregelt?",
     explanation:
-      "Reine Luftfahrzeugrechte abgrenzen. Bei unterschiedlicher Reichweite der Sprachfassungen von Anlage I(d) bleibt die Bewertung offen.",
+      "Reine Luftfahrzeugrechte sind ausgenommen. Bei unterschiedlicher Reichweite der Sprachfassungen von Anlage I(d) bleibt das Urteil offen.",
   },
   K70: {
     version: 1,
     mode: "local",
     aspect: "limits",
-    name: "Grenzen bei Einzelplanung",
-    question:
-      "Hält eine Person bei alleiniger Planung und Ausführung die Grenzen für Hubschrauber und vollständige Motoren ein?",
     explanation:
-      "Rechtematrix und Grenzen aus K06 zusammenführen. Arbeiten am Luftfahrzeug begründen keine eigenständige Motorenberechtigung.",
+      "Maßgeblich ist die Rechtematrix. Arbeiten am Luftfahrzeug begründen keine eigene Motorenberechtigung.",
   },
 }
 function controls(group) {

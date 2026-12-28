@@ -3,18 +3,16 @@ import { blockLocation } from "./shared.js"
 export const RULES = {
   F01: {
     version: 1,
-    name: "Gliederung und Inhaltsverzeichnis",
     question: "Stimmen Nummern und Überschriften im Verzeichnis mit der Gliederung überein?",
     explanation:
-      "Geprüft werden zugeordnete Einträge und Abschnittsüberschriften derselben Fassung. Lokale Nummern und über mehrere Blöcke verteilte Titel werden berücksichtigt. Fehlende Einträge werden nur auf nahezu vollständig verzeichneten Gliederungsebenen gemeldet.",
+      "Lokale Nummern und verteilte Titel derselben Fassung zählen mit. Fehlende Einträge werden nur auf nahezu vollständig verzeichneten Ebenen gemeldet.",
     mode: "local",
   },
   F02: {
     version: 2,
-    name: "Nummerierung von Aufzählungen",
     question: "Folgen die Listenpunkte einer einheitlichen Nummerierung?",
     explanation:
-      "Innerhalb einer geordneten Liste werden Sprünge und Wiederholungen geprüft. Für die Zeichen nach Zahlen und Buchstaben gilt das überwiegende Muster der bisherigen Folge im Abschnitt. Fußnoten werden getrennt verglichen.",
+      "Sprünge und Wiederholungen zählen je geordneter Liste. Für Zeichen nach Zahlen und Buchstaben gilt das bisher vorherrschende Muster im Abschnitt. Fußnoten bilden eine eigene Folge.",
     mode: "local",
   },
 }

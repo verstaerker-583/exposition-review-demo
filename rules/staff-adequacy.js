@@ -4,10 +4,8 @@ export const STAFF_ADEQUACY = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Personalstärke und Qualifikation",
-    question: "Berücksichtigt die Planung die erforderliche Personalstärke und Qualifikation?",
     explanation:
-      "Personalbedarf und Qualifikation getrennt prüfen. Weder eine feste Mindestzahl noch die tatsächliche Besetzung oder Qualifikation ableiten.",
+      "Bedarf und Qualifikation zählen getrennt. Mindestzahl, tatsächliche Besetzung und Qualifikation bleiben offen.",
   },
 }
 export const staffTerms = ["staffNumbers", "staffPlanningMatch"]

@@ -8,20 +8,13 @@ export const PERMITS = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Ausstellung von Fluggenehmigungen",
-    question:
-      "Sind Ausstellung und Bescheinigung der Übereinstimmung mit den genehmigten Flugbedingungen beschrieben?",
-    explanation:
-      "Eigene Ausstellung von Antrag und Vorbereitung für die Behörde unterscheiden. Eine Antragsform allein belegt kein Ausstellungsrecht.",
+    explanation: "Antrag und Vorbereitung für die Behörde belegen kein eigenes Ausstellungsrecht.",
   },
   K40: {
     version: 2,
     mode: "local",
     aspect: "conditions",
-    name: "Rechte für Fluggenehmigungen",
-    question:
-      "Setzt die Ausstellung die Rechte der Organisation und die Berechtigung für das betreffende Luftfahrzeug voraus?",
-    explanation: "Nur den Regelfall beurteilen. Zusatzfälle und Personalberechtigungen getrennt prüfen.",
+    explanation: "Nur der Regelfall. Zusatzfälle und persönliche Berechtigungen zählen gesondert.",
   },
 }
 const [procedure, conditions] = permitTerms.V20

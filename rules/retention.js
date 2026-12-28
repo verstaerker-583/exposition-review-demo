@@ -5,11 +5,9 @@ import { normalizationProtocol } from "./normalize.js"
 export const RULES = {
   K01: {
     version: 4,
-    name: "Aufbewahrungsfristen",
     mode: "local",
-    question: "Unterschreitet eine ausdrücklich angegebene Aufbewahrungsdauer die einschlägige Frist?",
     explanation:
-      "Verglichen werden Jahre und Monate für Instandhaltungsunterlagen, Fluggenehmigungen, Kopien nach Übertragung der Führung oder bei getrennten Aussteller- und Führungsrollen, Managementsystem und Personal nach der jeweiligen Prüfgrundlage. Fehlende Angaben, abweichende Fristbeginne und längere Fristen ohne eindeutige Mindestvorgabe werden nicht als Verstoß gewertet.",
+      "Monate und Jahre je Aktenart und Rolle, auch bei getrennter Ausstellung und Führung. Fehlende Angaben, abweichende Fristbeginne und längere Fristen ohne klare Mindestvorgabe belegen keinen Verstoß.",
   },
 }
 

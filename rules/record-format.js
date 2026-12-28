@@ -6,10 +6,8 @@ export const RECORD_FORMAT = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Format der Aufzeichnungen",
-    question: "Ist für die Aufzeichnungen ein Format festgelegt?",
     explanation:
-      "Festgelegte Papier- und elektronische Formate von Angaben zu Inhalt, Datensicherung und Aufbewahrungsfrist trennen. Keine Vollständigkeit sämtlicher Aktenarten ableiten.",
+      "Maßgeblich ist das Format auf Papier oder in elektronischer Form. Inhalt, Datensicherung und Frist allein genügen nicht. Die Abdeckung aller Aktenarten bleibt offen.",
   },
 }
 const omission =

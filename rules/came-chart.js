@@ -7,10 +7,8 @@ export const CAME_CHART = {
     version: 3,
     mode: "local",
     aspect: "completeness",
-    name: "Organigramm der Organisation",
-    question: "Ist ein Organigramm mit verbundenen Leitungsfunktionen dargestellt?",
     explanation:
-      "Das Diagramm muss als Organisationsstruktur aus der Quelle bestätigt sein. Vollständigkeit der Rollen und einzelne Berichtswege werden gesondert beurteilt.",
+      "Nur in der Quelle bestätigte Organigramme. Vollständigkeit der Rollen und einzelne Berichtswege zählen gesondert.",
   },
 }
 // Bind negation to the chart itself, not to an unrelated role, field or requirement.

@@ -4,10 +4,8 @@ export const ROLE_NAMES = {
     version: 3,
     mode: "local",
     aspect: "roles",
-    name: "Namensabgleich der Leitungsfunktionen",
-    question: "Stimmen die Namen für dieselbe Funktion in Benennung, Personalblatt und Organigramm überein?",
     explanation:
-      "Verglichen werden eindeutige Einzelzuordnungen. Gruppen, Stellvertretung und der Nachweis einer wirksamen Bestellung bleiben gesondert zu prüfen.",
+      "Nur eindeutige Einzelzuordnungen. Gruppen, Stellvertretung und Wirksamkeit der Bestellung zählen gesondert.",
   },
 }
 

@@ -3,16 +3,14 @@ import { caeChanges } from "./cae-changes.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
-function check(term, ...details) {
-  const [name, question, explanation, guard, inspect, clear, finding, open] = details
+function check(term, explanation, guard, inspect, ...messages) {
+  const [clear, finding, open] = messages
   return {
     term,
     definition: {
-      name,
       version: term === "changeCategories" ? 2 : 1,
       mode: "local",
       aspect: term === "ndt" ? "completeness" : "conditions",
-      question,
       explanation,
     },
     guard,
@@ -196,9 +194,7 @@ function backup(s, all, add) {
 const checks = {
   V52: check(
     "ndt",
-    "Zerstörungsfreie Prüfungen",
-    "Ist die interne zerstörungsfreie Prüfung geregelt?",
-    "Eigene Prüfung und Vergabe unterscheiden. Eine Ausnahme von der Vergabe belegt noch kein internes Verfahren.",
+    "Eine Ausnahme von der Vergabe belegt noch kein internes Prüfverfahren.",
     "selbst instand gehaltenen",
     ndt,
     "Verfahren und Personal sind beschrieben.",
@@ -207,9 +203,7 @@ const checks = {
   ),
   K77: check(
     "changeCategories",
-    "Änderungsarten",
-    "Sind Vorabmitteilung und interne Kontrolle richtig zugeordnet?",
-    "Kategorien, Kontrollweg und Folgemeldung unterscheiden. Eine Genehmigungspflicht allein belegt keine vollständige Zuordnung.",
+    "Für jede Kategorie zählen Kontrollweg und Folgemeldung. Die Genehmigungspflicht allein genügt nicht.",
     "CAO.A.105(b)",
     changes,
     "Vorabmitteilung und interne Kontrolle sind zugeordnet.",
@@ -218,9 +212,7 @@ const checks = {
   ),
   K78: check(
     "reviewProcedureApproval",
-    "Genehmigtes Prüfverfahren",
-    "Ist das Verfahren für die beaufsichtigte Prüfung behördlich genehmigt?",
-    "Die Aufsicht, eine einzelne Prüfung und die Genehmigung des Verfahrens auseinanderhalten.",
+    "Aufsicht oder Genehmigung einer einzelnen Prüfung belegen keine Verfahrensgenehmigung.",
     "genehmigten Verfahren",
     procedure,
     "Die Behörde genehmigt das Verfahren.",
@@ -229,9 +221,7 @@ const checks = {
   ),
   K79: check(
     "reviewFormalRecognition",
-    "Anerkennung als Prüfpersonal",
-    "Erkennt die Behörde die Person nach erfolgreicher Prüfung förmlich an?",
-    "Eine Prüfung der Voraussetzungen, eine interne Bestellung und die Anerkennung unterscheiden.",
+    "Voraussetzungsprüfung und interne Bestellung belegen keine förmliche Anerkennung.",
     "förmlich",
     recognition,
     "Die behördliche Anerkennung ist von der internen Bestellung getrennt.",
@@ -240,9 +230,7 @@ const checks = {
   ),
   K80: check(
     "reviewIncomplete",
-    "Unmöglicher Prüfabschluss",
-    "Werden Behörde und Meldezeitpunkt beim unmöglichen Abschluss berücksichtigt?",
-    "Eine Meldung gefährlicher Mängel und eine feste Höchstfrist sind gesondert zu beurteilen.",
+    "Die Meldung gefährlicher Mängel und eine feste Höchstfrist zählen gesondert.",
     "Behörde des Eintragungsmitgliedstaats",
     incomplete,
     "Adressat und Zeitpunkt stimmen überein.",
@@ -251,9 +239,7 @@ const checks = {
   ),
   K81: check(
     "recordHandover",
-    "Wechsel der Führung",
-    "Erhält die übernehmende Stelle die vorgeschriebenen Aufzeichnungen?",
-    "Unterauftrag, Eigentümerwechsel und Wechsel der Führung trennen.",
+    "Unterauftrag, Eigentümerwechsel und Wechsel der Führung sind getrennte Fälle.",
     "(a)(2) bis (5)",
     transfer,
     "Die übernehmende Stelle erhält die Aufzeichnungen.",
@@ -262,9 +248,7 @@ const checks = {
   ),
   K82: check(
     "recordClosure",
-    "Ende der Tätigkeit",
-    "Erhält der Eigentümer bei Tätigkeitsende die Aufzeichnungen?",
-    "Die Aufbewahrung von Instandhaltungsunterlagen separat behandeln.",
+    "Die Aufbewahrung von Instandhaltungsunterlagen zählt gesondert.",
     "(a)(2) bis (5)",
     closure,
     "Der Eigentümer erhält die Aufzeichnungen.",
@@ -273,9 +257,7 @@ const checks = {
   ),
   K83: check(
     "backupLocation",
-    "Lagerung der Sicherungshardware",
-    "Sind anderer Lagerort und geeignete Umgebung belegt?",
-    "Ort und Umgebungsbedingungen getrennt prüfen. Eine Cloud oder tägliche Datensicherung allein genügt nicht.",
+    "Lagerort und Umgebung brauchen eigene Belege. Eine Cloud oder tägliche Datensicherung allein genügt nicht.",
     "anderen Ort",
     backup,
     "Lagerort und Umgebung sind geeignet.",

@@ -1,22 +1,13 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const EMPLOYMENT = {
-  K60: {
-    version: 1,
-    mode: "local",
-    aspect: "roles",
-    name: "Personalunion",
-    question: "Ist derselbe Betriebsleiter für CAMO und Luftfahrtunternehmen zuständig?",
-    explanation: "Personalunion bei eigener Betriebsgenehmigung prüfen.",
-  },
+  K60: { version: 1, mode: "local", aspect: "roles", explanation: "Nur bei eigener Betriebsgenehmigung." },
   K59: {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Benennung und Beschäftigung",
-    question: "Gelten Einzelbenennung und Zustimmung bei Beschäftigung im Instandhaltungsbetrieb?",
     explanation:
-      "Eigene Zulassung und Gruppenvertrag getrennt auswerten. Funktion, Auftraggeber und zuständige Behörde abgleichen.",
+      "Eigene Zulassung und Gruppenvertrag sind getrennte Fälle. Maßgeblich sind Funktion, Auftraggeber und zuständige Behörde.",
   },
 }
 export const employmentTerms = {

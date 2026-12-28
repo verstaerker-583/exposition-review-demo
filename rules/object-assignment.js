@@ -4,11 +4,9 @@ import { hasInaccessibleContent } from "./shared.js"
 export const RULES = {
   V08: {
     version: 1,
-    name: "Zuordnung im Arbeitsumfang",
     mode: "local",
-    question: "Sind Muster, Triebwerksangaben oder Systemberechtigungen dem jeweiligen Objekt zugeordnet?",
     explanation:
-      "CAO.A.020(a)(1), (2) und (4). Geprüft werden ausdrücklich vollständige Tabellen des eigenen Arbeitsumfangs. Für Triebwerke genügt eine der zulässigen Angaben. Die Prüfung umfasst das Vorliegen der Zuordnung, nicht die fachliche Richtigkeit des Musters oder der Systemklasse.",
+      "Nur vollständige Tabellen des eigenen Arbeitsumfangs. Für Triebwerke genügt eine zulässige Angabe. Die fachliche Richtigkeit von Muster und Systemklasse bleibt offen.",
   },
 }
 let limits

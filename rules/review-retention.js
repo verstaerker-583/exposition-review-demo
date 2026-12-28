@@ -6,11 +6,7 @@ export const REVIEW_RETENTION = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Prüfakte zur Lufttüchtigkeit",
-    question:
-      "Bleiben Kopien der Bescheinigungen und Empfehlungen mit den vorgeschriebenen Prüfunterlagen erhalten?",
-    explanation:
-      "Für EASA den Prüfbericht, für DEMAR bei beanspruchtem Recht alle Belegunterlagen einschließlich einschlägiger Verlängerungen abgleichen. Eine Kopie allein genügt nicht.",
+    explanation: "Bei DEMAR zählen alle einschlägigen Verlängerungen im Rahmen des beanspruchten Rechts.",
   },
 }
 const term = "reviewRetention"

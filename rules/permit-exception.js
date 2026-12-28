@@ -6,10 +6,8 @@ export const PERMIT_EXCEPTION = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Zusatzfall bei Fluggenehmigungen",
-    question: "Stimmen Sitzvoraussetzung, Anwendungsbereich und Bedingungen des Zusatzfalls?",
     explanation:
-      "Sitz der CAO separat prüfen. Im Zusatzfall Massengrenze, mögliche Betreiberalternative, beide Bedingungen nach M.A.902 und eigene Führung abgleichen.",
+      "Der Sitz der CAO zählt gesondert. Im Zusatzfall sind beide Bedingungen nach M.A.902 und eine etwaige Betreiberalternative zu berücksichtigen.",
   },
 }
 export const exceptionTerms = ["permitAdditionalCase", "permitSeat"]

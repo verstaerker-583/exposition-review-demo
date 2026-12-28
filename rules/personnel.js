@@ -3,12 +3,9 @@ import { hasInaccessibleContent } from "./shared.js"
 export const RULES = {
   V02: {
     version: 2,
-    name: "Personalverzeichnisse und Berechtigungen",
     mode: "local",
-    question:
-      "Sind in den Personalverzeichnissen der CAE Personen und ihre Berechtigungen einander zugeordnet?",
     explanation:
-      "CAO.A.025(a)(5)–(7), CAO.A.040(d) und CAO.A.045(d). Geprüft werden ausdrücklich ausgewiesene Listen für Freigaben, AMP und Lufttüchtigkeitsprüfungen. Externe Listen und Beispiele bleiben offen. Aktualität, Vollzähligkeit gegenüber dem Personalbestand und Gültigkeit der Erlaubnisse bleiben ungeprüft.",
+      "Nur eigene Listen für Freigaben, AMP und Lufttüchtigkeitsprüfungen. Beispiele, externe Listen, Aktualität, Abgleich mit dem Personalbestand und Gültigkeit der Erlaubnisse bleiben offen.",
   },
 }
 

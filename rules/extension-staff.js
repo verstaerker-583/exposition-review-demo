@@ -6,10 +6,8 @@ export const EXTENSION_STAFF = {
     version: 1,
     mode: "local",
     aspect: "roles",
-    name: "Benennung zur Verlängerung",
-    question: "Ist die Verlängerung den hierfür benannten Personen vorbehalten?",
     explanation:
-      "Benennung und ausdrückliche Ausnahmen prüfen. Namen, Titel, Qualifikation und einzelne Verlängerungen gesondert beurteilen.",
+      "Ausdrückliche Ausnahmen zählen mit. Namen, Titel, Qualifikation und einzelne Verlängerungen zählen gesondert.",
   },
 }
 

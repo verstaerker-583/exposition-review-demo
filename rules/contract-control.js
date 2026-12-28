@@ -6,21 +6,15 @@ export const CONTRACT_CONTROL = {
     version: 3,
     mode: "local",
     aspect: "completeness",
-    name: "Vertrags- und Programmverzeichnisse",
-    question:
-      "Sind genehmigte Programme, Instandhaltungsverträge und die Kontrolle vergebener Arbeiten beschrieben?",
     explanation:
-      "Vollständige Übertragung der Führung und reine Instandhaltung trennen. Einzelverträge und Programme über Kennzeichen und Vertragskennung zuordnen.",
+      "Kennzeichen und Vertragskennung verbinden Programm und Vertrag. Vollständig übertragene Führung und reine Instandhaltung sind getrennte Fälle.",
   },
   K58: {
     version: 2,
     mode: "local",
     aspect: "conditions",
-    name: "Kontrolle vergebener Arbeiten",
-    question:
-      "Werden Konformität, Flugsicherheitsgefahren und Aufgaben des Instandhaltungsbetriebs berücksichtigt?",
     explanation:
-      "Abnahmekriterien, Korrekturen und Einbindung in das Managementsystem im Vertrag oder zugehörigen Verfahren abgleichen.",
+      "Maßgeblich sind Abnahmekriterien, Korrekturen und Einbindung ins Managementsystem im Vertrag oder zugehörigen Verfahren.",
   },
 }
 export const contractTerms = {

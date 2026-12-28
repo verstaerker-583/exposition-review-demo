@@ -6,19 +6,14 @@ export const MAINTENANCE_EXCEPTIONS = {
     version: 2,
     mode: "local",
     aspect: "completeness",
-    name: "Begrenzte Pilotenfreigabe",
-    question: "Ist für jede genutzte Pilotenausnahme ein Verfahren beschrieben?",
     explanation:
-      "Gewerblichen Einsatz, verantwortlichen Piloten, Lizenz und praktische Schulung prüfen. Bei Vorflugkontrollen ist die ausdrückliche Erlaubnis der Lufttüchtigkeitsanweisung erforderlich. Piloten-/Eigentümerarbeiten bleiben getrennt.",
+      "Je Ausnahme zählen gewerblicher Einsatz, verantwortlicher Pilot, Lizenz und praktische Schulung. Vorflugkontrollen erfordern die ausdrückliche Erlaubnis der Lufttüchtigkeitsanweisung. Piloten-/Eigentümerarbeiten zählen gesondert.",
   },
   V43: {
     version: 2,
     mode: "local",
     aspect: "completeness",
-    name: "Vergabe spezieller Leistungen",
-    question: "Wie sichert die CAO Qualifikation und Kontrolle der beauftragten Betriebe?",
-    explanation:
-      "Verfahren und Nachweise je Leistungsart zusammenführen. Die tatsächliche Überwachung bleibt ungeprüft.",
+    explanation: "Verfahren und Nachweise je Leistungsart. Die tatsächliche Überwachung bleibt ungeprüft.",
   },
 }
 export const pilotTerms = ["pilotPreflight", "pilotRemote"]

@@ -6,11 +6,8 @@ export const ARC_ISSUER = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Berechtigung für ARC und Empfehlungen",
-    question:
-      "Ist die Ausstellung oder Empfehlung an die ARS-Berechtigung für das betreffende Luftfahrzeug gebunden?",
     explanation:
-      "Aufgabenzuweisung und Grenzen der Berechtigung gemeinsam prüfen. Die individuelle Gültigkeit einer extern geführten Liste bleibt offen.",
+      "Maßgeblich sind Aufgabe und Grenzen der Berechtigung. Die Gültigkeit externer Einträge bleibt offen.",
   },
 }
 export const issuerTerms = ["arcIssuer", "arcRecommendation"]

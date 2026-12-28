@@ -4,10 +4,8 @@ export const RULES = {
   K03: {
     version: 8,
     mode: "model",
-    name: "Bedingungen der ARC-Verlängerung",
-    question: "Widersprechen die Bedingungen der ARC-Verlängerung den Vorgaben aus ML.A.902(b)?",
     explanation:
-      "Geprüft werden durchgehende Betreuung seit ARC-Ausstellung, die Ausnahme für Piloten-/Eigentümerarbeiten und der Ausschluss bei Hinweisen auf fehlende Lufttüchtigkeit. Eine Vertragsdauer allein bleibt offen.",
+      "Die Ausnahme für Piloten-/Eigentümerarbeiten zählt mit. Vertragsdauer allein belegt keine durchgehende Betreuung seit ARC-Ausstellung.",
   },
 }
 

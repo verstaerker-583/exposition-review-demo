@@ -6,11 +6,8 @@ export const CAE_COVERAGE = {
     version: 2,
     mode: "local",
     aspect: "completeness",
-    name: "Verfahren nach Teil-CAO",
-    question:
-      "Sind interne Kontrolle, Instandhaltung, Führung und Prüfung der Lufttüchtigkeit im Zusammenhang beschrieben?",
     explanation:
-      "Bei kombiniertem Arbeitsumfang die Verfahren und den externen Meldeweg zusammen prüfen. Ausdrückliche Meldefristen der Organisation ab Kenntnis gesondert vergleichen.",
+      "Bei kombiniertem Arbeitsumfang zählt auch der externe Meldeweg. Ausdrückliche Meldefristen der Organisation ab Kenntnis zählen gesondert.",
   },
 }
 const steps = [

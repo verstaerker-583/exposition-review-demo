@@ -5,19 +5,15 @@ export const CAE_PROCEDURES = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Teilefertigung im eigenen Betrieb",
-    question: "Ist die Fertigung auf laufende eigene Arbeiten mit zugelassenen Unterlagen begrenzt?",
     explanation:
-      "Zweck, Umfang und Herstellungsunterlagen zusammen prüfen. Fremdvergabe einzelner Arbeitsschritte getrennt behandeln.",
+      "Zweck, Umfang und Unterlagen gehören zusammen. Fremdvergabe einzelner Schritte zählt gesondert.",
   },
   V19: {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Instandhaltung an anderen Orten",
-    question: "Sind Anlass und Bedingungen für Arbeiten außerhalb der genehmigten Standorte beschrieben?",
     explanation:
-      "Standorteignung und Einzelgenehmigung belegen allein weder fehlende Einsatzfähigkeit noch die Unterstützung gelegentlicher Instandhaltung.",
+      "Standorteignung und Einzelgenehmigung allein belegen weder fehlende Einsatzfähigkeit noch die Unterstützung gelegentlicher Instandhaltung.",
   },
 }
 const fab = "fabrication",

@@ -6,10 +6,8 @@ export const EXTENSION_ROLES = {
     version: 1,
     mode: "local",
     aspect: "roles",
-    name: "Einzelbenennung zur Verlängerung",
-    question: "Stimmen Name und Funktion der allein zur Verlängerung benannten Person überein?",
     explanation:
-      "Nur ausdrückliche Einzelbenennungen im selben Geltungsbereich vergleichen. Keine Rückschlüsse auf Gruppen oder die Wirksamkeit der Berechtigung.",
+      "Nur ausdrückliche Einzelbenennungen im selben Geltungsbereich. Gruppen und Wirksamkeit der Berechtigung bleiben offen.",
   },
 }
 export const extensionTerms = ["roleNameMatchExtension", "roleTitleMatchExtension"]

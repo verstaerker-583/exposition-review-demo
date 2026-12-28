@@ -6,10 +6,8 @@ export const EVALUATION_RIGHTS = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Grundrecht für Prüfprogramme",
-    question: "Ist mindestens eines der erforderlichen Rechte zur Lufttüchtigkeitsprüfung ausgewiesen?",
     explanation:
-      "Für die Organisation beide Zugangswege prüfen. Den Ausschluss nur eines Weges und die Genehmigung für ein bestimmtes Luftfahrzeug getrennt behandeln.",
+      "Beide Zugangswege zählen. Der Ausschluss eines Wegs oder die Einzelgenehmigung für ein Luftfahrzeug allein genügt nicht.",
   },
 }
 function rights(line) {

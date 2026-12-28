@@ -5,10 +5,8 @@ export const LOG_CHANGES = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Änderungen des Bordbuchsystems",
-    question: "Ist für spätere Änderungen des Bordbuchsystems der richtige CAMO-Verfahrensweg angegeben?",
     explanation:
-      "Erstausgabe und Änderung trennen. Nur ausdrücklich gewählte CAMO-Klauseln bei belegtem Regelwerk abgleichen.",
+      "Nur ausdrücklich gewählte CAMO-Klauseln bei belegtem Regelwerk. Die Erstausgabe ist ausgenommen.",
   },
 }
 const term = "logChanges"

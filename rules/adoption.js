@@ -6,10 +6,8 @@ export const ADOPTION = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Übernahme aus dem EASA-CAME",
-    question: "Ist jede übernommene Anforderung gekennzeichnet und ihrer EASA-Klausel zugeordnet?",
     explanation:
-      "Eigene Genehmigung und konkrete Übernahme unabhängig vom Register belegen. Nur vollständige, eindeutig zugeordnete Felder beanstanden.",
+      "Genehmigung und Übernahme brauchen eigene Belege außerhalb des Registers. Nur vollständige, eindeutig zugeordnete Felder sind beurteilbar.",
   },
 }
 export const adoptionTerms = ["adoptionMarker", "adoptionReference"]

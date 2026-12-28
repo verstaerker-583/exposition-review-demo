@@ -1,15 +1,5 @@
 import { hasInaccessibleContent } from "./shared.js"
 
-export const RULES = {
-  V05: {
-    version: 1,
-    name: "Verpflichtungserklärung",
-    mode: "local",
-    question: "Ist die dauerhafte Einhaltung von Teil-CAO und CAE erklärt und die Zeichnung erkennbar?",
-    explanation:
-      "CAO.A.025(a)(1). Geprüft werden ausdrückliche Verpflichtungen und textliche Zeichnungsvermerke in A.1. Name, Funktion oder Unterschriftsfeld allein lassen die Zeichnung offen. Echtheit und Bildinhalte bleiben ungeprüft.",
-  },
-}
 const manager = /\b(?:verantwortlicher betriebsleiter|accountable manager)\b/i
 const executive = /\b(?:chief executive officer|hauptgeschäftsführer)\b/i
 const command = /\b(?:höchste militärische führungsperson|military commander)\b/i

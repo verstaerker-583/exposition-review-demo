@@ -1,26 +1,13 @@
 import { hasInaccessibleContent } from "./shared.js"
 
-export const RULES = {
-  V06: {
-    version: 1,
-    name: "Änderungsverfahren des Handbuchs",
-    mode: "local",
-    question:
-      "Sind für Änderungen des CAE ein Ablauf, eine zuständige Funktion und ein Genehmigungsweg beschrieben?",
-    explanation:
-      "CAO.A.025(a)(11). In A.5 wird nach einem zusammenhängenden Verfahren für das Handbuch gesucht. Nur in einer ausdrücklich vollständigen Kurzbeschreibung wird eine fehlende Zuständigkeit oder ein fehlender Genehmigungsweg gemeldet. Die rechtliche Zulässigkeit und die Vollständigkeit aller Änderungsarten bleiben ungeprüft.",
-  },
-}
 // This local CAME check is distinct from the semantic CAE rule V06.
 export const CAME_AMENDMENTS = {
   V11: {
     version: 2,
     aspect: "completeness",
     mode: "local",
-    name: "Änderungsverfahren des CAME",
-    question: "Wer bearbeitet die Änderung des CAME und wie wird die Genehmigung eingeholt?",
     explanation:
-      "Nur eine vollständig abgegrenzte Kurzbeschreibung erlaubt einen Lückenbefund. Die rechtliche Zulässigkeit des Genehmigungswegs bleibt ungeprüft.",
+      "Nur bei vollständig abgegrenzten Kurzbeschreibungen sind Lücken feststellbar. Die Zulässigkeit des Genehmigungswegs bleibt offen.",
   },
 }
 

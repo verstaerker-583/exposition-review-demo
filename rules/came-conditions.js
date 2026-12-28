@@ -9,10 +9,8 @@ export const CAME_CONDITIONS = {
     version: 3,
     mode: "local",
     aspect: "conditions",
-    name: "Kontrollierte Umgebung",
-    question: "Welche Bedingungen nennt das CAME für Führung und Instandhaltung bei der ARC-Verlängerung?",
     explanation:
-      "Einzelne Bedingungen im englischen EASA-CAME einschließlich direkt verknüpfter Definitionen. Der vollständige Nachweis aller Voraussetzungen bleibt offen.",
+      "Nur einzelne Bedingungen im englischen EASA-CAME einschließlich direkt verknüpfter Definitionen. Der Gesamtnachweis bleibt offen.",
   },
 }
 

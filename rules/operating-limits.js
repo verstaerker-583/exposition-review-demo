@@ -6,11 +6,8 @@ export const RULES = {
   K06: {
     version: 2,
     mode: "local",
-    name: "Grenzen bei Einzelplanung und Änderungsmitteilung",
-    question:
-      "Bleiben die genannten Instandhaltungsrechte und Mitteilungsfristen innerhalb der zulässigen Grenzen?",
     explanation:
-      "CAO.A.020(a)(3) und CAO.A.105(b). Die Prüfung unterscheidet vollständige Motoren von Hubschraubern und prüft Mitteilungen sonstiger Änderungen ab Durchführung. Bei mehreren Fristen oder Ausnahmen bleibt der Vergleich offen.",
+      "Maßgeblich ist die Frist ab Durchführung. Bei mehreren Fristen oder Ausnahmen bleibt der Vergleich offen. Für vollständige Motoren und Hubschrauber gelten getrennte Grenzen.",
   },
 }
 let bounds

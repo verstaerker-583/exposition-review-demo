@@ -6,19 +6,14 @@ export const CAE_CHANGES = {
     version: 2,
     mode: "local",
     aspect: "conditions",
-    name: "Vorabmitteilung",
-    question: "Meldet die CAO genehmigungspflichtige Änderungen vor Umsetzung?",
-    explanation:
-      "Mitteilungszeitpunkt oder vorherige Genehmigung prüfen. Die Zuordnung der einzelnen Änderungen bleibt getrennt.",
+    explanation: "Vorherige Genehmigung zählt mit. Die Einstufung der Änderung bleibt gesondert.",
   },
   V36: {
     version: 2,
     mode: "local",
     aspect: "completeness",
-    name: "Interne Änderungskontrolle",
-    question: "Beschreibt das CAE Prüfung und Freigabe sonstiger Änderungen?",
     explanation:
-      "Direkte Verfahren und ausdrücklich einbezogene Prüfschritte gemeinsam auswerten. Arbeitsumfang und Meldefrist getrennt prüfen.",
+      "Ausdrücklich einbezogene Prüfschritte zählen mit. Arbeitsumfang und Meldefrist werden gesondert beurteilt.",
   },
 }
 function notice({ text, title }, clause) {

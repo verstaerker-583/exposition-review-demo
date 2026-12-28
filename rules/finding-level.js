@@ -6,11 +6,8 @@ export const FINDING_LEVEL = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Beanstandungsstufen",
-    question:
-      "Entsprechen die ausdrücklich zitierten behördlichen Stufen der jeweiligen Sicherheitsschwelle?",
     explanation:
-      "Stufe, Schwere, Verknüpfung und mögliche oder tatsächliche Folgen vergleichen. Eigenständige interne Stufen ausnehmen.",
+      "Maßgeblich sind auch die Verknüpfung und mögliche oder tatsächliche Folgen. Eigene interne Stufen sind ausgenommen.",
   },
 }
 const term = "findingLevel"

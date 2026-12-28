@@ -6,11 +6,8 @@ export const MANUAL_APPROVAL = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Genehmigung und Aktualität des Handbuchs",
-    question:
-      "Sind Erstausgabe, genehmigungspflichtige Änderungen und Aktualisierung der Organisationsbeschreibung geregelt?",
     explanation:
-      "Vorgaben im Verfahren prüfen. Keine Genehmigungsbescheide anfordern. Die tatsächlichen Organisationsverhältnisse bleiben ungeprüft.",
+      "Nur Verfahrensvorgaben. Genehmigungsbescheide und tatsächliche Organisationsverhältnisse bleiben ungeprüft.",
   },
 }
 export const manualTerms = ["manualCurrency", "initialApproval", "manualApproval"]

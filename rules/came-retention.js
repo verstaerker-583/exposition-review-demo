@@ -7,10 +7,8 @@ export const CAME_RETENTION = {
     version: 2,
     mode: "local",
     aspect: "limits",
-    name: "Personalakten nach dem Ausscheiden",
-    question: "Welche Aufbewahrungsfrist gilt für Personalakten ab Ausscheiden aus der Organisation?",
     explanation:
-      "EASA- und DEMAR-CAME. Nur vollständige Personalakten oder ausdrücklich zugeordnete Akten des Prüfpersonals. Einzelne Schulungsnachweise und Laufzeiten der Berechtigung bleiben getrennt.",
+      "Nur vollständige Personalakten oder ausdrücklich zugeordnete Akten des Prüfpersonals. Schulungsnachweise und Laufzeiten der Berechtigung zählen gesondert.",
   },
 }
 const file = /\b(?:personnel|staff|employee|personal) (?:files?|records?)\b/i

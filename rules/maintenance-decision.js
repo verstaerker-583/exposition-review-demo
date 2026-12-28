@@ -6,10 +6,8 @@ export const MAINTENANCE_DECISION = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Abgrenzung der Instandhaltung",
-    question: "Ist die Anwendung des Entscheidungsrationals bei verbleibenden Zweifeln beschrieben?",
     explanation:
-      "Vorschriftenprüfung, dokumentierte Entscheidung und Prüfung der Programmänderung abgleichen. Nur die eingebundene Fassung des Infoschreibens auswerten.",
+      "Nur das eingebundene Infoschreiben. Bei Restzweifeln zählen Vorschriftenprüfung, dokumentierte Entscheidung und Prüfung der Programmänderung.",
   },
 }
 const term = "maintenanceDecision"

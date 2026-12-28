@@ -6,21 +6,13 @@ export const MINOR_AMENDMENTS = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Verfahren ohne Vorabgenehmigung",
-    question:
-      "Sind Umfang, interne Bearbeitung und Behördenmitteilung für Änderungen ohne Vorabgenehmigung beschrieben?",
-    explanation:
-      "Die drei Verfahrensbestandteile getrennt prüfen. Nur ausdrücklich fehlende Angaben als Befund werten.",
+    explanation: "Nur ausdrücklich fehlende Angaben begründen je Verfahrensbestandteil einen Befund.",
   },
   K31: {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Anwendung des genehmigten Änderungsverfahrens",
-    question:
-      "Folgen Bearbeitung und Mitteilung der Änderungen ohne Vorabgenehmigung dem genehmigten Verfahren?",
-    explanation:
-      "Genehmigung des Verfahrens von der einzelnen Änderung unterscheiden. Eine behördliche Entscheidung im Einzelfall bleibt ungeprüft.",
+    explanation: "Behördliche Einzelfallentscheidungen bleiben ungeprüft.",
   },
 }
 export const minorTerms = ["minorScope", "minorProcedure", "minorReporting"]

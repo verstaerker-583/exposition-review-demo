@@ -2,45 +2,35 @@ import { maintenanceCategory } from "./cae-scope.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
-function definition(aspect, name, question, explanation) {
-  return { version: 1, mode: "local", aspect, name, question, explanation }
+function definition(aspect, explanation) {
+  return { version: 1, mode: "local", aspect, explanation }
 }
 export const AUTHORIZATION = {
   V50: definition(
     "completeness",
-    "Alternative Werkzeuge",
-    "Sind ausdrücklich vorgesehene gleichwertige Alternativen für Routinearbeiten benannt?",
-    "Ausleihe, Einkauf und Vollständigkeitskontrolle allein sind keine Werkzeugsubstitution. Die technische Gleichwertigkeit bleibt ungeprüft.",
+    "Ausleihe, Einkauf und Vollständigkeitskontrolle allein belegen keinen Werkzeugersatz. Die technische Gleichwertigkeit bleibt ungeprüft.",
   ),
   V51: definition(
     "completeness",
-    "Übernommene Rechte",
-    "Grenzt das CAE die übernommenen Rechte bei einer Überleitung ab?",
-    "Nur ausdrückliche Überleitungen nach der genannten Vorschrift prüfen. Eine frühere Genehmigung oder die Umstellung des AMP genügt nicht.",
+    "Nur ausdrückliche Überleitungen nach der einschlägigen Vorschrift. Eine frühere Genehmigung oder die Umstellung des AMP genügt nicht.",
   ),
   K74: {
     ...definition(
       "conditions",
-      "Erstgenehmigung",
-      "Genehmigt die zuständige Behörde die Erstausgabe?",
-      "Nur Aussagen zur erstmaligen Ausgabe auswerten. Titelblatt, Änderungsdienst und interne Freigabe späterer Ausgaben bleiben getrennt.",
+      "Titelblatt, Änderungsdienst und interne Freigabe späterer Ausgaben zählen gesondert.",
     ),
     version: 2,
   },
   K75: {
     ...definition(
       "roles",
-      "Kategorien des Arbeitsumfangs",
-      "Bleiben die genannten Instandhaltungsarbeiten innerhalb der ausgewiesenen Kategorien?",
-      "Angaben zur Genehmigung mit dem Arbeitsumfang und der Rechtematrix abgleichen. Separate Urkunden und Musterlisten werden nicht vorausgesetzt.",
+      "Maßgeblich sind Genehmigungsangaben, Arbeitsumfang und Rechtematrix. Separate Urkunden und Musterlisten sind nicht erforderlich.",
     ),
     version: 3,
   },
   K76: definition(
     "conditions",
-    "Qualifikation des Personals",
-    "Sind Bewertung und Dokumentation der Qualifikation für das gesamte Personal geregelt?",
-    "Personalakte, Kompetenznachweise und benannte Personengruppen zusammenführen. Nachweise einzelner Lizenzinhaber allein reichen nicht.",
+    "Maßgeblich sind Personalakte und Kompetenznachweise für alle betroffenen Gruppen. Einzelne Lizenznachweise genügen nicht.",
   ),
 }
 function tools(lines, add) {

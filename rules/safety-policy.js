@@ -5,27 +5,20 @@ export const SAFETY_POLICY = {
     version: 3,
     mode: "local",
     aspect: "roles",
-    name: "Sicherheitsverantwortung",
-    question: "Bleibt die unmittelbare Verantwortung für die Sicherheit beim Accountable Manager?",
     explanation: "Die Übertragung einzelner Sicherheitsaufgaben ändert die Verantwortung nicht.",
   },
   V28: {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Sicherheitsrichtlinie",
-    question: "Sind konkrete Grundsätze zur Sicherheit festgelegt?",
-    explanation:
-      "Den Sicherheitsgrundsätze oder verbindliche Verbesserungsziele mit konkreten Maßnahmen belegen.",
+    explanation: "Sicherheitsgrundsätze oder verbindliche Verbesserungsziele brauchen konkrete Maßnahmen.",
   },
   K46: {
     version: 2,
     mode: "local",
     aspect: "conditions",
-    name: "Sicherheitsgrundsätze",
-    question: "Passen Arbeitsstopp, Meldeschutz und Lernen aus Fehlern zur Sicherheitsrichtlinie?",
     explanation:
-      "Ausdrückliche Anweisungen zum selben Grundsatz vergleichen. Bei fehlendem Vergleichsbeleg bleibt der Teilaspekt offen.",
+      "Nur ausdrückliche Anweisungen zu Arbeitsstopp, Meldeschutz und Lernen aus Fehlern. Ohne Vergleichsbeleg bleibt der jeweilige Grundsatz offen.",
   },
 }
 const account = "safetyAccountability",

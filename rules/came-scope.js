@@ -5,20 +5,15 @@ export const CAME_SCOPE = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Arbeitsumfang und Teil-T",
-    question:
-      "Ist die eigene Führung konkreten Luftfahrzeugmustern zugeordnet und ein anwendbares Teil-T-Verfahren beschrieben?",
     explanation:
-      "Flottenverweise und ausdrückliche Eigenzuständigkeit auswerten. Teil-T nur bei belegtem Anwendungsbereich prüfen.",
+      "Maßgeblich ist die eigene Zuständigkeit für konkrete Muster, auch per Flottenverweis. Teil-T setzt belegte Anwendbarkeit voraus.",
   },
   K64: {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Sitz für eigene Lufttüchtigkeitsprüfungen",
-    question: "Liegt der Hauptgeschäftssitz für die beanspruchten Prüfrechte in einem Mitgliedstaat?",
     explanation:
-      "Nur ausdrückliche Sitzangaben bei eigenen Rechten prüfen. Keine Anschrift ergänzen oder aus dem Kennzeichen ableiten.",
+      "Nur ausdrückliche Sitzangaben bei eigenen Prüfrechten. Aus dem Kennzeichen lässt sich der Sitz nicht ableiten.",
   },
 }
 export const scopeTerms = ["workScope", "partTProcedures"]

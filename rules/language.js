@@ -3,26 +3,23 @@ import { blockLocation, cellParts, cellText, passageId, passages } from "./share
 export const RULES = {
   S01: {
     version: 4,
-    name: "Einheitliche Schreibweise von Fachbegriffen",
     question: "Sind Fachbegriffe und Abkürzungen innerhalb der Handbuchfassung einheitlich geschrieben?",
     explanation:
-      "Verglichen werden seltene Varianten mit der überwiegenden Schreibweise derselben Fassung. Dazu zählen Zusammenschreibung, Bindestriche und einzelne Buchstabenabweichungen. Für Kürzel gelten auch Verzeichnis und zugehörige Fußnoten. Eine kurze Liste ergänzt bekannte Varianten. Zitate, allgemeine Rechtschreibung und Grammatik sind ausgenommen.",
+      "Maßstab ist die vorherrschende Schreibweise derselben Fassung. Dazu zählen seltene und gelistete Varianten bei Wortverbindungen, Bindestrichen und einzelnen Buchstaben, für Kürzel auch Verzeichnis und Fußnoten. Zitate, allgemeine Rechtschreibung und Grammatik sind ausgenommen.",
     mode: "local",
   },
   S02: {
     version: 2,
-    name: "Einheitliche Terminologie",
     question: "Entsprechen die Benennungen dem Vorzugsbegriff?",
     explanation:
-      "Geprüft werden gelistete Varianten im jeweiligen Anwendungsbereich. Der Vorzugsbegriff folgt dem Sprachgebrauch der DEMAR, hilfsweise dem überwiegenden Gebrauch dieser Handbuchfassung. Zitate sind ausgenommen.",
+      "Nur gelistete Varianten im jeweiligen Anwendungsbereich, außer in Zitaten. Maßgeblich ist die DEMAR, ersatzweise der vorherrschende Gebrauch dieser Fassung.",
     mode: "local",
   },
   S03: {
     version: 2,
-    name: "Unerklärte Abkürzungen",
     question: "Sind die verwendeten Abkürzungen im Handbuch erklärt?",
     explanation:
-      "Geprüft werden Kürzel aus drei bis sechs Großbuchstaben anhand von Verzeichnissen, Definitionen und Erläuterungen im Text. Übersetzte Langformen werden berücksichtigt. Bei Mehrdeutigkeit bewertet die KI ausgewählte Textstellen.",
+      "Nur Kürzel aus drei bis sechs Großbuchstaben. Erklärungen in Verzeichnissen und im Text zählen auch in Übersetzung. Bei Mehrdeutigkeit fließen ausgewählte Textstellen ein.",
     mode: "mixed",
   },
 }

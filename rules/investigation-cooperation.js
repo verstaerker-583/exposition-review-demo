@@ -5,10 +5,8 @@ export const INVESTIGATION_COOPERATION = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Zusammenarbeit bei Sicherheitsuntersuchungen",
-    question: "Bezieht die CAMO sicherheitsrelevante Partner in die Untersuchung ein?",
     explanation:
-      "Gemeinsame Ursachenanalyse und allgemeine Kooperationsregeln auswerten. Meldung an die Behörde allein genügt nicht.",
+      "Gemeinsame Ursachenanalyse und allgemeine Kooperationsregeln zählen mit. Eine Behördenmeldung allein genügt nicht.",
   },
 }
 const term = "investigationCooperation"

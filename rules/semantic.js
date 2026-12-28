@@ -219,19 +219,15 @@ export const semanticEngine = {
 export const RULES = {
   V05: {
     version: 5,
-    name: "Verpflichtungserklärung",
     mode: "model",
-    question: "Sind Vorschrift und Handbuch dauerhaft verbindlich und ist die Erklärung gezeichnet?",
     explanation:
-      "CAO.A.025(a)(1). Das Modell zitiert die Bindung an Teil-CAO und CAE sowie den Zeichnungsvermerk. Ohne eindeutigen Vermerk bleibt die Zeichnung offen. Keine Echtheitsprüfung.",
+      "Ohne eindeutigen Zeichnungsvermerk bleibt die Zeichnung offen. Die Echtheit wird nicht geprüft.",
   },
   V06: {
     version: 12,
-    name: "Änderungsverfahren des Handbuchs",
     mode: "model",
-    question: "Sind Ablauf, Zuständigkeit und Genehmigungsweg für dieselbe Handbuchänderung beschrieben?",
     explanation:
-      "CAO.A.025(a)(11). Die Engine prüft die Zitate zu Ablauf, interner Zuständigkeit und Genehmigungsweg. Die interne Freigabe zur Verteilung belegt die Zuständigkeit. Sie allein belegt keinen Genehmigungsweg. Die rechtliche Zulässigkeit bleibt ungeprüft.",
+      "Eine interne Freigabe zur Verteilung belegt nur die Zuständigkeit. Der Genehmigungsweg derselben Änderung braucht einen eigenen Beleg. Seine Zulässigkeit bleibt offen.",
   },
 }
 

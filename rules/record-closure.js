@@ -6,11 +6,8 @@ export const RECORD_CLOSURE = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Aktenübergabe bei Tätigkeitsende",
-    question:
-      "Ist die Übergabe sämtlicher aufbewahrter Aufzeichnungen bei Tätigkeitsende an die vorgeschriebene Stelle geregelt?",
     explanation:
-      "Betriebseinstellung von einzelnen Vertragsenden und Wechseln der führenden Organisation unterscheiden. Abweichende behördliche Anordnungen gesondert beachten.",
+      "Abweichende Behördenanordnungen zählen mit. Einzelne Vertragsenden und Wechsel der führenden Organisation sind ausgenommen.",
   },
 }
 

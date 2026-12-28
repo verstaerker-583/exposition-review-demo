@@ -7,19 +7,15 @@ export const SIGNATURES = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Zeichnung der Erklärung",
-    question: "Ist die Zeichnung des verantwortlichen Betriebsleiters erkennbar?",
     explanation:
-      "Sichtprüfung am Original oder ausdrücklicher Zeichnungsvermerk im selben Erklärungsabschnitt. Name, Funktion und Datum allein genügen nicht. Keine Echtheitsprüfung.",
+      "Nur Original oder ausdrücklicher Zeichnungsvermerk im selben Erklärungsabschnitt. Name, Funktion und Datum allein genügen nicht. Die Echtheit bleibt ungeprüft.",
   },
   V27: {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    name: "Gegenzeichnung der Erklärung",
-    question: "Hat eine gesonderte Leitung die Erklärung gegengezeichnet?",
     explanation:
-      "Verschiedene Personen und dieselbe Erklärung belegen. Eine Personalunion nur bei ausdrücklicher Angabe berücksichtigen.",
+      "Beide Zeichnungen müssen dieselbe Erklärung betreffen. Personalunion zählt nur bei ausdrücklicher Angabe.",
   },
 }
 function role(text, military) {

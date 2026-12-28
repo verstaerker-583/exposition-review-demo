@@ -5,11 +5,8 @@ export const FIRST_REVIEW = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Eigene Prüfung vor Erstberechtigung",
-    question:
-      "Führt die nominierte Person vor Erteilung der Erstberechtigung selbst eine Prüfung unter Aufsicht durch?",
     explanation:
-      "Praktischen Teil und Reihenfolge mit der Aufsichtsregel verknüpfen. Behördliche Anerkennung und Verfahrensgenehmigung bleiben getrennt.",
+      "Die Reihenfolge zählt. Behördliche Anerkennung und Verfahrensgenehmigung bleiben gesondert.",
   },
 }
 export function supervisedAttempt(sentence) {

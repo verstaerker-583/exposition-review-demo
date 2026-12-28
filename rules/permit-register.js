@@ -6,20 +6,15 @@ export const PERMIT_REGISTER = {
     version: 2,
     mode: "local",
     aspect: "completeness",
-    name: "Verzeichnis der Aussteller",
-    question: "Ist das für Fluggenehmigungen zuständige Personal in der Liste erkennbar?",
     explanation:
-      "Benannte Aussteller mit dem Verzeichnis abgleichen. Nur ausdrückliche Ausschlüsse oder Auslassungen beanstanden. Die Einzelberechtigung bleibt gesondert.",
+      "Nur ausdrückliche Ausschlüsse oder Auslassungen benannter Aussteller. Einzelberechtigungen zählen gesondert.",
   },
   K41: {
     version: 2,
     mode: "local",
     aspect: "roles",
-    name: "Berechtigung für Fluggenehmigungen",
-    question:
-      "Stimmt die persönliche Zuordnung für Fluggenehmigungen mit dem Berechtigungsverzeichnis überein?",
     explanation:
-      "Nur dieselbe Person, denselben Zeitraum und dasselbe Muster vergleichen. Schweigen und abweichende Geltungsbereiche ergeben keinen Widerspruch.",
+      "Nur bei gleicher Person, gleichem Zeitraum und Muster. Fehlende Angaben allein belegen keinen Widerspruch.",
   },
 }
 function assigned(line) {

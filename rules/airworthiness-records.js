@@ -5,10 +5,7 @@ export const AIRWORTHINESS_RECORDS = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Umfang der Lufttüchtigkeitsakten",
-    question: "Umfasst die Aufbewahrung die einschlägigen Lufttüchtigkeits- und Bordbuchaufzeichnungen?",
-    explanation:
-      "Aufzeichnungsgrundlage mit dem verwendeten Bordbuchsystem abgleichen. Aufbewahrungsfristen getrennt prüfen.",
+    explanation: "Maßgeblich ist das verwendete Bordbuchsystem. Aufbewahrungsfristen zählen gesondert.",
   },
 }
 const term = "airworthinessRecords"

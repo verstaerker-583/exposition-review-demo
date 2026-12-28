@@ -6,11 +6,8 @@ export const PRIOR_APPROVAL = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Vorherige Genehmigung von Änderungen",
-    question:
-      "Ist die Genehmigung vor Änderungen an Umfang, benanntem Personal, Meldekette und Änderungsverfahren vorgeschrieben?",
     explanation:
-      "Die vier Anlässe einzeln bewerten. Eine bloße Meldung oder Zustimmung nach Umsetzung genügt nicht. Nur ausdrücklich bezeichnete Fälle prüfen.",
+      "Jeder ausdrücklich genannte Anlass zählt einzeln. Meldung oder Zustimmung nach Umsetzung genügen nicht.",
   },
 }
 export const priorTerms = [

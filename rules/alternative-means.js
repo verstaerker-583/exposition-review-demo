@@ -8,19 +8,13 @@ export const ALTERNATIVE_MEANS = {
     version: 3,
     mode: "local",
     aspect: "completeness",
-    name: "Verzeichnis alternativer Nachweisverfahren",
-    question: "Sind aktuell zugelassene alternative Nachweisverfahren aufgeführt?",
-    explanation:
-      "Gültige Kennungen mit dem Verzeichnis vergleichen. Ein Antrag löst keine Listenpflicht aus.",
+    explanation: "Ein Antrag allein löst keine Listenpflicht aus. Maßgeblich sind gültige Kennungen.",
   },
   K44: {
     version: 2,
     mode: "local",
     aspect: "conditions",
-    name: "Einsatz alternativer Nachweisverfahren",
-    question: "Setzt die Anwendung Genehmigung und Eingang der Mitteilung voraus?",
-    explanation:
-      "Behörde und Benachrichtigung je Prüfgrundlage getrennt prüfen. Interne Freigaben genügen nicht.",
+    explanation: "Interne Freigaben allein genügen nicht.",
   },
 }
 const alternative = /\b(?:AltMoCs?|alternative[rns]? Nachweisverfahren|alternative means)\b/i

@@ -4,11 +4,9 @@ import { roleOf, chartLabel } from "./management.js"
 export const RULES = {
   K02: {
     version: 4,
-    name: "Unterstellung der benannten Personen",
     mode: "model",
-    question: "Widerspricht die beschriebene Unterstellung der benannten Leitungspersonen CAO.A.035(b)?",
     explanation:
-      "Geprüft werden ausdrückliche Aussagen zur Unterstellung unter den verantwortlichen Betriebsleiter. Das Organigramm ordnet Funktionen zu. Seine Linien allein belegen keine Weisungsrechte. Bei komplexen Aussagen prüft das Modell, ob sie für getrennt besetzte Funktionen gelten. Die Satzstruktur bestimmt die Richtung. Personalunion bleibt offen.",
+      "Nur ausdrückliche Unterstellung bei getrennter Besetzung. Der Satzbau bestimmt die Richtung. Organigrammlinien allein belegen kein Weisungsrecht. Personalunion bleibt offen.",
   },
 }
 

@@ -6,11 +6,8 @@ export const CAME_REVIEW_STAFF = {
     version: 4,
     mode: "local",
     aspect: "roles",
-    name: "Erstberechtigung des Prüfpersonals",
-    question:
-      "Sind Qualifikation und Berechtigung vor der ersten eigenständigen Lufttüchtigkeitsprüfung vorausgesetzt?",
     explanation:
-      "Wiedererlangung und Verlängerung belegen keine Erstberechtigung. Grund- und Zusatzzeiten getrennt prüfen. Aufsichtsperson und Personalakten bleiben ungeprüft.",
+      "Nur Erstberechtigung. Grund- und Zusatzzeiten zählen getrennt. Aufsichtsperson und Personalakten bleiben ungeprüft.",
   },
 }
 const later =

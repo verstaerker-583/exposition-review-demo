@@ -5,20 +5,15 @@ export const CAE_CONDITIONS = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "ARC-Formblatt",
-    question: "Ist für die Ausstellung nach Teil-ML das vorgeschriebene Formblatt vorgesehen?",
     explanation:
-      "Nur die Ausstellung nach abgeschlossener Prüfung bewerten. Die Formnummer folgt der Prüffrage. Verweise auf Muster, Verlängerungen und mitgeführte Unterlagen reichen nicht.",
+      "Nur Ausstellung nach abgeschlossener Prüfung gemäß Teil-ML. Muster, Verlängerungen und mitgeführte Unterlagen genügen nicht.",
   },
   K38: {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    name: "Finanzierungsbefugnis",
-    question:
-      "Darf die verantwortliche Betriebsleitung die Finanzierung aller Tätigkeiten nach Teil-CAO sicherstellen?",
     explanation:
-      "Die ausdrückliche Befugnis oder Aufgabenübertragung prüfen. Haushaltszahlen und Nachweise tatsächlicher Finanzierung bleiben außer Betracht.",
+      "Eine ausdrückliche Aufgabenübertragung zählt mit. Haushaltszahlen und tatsächliche Finanzierung sind ausgenommen.",
   },
 }
 const issuance =
