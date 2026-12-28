@@ -355,7 +355,6 @@ function ruleTitle(node, code, edition) {
 function ruleDetails(node, code, models = [], term) {
   const { mode, explanation } = ruleDefinitions[code]
   const labels = [ruleText(code, term).role, methods[mode], ...models]
-  if (unpublished.has(code)) labels.push("Keine Demo-Freigabe")
   const details = node("small", labels.filter(Boolean).join(" · "))
   return explanation ? [details, node("p", node("em", explanation))] : [details]
 }
