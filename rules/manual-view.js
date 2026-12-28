@@ -1,3 +1,4 @@
+import { evidenceSearch } from "./evidence-search.js"
 import { evaluationEvidence } from "./evaluation.js"
 import { permitEvidence } from "./permits.js"
 import { diagramEvidence, expandDocument, inventory, passages, passageIndex } from "./shared.js"
@@ -77,6 +78,7 @@ export function passageView(
   }
   return {
     documentId: document.id,
+    evidence: evidenceSearch(index),
     evaluationEvidence: () => (evaluation ??= evaluationEvidence(lines)),
     permitEvidence: () => (permits ??= permitEvidence(lines)),
     get(id) {

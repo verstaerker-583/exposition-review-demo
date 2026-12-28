@@ -1,7 +1,7 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const SAFETY_POLICY = {
-  K45: { title: "Sicherheitsverantwortung der Betriebsleitung", version: 4, mode: "local" },
+  K45: { title: "Sicherheitsverantwortung der Betriebsleitung", version: 5, mode: "local" },
   V28: { title: "Sicherheitsrichtlinie", version: 1, mode: "local" },
   K46: {
     title: "Umsetzung der Sicherheitsgrundsätze",
@@ -14,25 +14,60 @@ export const SAFETY_POLICY = {
 const account = "safetyAccountability",
   policy = "safetyPolicy",
   consistency = "safetyPrinciples"
-function accountable(text, self) {
-  const action =
-    /(?:^|, )(?:(?:the|our|der|die|unser|unsere) )?(?:AM|accountable manager|verantwortlicher? Betriebsleiter(?:in)?)(?: \(AM\))? (.+)/i.exec(
-      text,
-    )?.[1] ??
-    (self && /^I (.+)/i.exec(text)?.[1])
-  if (!action || /\b(?:not|never|nicht)\b/i.test(action)) return
+// Bind the predicate to the accountable manager. A recipient or an assigned task alone proves nothing.
+const manager =
+  /(?:^|, )(?:(?:the|our|der|die|unser|unsere) )?(?:AM|accountable manager|verantwortlicher? Betriebsleiter(?:in)?)(?: \(AM\))? (.+)/i
+const duty =
+  /^(?:(?:the|his|her|die|seine|ihre) )?(?:(?:direct|ultimate|overall|final) (?:safety accountability|accountability for safety)|(?:direkte|unmittelbare|letzte) (?:Sicherheitsverantwortung|(?:Verantwortung|Rechenschaftspflicht) für die Sicherheit))\b(?! (?:for|für) )/i
+function assignment(action) {
+  const predicate = /^(?:is|remains|ist|bleibt) (.+)/i.exec(action)?.[1]
   if (
-    /^(?:relinquishes (?:all |direct )?safety accountability|gibt die unmittelbare Sicherheitsverantwortung ab|(?:delegates?|transfers?|assigns?) (?:the |his |her )?(?:direct |ultimate |overall )?safety accountability to|überträgt die unmittelbare Sicherheitsverantwortung an|no longer (?:holds|retains) (?:ultimate |direct )?safety accountability)/i.test(
+    predicate &&
+    (/^(?:not |no longer )?directly accountable for safety(?:[.!,:]|$| (?:even|at|while|throughout|in|under|regardless|despite)\b)/i.test(
+      predicate,
+    ) ||
+      /^(?:für die Sicherheit (?:nicht (?:mehr )?)?(?:direkt|unmittelbar)|(?:nicht (?:mehr )?)?(?:direkt|unmittelbar) für die Sicherheit) rechenschaftspflichtig/i.test(
+        predicate,
+      ))
+  )
+    return /^(?:(?:für die Sicherheit )?nicht|not|no longer)\b/i.test(predicate) ? "finding" : "clear"
+  const denied = /^(?:no longer (?:holds|retains)|does not (?:hold|retain)|trägt keine|hat keine) (.+)/i.exec(
+    action,
+  )
+  if (denied && duty.test(denied[1])) return "finding"
+  if (/\b(?:not|nicht|niemals|keinesfalls)\b/i.test(action)) return
+  const keep = /^(?:holds?|retains?|keeps?|is holding|behält|trägt) (.+)/i.exec(action)
+  if (keep && duty.test(keep[1])) return "clear"
+  const change =
+    /^(?:(?:may|can|shall|must) )?(?:delegates?|transfers?|assigns?|relinquishes|überträgt|delegiert|gibt) (.+)/i.exec(
       action,
+    )
+  if (!change || (/^gibt /i.test(action) && !/\bab\b/i.test(action))) return
+  if (duty.test(change[1]) || /^(?:all |the )?safety accountability\b/i.test(change[1])) return "finding"
+}
+function accountable(text, self) {
+  if (/\?$|\b(?:never|only|nur|unless|außer|except|nicht nur|not only)\b/i.test(text)) return
+  if (
+    /^(?:die )?(?:unmittelbare|direkte) (?:Sicherheitsverantwortung|Rechenschaftspflicht für die Sicherheit) (?:geht|wechselt) vom (?:AM|verantwortlichen Betriebsleiter|Accountable Manager) (?:auf|an) /i.test(
+      text,
     )
   )
     return "finding"
-  if (
-    /(?:^| and | und )(?:(?:retains?|holds?|is holding) (?:the )?(?:direct |ultimate |overall )safety accountability|(?:remains|is) directly accountable for safety|behält die unmittelbare Sicherheitsverantwortung|trägt die letzte Verantwortung für die Sicherheit)/i.test(
-      action,
-    )
-  )
-    return "clear"
+  const subject = duty.exec(text)?.[0]
+  if (subject) {
+    const owner =
+      /^ (?:rests|lies|remains|stays) (not |no longer )?with (?:the |our )?(?:accountable manager|AM)[.!]?$|^ (?:liegt|bleibt) (nicht (?:mehr )?)?beim (?:AM|verantwortlichen Betriebsleiter|Accountable Manager)[.!]?$/i.exec(
+        text.slice(subject.length),
+      )
+    if (owner) return owner[1] || owner[2] ? "finding" : "clear"
+  }
+  const action = manager.exec(text)?.[1] ?? (self && /^I (.+)/i.exec(text)?.[1])
+  if (!action) return
+  const parts = action
+    .split(/ (?:and|und) /i)
+    .map(assignment)
+    .filter(Boolean)
+  if (parts.length) return parts.every((status) => status === parts[0]) ? parts[0] : "open"
 }
 function provisions(lines, add) {
   const principles = [
@@ -80,13 +115,16 @@ function provisions(lines, add) {
   }
 }
 export function safetyPolicy(input, regulations) {
-  const advisory = /Sollvorgabe/u.test(regulations.requirements[account]?.text)
+  const requirement = regulations.requirements[account]
+  const advisory = /Sollvorgabe/u.test(requirement?.text)
   const lines = activeProcedure(input),
     facts = []
   function add(term, status, ...sources) {
     facts.push({ term, status, sources })
   }
-  for (const l of lines) {
+  const active = new Set(lines)
+  for (const l of input.view.evidence(requirement)) {
+    if (!active.has(l)) continue
     const self = /\bI, [^.]+\baccountable manager,/i.test(l.text)
     for (const sentence of l.text.split(/(?<=[.!?;])\s+/)) {
       const status = accountable(sentence, self)
@@ -107,7 +145,7 @@ export function safetyPolicy(input, regulations) {
       applies: (req) => /unmittelbare Sicherheits(?:rechenschaftspflicht|verantwortung)/i.test(req.text),
       messages: {
         clear: "Die Leitung behält die unmittelbare Verantwortung.",
-        finding: "Die Leitung gibt die Sicherheitsverantwortung ausdrücklich ab.",
+        finding: "Die unmittelbare Sicherheitsverantwortung liegt ausdrücklich nicht bei der Leitung.",
         open: advisory
           ? "Eine Abgabe der unmittelbaren Verantwortung ist beschrieben."
           : "Die Angaben zur Verantwortung widersprechen einander.",

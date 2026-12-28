@@ -162,41 +162,92 @@ function incomplete(s, all, add, requirement) {
     if (ban) add("open", ban)
   }
 }
-function handover(s, event, expected, excluded, add) {
-  for (const [, trigger, denied, recipient] of s.matchAll(
-    /Bei (Übertragung der Führung|Tätigkeitsende) übergeben wir alle Aufzeichnungen nach CAO\.A\.090\(a\)\(2\) bis \(5\) (nicht )?([^.!?;]+)/gi,
-  )) {
-    if (!event.test(trigger)) continue
-    if (expected.test(recipient)) add(denied ? "finding" : "clear")
-    else if (!denied && excluded.test(recipient)) add("finding")
-    else add("open")
-  }
-}
-function transfer(s, all, add) {
-  handover(
-    s,
-    /Übertragung/i,
-    /^(?:der übernehmenden Organisation|an die übernehmende Person)$/i,
-    /^(?:ausschließlich an den bisherigen Halter|nur an die Aufsichtsbehörde)(?: statt an .+)?$/i,
-    add,
-  )
-  if (/Beim Transfer der Überwachungstätigkeit .*Eigentümer nicht sowieso schon im Original/.test(s))
-    add("open")
-}
-function closure(s, all, add) {
-  handover(
-    s,
-    /Tätigkeitsende/i,
-    /^(?:dem Eigentümer des Luftfahrzeugs|an den Luftfahrzeugeigentümer)$/i,
-    /^(?:nur an die Behörde|ausschließlich dem bisherigen Instandhaltungsbetrieb)$/i,
-    add,
-  )
+const transfer =
+  /(?:Übertragung|Transfer|Wechsel|Übergang|Abgabe) (?:der |des )?(?:Lufttüchtigkeitsführung|Führung|Aufrechterhaltung der Lufttüchtigkeit|Überwachungstätigkeit|Verantwortung für die Lufttüchtigkeit)|(?:CAO|CAMO)-Wechsel|(?:Lufttüchtigkeitsführung|Führung der Lufttüchtigkeit|Aufrechterhaltung der Lufttüchtigkeit).{0,55}(?:übertragen|übergeht|wechselt)/i
+const closure =
+  /Tätigkeitsende|endet die (?:gesamte )?Tätigkeit (?:der CAO|des Betriebs)|Betriebs(?:einstellung|aufgabe|schließung)|(?:Beendigung|Einstellung|Aufgabe|Ende) (?:der |des |unserer? )?(?:Geschäfts)?(?:Tätigkeit|Betrieb)|beendet .{0,40}(?:ihre |die )?Tätigkeit|(?:Tätigkeit|Betrieb) (?:dauerhaft |endgültig )?(?:eingestellt|beendet|ein)\b/i
+const successor =
+  /(?:übernehmende[nr]?|neue[nr]?|künftig zuständige[nr]?) (?:Person|Stelle|Organisation|CAO|CAMO)|Nachfolger(?:in)?\b/i
+const owner = /(?:Luftfahrzeug|Flugzeug)?Eigentümer(?:in)?\b/i
+const records = /\b(?:Lufttüchtigkeits)?(?:Aufzeichnungen|Akten|Unterlagen|Nachweise)\b/i
+
+const handoverNoun = /(?:Übergabe|Weitergabe|Herausgabe)\b/i
+const delivery =
+  /übergibt|übergeben|aus(?:zu)?händig|ausgehändigt|übermittel[nt]|erhält|bekommt|empfängt|gehen (?:.{1,55} )?an /i
+
+// Keep the event, records and recipient in the same statement. An actor is not a recipient.
+function destination(s, party) {
+  const match = party.exec(s)
+  if (!match) return
+  const before = s.slice(0, match.index)
+  const after = s.slice(match.index + match[0].length)
   if (
-    /falls die CAO ihre Tätigkeit beendet.*Vorschrift des LBA|Beendet die Organisation ihre Tätigkeit.*Halter.*Originale/.test(
+    /(?:erhält|bekommt|empfängt) (?:die|der) $/i.test(before) ||
+    /^(?: des Luftfahrzeuge?s)? (?:erhält|bekommt|empfängt)\b/i.test(after)
+  )
+    return "received"
+  if (
+    /an (?:die|den) $/i.test(before) &&
+    transfer.test(before) &&
+    !records.test(before) &&
+    !delivery.test(before) &&
+    !handoverNoun.test(before)
+  )
+    return
+  const feminine = /(?:in|Organisation|CAO|CAMO|Person|Stelle)$/i.test(match[0])
+  if ((feminine ? /(?:an die|der) $/i : /(?:an den|dem) $/i).test(before))
+    return /nicht (?:an (?:die|den)|dem|der) $/i.test(before) ? "denied" : "to"
+}
+function recordStatus(s, party) {
+  const target = destination(s, party)
+  // Naming a transfer, even with its correct recipient, does not impose it.
+  if (handoverNoun.test(s)) {
+    if (!target || /\b(?:nicht|kein\w*|sofern|soweit|außer)\b/i.test(s)) return "open"
+    if (
+      /schließ(?:t|en) [^,;]*?(?:jede|die) (?:Übergabe|Herausgabe|Weitergabe) .+ aus(?=[,.;!]|$)|\b(?:ist|wird) (?:verboten|ausgeschlossen|untersagt)|freien? Ermessen|nach Belieben|darf (?:dauerhaft |endgültig )?verweigert werden/i.test(
+        s,
+      )
+    )
+      return "finding"
+    if (!delivery.test(s)) return "open"
+  }
+  if (
+    /nicht (?:nur|immer)|\b(?:oder|sofern|soweit|ausgenommen|außer|optional|freiwillig|Ermessen|verweigern|kann|können|dürfen|darf|ohne)\b|auf (?:Anfrage|Verlangen|Antrag)/i.test(
       s,
     )
   )
-    add("open")
+    return "open"
+  if (
+    target === "denied" ||
+    (target &&
+      /(?:nicht|niemals|nie) (?:übergeben|ausgehändigt|übermittelt)\b|keine (?:Lufttüchtigkeits)?(?:Aufzeichnungen|Akten|Unterlagen)/i.test(
+        s,
+      ))
+  )
+    return "finding"
+  if (/\b(?:nicht|keine[nr]?|nie|niemals|keinesfalls)\b/i.test(s)) return "open"
+  if (
+    /(?:ausschließlich|nur) (?:an )?(?:den|die|dem|der|das) (?:bisherige[nr]? )?(?:Halter|LBA|Aufsichtsbehörde|Behörde|Instandhaltungsbetrieb|Archiv)\b/i.test(
+      s,
+    )
+  )
+    return "finding"
+  if (!target || /\b(?:nur|statt|anstelle|teilweise|einige|ausgewählte|Teil)\b/i.test(s)) return "open"
+  const complete =
+    /(?:alle|sämtliche|vollständigen?|vorgeschriebenen?) (?:(?:einschlägigen|aufbewahrten|vorgeschriebenen|geführten) )?(?:Aufzeichnungen|Lufttüchtigkeits(?:aufzeichnungen|akten|unterlagen|nachweise))\b/iu.test(
+      s,
+    ) || /CAO\.A\.090\s*\(a\)\s*\(2\)\s*(?:bis|–|-)\s*\(5\)/i.test(s)
+  return complete ? "clear" : "open"
+}
+function handover(text, all, add, requirement, term) {
+  const change = term === "recordHandover"
+  const party = change ? successor : owner
+  if (!party.test(requirement)) return
+  for (const s of text.split(/(?<=[.!?;])\s+(?=\p{Lu})/u)) {
+    if (!(change ? transfer : closure).test(s) || !records.test(s)) continue
+    if ((change ? closure : transfer).test(s) || /aufzubewahren/i.test(s)) add("open")
+    else if (delivery.test(s) || handoverNoun.test(s)) add(recordStatus(s, party))
+  }
 }
 function backup(s, all, add) {
   for (const sentence of s.split(/(?<=[.!?])\s+/))
@@ -268,20 +319,20 @@ const checks = {
   ),
   K81: check(
     "recordHandover",
-    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 2, mode: "local" },
+    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 4, mode: "local" },
     "(a)(2) bis (5)",
-    transfer,
+    handover,
     "Die übernehmende Stelle erhält die Aufzeichnungen.",
-    "Die Übergabe schließt den Nachfolger aus.",
-    "Der Verbleib der Eigentümeroriginale beim Übergang an Dritte bleibt offen.",
+    "Die vollständige Übergabe an die übernehmende Stelle ist nicht vorgeschrieben.",
+    "Empfänger oder Umfang der Übergabe bleiben unklar.",
   ),
   K82: check(
     "recordClosure",
-    { title: "Aktenübergabe bei Tätigkeitsende", version: 2, mode: "local" },
+    { title: "Aktenübergabe bei Tätigkeitsende", version: 4, mode: "local" },
     "(a)(2) bis (5)",
-    closure,
+    handover,
     "Der Eigentümer erhält die Aufzeichnungen.",
-    "Die Übergabe schließt den Eigentümer aus.",
+    "Die vollständige Übergabe an den Eigentümer ist nicht vorgeschrieben.",
     "Vollständigkeit und Verbleib aller einschlägigen Aufzeichnungen bleiben offen.",
   ),
   K83: check(
@@ -299,7 +350,8 @@ export function caeObligations(input, regulations, rule) {
   const { term, guard, inspect, messages } = checks[rule],
     facts = []
   if (regulations.subject !== "CAE" || !regulations.requirements[term]?.text.includes(guard)) return []
-  const active = input.lines.filter((l) => !obsoleteChart(l.title) && !/:note\d+$/.test(l.id))
+  const lines = inspect === handover ? input.view.evidence(regulations.requirements[term]) : input.lines
+  const active = lines.filter((l) => !obsoleteChart(l.title) && !/:note\d+$/.test(l.id))
   if (rule === "K77")
     changes(input, regulations, active, (status, ...sources) => facts.push({ term, status, sources }))
   else
@@ -309,6 +361,7 @@ export function caeObligations(input, regulations, rule) {
         active,
         (status, ...more) => facts.push({ term, status, sources: [l, ...more] }),
         regulations.requirements[term].text,
+        term,
       )
   return evidenceTasks(input.document, regulations, facts, [
     { rule, terms: [term], applies: () => true, messages },
