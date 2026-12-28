@@ -2,7 +2,7 @@ import { statements } from "./statements.js"
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const SAFETY_POLICY = {
-  K45: { title: "Sicherheitsverantwortung der Betriebsleitung", version: 9, mode: "mixed" },
+  K45: { title: "Sicherheitsverantwortung der Betriebsleitung", version: 11, mode: "mixed" },
   V28: { title: "Sicherheitsrichtlinie", version: 1, mode: "local" },
   K46: {
     title: "Umsetzung der Sicherheitsgrundsätze",
@@ -34,6 +34,11 @@ const liability =
 const regulation = /\b(?:DEMAR|Sollvorgabe|Sollbestimmung|Sollregel)\b/i
 const directive =
   /\b(?:vorgeschrieben|schreib|verlang|forder|gemäß|nach|muss|müssen|soll|vorgabe|verpflicht|zwingend|weise?n?\b|ausdrücklich|bestimm|untersag|verbiet|legen|ordne|laut)/i
+
+export function safetyGap(rule, answer, quote) {
+  if (rule === "K45" && answer === "yes" && !responsibility.object.test(quote))
+    return "Das Zitat belegt keine Verantwortung für die Sicherheit."
+}
 
 function safetyDuty({ clause, context, negated }) {
   const duty = /\b(?:it|sie|(?:that|this|dies\w*) (?:accountability|Pflicht|Verantwortung))\b/i.test(clause)
@@ -84,6 +89,14 @@ function confirmedHolder({ clause, party, verb }) {
   return true
 }
 
+function misstatesGuidance(sentence, context) {
+  return (
+    regulation.test(sentence + " " + context) &&
+    directive.test(sentence) &&
+    !/abweich|entgegen|anders als|trotz|ungeachtet/i.test(sentence)
+  )
+}
+
 function* accountability(text, advisory, signed) {
   const personal = signed || /\bI, [^.]+\baccountable manager,/i.test(text)
   for (const claim of statements(text, responsibility)) {
@@ -94,14 +107,15 @@ function* accountability(text, advisory, signed) {
     if (limited || /\b(?:nur|only)\b/i.test(clause)) yield "open"
     else if (negated || denied) {
       // Only a misstatement of the norm itself contradicts an advisory provision.
-      const binding =
-        regulation.test(sentence + " " + context) &&
-        directive.test(sentence) &&
-        !/abweich|entgegen|anders als|trotz|ungeachtet/i.test(sentence)
-      yield advisory && !binding ? "open" : "finding"
+      yield advisory && !misstatesGuidance(sentence, context) ? "open" : "finding"
     } else if (/\b(?:may|might|can|kann|darf)\b/i.test(clause)) yield "open"
     else {
       if (!confirmedHolder(claim)) continue
+      // An attributed recommendation can reverse the embedded statement.
+      if (advisory && regulation.test(sentence)) {
+        yield "open"
+        continue
+      }
       if (
         /\b(?:außerhalb|anstelle|statt|outside|instead|alone|allein|exclusively|ausschließlich)\b/i.test(
           clause,

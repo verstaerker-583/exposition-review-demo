@@ -105,6 +105,14 @@ const groups = [
   ],
 ]
 const signals = new Map(groups.flatMap(([ids, pattern]) => ids.split(" ").map((id) => [id, pattern])))
+// Combine a procedure signal with a role in the very same passage.
+export function civilParties(input, term, lines) {
+  const pattern = signals.get(term)
+  if (!pattern) return []
+  const count = (line) => input.view.get(line.id).mentions.filter((m) => m.kind === "party").length
+  return lines.filter((line) => pattern.test(line.text) && count(line)).sort((a, b) => count(b) - count(a))
+}
+
 export function civilProfiles(id, rule) {
   return Object.keys(CIVIL_SEARCH).filter((code) => {
     const profile = CIVIL_SEARCH[code]

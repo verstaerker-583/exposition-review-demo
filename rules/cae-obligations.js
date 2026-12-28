@@ -1,4 +1,4 @@
-import { statements } from "./statements.js"
+import { qualifiedAction, statements } from "./statements.js"
 import { scopeFacts } from "./scope-rights.js"
 import { caeChanges } from "./cae-changes.js"
 import { evidenceTasks } from "./evidence-tasks.js"
@@ -266,6 +266,16 @@ function handover(text, all, add, requirement, term) {
     else add(recordScope(claim))
   }
 }
+export function handoverGap(rule, answer, quote, source) {
+  const obligation = checks[rule]
+  if (obligation?.inspect !== handover) return
+  const change = obligation.term === "recordHandover"
+  const [scope, other] = change ? [transfer, closure] : [closure, transfer]
+  if (other.test(quote) && !scope.test(source.text)) return "Das Zitat betrifft einen anderen Übergabeanlass."
+  if (answer === "yes" && qualifiedAction(source.text, quote, delivery, records))
+    return "Eine Einschränkung der vollständigen Übergabe bleibt ungeklärt."
+}
+
 function backup(s, all, add) {
   for (const sentence of s.split(/(?<=[.!?])\s+/))
     if (/Sicherungshardware für Instandhaltungsaufzeichnungen/i.test(sentence)) add(storageStatus(sentence))
@@ -312,7 +322,7 @@ const checks = {
   ),
   K79: check(
     "reviewFormalRecognition",
-    { title: "Förmliche Anerkennung als Prüfpersonal", version: 3, mode: "mixed" },
+    { title: "Förmliche Anerkennung als Prüfpersonal", version: 4, mode: "mixed" },
     "förmlich",
     recognition,
     "Die behördliche Anerkennung ist von der internen Bestellung getrennt.",
@@ -336,7 +346,7 @@ const checks = {
   ),
   K81: check(
     "recordHandover",
-    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 8, mode: "mixed" },
+    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 10, mode: "mixed" },
     "(a)(2) bis (5)",
     handover,
     "Die übernehmende Stelle erhält die Aufzeichnungen.",
@@ -345,7 +355,7 @@ const checks = {
   ),
   K82: check(
     "recordClosure",
-    { title: "Aktenübergabe bei Tätigkeitsende", version: 8, mode: "mixed" },
+    { title: "Aktenübergabe bei Tätigkeitsende", version: 10, mode: "mixed" },
     "(a)(2) bis (5)",
     handover,
     "Der Eigentümer erhält die Aufzeichnungen.",

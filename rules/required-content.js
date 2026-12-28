@@ -1,8 +1,17 @@
+import { safetyGap } from "./safety-policy.js"
+import { handoverGap } from "./cae-obligations.js"
 import { notApplicable } from "./evidence-tasks.js"
-import { bilingualEvidence, civilFocus, documentChanges } from "./came-evidence.js"
+import { bilingualEvidence, civilFocus, civilParties, documentChanges } from "./came-evidence.js"
 import { obsoleteChart } from "./management.js"
 import { activeProcedure } from "./change-evidence.js"
-import { decodeReply, mappingClause, provisionsFor, searchFacts, selectEvidence } from "./shared.js"
+import {
+  decodeReply,
+  inChapter,
+  mappingClause,
+  provisionsFor,
+  searchFacts,
+  selectEvidence,
+} from "./shared.js"
 
 export const RULES = {
   V07: {
@@ -64,6 +73,43 @@ const factFormat = responseFormat("fact", {
   reason: { type: "string" },
 })
 
+const activeText = (line) => !/:note\d+$/.test(line.id) && !obsoleteChart(line.title)
+
+// With more matches than slots, keep the immediate list or section context.
+function statementContext(input, term, candidates, basis, mappings) {
+  if (candidates.length <= 3) return []
+  const [first] = candidates
+  if (basis === "CAE") {
+    const chapters = [
+      ...new Set(
+        mappings.flatMap((m) =>
+          m.links
+            .filter((l) => l.use === "statement" && l.requirementIds.includes(term))
+            .flatMap((l) => l.chapters),
+        ),
+      ),
+    ]
+    if (!candidates.slice(0, 3).some((line) => inChapter(chapters, line.section))) {
+      // A supplement may refer back to the main manual instead of restating the procedure.
+      const body = input.lines.filter((line) => activeText(line) && !line.text.startsWith("["))
+      return chapters
+        .map((ch) => body.find((line) => inChapter([ch], line.section)))
+        .filter(Boolean)
+        .slice(0, 2)
+    }
+    const block = first.id.slice(0, first.id.lastIndexOf(":") + 1)
+    return candidates.filter((line) => line.id.startsWith(block))
+  }
+  const active = activeProcedure(input)
+  if (
+    first.title &&
+    first.text.toLowerCase().includes(first.title.toLowerCase()) &&
+    first.text.length < first.title.length + 10
+  )
+    return active.filter((line) => line.section === first.section && line !== first).slice(0, 2)
+  return basis === "CAME-EASA" ? civilParties(input, term, active).slice(0, 2) : []
+}
+
 // The local rules register only unresolved relations. Keep their passages
 // available to other local searches until the entire plan has been built.
 export function statementQuestions(input, regulations) {
@@ -76,17 +122,19 @@ export function statementQuestions(input, regulations) {
       const index = tasks.findIndex((t) => t.rule === rule && t.term === term)
       const prior = tasks[index]?.assessment.sources ?? []
       const req = regulations.requirements[term]
-      const anchors = provisionsFor(regulations, term, "statement").map(mappingClause)
+      const mappings = provisionsFor(regulations, term, "statement")
+      const anchors = mappings.map(mappingClause)
       if (!req.question || !anchors.length) continue
       const { view } = input
       const lines = view.evidence(req)
       const cae = regulations.subject === "CAE"
-      const candidates = cae
-        ? lines.filter((l) => !/:note\d+$/.test(l.id) && !obsoleteChart(l.title))
-        : activeProcedure({ view, lines })
-      const sources = [...new Set([...prior, ...candidates])].filter((l) => l.text.length <= 1200).slice(0, 3)
-      if (!sources.length || prior.some((l) => !sources.includes(l))) continue
+      const candidates = cae ? lines.filter(activeText) : activeProcedure({ view, lines })
       const basis = cae ? "CAE" : "CAME-" + regulations.regime
+      const preferred = prior.length ? prior : statementContext(input, term, candidates, basis, mappings)
+      const sources = [...new Set([...preferred, ...candidates])]
+        .filter((l) => l.text.length <= 1200)
+        .slice(0, 3)
+      if (!sources.length || prior.some((l) => !sources.includes(l))) continue
       const id = [input.document.id, rule, ...(cae ? [] : [basis]), term].join("/")
       const job = {
         id,
@@ -137,6 +185,8 @@ function factResult(task, reply) {
       reason: "Das Zitat ist keiner Belegstelle eindeutig zuzuordnen.",
       sources: task.sources,
     }
+  const gap = handoverGap(task.rule, answer, quote, hits[0]) ?? safetyGap(task.rule, answer, quote)
+  if (gap) return { status: "technical", reason: gap, sources: hits }
   const status = answer === "yes" ? "clear" : advisory && answer === "no" ? "technical" : "finding"
   return { status, reason, sources: hits }
 }

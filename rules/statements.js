@@ -27,9 +27,11 @@ function splitClauses(sentence, action, deny) {
   })
 }
 
+const sentences = (text) => text.split(/(?<=[.!?;])\s+(?=[\p{Lu}\d])/u)
+
 function* scopedSentences(text, { scope, otherScope, role, object, action }) {
   let previous = ""
-  for (const sentence of text.split(/(?<=[.!?;])\s+(?=[\p{Lu}\d])/u)) {
+  for (const sentence of sentences(text)) {
     const prior = previous
     previous = ""
     if (/\?$/.test(sentence) || otherScope?.test(sentence)) continue
@@ -42,6 +44,22 @@ function* scopedSentences(text, { scope, otherScope, role, object, action }) {
     if (scope && !scope.test(sentence) && !scope.test(context)) continue
     yield { sentence, context }
   }
+}
+
+// A positive excerpt cannot settle a restriction on the same action.
+// Check the omitted text too, without turning a possible exception into a finding.
+export function qualifiedAction(text, quote, action, object) {
+  const end = text.indexOf(quote) + quote.length
+  const rest = text.slice(end).trim()
+  if (partial.test(quote)) return true
+  const [continuation] = sentences(rest)
+  if (!/[.!?;]$/.test(quote) && !/^[.!?;]/.test(rest) && action.test(continuation)) return true
+  if (sentences(rest).some((s) => action.test(s) && object.test(s) && negative.test(s))) return true
+  const subject = object.exec(quote)
+  if (!subject) return false
+  const after = quote.slice(subject.index + subject[0].length)
+  const verb = action.exec(after)
+  return !!verb && negative.test(after.slice(0, verb.index))
 }
 
 function polarity(clause, positive, deny) {

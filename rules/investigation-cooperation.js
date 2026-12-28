@@ -2,7 +2,7 @@ import { statements } from "./statements.js"
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const INVESTIGATION_COOPERATION = {
-  K65: { title: "Partner bei Sicherheitsuntersuchungen", version: 7, mode: "mixed" },
+  K65: { title: "Partner bei Sicherheitsuntersuchungen", version: 8, mode: "mixed" },
 }
 const term = "investigationCooperation"
 const cooperation = {
