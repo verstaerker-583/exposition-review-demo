@@ -747,12 +747,13 @@ export const usableModelResult = (result) => result.resultClass !== "failed"
 const utc = (value) =>
   typeof value === "string" && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value
 export const resultId = ({ id, model }) => JSON.stringify([id, model])
-function validResult(row) {
+function validResult(row, task) {
   const { valid, verdict, reason } = row
   return (
     only(row, [
       "id",
       "rule",
+      "term",
       "location",
       "target",
       "reason",
@@ -764,6 +765,7 @@ function validResult(row) {
       "version",
     ]) &&
     typeof valid === "boolean" &&
+    (!("term" in row) || (valid && !task.term && texts.get(row.rule)?.byId?.has(row.term))) &&
     (["clear", "finding", "notice", "technical", "open"].includes(verdict) ||
       (!valid && (verdict === null || verdict === "unknown"))) &&
     (reason === undefined || typeof reason === "string")
@@ -791,7 +793,8 @@ function validateRecords(checks, records, keyFor) {
     if (resultKey !== keyFor(task, model, plan.quantities?.[id]) || version !== ruleVersion(rule))
       return false
     const [base] = automaticResults({ ...plan, tasks: [task] })
-    if (!validResult(row) || !matchesEvidence(task, base, row)) throw Error("Invalid model result: " + id)
+    if (!validResult(row, task) || !matchesEvidence(task, base, row))
+      throw Error("Invalid model result: " + id)
     return true
   })
 }
@@ -822,10 +825,13 @@ export function acceptAnswer(item, reply, resultKey) {
   return { ...jobResult(item, reply), model: reply.model, resultKey, requestedAt: reply.requestedAt }
 }
 
-function modelRecord({ id, rule, location, target, reason, valid, status, model, resultKey, requestedAt }) {
+function modelRecord(row, checks) {
+  const { id, rule, term, location, target, reason, valid, status, model, resultKey, requestedAt } = row
   return {
     id,
     rule,
+    // Only the answer can identify the question for some shared tasks.
+    ...(term && !taskIndex(checks).get(id).task.term && { term }),
     location,
     target,
     ...(reason && { reason }),
@@ -1001,15 +1007,14 @@ export function browserPlans(document) {
   return { plans, layout }
 }
 
-// Protocol identity ignores editorial changes to local explanations.
+// Keep protocol identity stable across editorial changes and display label corrections.
 export function reviewBasis(checks) {
-  return JSON.stringify(checks, (key, value) =>
-    key === "assessment"
-      ? { ...value, reason: undefined }
-      : value?.rule === "S01" && value.term
-        ? { ...value, term: undefined }
-        : value,
-  )
+  return JSON.stringify(checks, (key, value) => {
+    if (key === "assessment") return { ...value, reason: undefined }
+    if (value?.rule === "S01" && value.term) return { ...value, term: undefined }
+    if (value?.rule === "V01" && value.term === "workScope") return { ...value, term: "Arbeitsumfang" }
+    return value
+  })
 }
 
 export function planDocument(manual) {
@@ -1374,7 +1379,7 @@ export function applyResults(doc, results) {
     local = []
   for (const row of results) {
     if (!row.id.startsWith(doc.id + "/")) continue
-    if (row.resultKey) records.push(modelRecord(row))
+    if (row.resultKey) records.push(modelRecord(row, doc.checks))
     else local.push({ id: row.id, version: ruleVersion(row.rule), checkedAt: row.checkedAt })
   }
   if (local.length) doc.local = [...indexById([...(doc.local ?? []), ...local]).values()]

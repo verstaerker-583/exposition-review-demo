@@ -91,8 +91,8 @@ export function cameConditions({ document, lines, index = passageIndex(lines) },
               : "Die Teilangabe verlangt einen genehmigten Betrieb. Genehmigungsumfang und Ausnahmen sind gesondert zu prüfen.",
           finding:
             term === "arcControlPeriod"
-              ? "Die Verlängerung ist ausdrücklich trotz CAMO-Wechsel zulässig."
-              : "Die Verlängerung lässt ausdrücklich einen nicht genehmigten Betrieb zu.",
+              ? "Das Handbuch erlaubt die ARC-Verlängerung trotz CAMO-Wechsel."
+              : "Das Handbuch erlaubt die ARC-Verlängerung bei Instandhaltung durch einen nicht genehmigten Betrieb.",
           open: "Der Geltungsbereich oder die Bedingung bleibt offen.",
         }[status]
         tasks.push({

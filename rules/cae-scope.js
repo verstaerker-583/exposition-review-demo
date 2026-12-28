@@ -285,12 +285,13 @@ export function caeScopeTasks({ document, lines }) {
         .map((x) => x.detail)
         .join(" ")
     : "Alle ausgewerteten Zeilen sind zugeordnet oder ausdrücklich ausgeschlossen."
+  const term = "workScope"
   return [
     {
-      id: document.id + "/V01/workScope",
+      id: document.id + "/V01/" + term,
       rule: "V01",
       section: sources[0].section,
-      term: "Arbeitsumfang",
+      term,
       verdict,
       assessment: { rule: "V01", status: verdict, reason, sources },
     },
