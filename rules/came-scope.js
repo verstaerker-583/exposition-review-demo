@@ -8,7 +8,7 @@ export const CAME_SCOPE = {
     explanation:
       "Eine Flottenliste allein belegt keine eigene Zuständigkeit. Bei widersprüchlichen Angaben zur Geltung von Teil-T bleibt dieser Teil offen.",
   },
-  K64: { title: "Hauptgeschäftssitz bei eigenen Prüfrechten", version: 1, mode: "local" },
+  K64: { title: "Hauptgeschäftssitz bei eigenen Prüfrechten", version: 2, mode: "local" },
 }
 export const scopeTerms = ["workScope", "partTProcedures"]
 function activity(text) {
@@ -49,18 +49,31 @@ function partT(text) {
   return "open"
 }
 function seat(text) {
-  if (
-    /Hauptgeschäftssitz .*außerhalb aller Mitgliedstaaten|principal place of business .*outside all Member States/i.test(
+  const place =
+    /^(?:Für unsere Rechte nach CAMO\.A\.125\(e\) liegt der |(?:Die |Unsere )CAMO hat ihren |Wir haben unseren |Unser |Der )?Hauptgeschäftssitz(?: der CAMO| unserer CAMO)?(?: und einziger Standort)? (?:liegt |ist )?(.+)/i.exec(
       text,
-    )
-  )
-    return "finding"
-  if (
-    /Hauptgeschäftssitz(?: und einziger Standort)? in (?:einem Mitgliedstaat|Deutschland|Österreich)\b|principal place of business (?:is )?in (?:a Member State|Austria|Germany)\b/i.test(
+    )?.[1] ??
+    /^(?:For our privileges under CAMO\.A\.125\(e\) )?(?:our principal place of business|the principal place of business of (?:our|the) CAMO) (?:is )?(.+)/i.exec(
       text,
-    )
-  )
+    )?.[1]
+  if (!place) return
+  if (/^(?:au(?:ß|ss)erhalb aller Mitgliedstaaten|outside all Member States)\b/i.test(place)) return "finding"
+  if (/^in (?:einem Mitgliedstaat|Deutschland|Österreich|a Member State|Austria|Germany)\b/i.test(place))
     return "clear"
+}
+function reviewSeats(lines, facts) {
+  const claims = lines.filter((l) =>
+    /unsere Rechte nach CAMO\.A\.125\(e\)|our privileges under CAMO\.A\.125\(e\)|prüfen selbst nach \(e\)\(1\)|conduct its annual review ourselves/i.test(
+      l.text,
+    ),
+  )
+  if (!claims.length) return
+  for (const line of lines) {
+    for (const sentence of line.text.split(/(?<=[.!?;])\s+/)) {
+      const status = seat(sentence)
+      if (status) facts.push({ term: "reviewSeat", status, sources: [line, ...claims] })
+    }
+  }
 }
 export function cameScope(input, regulations, scope) {
   const lines = activeProcedure(input),
@@ -68,11 +81,7 @@ export function cameScope(input, regulations, scope) {
     military = regulations.regime === "DEMAR"
   if (scope.status === "evidence" && scope.proof)
     facts.push({ term: "workScope", status: "clear", sources: scope.evidence })
-  const claims = lines.filter((l) =>
-    /unsere Rechte nach CAMO\.A\.125\(e\)|our privileges under CAMO\.A\.125\(e\)|prüfen selbst nach \(e\)\(1\)|conduct its annual review ourselves/i.test(
-      l.text,
-    ),
-  )
+  if (!military) reviewSeats(lines, facts)
   let excluded = false,
     active = false
   for (const l of lines) {
@@ -86,8 +95,6 @@ export function cameScope(input, regulations, scope) {
       active ||= !off
       facts.push({ term: "partTProcedures", status: off ? "clear" : route, sources: [l] })
     }
-    const result = seat(l.text)
-    if (result && claims.length) facts.push({ term: "reviewSeat", status: result, sources: [l, ...claims] })
   }
   if (excluded && active) for (const f of facts) if (f.term === "partTProcedures") f.status = "open"
   const tasks = evidenceTasks(input.document, regulations, facts, [

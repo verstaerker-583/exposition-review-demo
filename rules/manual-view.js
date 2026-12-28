@@ -1,17 +1,20 @@
 import { evaluationEvidence } from "./evaluation.js"
 import { permitEvidence } from "./permits.js"
-import { expandDocument, inventory, passages, passageIndex } from "./shared.js"
+import { diagramEvidence, expandDocument, inventory, passages, passageIndex } from "./shared.js"
 import { normalizationProtocol } from "./normalize.js"
 
 export function prepareManual(source, options) {
   const document = expandDocument(source)
   const sections = inventory(document.sections)
   const lines = passages(document.sections)
+  const { charts, connections } = diagramEvidence(document)
   return {
     source,
     document,
     sections,
     lines,
+    charts,
+    connections,
     index: passageIndex(lines),
     normalized: normalizationProtocol(lines, options),
   }

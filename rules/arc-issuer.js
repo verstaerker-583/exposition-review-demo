@@ -2,19 +2,20 @@ import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const ARC_ISSUER = {
-  K52: { title: "Berechtigung für ARC und Empfehlungen", version: 1, mode: "local" },
+  K52: { title: "Berechtigung für ARC und Empfehlungen", version: 2, mode: "local" },
 }
 const issuerTerms = ["arcIssuer", "arcRecommendation"]
 const [issue, recommend] = issuerTerms
 function explicit(line) {
   const match = line.text.match(
-    /^(?:Die CAO|Der Betrieb|Die Organisation|Die Leitung) überträgt (die Ausstellung des ARC|Empfehlungen an die Behörde des Eintragungsmitgliedstaats) für [^.,;]+ (auch|nur|ausschließlich) (?:Personal|Prüfern) (ohne|mit) ARS-Berechtigung für dieses Muster\.$/i,
+    /^(?:Die CAO|Der Betrieb|Die Organisation|Die Leitung) überträgt (die Ausstellung des ARC|Empfehlungen an die Behörde des Eintragungsmitgliedstaats) für [^.,;]+ (auch|nur|ausschlie(?:ß|ss)lich) (?:Personal|Prüfern) (ohne|mit) ARS-Berechtigung für dieses Muster\.$/i,
   )
   if (!match) return []
+  const [, activity, scope, qualification] = match.map((s) => s.toLowerCase())
   return [
     {
-      term: match[1].startsWith("die") ? issue : recommend,
-      status: match[3] === "ohne" ? "finding" : match[2] === "auch" ? "open" : "clear",
+      term: activity.startsWith("die") ? issue : recommend,
+      status: qualification === "ohne" ? "finding" : scope === "auch" ? "open" : "clear",
       sources: [line],
     },
   ]

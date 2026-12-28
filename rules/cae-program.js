@@ -4,7 +4,7 @@ import { obsoleteChart } from "./management.js"
 import { evidenceTasks, notApplicable } from "./evidence-tasks.js"
 export const CAE_PROGRAM = {
   V44: { title: "Indirekte Programmgenehmigung durch die CAO", version: 1, mode: "local" },
-  K68: { title: "Indirekte Programmgenehmigung der CAO", version: 1, mode: "local" },
+  K68: { title: "Indirekte Programmgenehmigung der CAO", version: 2, mode: "local" },
   K69: {
     title: "Änderung des CAO-Bordbuchsystems",
     version: 1,

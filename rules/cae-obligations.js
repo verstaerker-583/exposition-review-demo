@@ -64,8 +64,9 @@ function changeList(lines, req, add) {
 function changes(input, reg, active, add) {
   const req = reg.requirements.changeCategories
   for (const lines of Object.values(Object.groupBy(active, (l) => l.section))) changeList(lines, req, add)
-  const prior = caeChanges(input, reg, "K62").find((t) => t.verdict === "clear")
-  if (!prior) return
+  const [prior] = caeChanges(input, reg, "K62")
+  if (prior?.verdict === "open") return add("open", ...prior.assessment.sources)
+  if (prior?.verdict !== "clear") return
   const control = caeChanges(input, reg, "V36").find((t) => t.verdict === "clear")
   const scope = scopeFacts(input, reg, active, ["aircraftType", "engineScope"])
   const before = prior.assessment.sources[0]
@@ -103,10 +104,12 @@ function changes(input, reg, active, add) {
   add(complete ? "clear" : "open", ...sources.filter(Boolean))
 }
 function procedure(s, all, add) {
-  if (/beaufsichtigte Prüfung nach CAO\.A\.045\(b\)/.test(s)) {
+  if (/beaufsichtigte Prüfung nach CAO\.A\.045\(b\)/i.test(s)) {
     if (/genügt ein intern freigegebenes Verfahren|ohne behördliche Genehmigung/.test(s)) add("finding")
-    if (/genehmigt die zuständige Behörde das Verfahren|vom LBA genehmigte Verfahren anzuwenden/.test(s))
-      add("clear")
+    for (const [, rest] of s.matchAll(/genehmigt die zuständige Behörde das Verfahren\b([^.!?;]*)/gi))
+      add(!rest ? "clear" : /^ nicht$/i.test(rest) ? "finding" : "open")
+    if (/vom LBA genehmigte Verfahren anzuwenden(?=\.|$)/i.test(s))
+      add(/\bnicht\b/i.test(s) ? "open" : "clear")
   }
   if (
     /Prüfung unter Aufsicht gemäß CAO\.A\.045|Eignungsfeststellung .*unter Aufsicht des LBA durchgeführt/.test(
@@ -122,11 +125,13 @@ function recognition(s, all, add) {
     /ersetzt die interne Bestellung die behördliche Anerkennung|erkennt allein die CAO .*als ARS an/.test(s)
   )
     add("finding")
-  if (
-    /Nach erfolgreicher beaufsichtigter Prüfung erkennt .*förmlich als ARS an/.test(s) &&
-    /zuständige Behörde|das LBA/.test(s)
-  )
-    add("clear")
+  for (const [, person, rest] of s.matchAll(
+    /Nach erfolgreicher beaufsichtigter Prüfung erkennt (?:die zuständige Behörde|das LBA) ([^.!?;]+?) förmlich als ARS an\b([^.!?;]*)/gi,
+  )) {
+    if (rest || /\b(?:nur|keine?|teilweise)\b/i.test(person)) add("open")
+    else if (/ nicht$/i.test(person)) add("finding")
+    else add(/\bnicht\b/i.test(person) ? "open" : "clear")
+  }
   if (/Nach Anerkennung durch das LBA wird der ARS in die Liste/.test(s)) {
     const prior = all.find((l) => /Prüfung unter Aufsicht gemäß CAO\.A\.045/.test(l.text))
     if (prior) add("clear", prior)
@@ -139,12 +144,17 @@ function recognition(s, all, add) {
   }
 }
 function incomplete(s, all, add, requirement) {
-  if (/Lufttüchtigkeitsprüfung nach Teil-ML nicht abgeschlossen werden/.test(s)) {
+  if (/Lufttüchtigkeitsprüfung nach Teil-ML nicht abgeschlossen werden/i.test(s)) {
     if (/ausschließlich den Halter|verzichtet .*auf die Meldung an die Behörde/.test(s)) add("finding")
-    const timing = s.match(
-      /informiert (?:der Prüfer|die CAO) die zuständige Behörde des Eintragungsmitgliedstaats (unverzüglich|so bald wie möglich)/,
-    )?.[1]
-    if (timing) add(timing === "unverzüglich" || requirement.endsWith(timing + ".") ? "clear" : "open")
+    for (const [, timing, rest] of s.matchAll(
+      /informiert (?:der Prüfer|die CAO) die zuständige Behörde des Eintragungsmitgliedstaats (unverzüglich|so bald wie möglich)\b([^.!?;]*)/gi,
+    )) {
+      if (/^,? (?:aber )?nur auf (?:ausdrückliche )?(?:Nachfrage|Anfrage|Aufforderung)$/i.test(rest))
+        add("finding")
+      else if (rest) add("open")
+      else if (/unverzüglich/i.test(timing) || requirement.endsWith(timing.toLowerCase() + ".")) add("clear")
+      else add("open")
+    }
   }
   if (/Prüfung der Lufttüchtigkeit mit nicht eindeutigem Ergebnis .*LBA/.test(s)) add("open")
   if (/In solchen Fällen ist der Leiter .*Lufttüchtigkeit zu benachrichtigen/.test(s)) {
@@ -152,23 +162,35 @@ function incomplete(s, all, add, requirement) {
     if (ban) add("open", ban)
   }
 }
-function transfer(s, all, add) {
-  if (
-    /Bei Übertragung der Führung übergeben wir alle Aufzeichnungen nach CAO\.A\.090\(a\)\(2\) bis \(5\)/.test(
-      s,
-    )
-  ) {
-    if (/ausschließlich an den bisherigen Halter|nur an die Aufsichtsbehörde/.test(s)) add("finding")
-    if (/der übernehmenden Organisation|an die übernehmende Person/.test(s)) add("clear")
+function handover(s, event, expected, excluded, add) {
+  for (const [, trigger, denied, recipient] of s.matchAll(
+    /Bei (Übertragung der Führung|Tätigkeitsende) übergeben wir alle Aufzeichnungen nach CAO\.A\.090\(a\)\(2\) bis \(5\) (nicht )?([^.!?;]+)/gi,
+  )) {
+    if (!event.test(trigger)) continue
+    if (expected.test(recipient)) add(denied ? "finding" : "clear")
+    else if (!denied && excluded.test(recipient)) add("finding")
+    else add("open")
   }
+}
+function transfer(s, all, add) {
+  handover(
+    s,
+    /Übertragung/i,
+    /^(?:der übernehmenden Organisation|an die übernehmende Person)$/i,
+    /^(?:ausschließlich an den bisherigen Halter|nur an die Aufsichtsbehörde)(?: statt an .+)?$/i,
+    add,
+  )
   if (/Beim Transfer der Überwachungstätigkeit .*Eigentümer nicht sowieso schon im Original/.test(s))
     add("open")
 }
 function closure(s, all, add) {
-  if (/Bei Tätigkeitsende übergeben wir alle Aufzeichnungen nach CAO\.A\.090\(a\)\(2\) bis \(5\)/.test(s)) {
-    if (/nur an die Behörde|ausschließlich dem bisherigen Instandhaltungsbetrieb/.test(s)) add("finding")
-    if (/dem Eigentümer des Luftfahrzeugs|an den Luftfahrzeugeigentümer/.test(s)) add("clear")
-  }
+  handover(
+    s,
+    /Tätigkeitsende/i,
+    /^(?:dem Eigentümer des Luftfahrzeugs|an den Luftfahrzeugeigentümer)$/i,
+    /^(?:nur an die Behörde|ausschließlich dem bisherigen Instandhaltungsbetrieb)$/i,
+    add,
+  )
   if (
     /falls die CAO ihre Tätigkeit beendet.*Vorschrift des LBA|Beendet die Organisation ihre Tätigkeit.*Halter.*Originale/.test(
       s,
@@ -177,14 +199,20 @@ function closure(s, all, add) {
     add("open")
 }
 function backup(s, all, add) {
-  if (!/Sicherungshardware für Instandhaltungsaufzeichnungen/.test(s)) return
-  const unsafe = /ungeschützt vor Feuchtigkeit/.test(s),
-    same = /im selben Raum wie die Originale/.test(s)
-  const separate = /an einem anderen (?:Ort|Standort)/.test(s),
-    safe = /geschützt vor Hitze und Feuchtigkeit|in geeigneter Umgebung/.test(s)
-  if (same || unsafe) add("finding")
-  else if (separate && safe) add("clear")
-  else add("open")
+  for (const sentence of s.split(/(?<=[.!?])\s+/))
+    if (/Sicherungshardware für Instandhaltungsaufzeichnungen/i.test(sentence)) add(storageStatus(sentence))
+}
+function storageStatus(s) {
+  // A denial of co-location alone proves neither a separate site nor suitable conditions.
+  const storage = s.replace(/\bnicht im selben Raum wie die Originale\b/gi, "")
+  if (/\bnicht\b/i.test(storage)) return "open"
+  const same = /im selben Raum wie die Originale/i.test(storage),
+    separate = /an einem anderen (?:Ort|Standort)\b/i.test(storage)
+  const unsafe = /ungeschützt vor (?:Hitze und )?Feuchtigkeit/i.test(storage),
+    safe = /\bgeschützt vor Hitze und Feuchtigkeit|in geeigneter Umgebung/i.test(storage)
+  if ((same && separate) || (unsafe && safe)) return "open"
+  if (same || unsafe) return "finding"
+  return separate && safe ? "clear" : "open"
 }
 const checks = {
   V52: check(
@@ -198,7 +226,7 @@ const checks = {
   ),
   K77: check(
     "changeCategories",
-    { title: "Meldeweg je Änderungsart", version: 2, mode: "local" },
+    { title: "Meldeweg je Änderungsart", version: 3, mode: "local" },
     "CAO.A.105(b)",
     changes,
     "Vorabmitteilung und interne Kontrolle sind zugeordnet.",
@@ -207,7 +235,7 @@ const checks = {
   ),
   K78: check(
     "reviewProcedureApproval",
-    { title: "Genehmigung des Prüfverfahrens", version: 1, mode: "local" },
+    { title: "Genehmigung des Prüfverfahrens", version: 2, mode: "local" },
     "genehmigten Verfahren",
     procedure,
     "Die Behörde genehmigt das Verfahren.",
@@ -216,18 +244,18 @@ const checks = {
   ),
   K79: check(
     "reviewFormalRecognition",
-    { title: "Förmliche Anerkennung als Prüfpersonal", version: 1, mode: "local" },
+    { title: "Förmliche Anerkennung als Prüfpersonal", version: 2, mode: "local" },
     "förmlich",
     recognition,
     "Die behördliche Anerkennung ist von der internen Bestellung getrennt.",
-    "Die interne Bestellung ersetzt die Anerkennung.",
+    "Die förmliche Anerkennung durch die Behörde ist ausgeschlossen.",
     "Die Prüfung der Voraussetzungen allein belegt keine förmliche Anerkennung.",
   ),
   K80: check(
     "reviewIncomplete",
     {
       title: "Meldung bei unmöglichem Prüfabschluss",
-      version: 1,
+      version: 2,
       mode: "local",
       explanation:
         "Gefährliche Mängel sind ein eigener Meldeanlass. Eine Höchstfrist allein belegt keine schnellstmögliche Meldung.",
@@ -235,21 +263,21 @@ const checks = {
     "Behörde des Eintragungsmitgliedstaats",
     incomplete,
     "Adressat und Zeitpunkt stimmen überein.",
-    "Die Behördenmeldung ist ausgeschlossen.",
+    "Die Behördenmeldung ist ausgeschlossen oder an eine zusätzliche Bedingung geknüpft.",
     "Anlass, Adressat oder frühestmöglicher Zeitpunkt bleiben unklar.",
   ),
   K81: check(
     "recordHandover",
-    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 1, mode: "local" },
+    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 2, mode: "local" },
     "(a)(2) bis (5)",
     transfer,
     "Die übernehmende Stelle erhält die Aufzeichnungen.",
-    "Die angegebene Stelle ersetzt den Nachfolger.",
+    "Die Übergabe schließt den Nachfolger aus.",
     "Der Verbleib der Eigentümeroriginale beim Übergang an Dritte bleibt offen.",
   ),
   K82: check(
     "recordClosure",
-    { title: "Aktenübergabe bei Tätigkeitsende", version: 1, mode: "local" },
+    { title: "Aktenübergabe bei Tätigkeitsende", version: 2, mode: "local" },
     "(a)(2) bis (5)",
     closure,
     "Der Eigentümer erhält die Aufzeichnungen.",
@@ -258,7 +286,7 @@ const checks = {
   ),
   K83: check(
     "backupLocation",
-    { title: "Lagerort und Schutz der Sicherungshardware", version: 1, mode: "local" },
+    { title: "Lagerort und Schutz der Sicherungshardware", version: 2, mode: "local" },
     "anderen Ort",
     backup,
     "Lagerort und Umgebung sind geeignet.",

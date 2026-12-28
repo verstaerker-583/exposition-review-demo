@@ -1,7 +1,7 @@
 import { reviewSupervisor } from "./review-supervisor.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const FIRST_REVIEW = {
-  K67: { title: "Eigene Prüfung vor der Erstberechtigung", version: 1, mode: "local" },
+  K67: { title: "Eigene Prüfung vor der Erstberechtigung", version: 2, mode: "local" },
 }
 export function supervisedAttempt(sentence) {
   const attempt =
@@ -31,7 +31,7 @@ export function firstReview(input, regulations) {
       /^Die CAO erteilt die Erstberechtigung (bereits vor|erst nach) der vom Kandidaten selbst unter Aufsicht durchgeführten Lufttüchtigkeitsprüfung\.$/i.exec(
         l.text,
       )
-    if (sequence) add(/vor/.test(sequence[1]) ? "finding" : "clear", l)
+    if (sequence) add(/vor/i.test(sequence[1]) ? "finding" : "clear", l)
   }
   const [supervisor] = reviewSupervisor({ ...input, lines }, regulations)
   if (supervisor?.verdict === "clear") {

@@ -1,7 +1,7 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const SAFETY_POLICY = {
-  K45: { title: "Sicherheitsverantwortung der Betriebsleitung", version: 3, mode: "local" },
+  K45: { title: "Sicherheitsverantwortung der Betriebsleitung", version: 4, mode: "local" },
   V28: { title: "Sicherheitsrichtlinie", version: 1, mode: "local" },
   K46: {
     title: "Umsetzung der Sicherheitsgrundsätze",
@@ -14,21 +14,23 @@ export const SAFETY_POLICY = {
 const account = "safetyAccountability",
   policy = "safetyPolicy",
   consistency = "safetyPrinciples"
-function accountable(text) {
-  const direct = /\b(?:AM|accountable manager|verantwortliche[rn]? Betriebsleiter(?:in)?)\b/i.test(text)
-  if (!direct) return
-  if (
-    !/\b(?:not|never|nicht)\b/i.test(text) &&
-    /relinquishes (?:all |direct )?safety accountability|gibt die unmittelbare Sicherheitsverantwortung ab|(?:delegates?|transfers?|assigns?) (?:the |his |her )?(?:direct |ultimate |overall )?safety accountability to|überträgt die unmittelbare Sicherheitsverantwortung an|no longer (?:holds|retains) (?:ultimate |direct )?safety accountability/i.test(
+function accountable(text, self) {
+  const action =
+    /(?:^|, )(?:(?:the|our|der|die|unser|unsere) )?(?:AM|accountable manager|verantwortlicher? Betriebsleiter(?:in)?)(?: \(AM\))? (.+)/i.exec(
       text,
+    )?.[1] ??
+    (self && /^I (.+)/i.exec(text)?.[1])
+  if (!action || /\b(?:not|never|nicht)\b/i.test(action)) return
+  if (
+    /^(?:relinquishes (?:all |direct )?safety accountability|gibt die unmittelbare Sicherheitsverantwortung ab|(?:delegates?|transfers?|assigns?) (?:the |his |her )?(?:direct |ultimate |overall )?safety accountability to|überträgt die unmittelbare Sicherheitsverantwortung an|no longer (?:holds|retains) (?:ultimate |direct )?safety accountability)/i.test(
+      action,
     )
   )
     return "finding"
   if (
-    /(?:retains?|holds?|holding) (?:the )?(?:direct |ultimate |overall )safety accountability|(?:remains|is) directly accountable for safety|behält die unmittelbare Sicherheitsverantwortung|trägt die letzte Verantwortung für die Sicherheit/i.test(
-      text,
-    ) &&
-    !/\b(?:not|never|nicht)\b/i.test(text)
+    /(?:^| and | und )(?:(?:retains?|holds?|is holding) (?:the )?(?:direct |ultimate |overall )safety accountability|(?:remains|is) directly accountable for safety|behält die unmittelbare Sicherheitsverantwortung|trägt die letzte Verantwortung für die Sicherheit)/i.test(
+      action,
+    )
   )
     return "clear"
 }
@@ -85,8 +87,11 @@ export function safetyPolicy(input, regulations) {
     facts.push({ term, status, sources })
   }
   for (const l of lines) {
-    const status = accountable(l.text)
-    if (status) add(account, advisory && status === "finding" ? "open" : status, l)
+    const self = /\bI, [^.]+\baccountable manager,/i.test(l.text)
+    for (const sentence of l.text.split(/(?<=[.!?;])\s+/)) {
+      const status = accountable(sentence, self)
+      if (status) add(account, advisory && status === "finding" ? "open" : status, l)
+    }
     if (/trage unmittelbar die letzte Verantwortung für die Sicherheit/.test(l.text)) {
       const signed = lines.find(
         (r) => r.section === l.section && /^Gez\. .+, verantwortliche Betriebsleiterin/.test(r.text),

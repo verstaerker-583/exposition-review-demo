@@ -2,36 +2,36 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const CAE_CHANGES = {
-  K62: { title: "Vorabmitteilung von Änderungen", version: 2, mode: "local" },
+  K62: { title: "Vorabmitteilung von Änderungen", version: 3, mode: "local" },
   V36: { title: "Interne Prüfung und Freigabe von Änderungen", version: 2, mode: "local" },
 }
-function notice({ text, title }, clause) {
+function notice(text, title, clause) {
   const explicit = text.replaceAll(" ", "").includes(clause)
   const scope =
     /Genehmigungspflichtige Änderungen/i.test(title) ||
     /Änderungen (?:in der Organisation|(?:dieses|am) Handbuch)/i.test(text)
   if (!explicit && !scope) return
   if (
-    /Änderungen .*bedürfen der vorherigen Genehmigung durch die Genehmigungsbehörde|Änderungen sind dem LBA .*mitzuteilen und bedürfen vor ihrer Umsetzung .*der Genehmigung/.test(
+    explicit &&
+    /meldet|mitzuteilen|notifies/i.test(text) &&
+    /LBA|Luftfahrt-Bundesamt|zuständigen? Behörde|competent authority/i.test(text)
+  ) {
+    if (/nicht erst nach|not (?:only )?after/i.test(text)) return "open"
+    if (
+      /(?:nach|nicht vor) (?:der )?(?:Änderung|Durchführung|Umsetzung)|(?:after|not before) implementation/i.test(
+        text,
+      )
+    )
+      return "finding"
+    if (/vor (?:der )?(?:Änderung|Durchführung|Umsetzung)|before implementation/i.test(text))
+      return /nicht|keine?|never|\bnot\b/i.test(text) ? "open" : "clear"
+  }
+  if (
+    /Änderungen .*bedürfen der vorherigen Genehmigung durch die Genehmigungsbehörde|Änderungen sind dem LBA .*mitzuteilen und bedürfen vor ihrer Umsetzung .*der Genehmigung/i.test(
       text,
     )
   )
     return "clear"
-  if (
-    !explicit ||
-    !/meldet|mitzuteilen|notifies/i.test(text) ||
-    !/LBA|Luftfahrt-Bundesamt|zuständigen? Behörde|competent authority/i.test(text)
-  )
-    return
-  if (/nicht erst nach|not (?:only )?after/i.test(text)) return "open"
-  if (
-    /(?:nach|nicht vor) (?:der )?(?:Änderung|Durchführung|Umsetzung)|(?:after|not before) implementation/i.test(
-      text,
-    )
-  )
-    return "finding"
-  if (/vor (?:der )?(?:Änderung|Durchführung|Umsetzung)|before implementation/i.test(text))
-    return /nicht|keine?|never|\bnot\b/i.test(text) ? "open" : "clear"
 }
 function control(lines, view, clause, add) {
   for (const l of lines) {
@@ -87,8 +87,10 @@ export function caeChanges(input, regulations, rule) {
       continue
     }
     for (const l of lines) {
-      const status = notice(l, clause)
-      if (status) add(status, l)
+      for (const sentence of l.text.split(/;\s+|(?<=[.!?])\s+(?=\p{Lu})/u)) {
+        const status = notice(sentence, l.title, clause)
+        if (status) add(status, l)
+      }
     }
   }
   return evidenceTasks(input.document, regulations, facts, [

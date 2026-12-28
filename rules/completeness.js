@@ -1,4 +1,4 @@
-import { expandDocument, hasInaccessibleContent, passages, provisionsFor } from "./shared.js"
+import { hasInaccessibleContent, provisionsFor } from "./shared.js"
 
 // Evidence numbers refer to one assertion, never a union of unrelated rights.
 const questions = {
@@ -218,14 +218,14 @@ function scopeBasis(regulations) {
   return { requirement: requirement.text, provisions }
 }
 
-export function workScope(document, regulations, { applicable, complete } = {}) {
+export function workScope({ source, lines }, regulations, { applicable, complete } = {}) {
   const { requirement, provisions } = scopeBasis(regulations)
   function result(status, reason, evidence = []) {
     return { status, reason, requirement, provisions, evidence }
   }
   if (applicable === false) return result("notApplicable", "CAME außerhalb des gewählten Geltungsbereichs.")
   if (applicable !== true) return result("open", "Anwendbarkeit ungeklärt.")
-  const { lines, candidates } = scopePassages(document)
+  const candidates = scopeCandidates(lines)
   const matrix = scopeMatrix(lines)
   if (matrix.rows.length) {
     const pair = matrixEvidence(lines, matrix)
@@ -260,7 +260,7 @@ export function workScope(document, regulations, { applicable, complete } = {}) 
       proof: { owner: (pair.owner ?? lead).id, activity: lead.id, aircraft: lead.id, current: lead.id },
     }
   }
-  if (pair && complete === true && !hasInaccessibleContent(document))
+  if (pair && complete === true && !hasInaccessibleContent(source))
     return result("missing", pair.reason, pair.relevant)
   const evidence = candidates.filter((p) => {
     const line = p.text.trim()
@@ -298,7 +298,7 @@ export function workScope(document, regulations, { applicable, complete } = {}) 
       proof,
     }
   }
-  if (complete !== true || !lines.length || hasInaccessibleContent(document))
+  if (complete !== true || !lines.length || hasInaccessibleContent(source))
     return result("open", "Handbuch nicht vollständig auswertbar.", candidates)
   const omission =
     /^(?:der )?(?:genehmigte )?arbeitsumfang (?:wird (?:hier |im came )?nicht (?:angegeben|beschrieben)|ist nicht (?:angegeben|beschrieben|enthalten))\.?$|^(?:the )?(?:approved )?scope of work is not (?:stated|included|described)\.?$/i
@@ -310,11 +310,9 @@ export function workScope(document, regulations, { applicable, complete } = {}) 
   return result("missing", "Das Handbuch bezeichnet den Arbeitsumfang ausdrücklich als fehlend.", candidates)
 }
 
-export function scopePassages(document) {
-  const manual = expandDocument(document)
-  const lines = passages(manual.sections)
+export function scopeCandidates(lines) {
   // A chapter heading can give meaning to a table row anywhere in the manual.
-  const candidates = lines.filter(({ text, title, context }) => {
+  return lines.filter(({ text, title, context }) => {
     const passage = [text, title, context].join(" ")
     return (
       /arbeitsumfang|tätigkeitsfeld|genehmigungsumfang|scope of (work|approval)|aircraft managed|fleet composition|betreute luftfahrzeuge|^scope$/i.test(
@@ -329,20 +327,18 @@ export function scopePassages(document) {
       (/^scope$/i.test(title) && /\d|privileges/i.test(text))
     )
   })
-  return { lines, candidates }
 }
 
 // Short synthetic manuals only. Never infer absence from the filtered passages.
-export function scopeRequest(document, scope, local) {
+export function scopeRequest({ source, lines }, scope, local) {
   if (
     local.status !== "open" ||
     scope.synthetic !== true ||
     scope.applicable !== true ||
     scope.complete !== true ||
-    hasInaccessibleContent(document)
+    hasInaccessibleContent(source)
   )
     return
-  const { lines } = scopePassages(document)
   if (
     lines.some(({ text }) => /\b(?:siehe|see|refer to|gemäß anlage)\b/i.test(text)) ||
     !lines.length ||
@@ -351,7 +347,7 @@ export function scopeRequest(document, scope, local) {
   )
     return
   const job = {
-    id: document.id + "/workScope",
+    id: source.id + "/workScope",
     rule: "workScope",
     requirement: local.requirement,
     instruction:

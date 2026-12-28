@@ -1,4 +1,4 @@
-import { selectContext, diagramEvidence, diagramGraph, diagramCitations } from "./shared.js"
+import { selectContext, diagramGraph, diagramCitations } from "./shared.js"
 
 export const RULES = {
   C03: {
@@ -497,7 +497,7 @@ export function referencesIn(text, numericOutline) {
   return refs
 }
 
-export function linkTasks({ document, lines, normalized, view }) {
+export function linkTasks({ document, lines, normalized, view, charts, connections }) {
   function flatten(sections) {
     return sections.flatMap((s) => [s, ...flatten(s.children ?? [])])
   }
@@ -510,7 +510,6 @@ export function linkTasks({ document, lines, normalized, view }) {
     const code = p.text.split(" | ")[0]
     if (/^\d+(?:\.\d+)+$/u.test(code) && code.startsWith(p.section + ".")) forms.set(code, p)
   }
-  const evidence = diagramEvidence(document)
   function target(id) {
     if (targets.has(id)) return targets.get(id)
     const section = index.get(id)
@@ -523,9 +522,9 @@ export function linkTasks({ document, lines, normalized, view }) {
       text,
       incomplete: !!section.reviewStatus || !!section.role,
     }
-    const charts = evidence.charts.filter((c) => c.section === id)
-    if (charts.length) {
-      const graph = diagramGraph(document, charts, evidence.connections)
+    const diagrams = charts.filter((c) => c.section === id)
+    if (diagrams.length) {
+      const graph = diagramGraph(document, diagrams, connections)
       if (graph.broken || !graph.nodes.length) result.incomplete = true
       else {
         result.diagrams = diagramCitations(graph)

@@ -4,7 +4,7 @@ import { quantity } from "./normalize.js"
 export const SYSTEM_PROCEDURES = {
   V41: {
     title: "Managementsystem und Führung der Lufttüchtigkeit",
-    version: 2,
+    version: 3,
     mode: "local",
     explanation:
       "Fristen der Erstmeldung sind nur bei passendem Beginn vergleichbar. Je nach Prüfgrundlage zählt die Kenntnis oder die Feststellung des Ereignisses.",
@@ -102,26 +102,40 @@ function integrated(input, lines, regulations, tasks) {
     if (law && /No procedures for compliance with .* are documented/i.test(l.text))
       add(compliance, "finding", l)
   }
-  const confirmed = (terms) =>
-    terms.every((term) => tasks.some((t) => t.term === term && t.verdict === "clear"))
-  const systemChecks = confirmed([
+  function assess(sources, terms) {
+    if (!sources) return
+    const checks = tasks.filter((t) => terms.includes(t.term))
+    const gaps = checks.filter((t) => t.verdict !== "clear")
+    const incomplete = checks.length && terms.some((term) => !checks.some((t) => t.term === term))
+    return {
+      status: gaps.length || incomplete ? "open" : "clear",
+      sources: sources.concat(gaps.flatMap((t) => t.assessment.sources)),
+    }
+  }
+  const systemChecks = assess(ms, [
     "processOwnership",
     "processChanges",
     "safetyReporting",
     "safetyPrinciples",
   ])
-  const opsChecks = confirmed(["workScope", "airworthinessRecords", "contractProcedure", "ampList"])
-  const standalone = lines.every((l) => l.section === lines[0].section)
-  if (ops && (opsChecks || standalone)) add(management, "clear", ...ops)
-  if (ms && (systemChecks || standalone)) add(processes, "clear", ...ms)
+  const opsChecks = assess(ops, ["workScope", "airworthinessRecords", "contractProcedure", "ampList"])
+  if (opsChecks) add(management, opsChecks.status, ...opsChecks.sources)
+  if (systemChecks) add(processes, systemChecks.status, ...systemChecks.sources)
   const reports = lines
     .map((l) => ({ line: l, status: reportingStatus(input, l, regulations) }))
     .filter((r) => r.status)
   const status = consensus(reports)
   const sources = reports.map((r) => r.line)
   if (status === "finding") add(compliance, status, ...sources)
-  else if (ops && ms && law && (standalone || (systemChecks && opsChecks)))
-    add(compliance, status, ...ops, ...ms, law, ...sources)
+  else if (opsChecks && systemChecks && law)
+    add(
+      compliance,
+      consensus([{ status }, opsChecks, systemChecks]),
+      ...opsChecks.sources,
+      ...systemChecks.sources,
+      law,
+      ...sources,
+    )
   return facts
 }
 function revisions(lines) {

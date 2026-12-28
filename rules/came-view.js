@@ -1,6 +1,6 @@
 import { extensionNominee } from "./extension-roles.js"
 import { extensionEvidence } from "./extension-scope.js"
-import { passages, diagramEvidence, diagramGraph, diagramCitations } from "./shared.js"
+import { passages, diagramGraph, diagramCitations } from "./shared.js"
 import { prepareManual, passageView, cues } from "./manual-view.js"
 import { referencesIn } from "./missing-links.js"
 import { chartComponents, chartRole, namedFunctions, validName, obsoleteChart } from "./management.js"
@@ -43,8 +43,7 @@ function arcDispatch({ text }) {
 }
 export function prepareCame(source) {
   const input = prepareManual(source, { englishTime: true })
-  const { document, sections } = input
-  const { charts, connections } = diagramEvidence(document)
+  const { document, sections, charts, connections } = input
   const graph = diagramGraph(document, charts, connections)
   const labels = diagramCitations(graph)
   const nodes = graph.broken ? [] : graph.nodes.filter((n) => n.kind === "organization")
@@ -88,7 +87,7 @@ export function prepareCame(source) {
     ),
     roles,
   }
-  return { ...input, charts, view }
+  return { ...input, view }
 }
 
 export function cameView(source) {

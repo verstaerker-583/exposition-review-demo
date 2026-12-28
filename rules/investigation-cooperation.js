@@ -1,22 +1,31 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const INVESTIGATION_COOPERATION = {
-  K65: { title: "Partner bei Sicherheitsuntersuchungen", version: 1, mode: "local" },
+  K65: { title: "Partner bei Sicherheitsuntersuchungen", version: 2, mode: "local" },
 }
 const term = "investigationCooperation"
 function cooperation(s) {
   if (!/Sicherheitsuntersuchungen|safety investigations/i.test(s)) return
   if (!/für die Sicherheit wesentlichen Partnerorganisationen|all organisations essential to safety/i.test(s))
     return
-  if (/verweigert .*Zusammenarbeit|refuses cooperation/i.test(s)) return "finding"
-  if (/vereinbart .*Zusammenarbeit|cooperates with/i.test(s)) return "clear"
+  if (/verweigert .*\b(?:nicht|keine) .*Zusammenarbeit/i.test(s)) return "open"
+  if (
+    /verweigert .*Zusammenarbeit|refuses cooperation|vereinbart .*keine Zusammenarbeit|does not cooperate with/i.test(
+      s,
+    )
+  )
+    return "finding"
+  if (/vereinbart .*Zusammenarbeit|cooperates with/i.test(s))
+    return /\b(?:nicht|keine|nur|not|only)\b/i.test(s) ? "open" : "clear"
 }
 export function investigationCooperation(input, regulations, reports) {
   if (!regulations.requirements[term]) return []
   const facts = []
   for (const l of activeProcedure(input)) {
-    const status = cooperation(l.text)
-    if (status) facts.push({ term, status, sources: [l] })
+    for (const sentence of l.text.split(/(?<=[.!?])\s+/)) {
+      const status = cooperation(sentence)
+      if (status) facts.push({ term, status, sources: [l] })
+    }
   }
   for (const cause of reports.filter((t) => t.term === "causes" && t.verdict === "clear")) {
     const sources = cause.assessment.sources
@@ -35,7 +44,7 @@ export function investigationCooperation(input, regulations, reports) {
       messages: {
         clear: "Die CAMO bezieht Partner in die Untersuchung ein.",
         finding: "Die CAMO lehnt die Zusammenarbeit ab.",
-        open: "Die Angaben zur Zusammenarbeit widersprechen sich.",
+        open: "Die Zusammenarbeit mit allen relevanten Partnern ist unklar.",
       },
     },
   ])

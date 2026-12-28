@@ -47,7 +47,7 @@ export function createCaeView(input) {
       return (components ??= this.chart.components)
     },
     get chart() {
-      return (chart ??= organization(document))
+      return (chart ??= organization(input))
     },
   }
 }

@@ -1,4 +1,4 @@
-import { blockLocation, passageId, cellText, diagramEvidence } from "./shared.js"
+import { blockLocation, passageId, cellText } from "./shared.js"
 
 export const RULES = {
   H01: {
@@ -22,8 +22,7 @@ export const GAP_CONCLUSIONS = { compatible: "clear", uncertain: "open", missing
 
 const continuation = (block) => /\bFortsetzung\b/i.test(block.title)
 
-function ambiguousDiagrams(document, units) {
-  const { connections } = diagramEvidence(document)
+function ambiguousDiagrams(connections, units) {
   const seen = new Set()
   for (const [i, { block, chartId }] of units.entries()) {
     const content = [block.nodes, block.edges ?? []].map((parts) =>
@@ -48,7 +47,7 @@ function ambiguousDiagrams(document, units) {
 }
 
 // H01 checks a bounded, explicitly announced unit. It never infers a norm.
-function announcedUnits(document, lines) {
+function announcedUnits({ document, lines, connections }) {
   const tasks = []
   const numbers = [
     "null",
@@ -178,7 +177,7 @@ function announcedUnits(document, lines) {
           items.length > expected ||
           items.some((x) => /^(?:siehe|vgl\.)|\bweitere siehe\b/i.test(x)) ||
           (diagram
-            ? ambiguousDiagrams(document, units)
+            ? ambiguousDiagrams(connections, units)
             : new Set(items.map((x) => x.trim().toLowerCase())).size !== items.length ||
               items.some((x) => /\bFortsetzung\b/i.test(x))) ||
           (items.length < expected &&
@@ -422,7 +421,7 @@ function quantitativeTasks({ document, lines, inaccessible, normalized }) {
 }
 
 export function gapTasks(input) {
-  return [...announcedUnits(input.document, input.lines), ...quantitativeTasks(input)]
+  return [...announcedUnits(input), ...quantitativeTasks(input)]
 }
 
 export function quantitativeResult(task, response) {

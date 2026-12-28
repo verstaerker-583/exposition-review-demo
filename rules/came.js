@@ -261,7 +261,7 @@ export function camePlan(source, { regulations, items, retention }) {
   const approvals = reviewApproval(input, regulations)
   const manual = manualApproval(input, regulations)
   const logs = logChanges(input, regulations)
-  const scope = workScope(source, regulations, { applicable: true, complete: false })
+  const scope = workScope(prepared, regulations, { applicable: true, complete: false })
   const reports = safetyReporting(input, regulations)
   const contracts = maintenance(input, regulations)
   const records = retentionTasks(input, retention)

@@ -3,10 +3,10 @@ import { evidenceTasks } from "./evidence-tasks.js"
 export const MAINTENANCE = {
   K35: {
     title: "Instandhaltungsvertrag und Auswahl des Betriebs",
-    version: 1,
+    version: 2,
     mode: "local",
     explanation:
-      "Ein positives Ergebnis zur Betriebsauswahl deckt Einzelaufträge und Ausnahmen nicht verlässlich ab.",
+      "Einzelaufträge an nicht genehmigte Betriebe widersprechen einer allgemeinen Genehmigungspflicht. Eine einzelne zulässige Vergabe belegt die Betriebsauswahl nicht insgesamt.",
   },
 }
 export const maintenanceTerms = ["maintenanceProvider", "maintenanceContract"]
@@ -15,11 +15,13 @@ function explicit(text, military, add) {
   const body = text.replace(/^(?:Die CAMO|Die Leitung|Der PCA|The CAMO|The PCA|Our planning office) /i, "")
   if (body === text) return
   const assignment =
-    /^(?:vergibt sämtliche Instandhaltung (nur an für den Auftrag genehmigte Betriebe|auch an Betriebe ohne Genehmigung) nach|assigns all maintenance (only to organisations approved for the work|even to unapproved organisations) under) (Part-145|Teil-145|DEMAR-145)\.$/i.exec(
+    /^(?:vergibt (?:sämtliche Instandhaltung|einzelne Instandhaltungsaufträge|Einzelaufträge) (?:nur an für den Auftrag genehmigte Betriebe|auch an Betriebe ohne Genehmigung) nach|assigns (?:all maintenance|individual maintenance orders) (?:only to organisations approved for the work|even to unapproved organisations) under) (Part-145|Teil-145|DEMAR-145)\.$/i.exec(
       body,
     )
-  if (assignment && military === /^DEMAR/i.test(assignment[3]))
-    add(provider, /(?:ohne|unapproved)/i.test(body) ? "finding" : "clear")
+  if (assignment && military === /^DEMAR/i.test(assignment[1])) {
+    if (/ohne|unapproved/i.test(body)) add(provider, "finding")
+    else if (/sämtliche Instandhaltung|all maintenance/i.test(body)) add(provider)
+  }
   if (
     military &&
     /^vergibt alle Arbeiten an einen nach anderen behördlich vorgegebenen Regularien genehmigten Betrieb, (?:nur wenn die Zulassungsstrategie des Musters dies erfordert|obwohl die Zulassungsstrategie des Musters dies nicht erfordert)\.$/i.test(

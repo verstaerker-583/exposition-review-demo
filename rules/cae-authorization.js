@@ -9,7 +9,7 @@ export const AUTHORIZATION = {
   K75: { title: "Genehmigte Instandhaltungskategorien", version: 3, mode: "local" },
   K76: {
     title: "Nachweis der Personalqualifikation",
-    version: 1,
+    version: 2,
     mode: "local",
     explanation:
       "Lizenz- und Erfahrungsnachweise einzelner Personen belegen keine Bewertung des gesamten Personals.",
@@ -134,13 +134,16 @@ function matrixScope(input, active, add) {
 function qualifications(lines, add) {
   for (const l of lines) {
     if (
-      /bewertet die Qualifikation aller Beschäftigten ohne Dokumentation|dokumentiert die Qualifikation nur für Führungskräfte|verzichtet auf die Bewertung der Personalqualifikation/.test(
+      /bewertet die Qualifikation aller Beschäftigten ohne Dokumentation|dokumentiert die Qualifikation nur für Führungskräfte|verzichtet auf die Bewertung der Personalqualifikation/i.test(
+        l.text,
+      ) ||
+      /(?:Erfahrung des Prüfpersonals|Qualifikation des Leitungspersonals) [^.!?]*nicht (?:bewertet|geprüft|dokumentiert)/i.test(
         l.text,
       )
     )
       add("finding", l)
     if (
-      /bewertet und dokumentiert die Qualifikation aller Beschäftigten|prüft die Qualifikation des gesamten Personals und dokumentiert das Ergebnis/.test(
+      /(?:bewertet und dokumentiert die Qualifikation aller Beschäftigten|prüft die Qualifikation des gesamten Personals und dokumentiert das Ergebnis)(?=\.|$)/i.test(
         l.text,
       )
     )
@@ -149,7 +152,7 @@ function qualifications(lines, add) {
   const find = (re) => lines.find((l) => re.test(l.text))
   const files = find(/führt eine geeignete Personalmappe/)
   const evaluation = find(/Kompetenznachweise durch .*Evaluierung/)
-  const managers = find(/Qualifikation des Leitungspersonals .*bewertet/)
+  const managers = find(/Qualifikation des Leitungspersonals (?![^.]*nicht )[^.]*bewertet/)
   if (files && evaluation && managers) add("clear", files, evaluation, managers)
   const list = find(/führt Aufzeichnungen über Lizenzen und zutreffende Qualifikationen/)
   const check = find(/prüft die Gültigkeit der Lizenz und das Vorliegen der notwendigen Erfahrung/)

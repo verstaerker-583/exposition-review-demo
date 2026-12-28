@@ -1,4 +1,4 @@
-import { diagramEvidence, diagramGraph, classify } from "./shared.js"
+import { diagramGraph, classify } from "./shared.js"
 
 export const RULES = {
   H03: {
@@ -21,8 +21,7 @@ export const RULES = {
 }
 
 // H03: retain chart-local identities, including both ends of a repeated step.
-function processPaths({ document, lines: context }, tasks) {
-  const { charts, connections } = diagramEvidence(document)
+function processPaths({ document, lines: context, charts, connections }, tasks) {
   const shortcuts = []
   const processes = charts.filter((c) => c.kind === "process")
   const unavailable = new Set()

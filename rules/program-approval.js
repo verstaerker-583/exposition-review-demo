@@ -2,7 +2,7 @@ import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 export const PROGRAM_APPROVAL = {
   V31: { title: "Indirekte Programmgenehmigung durch die CAMO", version: 1, mode: "local" },
-  K49: { title: "Indirekte Programmgenehmigung der CAMO", version: 1, mode: "local" },
+  K49: { title: "Indirekte Programmgenehmigung der CAMO", version: 2, mode: "local" },
 }
 export const programTerms = ["indirectAmpAuthority", "indirectAmpScope", "ampOversight"]
 const procedure = "indirectAmp"
@@ -11,23 +11,40 @@ const scope =
 const excludedML =
   /Teil-ML gilt.*entfallen Teil-M-Verfahren.*indirekte Programmgenehmigung|Part-ML excludes .*indirect AMP approval/i
 const direct = /keine indirekte (?:IHP-)?Genehmigung.*DEMAR M\.A\.302\(c\)/i
-function patterns(mil) {
-  return {
-    indirectAmpAuthority: [
-      mil
-        ? /Verfahren genehmigt das LufABw|procedure is approved by (?:the )?LufABw/i
-        : /Verfahren genehmigt die (?:zuständige Behörde der CAMO|für die CAMO zuständige Behörde)|procedure is approved by the competent authority of the CAMO/i,
-      /Verfahrensgenehmigung erfolgt allein intern|Verfahren ist keine behördliche Genehmigung erforderlich|Only the CAMO approves the procedure|procedure requires no authority approval/i,
-    ],
-    indirectAmpScope: [
-      /nur bei Führung durch eine CAMO oder CAO|only for aircraft managed by a CAMO or CAO|(?:nur mit eingeschränktem Vertrag nach|only under a limited contract per) M\.A\.201\(i\)\(3\)/i,
-      /(?:genügt|auch) ohne Führung oder (?:eingeschränkten )?Vertrag|(?:suffices|allowed even) without management or (?:limited )?contract/i,
-    ],
-    ampOversight: [
-      /nur unter Aufsicht des Eintragungsmitgliedstaats|only under oversight of the Member State of registry|(?:nur nach schriftlicher Übertragung der Aufsicht nach|only after written transfer of oversight per) M\.1\(3\)/i,
-      /mündliche Übertragung der Aufsicht genügt(?! nicht)|ohne Aufsicht oder Übertragung zulässig|verbal transfer of oversight suffices(?! only)|allowed without oversight or transfer/i,
-    ],
+function authority(lines, mil, cae) {
+  const org = cae ? "CAO" : "CAMO"
+  const de = mil
+    ? "das LufABw"
+    : "die (?:zuständige Behörde der " + org + "|für die " + org + " zuständige Behörde)"
+  const en = mil ? "(?:the )?LufABw" : "the competent authority of the " + org
+  const approval = new RegExp(
+    "(?:Verfahren genehmigt " + de + "( nicht)?|procedure is (not )?approved by " + en + ")\\b([^.!?;]*)",
+    "gi",
+  )
+  const internal = new RegExp(
+    "Verfahrensgenehmigung erfolgt allein intern|Verfahren ist keine behördliche Genehmigung erforderlich|Only the " +
+      org +
+      " approves the procedure|procedure requires no authority approval",
+    "i",
+  )
+  const facts = []
+  for (const l of lines) {
+    const add = (status) => facts.push({ term: "indirectAmpAuthority", status, sources: [l] })
+    if (internal.test(l.text)) add("finding")
+    for (const [, denied, not, rest] of l.text.matchAll(approval))
+      add(rest.trim() ? "open" : denied || not ? "finding" : "clear")
   }
+  return facts
+}
+const tests = {
+  indirectAmpScope: [
+    /nur bei Führung durch eine CAMO oder CAO|only for aircraft managed by a CAMO or CAO|(?:nur mit eingeschränktem Vertrag nach|only under a limited contract per) M\.A\.201\(i\)\(3\)/i,
+    /(?:genügt|auch) ohne Führung oder (?:eingeschränkten )?Vertrag|(?:suffices|allowed even) without management or (?:limited )?contract/i,
+  ],
+  ampOversight: [
+    /nur unter Aufsicht des Eintragungsmitgliedstaats|only under oversight of the Member State of registry|(?:nur nach schriftlicher Übertragung der Aufsicht nach|only after written transfer of oversight per) M\.1\(3\)/i,
+    /mündliche Übertragung der Aufsicht genügt(?! nicht)|ohne Aufsicht oder Übertragung zulässig|verbal transfer of oversight suffices(?! only)|allowed without oversight or transfer/i,
+  ],
 }
 function steps(lines, cae) {
   const absent = lines.find((l) =>
@@ -56,14 +73,9 @@ function steps(lines, cae) {
   ]
 }
 export function assessProgram(lines, mil, cae = false) {
-  const tests = patterns(mil)
-  if (cae)
-    tests.indirectAmpAuthority = [
-      /Verfahren genehmigt die (?:zuständige Behörde der CAO|für die CAO zuständige Behörde)|procedure is approved by the competent authority of the CAO/i,
-      /Verfahrensgenehmigung erfolgt allein intern|Verfahren ist keine behördliche Genehmigung erforderlich|Only the CAO approves the procedure|procedure requires no authority approval/i,
-    ]
   return [
     ...steps(lines, cae),
+    ...authority(lines, mil, cae),
     ...Object.entries(tests).flatMap(([term, pair]) =>
       pair.flatMap((re, i) =>
         lines

@@ -1,4 +1,4 @@
-import { diagramEvidence, diagramGraph, diagramCitations } from "./shared.js"
+import { diagramGraph, diagramCitations } from "./shared.js"
 
 export const RULES = {
   V03: {
@@ -147,8 +147,7 @@ export function chartComponents(charts, graph, entries) {
 }
 
 // A link is structural evidence only. Never infer the reporting direction.
-export function organization(document) {
-  const { charts, connections } = diagramEvidence(document)
+export function organization({ document, charts, connections }) {
   const parts = charts.filter((c) => c.kind === "organization" && !ignored.test(c.title))
   const graph = diagramGraph(document, parts, connections)
   const citations = diagramCitations(graph)
