@@ -343,17 +343,20 @@ export function mappingLink(edition, code, byRule = true) {
   return "#mapping" + (edition ? "/" + edition : "") + (params.size ? "?" + params : "")
 }
 
-function ruleDetails(node, code, edition, term, models = []) {
-  const { questions } = ruleText(code, term)
+function questionTitle(node, code, edition) {
+  const { title, questions } = ruleText(code)
+  if (questions.length === 1) return title
+  const link = node("a", title)
+  link.href = mappingLink(edition, code)
+  link.ariaLabel = code + " · " + title
+  return link
+}
+
+function ruleDetails(node, code, models = []) {
   const { mode, explanation } = ruleDefinitions[code]
   const labels = [ruleText(code).role, methods[mode], ...models]
   if (unpublished.has(code)) labels.push("Keine Demo-Freigabe")
   const details = node("small", labels.filter(Boolean).join(" · "))
-  if (questions.length > 1) {
-    const link = node("a", questions.length + " Prüffragen")
-    link.href = mappingLink(edition, code)
-    details.append(" · ", link)
-  }
   return explanation ? [details, node("p", node("em", explanation))] : [details]
 }
 
@@ -383,9 +386,12 @@ export function catalog({ context, view, node, table, lists }) {
       box.type = "checkbox"
       box.value = code
       box.checked = !disabled.has(code)
-      const label = code + " · " + ruleText(code).title
-      box.setAttribute("aria-label", label)
-      const link = node("a", label)
+      const title = questionTitle(node, code, edition)
+      const link = node("a", code)
+      const heading = node("strong", link)
+      const target = typeof title === "string" ? link : heading
+      target.append(" · ", title)
+      box.setAttribute("aria-label", heading.textContent)
       const url = ruleLink(code, "auto", edition)
       if (box.checked) link.href = url
       box.onchange = () => {
@@ -405,7 +411,7 @@ export function catalog({ context, view, node, table, lists }) {
           if (!warning.isConnected) root.prepend(warning)
         }
       }
-      const item = node("li", box, node("strong", link), ...ruleDetails(node, code, edition))
+      const item = node("li", box, heading, ...ruleDetails(node, code))
       item.id = "catalog/" + code
       items.append(item)
       const list = lists[code]
@@ -712,7 +718,7 @@ export function check({
           return link
         })
         const dimension = node("span", node("strong", area.group), " (" + area.label + ")")
-        matrix.push([dimension, code + " · " + ruleText(code).title, ...cells])
+        matrix.push([dimension, node("span", code + " · ", questionTitle(node, code, edition)), ...cells])
       }
     }
     return matrix.length
@@ -1060,11 +1066,11 @@ export function check({
         box.append(comment(item), actions)
       }
 
-      function details(code, term) {
+      function details(code) {
         const box = node("details", node("summary", "Prüfdetails · " + code))
         box.className = "ruleText"
         const models = selection.modelsByRule.get(code) ?? []
-        box.append(...ruleDetails(node, code, edition, term, models))
+        box.append(...ruleDetails(node, code, models))
         if (!rule) {
           const link = anchor("Nur diese Regel", ruleLink(code))
           box.append(link)
@@ -1093,7 +1099,7 @@ export function check({
         boxes.set(r.id, box)
         box.ontoggle = () => {
           if (!box.open || box.children.length > 1) return
-          if (!question) box.append(node("h3", ruleText(r.rule).title))
+          if (!question && group !== "rule") box.append(node("h3", questionTitle(node, r.rule, edition)))
           const quotes = sources(r)
           if (r.reason) box.append(node("p", r.reason))
           if (quotes.length) {
@@ -1111,7 +1117,7 @@ export function check({
             }
             box.append(excerpts)
           } else box.append(node("small", locationLabel(r.location)))
-          if (group !== "rule") box.append(details(r.rule, r.term))
+          if (group !== "rule") box.append(details(r.rule))
           if (item) evaluate(r, box, item)
         }
         box.firstChild.onclick = () => {
@@ -1119,8 +1125,8 @@ export function check({
         }
         return box
       }
-      function branch(parent, title) {
-        const box = node("details", node("summary", title))
+      function branch(parent, ...title) {
+        const box = node("details", node("summary", ...title))
         box.className = "branch"
         parent.append(box)
         return box
@@ -1138,7 +1144,12 @@ export function check({
           for (const area of d.areas) {
             const sub = branch(parent, area.name)
             for (const item of area.rules) {
-              const b = branch(sub, item.code + " · " + ruleText(item.code).title + " (" + item.count + ")")
+              const b = branch(
+                sub,
+                item.code + " · ",
+                questionTitle(node, item.code, edition),
+                item.count === 1 ? " · 1 Fall" : " · " + item.count + " Fälle",
+              )
               b.dataset.path = item.code
               b.append(details(item.code))
               nest(b, item.chapters)

@@ -735,6 +735,11 @@ export function neededFacts({ requires }, facts = new Map()) {
   return missing
 }
 
+// Include conditional evidence in searches. Evaluation determines applicability.
+export function searchFacts(requires) {
+  return neededFacts({ requires: requires.flatMap((r) => (r.then ? [r.if, ...r.then] : r)) })
+}
+
 export function mappingClause({ section, path = [] }) {
   return section + path.map((p) => "(" + p.trim().replace(/^\(|[.)]$/gu, "") + ")").join("")
 }

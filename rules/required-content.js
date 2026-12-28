@@ -1,5 +1,5 @@
 import { bilingualEvidence, civilFocus, documentChanges } from "./came-evidence.js"
-import { decodeReply, neededFacts, selectEvidence } from "./shared.js"
+import { decodeReply, searchFacts, selectEvidence } from "./shared.js"
 
 export const RULES = {
   V07: {
@@ -339,10 +339,7 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
     } = item
     if (use !== (statement ? "statement" : "evidence")) throw Error("Mapping use mismatch: " + term)
     const search = input.search?.(term)
-    // Search for conditional facts too. Only the evaluation determines applicability.
-    const subject = subjectSearch(
-      neededFacts({ requires: requires.flatMap((r) => (r.then ? [r.if, ...r.then] : r)) }),
-    )
+    const subject = subjectSearch(searchFacts(requires))
     const { sources, complete } = selectEvidence(input, chapters, related, {
       ...requirement,
       active: input.active?.get(term),

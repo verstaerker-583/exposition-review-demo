@@ -317,7 +317,7 @@ const texts = new Map()
 export function loadRuleTexts(requirements, links = requirements) {
   texts.clear()
   const entries = Object.entries(links)
-  for (const [code, { question, aspect }] of Object.entries(ruleDefinitions)) {
+  for (const [code, { question }] of Object.entries(ruleDefinitions)) {
     if (question) {
       texts.set(code, { title: question, questions: [question] })
       continue
@@ -326,10 +326,7 @@ export function loadRuleTexts(requirements, links = requirements) {
     if (!rows.length) throw Error("Keine Prüffrage für " + code)
     const byId = new Map(rows.map(([id]) => [id, requirements[id].question]))
     const questions = [...byId.values()]
-    const family = rows[0][1].family
-    const group = rows.every(([, r]) => r.family === family) && family
-    const title =
-      questions.length === 1 ? questions[0] : group || DIMENSIONS.find((d) => d.id === aspect).label
+    const title = questions.length === 1 ? questions[0] : questions.length + " Prüffragen"
     const role = rows.some(([, r]) => r.primary === code)
       ? "Hauptregel"
       : rows.some(([, r]) => r.rule === code)
