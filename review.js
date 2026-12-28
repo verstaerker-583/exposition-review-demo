@@ -93,6 +93,8 @@ import { CAE_CONDITIONS, caeConditions } from "./rules/cae-conditions.js"
 import { CAE_PROCEDURES, caeProcedures } from "./rules/cae-procedures.js"
 import { RULES as REPORTING, reportingTasks, reportingResult } from "./rules/reporting.js"
 import { RULES as ARC, arcTasks, arcResult } from "./rules/arc-extension.js"
+import { CAE_RETENTION, caeRetention } from "./rules/cae-retention.js"
+import { ARC_VALIDITY, arcValidity } from "./rules/arc-validity.js"
 import { RULES as DEADLINES, deadlineTasks } from "./rules/arc-deadlines.js"
 import {
   RULES as REQUIRED,
@@ -150,6 +152,8 @@ function complianceTasks(input, plan, terminology, regulations) {
     ...caeConditions(input, basis),
     ...scopeRights(input, basis, operating, true),
     ...retentionTasks(input, regulations ? compileRetention(regulations) : undefined),
+    ...caeRetention(input, basis),
+    ...arcValidity(input, basis),
     ...deadlineTasks(input, regulations),
     ...operating,
     ...reportingTasks(input, basis),
@@ -199,6 +203,8 @@ const modules = {
       ...OUTCOME,
       ...EVALUATION_RIGHTS,
       ...RETENTION,
+      ...CAE_RETENTION,
+      ...ARC_VALIDITY,
       ...DEADLINES,
       ...OPERATING,
       ...REPORTING,

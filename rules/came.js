@@ -72,12 +72,14 @@ import { declarationTasks } from "./declaration.js"
 import { amendmentTasks, CAME_AMENDMENTS } from "./amendments.js"
 import { workScope } from "./completeness.js"
 import { compileRetention, retentionTasks } from "./retention.js"
+import { ARC_VALIDITY, arcValidity } from "./arc-validity.js"
 import { cameLimits, CAME_LIMITS } from "./came-limits.js"
 
 export const SHARED_CAME_RULES = ["V07", "K05", "K07"]
 
 // CAME releases and inputs are separate from CAE.
 export const CAME_RULES = {
+  ...ARC_VALIDITY,
   ...CAME_LIMITS,
   ...EXTENSION_STAFF,
   ...EXTENSION_CONDITIONS,
@@ -328,6 +330,7 @@ export function camePlan(source, { regulations, items, retention }) {
     ...reviewSupervisor(input, regulations),
     ...cameStaffing(input, regulations, staffing),
     ...staffAdequacy(input, regulations, staffing),
+    ...arcValidity(input, regulations),
     ...cameConditions(input, regulations, extension),
   ]
   tasks.push(...roleMandates(input, regulations, tasks))

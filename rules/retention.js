@@ -1,6 +1,6 @@
 import { provisionsFor } from "./shared.js"
 import { retentionValue } from "./norm-values.js"
-import { normalizationProtocol } from "./normalize.js"
+import { compareMonths, normalizationProtocol } from "./normalize.js"
 
 export const RULES = {
   K01: { title: "Aufbewahrungsfristen für Unterlagen", version: 4, mode: "local" },
@@ -111,14 +111,15 @@ export function loadRetention(basis) {
 }
 
 function retentionDuration(amount, spec) {
+  const difference = compareMonths(amount, spec.months)
+  if (difference === undefined) return "open"
   const prefix = amount.before.trimEnd()
   if (/(?:mehr als|länger als|more than|longer than|over|>|exceeding)$/i.test(prefix)) return "open"
-  if (/(?:unter|weniger als|less than|<)$/i.test(prefix))
-    return amount.months <= spec.months ? "finding" : "open"
+  if (/(?:unter|weniger als|less than|<)$/i.test(prefix)) return difference <= 0 ? "finding" : "open"
   if (/(?:bis zu|höchstens|maximal|at most|up to|maximum of|≤|<=)$/i.test(prefix))
-    return amount.months < spec.months ? "finding" : "open"
-  if (amount.months < spec.months) return "finding"
-  if (amount.months > spec.months && !spec.minimum) return "open"
+    return difference < 0 ? "finding" : "open"
+  if (difference < 0) return "finding"
+  if (difference > 0 && !spec.minimum) return "open"
   return "clear"
 }
 
@@ -127,7 +128,7 @@ export function compareRetention(
   spec,
   amount,
   triggerText = line.text,
-  trigger = topics[spec.id].trigger,
+  trigger = topics[spec.id]?.trigger,
 ) {
   const { text } = line
   const topic = topics[spec.id]
@@ -140,7 +141,7 @@ export function compareRetention(
       /(?:die neue|die andere) (?:Organisation|CAMO|CAO) (?:bewahrt|archiviert)|(?:new|another) (?:organisation|CAMO|CAO) (?:shall |must )?(?:keep|retain)/i.test(
         text,
       )) ||
-    (topic.applies &&
+    (topic?.applies &&
       (/Außerbetriebnahme|withdrawn from service|Vertragsende|contract termination|vorübergehend|temporar|Empfänger|receiving (?:CAMO|organisation)|übernehmende|Vertragsbeginn|ab Eingang|from receipt/i.test(
         text,
       ) ||

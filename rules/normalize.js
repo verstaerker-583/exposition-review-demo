@@ -133,6 +133,68 @@ export function durations(text) {
   return hits
 }
 
+const periodNumbers = new Map()
+for (const words of [
+  "dreizehn vierzehn fünfzehn sechzehn siebzehn achtzehn neunzehn zwanzig",
+  "thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty",
+])
+  words.split(" ").forEach((word, i) => periodNumbers.set(word, i + 13))
+
+function periodCount(word) {
+  const key = word.toLowerCase()
+  if (/^halb(?:e[mnrs]?)?$/.test(key)) return 0.5
+  if (key === "anderthalb" || key === "eineinhalb") return 1.5
+  const parts = key.split("und")
+  const tens = [
+    "zwanzig",
+    "dreißig",
+    "vierzig",
+    "fünfzig",
+    "sechzig",
+    "siebzig",
+    "achtzig",
+    "neunzig",
+  ].indexOf(parts.at(-1))
+  if (tens >= 0) {
+    const ones = parts.length === 1 ? 0 : count(parts[0])
+    if (parts.length <= 2 && ones >= 0 && ones < 10) return (tens + 2) * 10 + ones
+    return
+  }
+  return periodNumbers.get(key) ?? count(timeNumber(key))
+}
+
+// Written calendar terms and compounds, e.g. "halbjährig" or "two-year".
+const calendarPeriod =
+  /(?<![\p{L}\d.,-])(\d+|\p{L}+?)(?:[- ](?:volle[nr]? )?)?(jährig\w*|monatig\w*|Jahre?n?|Monate?n?|Quartale?n?|years?|months?)\b/giu
+// Keep the richer duration (including any conflicting figures) where the two scans overlap.
+export function timePeriods(entry) {
+  const values = [...entry.durations]
+  for (const { dimension, value, raw, index } of entry.quantities.amounts) {
+    if (dimension !== "minute" && dimension !== "month") continue
+    if (values.some((d) => d.before.length === index)) continue
+    const unit = dimension === "minute" ? { days: value / (1000 * 60 * 24) } : { months: value / 1000 }
+    values.push({ before: entry.source.text.slice(0, index), raw, ...unit })
+  }
+  const { text } = entry.source
+  for (const match of text.matchAll(calendarPeriod)) {
+    if (values.some((d) => d.before.length === match.index)) continue
+    const n = periodCount(match[1])
+    if (!n) continue
+    const factor = /^(?:j|y)/i.test(match[2]) ? 12 : /^quartal/i.test(match[2]) ? 3 : 1
+    values.push({ before: text.slice(0, match.index), raw: match[0], months: n * factor })
+  }
+  return values
+}
+
+// Day counts can prove an inequality, never a calendar anniversary without dates.
+export function compareMonths(period, months) {
+  if (period.months !== undefined) return Math.sign(period.months - months)
+  if (months % 12) return
+  const years = months / 12
+  if (period.days < 365 * years) return -1
+  if (period.days > 365 * years + Math.ceil(years / 4)) return 1
+}
+
 function bilingualScan(source) {
   const record = scan(source)
   for (const m of source.text.matchAll(
