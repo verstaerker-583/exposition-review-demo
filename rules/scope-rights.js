@@ -1,7 +1,7 @@
 import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 import { quantity } from "./normalize.js"
-export const scopeTerms = {
+const scopeTerms = {
   V45: ["aircraftType", "engineScope", "componentRating"],
   V46: ["engineControl", "componentControl"],
   K70: ["singlePlannerEngine", "singlePlannerHelicopter"],
@@ -10,21 +10,18 @@ export const SCOPE_RIGHTS = {
   V45: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Vollständige Objekttabellen zählen, bei reinen Luftfahrzeugrechten auch Teil-ML, Kategorie und Masse. Externe Urkunden bleiben ungeprüft.",
   },
   V46: {
     version: 2,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Reine Luftfahrzeugrechte sind ausgenommen. Bei unterschiedlicher Reichweite der Sprachfassungen von Anlage I(d) bleibt das Urteil offen.",
   },
   K70: {
     version: 1,
     mode: "local",
-    aspect: "limits",
     explanation:
       "Maßgeblich ist die Rechtematrix. Arbeiten am Luftfahrzeug begründen keine eigene Motorenberechtigung.",
   },

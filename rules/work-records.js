@@ -5,7 +5,6 @@ export const WORK_RECORDS = {
   K25: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Zusammenfassungen und Freigaben allein genügen nicht. Fristen und Vollständigkeit einzelner Akten zählen gesondert.",
   },

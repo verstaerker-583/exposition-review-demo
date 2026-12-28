@@ -8,7 +8,6 @@ export const ROLE_COVERAGE = {
   V16: {
     version: 4,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Nur stets vorgeschriebene Funktionen. Zusatzrollen, Gruppenbesetzung und Berichtsrichtung zählen gesondert.",
   },

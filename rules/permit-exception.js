@@ -5,11 +5,10 @@ export const PERMIT_EXCEPTION = {
   K50: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation: "Im Zusatzfall müssen beide einschlägigen Bedingungen aus M.A.902 erfüllt sein.",
   },
 }
-export const exceptionTerms = ["permitAdditionalCase", "permitSeat"]
+const exceptionTerms = ["permitAdditionalCase", "permitSeat"]
 const [extra, seat] = exceptionTerms
 function limits(req) {
   const kg = req?.text.match(/(?:über|übersteigt) ([\d ]+) kg/)?.[1]

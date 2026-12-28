@@ -5,7 +5,6 @@ export const CAME_REVIEW_STAFF = {
   K11: {
     version: 4,
     mode: "local",
-    aspect: "roles",
     explanation:
       "Nur Erstberechtigung. Grund- und Zusatzzeiten zählen getrennt. Aufsichtsperson und Personalakten bleiben ungeprüft.",
   },

@@ -62,41 +62,32 @@ const DIMENSIONS = [
   ["coherence", "Kohärenz", "discontinuities", "Sprünge"],
   ["standardization", "Standardisierung", "language", "Sprache"],
   ["standardization", "Standardisierung", "format", "Format"],
-  ["compliance", "Compliance", "completeness", "Vollständigkeit", "evidence"],
-  ["compliance", "Compliance", "conditions", "Bedingungen und Rechtsfolgen", "statement"],
-  ["compliance", "Compliance", "limits", "Fristen und Grenzwerte", "statement"],
-  ["compliance", "Compliance", "roles", "Rollen und Rechte", "statement"],
-  ["compliance", "Compliance", "definitions", "Begriffsdefinitionen", "statement"],
-].map(([dimension, group, id, label, mode]) => ({
-  dimension,
-  group,
-  id,
-  label,
-  ...(mode && { mode }),
-}))
+  ["compliance", "Compliance"],
+].map(([dimension, group, id = dimension, label]) => ({ dimension, group, id, label }))
 
+import { caeBasis } from "./rules/review-inputs.js"
 import { RULES as RETENTION, compileRetention, retentionTasks } from "./rules/retention.js"
 import { REVIEW_SUPERVISOR, reviewSupervisor } from "./rules/review-supervisor.js"
 import { SIGNATURES, statements } from "./rules/signatures.js"
 import { COMMITMENT } from "./rules/commitment.js"
 import { PERMIT_REGISTER, permitRegister } from "./rules/permit-register.js"
 import { REVIEW_SUBCONTRACT, reviewSubcontract } from "./rules/review-subcontract.js"
-import { MAINTENANCE_EXCEPTIONS, maintenanceExceptions, pilotTerms } from "./rules/maintenance-exceptions.js"
+import { MAINTENANCE_EXCEPTIONS, maintenanceExceptions } from "./rules/maintenance-exceptions.js"
 import { FIRST_REVIEW, firstReview } from "./rules/first-review.js"
-import { CAE_PROGRAM, caeProgram, caeProgramTerms } from "./rules/cae-program.js"
-import { SCOPE_RIGHTS, scopeRights, scopeTerms } from "./rules/scope-rights.js"
+import { CAE_PROGRAM, caeProgram } from "./rules/cae-program.js"
+import { SCOPE_RIGHTS, scopeRights } from "./rules/scope-rights.js"
 import { PLANNING, maintenancePlanning } from "./rules/maintenance-planning.js"
 import { CAE_COVERAGE, caeCoverage } from "./rules/cae-procedural-coverage.js"
 import { ACCESS_CONTROL, aircraftAccess } from "./rules/aircraft-access.js"
 import { OUTCOME, reviewOutcome } from "./rules/review-outcome.js"
 import { AUTHORIZATION, caeAuthorization } from "./rules/cae-authorization.js"
-import { OBLIGATIONS, obligationTerm, caeObligations } from "./rules/cae-obligations.js"
+import { OBLIGATIONS, caeObligations } from "./rules/cae-obligations.js"
 import { EVALUATION_RIGHTS, evaluationRights } from "./rules/evaluation-rights.js"
 import { CAE_CHANGES, caeChanges } from "./rules/cae-changes.js"
-import { ARC_ISSUER, arcIssuer, issuerTerms } from "./rules/arc-issuer.js"
-import { EVALUATION, evaluation, evaluationTerms } from "./rules/evaluation.js"
-import { PERMIT_EXCEPTION, permitException, exceptionTerms } from "./rules/permit-exception.js"
-import { PERMITS, permits, permitTerms } from "./rules/permits.js"
+import { ARC_ISSUER, arcIssuer } from "./rules/arc-issuer.js"
+import { EVALUATION, evaluation } from "./rules/evaluation.js"
+import { PERMIT_EXCEPTION, permitException } from "./rules/permit-exception.js"
+import { PERMITS, permits } from "./rules/permits.js"
 import { FINDING_LEVEL, findingLevel } from "./rules/finding-level.js"
 import { CAE_CONDITIONS, caeConditions } from "./rules/cae-conditions.js"
 import { CAE_PROCEDURES, caeProcedures } from "./rules/cae-procedures.js"
@@ -108,116 +99,68 @@ import {
   STATEMENTS,
   localProofs,
   requirementTasks,
-  catalogRequirement,
   requirementResult,
 } from "./rules/required-content.js"
 import { RULES as OBJECTS, assignmentTasks } from "./rules/object-assignment.js"
 import { RULES as OPERATING, operatingTasks, compileOperatingLimits } from "./rules/operating-limits.js"
 export const reviewProfile = { basis: "CAE", documentType: "Combined Airworthiness Exposition" }
 
-function caeBasis(...terms) {
-  return {
-    subject: reviewProfile.basis,
-    regime: "EASA",
-    requirements: Object.fromEntries(terms.map((id) => [id, catalogRequirement(id)])),
-  }
+function complianceTasks(input, plan, terminology, regulations) {
+  const basis = regulations ?? caeBasis
+  const assigned = assignmentTasks(input)
+  const operating = operatingTasks(input, regulations ? compileOperatingLimits(regulations) : undefined)
+  const tasks = [
+    ...(input.view?.scopeTasks ?? caeScopeTasks(input)),
+    ...caeChanges(input, basis, "V36"),
+    ...maintenanceExceptions(input, basis),
+    ...caeProgram(input, basis, true),
+    ...evaluation(input, basis),
+    ...statements(input, basis),
+    ...permitRegister(input, basis, "V21"),
+    ...permits(input, basis, "V20"),
+    ...caeProcedures(input, basis),
+    ...personnelTasks(input),
+    ...managementTasks(input),
+    ...organizationTasks(input, basis),
+    ...facilityTasks(input),
+    ...semanticTasks(input, "V05"),
+    ...semanticTasks(input, "V06"),
+    ...Object.keys(AUTHORIZATION).flatMap((rule) => caeAuthorization(input, basis, rule)),
+    ...Object.keys(OBLIGATIONS).flatMap((rule) => caeObligations(input, basis, rule)),
+    ...assigned,
+    ...aircraftAccess(input, basis),
+    ...caeCoverage(input, basis),
+    ...maintenancePlanning(input, basis, "V47"),
+    ...scopeRights(input, basis, assigned, false),
+    ...arcTasks(input, basis),
+    ...arcIssuer(input, basis),
+    ...caeChanges(input, basis, "K62"),
+    ...firstReview(input, basis),
+    ...caeProgram(input, basis, false),
+    ...maintenancePlanning(input, basis, "K71"),
+    ...reviewOutcome(input, basis, "K72"),
+    ...reviewOutcome(input, basis, "K73"),
+    ...evaluationRights(input, basis),
+    ...reviewSubcontract(input, basis),
+    ...permitException(input, basis),
+    ...findingLevel(input, basis),
+    ...permits(input, basis, "K40"),
+    ...caeConditions(input, basis),
+    ...scopeRights(input, basis, operating, true),
+    ...retentionTasks(input, regulations ? compileRetention(regulations) : undefined),
+    ...deadlineTasks(input, regulations),
+    ...operating,
+    ...reportingTasks(input, basis),
+    ...reviewSupervisor(input, basis),
+  ]
+  const search = { ...input, proofs: localProofs(tasks) }
+  for (const code of plan.rules)
+    if (REQUIRED[code] || STATEMENTS[code]) tasks.push(...requirementTasks(search, code))
+  return tasks
 }
-function obligationTasks(input, regulations) {
-  const basis =
-    regulations ??
-    caeBasis(
-      ...conditionIds.map(obligationTerm),
-      "aircraftType",
-      "engineScope",
-      "priorNotice",
-      "changeControl",
-    )
-  return conditionIds.flatMap((id) => caeObligations(input, basis, id))
-}
-const conditionIds = Object.keys(OBLIGATIONS).filter((id) => OBLIGATIONS[id].aspect === "conditions")
 
 const modules = {
-  conditions: {
-    rules: {
-      ...ARC,
-      K05: STATEMENTS.K05,
-      ...CAE_CONDITIONS,
-      K40: PERMITS.K40,
-      ...FINDING_LEVEL,
-      ...PERMIT_EXCEPTION,
-      ...ARC_ISSUER,
-      K56: EVALUATION.K56,
-      ...REVIEW_SUBCONTRACT,
-      K62: CAE_CHANGES.K62,
-      ...FIRST_REVIEW,
-      K68: CAE_PROGRAM.K68,
-      K69: CAE_PROGRAM.K69,
-      K71: PLANNING.K71,
-      ...OUTCOME,
-      K84: EVALUATION_RIGHTS.K84,
-      K83: OBLIGATIONS.K83,
-      K82: OBLIGATIONS.K82,
-      K81: OBLIGATIONS.K81,
-      K80: OBLIGATIONS.K80,
-      K79: OBLIGATIONS.K79,
-      K78: OBLIGATIONS.K78,
-      K77: OBLIGATIONS.K77,
-      K76: AUTHORIZATION.K76,
-      K74: AUTHORIZATION.K74,
-    },
-    tasks: (input, plan, terminology, regulations) => [
-      ...arcTasks(input, regulations),
-      ...evaluation(input, regulations ?? caeBasis("evaluationRights"), "K56"),
-      ...arcIssuer(input, regulations ?? caeBasis(...issuerTerms)),
-      ...caeChanges(input, regulations ?? caeBasis("priorNotice"), "K62"),
-      ...firstReview(input, regulations ?? caeBasis("reviewSupervisor", "reviewSupervisedCheck")),
-      ...caeProgram(input, regulations ?? caeBasis(...caeProgramTerms, "logChanges"), false),
-      ...maintenancePlanning(input, regulations ?? caeBasis("singlePlannerAircraft"), "K71"),
-      ...reviewOutcome(input, regulations ?? caeBasis("arcClosure", "arcForm"), "K72"),
-      ...reviewOutcome(input, regulations ?? caeBasis("reviewRecord"), "K73"),
-      ...caeAuthorization(input, regulations ?? caeBasis("initialApproval"), "K74"),
-      ...caeAuthorization(input, regulations ?? caeBasis("staffQualification"), "K76"),
-      ...obligationTasks(input, regulations),
-      ...evaluationRights(input, regulations ?? caeBasis("evaluationRights", "arcForm")),
-      ...reviewSubcontract(input, regulations ?? caeBasis("reviewSubcontract")),
-      ...permitException(input, regulations ?? caeBasis(...exceptionTerms)),
-      ...findingLevel(input, regulations ?? caeBasis("findingLevel")),
-      ...permits(input, regulations ?? caeBasis(...permitTerms.K40, "permitProcedure"), "K40"),
-      ...caeConditions(input, regulations ?? caeBasis("arcForm", "managerAuthority")),
-    ],
-  },
-  limits: {
-    rules: { ...RETENTION, ...DEADLINES, ...OPERATING, K70: SCOPE_RIGHTS.K70 },
-    tasks(input, plan, terminology, regulations) {
-      const operating = !regulations
-        ? operatingTasks(input)
-        : regulations.subject === "CAE" && regulations.regime === "EASA"
-          ? operatingTasks(input, compileOperatingLimits(regulations))
-          : []
-      return [
-        ...scopeRights(input, regulations ?? caeBasis(...scopeTerms.K70), operating, true),
-        ...retentionTasks(input, regulations ? compileRetention(regulations) : undefined),
-        ...deadlineTasks(input, regulations),
-        ...operating,
-      ]
-    },
-  },
-  roles: {
-    rules: {
-      ...REPORTING,
-      K07: STATEMENTS.K07,
-      ...REVIEW_SUPERVISOR,
-      K57: EVALUATION.K57,
-      K75: AUTHORIZATION.K75,
-    },
-    tasks: (input, plan, terminology, regulations) => [
-      ...reportingTasks(input, regulations),
-      ...evaluation(input, regulations ?? caeBasis("evaluationAircraft"), "K57"),
-      ...caeAuthorization(input, regulations ?? caeBasis("scopeConsistency"), "K75"),
-      ...reviewSupervisor(input, regulations ?? caeBasis("reviewSupervisor")),
-    ],
-  },
-  completeness: {
+  compliance: {
     rules: {
       ...CAE_SCOPE,
       ...PERSONNEL,
@@ -229,51 +172,37 @@ const modules = {
       ...OBJECTS,
       ...NOTE_RULES,
       ...CAE_PROCEDURES,
-      V20: PERMITS.V20,
+      ...PERMITS,
       V21: PERMIT_REGISTER.V21,
       ...COMMITMENT,
       V26: SIGNATURES.V26,
-      V33: EVALUATION.V33,
-      V36: CAE_CHANGES.V36,
+      ...EVALUATION,
+      ...CAE_CHANGES,
       ...MAINTENANCE_EXCEPTIONS,
-      V45: SCOPE_RIGHTS.V45,
-      V46: SCOPE_RIGHTS.V46,
-      V47: PLANNING.V47,
+      ...SCOPE_RIGHTS,
+      ...PLANNING,
       ...CAE_COVERAGE,
       ...ACCESS_CONTROL,
-      V52: OBLIGATIONS.V52,
-      V51: AUTHORIZATION.V51,
-      V50: AUTHORIZATION.V50,
-      V44: CAE_PROGRAM.V44,
+      ...OBLIGATIONS,
+      ...AUTHORIZATION,
+      ...CAE_PROGRAM,
+      ...ARC,
+      ...STATEMENTS,
+      ...CAE_CONDITIONS,
+      ...FINDING_LEVEL,
+      ...PERMIT_EXCEPTION,
+      ...ARC_ISSUER,
+      ...REVIEW_SUBCONTRACT,
+      ...FIRST_REVIEW,
+      ...OUTCOME,
+      ...EVALUATION_RIGHTS,
+      ...RETENTION,
+      ...DEADLINES,
+      ...OPERATING,
+      ...REPORTING,
+      ...REVIEW_SUPERVISOR,
     },
-    tasks: (input, plan, terminology, regulations) => {
-      const assigned = assignmentTasks(input)
-      return [
-        ...(input.view?.scopeTasks ?? caeScopeTasks(input)),
-        ...caeChanges(input, regulations ?? caeBasis("changeControl"), "V36"),
-        ...maintenanceExceptions(input, regulations ?? caeBasis(...pilotTerms, "specialServices")),
-        ...caeProgram(input, regulations ?? caeBasis("indirectAmp"), true),
-        ...evaluation(input, regulations ?? caeBasis(...evaluationTerms.V33), "V33"),
-        ...statements(input, regulations ?? caeBasis("declaration", "signature")),
-        ...permitRegister(input, regulations ?? caeBasis("permitList"), "V21"),
-        ...permits(input, regulations ?? caeBasis(...permitTerms.V20), "V20"),
-        ...caeProcedures(input, regulations ?? caeBasis("fabrication", "awayMaintenance")),
-        ...personnelTasks(input),
-        ...managementTasks(input),
-        ...organizationTasks(input, regulations ?? caeBasis("orgChart")),
-        ...facilityTasks(input),
-        ...semanticTasks(input, "V05"),
-        ...semanticTasks(input, "V06"),
-        ...caeAuthorization(input, regulations ?? caeBasis("alternativeTools"), "V50"),
-        ...caeAuthorization(input, regulations ?? caeBasis("legacyScope"), "V51"),
-        ...caeObligations(input, regulations ?? caeBasis("ndt"), "V52"),
-        ...assigned,
-        ...aircraftAccess(input, regulations ?? caeBasis("aircraftControl")),
-        ...caeCoverage(input, regulations ?? caeBasis("compliance")),
-        ...maintenancePlanning(input, regulations ?? caeBasis("scopeControl"), "V47"),
-        ...scopeRights(input, regulations ?? caeBasis(...scopeTerms.V45, ...scopeTerms.V46), assigned, false),
-      ]
-    },
+    tasks: complianceTasks,
   },
   format: { rules: FORMAT, tasks: formatTasks },
   contradictions: {
@@ -309,7 +238,8 @@ export let ruleDefinitions = caeDefinitions
 export const ruleVersion = (code) => ruleDefinitions[code].version
 export const ruleAspect = (code) => ruleDefinitions[code]?.aspect
 export function rulesFor(id) {
-  return Object.keys(ruleDefinitions).filter((code) => ruleAspect(code) === id)
+  const codes = Object.keys(ruleDefinitions).filter((code) => ruleAspect(code) === id)
+  return id === "compliance" ? codes.sort() : codes
 }
 
 // A check may cover several requirements. Keep the link by ID for individual findings.
@@ -349,19 +279,17 @@ export async function activateCame({ regulations, items }) {
   const key = "CAME-" + regulations.regime
   cameChecks = (manual) => {
     const { tasks, sections } = camePlan(manual, basis)
-    const groups = Map.groupBy(tasks, (task) => {
+    for (const task of tasks)
       if (!Object.hasOwn(definitions, task.rule)) throw Error("Fehlende Regel: " + task.rule)
-      return definitions[task.rule].aspect
-    })
-    const plans = DIMENSIONS.filter((d) => groups.has(d.id)).map(({ dimension, id: aspect }) => ({
+    const plan = {
       documentId: manual.id,
-      dimension,
-      aspect,
+      dimension: "compliance",
+      aspect: "compliance",
       sections,
-      rules: rulesFor(aspect),
-      tasks: groups.get(aspect),
-    }))
-    return { basis: key, plans, layout: {} }
+      rules: rulesFor("compliance"),
+      tasks,
+    }
+    return { basis: key, plans: [plan], layout: {} }
   }
   ruleDefinitions = definitions
 }
@@ -458,7 +386,7 @@ export function responseFormat(task) {
 }
 
 // Share the expanded source only within one review. Each plan owns its tasks.
-function prepareDocument(source) {
+export function prepareDocument(source) {
   if (!source?.id || !source.sections?.length)
     throw new TypeError("Ungültige Prüfgrundlage oder ungültiger Prüfaspekt")
   const input = prepareManual(source)
@@ -491,11 +419,10 @@ export function generateTasks({ document, ...options }) {
   return prepareReview(document).plan(options)
 }
 
-function planFor(input, scope, { regulations, terminology }) {
+function planFor(input, scope, { regulations, terminology, rules }) {
   if (
     !scope ||
     (regulations !== undefined &&
-      scope.mode !== "statement" &&
       (regulations?.subject !== "CAE" ||
         regulations.regime !== "EASA" ||
         !regulations.referenceIndex?.documents))
@@ -508,14 +435,11 @@ function planFor(input, scope, { regulations, terminology }) {
     dimension,
     aspect,
     sections: input.sections.slice(),
-    rules: rulesFor(aspect),
+    rules: rulesFor(aspect).filter((code) => !rules || rules.has(code)),
     tasks: [],
   }
-  plan.tasks = modules[aspect]?.tasks(input, plan, terminology, regulations) ?? []
-  if (!regulations || (regulations.subject === "CAE" && regulations.regime === "EASA"))
-    for (const code of plan.rules)
-      if (REQUIRED[code] || STATEMENTS[code])
-        plan.tasks.push(...requirementTasks({ ...input, proofs: localProofs(plan.tasks) }, code))
+  const tasks = modules[aspect].tasks(input, plan, terminology, regulations)
+  plan.tasks = rules ? tasks.filter((task) => rules.has(task.rule)) : tasks
   return plan
 }
 
@@ -1160,7 +1084,7 @@ export function checkTree(doc, visible) {
       }
       if (ruleGroups.length)
         areas.push({
-          name: i + 1 + "." + (j + 1) + " " + d.label,
+          name: d.label && i + 1 + "." + (j + 1) + " " + d.label,
           rules: ruleGroups,
         })
     }

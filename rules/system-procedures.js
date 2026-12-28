@@ -5,14 +5,12 @@ export const SYSTEM_PROCEDURES = {
   V41: {
     version: 2,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Externe, interne und Folgemeldungen zählen getrennt. Nur ausdrückliche Fristen mit passendem Beginn sind vergleichbar.",
   },
   K66: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation: "Nur Kennung und Revision beider Angaben im Handbuch.",
   },
 }

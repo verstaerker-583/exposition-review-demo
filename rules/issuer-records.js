@@ -4,13 +4,11 @@ export const ISSUER_RECORDS = {
   K54: {
     version: 1,
     mode: "local",
-    aspect: "limits",
     explanation: "Eigene Führung und Ausschluss der Ausstellung brauchen getrennte Belege.",
   },
   K55: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation: "Nur selbst erteilte Fluggenehmigungen.",
   },
 }

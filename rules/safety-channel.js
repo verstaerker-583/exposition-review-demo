@@ -4,7 +4,6 @@ export const SAFETY_CHANNEL = {
   V24: {
     version: 3,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Nur Meldeberechtigte, Anlass und interner Meldeweg. Die Auswertung der Meldungen bleibt ungeprüft.",
   },

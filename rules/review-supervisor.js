@@ -3,7 +3,6 @@ export const REVIEW_SUPERVISOR = {
   K24: {
     version: 1,
     mode: "local",
-    aspect: "roles",
     explanation:
       "Wiedererlangung und allgemeine Schulungsaufsicht sind ausgenommen. Ohne Angabe der Aufsichtsperson bleibt ihre Eignung offen.",
   },

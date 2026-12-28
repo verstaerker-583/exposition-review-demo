@@ -5,7 +5,6 @@ export const SAFETY_REPORTING = {
   K42: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Nur Verfahren mit passendem Meldeumfang. Der Verbindlichkeitsgrad jeder Anforderung bleibt maßgeblich.",
   },

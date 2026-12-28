@@ -4,7 +4,6 @@ export const EXTENSION_ASSIGNMENT = {
   K20: {
     version: 1,
     mode: "local",
-    aspect: "roles",
     explanation:
       "Nur exklusive Zuordnungen im selben Geltungsbereich. Die Verbindung zur Leitung belegt keine Berichtsrichtung.",
   },

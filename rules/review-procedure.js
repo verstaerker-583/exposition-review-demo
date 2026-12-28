@@ -4,7 +4,6 @@ export const REVIEW_PROCEDURE = {
   V35: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Die Schritte müssen demselben Verfahren angehören. Verweise aus der Erstberechtigung auf den Ablauf zählen mit.",
   },

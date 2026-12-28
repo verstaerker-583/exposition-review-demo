@@ -4,7 +4,6 @@ export const INVESTIGATION_COOPERATION = {
   K65: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Gemeinsame Ursachenanalyse und allgemeine Kooperationsregeln zählen mit. Eine Behördenmeldung allein genügt nicht.",
   },

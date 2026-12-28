@@ -1,11 +1,10 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const EMPLOYMENT = {
-  K60: { version: 1, mode: "local", aspect: "roles", explanation: "Nur bei eigener Betriebsgenehmigung." },
+  K60: { version: 1, mode: "local", explanation: "Nur bei eigener Betriebsgenehmigung." },
   K59: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Eigene Zulassung und Gruppenvertrag sind getrennte Fälle. Maßgeblich sind Funktion, Auftraggeber und zuständige Behörde.",
   },

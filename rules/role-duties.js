@@ -6,7 +6,6 @@ export const ROLE_DUTIES = {
   K34: {
     version: 1,
     mode: "local",
-    aspect: "roles",
     explanation:
       "Je Funktion zählt die gesondert belegte Aufgabenverteilung. Mitwirkung anderer allein ist kein Widerspruch.",
   },

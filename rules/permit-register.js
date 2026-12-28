@@ -5,14 +5,12 @@ export const PERMIT_REGISTER = {
   V21: {
     version: 2,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Nur ausdrückliche Ausschlüsse oder Auslassungen benannter Aussteller. Einzelberechtigungen zählen gesondert.",
   },
   K41: {
     version: 2,
     mode: "local",
-    aspect: "roles",
     explanation:
       "Nur bei gleicher Person, gleichem Zeitraum und Muster. Fehlende Angaben allein belegen keinen Widerspruch.",
   },

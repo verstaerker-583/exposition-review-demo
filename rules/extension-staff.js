@@ -5,7 +5,6 @@ export const EXTENSION_STAFF = {
   K17: {
     version: 1,
     mode: "local",
-    aspect: "roles",
     explanation:
       "Ausdrückliche Ausnahmen zählen mit. Namen, Titel, Qualifikation und einzelne Verlängerungen zählen gesondert.",
   },

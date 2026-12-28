@@ -5,7 +5,6 @@ export const RECORD_FORMAT = {
   K21: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Maßgeblich ist das Format auf Papier oder in elektronischer Form. Inhalt, Datensicherung und Frist allein genügen nicht. Die Abdeckung aller Aktenarten bleibt offen.",
   },

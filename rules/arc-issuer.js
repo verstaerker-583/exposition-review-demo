@@ -5,12 +5,11 @@ export const ARC_ISSUER = {
   K52: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Maßgeblich sind Aufgabe und Grenzen der Berechtigung. Die Gültigkeit externer Einträge bleibt offen.",
   },
 }
-export const issuerTerms = ["arcIssuer", "arcRecommendation"]
+const issuerTerms = ["arcIssuer", "arcRecommendation"]
 const [issue, recommend] = issuerTerms
 function explicit(line) {
   const match = line.text.match(

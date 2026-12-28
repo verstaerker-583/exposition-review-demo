@@ -5,7 +5,6 @@ import { count } from "./normalize.js"
 export const CAME_LIMITS = {
   K08: {
     version: 4,
-    aspect: "limits",
     mode: "local",
     explanation:
       "Nur Verlängerungen im englischen CAME nach Teil-M oder Teil-ML. Kopieversand und Ausstellung sind ausgenommen.",

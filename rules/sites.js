@@ -6,7 +6,6 @@ export const SITES = {
   V29: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Lücken nur bei ausdrücklicher Fehlanzeige oder abgeschlossenem Verzeichnis. Vorlagen und unklare Verweise bleiben offen.",
   },

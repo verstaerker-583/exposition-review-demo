@@ -3,7 +3,6 @@ export const ROLE_NAMES = {
   K16: {
     version: 3,
     mode: "local",
-    aspect: "roles",
     explanation:
       "Nur eindeutige Einzelzuordnungen. Gruppen, Stellvertretung und Wirksamkeit der Bestellung zählen gesondert.",
   },

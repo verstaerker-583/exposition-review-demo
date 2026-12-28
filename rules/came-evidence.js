@@ -1,10 +1,10 @@
 // Alternate retrieval for civil CAME. The underlying method still decides the result.
 export const CIVIL_SEARCH = {
-  K15: { version: 4, base: "K05", aspect: "conditions", mode: "model", bilingual: true },
-  V15: { version: 4, base: "V07", aspect: "completeness", mode: "model", bilingual: true },
-  K14: { version: 2, base: "K07", aspect: "roles", mode: "model" },
-  K12: { version: 6, base: "K05", aspect: "conditions", mode: "model" },
-  V13: { version: 5, base: "V07", aspect: "completeness", mode: "model" },
+  K15: { version: 4, base: "K05", mode: "model", bilingual: true },
+  V15: { version: 4, base: "V07", mode: "model", bilingual: true },
+  K14: { version: 2, base: "K07", mode: "model" },
+  K12: { version: 6, base: "K05", mode: "model" },
+  V13: { version: 5, base: "V07", mode: "model" },
 }
 
 const roles = {

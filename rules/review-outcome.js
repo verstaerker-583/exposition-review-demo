@@ -1,7 +1,7 @@
 import { arcForm } from "./cae-conditions.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
-const base = { version: 2, mode: "local", aspect: "conditions" }
+const base = { version: 2, mode: "local" }
 export const OUTCOME = {
   K72: {
     ...base,

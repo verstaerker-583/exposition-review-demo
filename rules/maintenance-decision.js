@@ -5,7 +5,6 @@ export const MAINTENANCE_DECISION = {
   V39: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Nur das eingebundene Infoschreiben. Bei Restzweifeln zählen Vorschriftenprüfung, dokumentierte Entscheidung und Prüfung der Programmänderung.",
   },

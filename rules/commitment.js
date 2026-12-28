@@ -6,7 +6,6 @@ export const COMMITMENT = {
   V25: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
   },
 }
 const term = "declaration"

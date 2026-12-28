@@ -4,19 +4,16 @@ export const SAFETY_POLICY = {
   K45: {
     version: 3,
     mode: "local",
-    aspect: "roles",
     explanation: "Die Übertragung einzelner Sicherheitsaufgaben ändert die Verantwortung nicht.",
   },
   V28: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation: "Sicherheitsgrundsätze oder verbindliche Verbesserungsziele brauchen konkrete Maßnahmen.",
   },
   K46: {
     version: 2,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Nur ausdrückliche Anweisungen zu Arbeitsstopp, Meldeschutz und Lernen aus Fehlern. Ohne Vergleichsbeleg bleibt der jeweilige Grundsatz offen.",
   },

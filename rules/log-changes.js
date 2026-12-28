@@ -4,7 +4,6 @@ export const LOG_CHANGES = {
   K51: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation: "Nur ausdrücklich gewählte CAMO-Klauseln bei belegtem Regelwerk.",
   },
 }

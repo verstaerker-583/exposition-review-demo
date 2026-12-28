@@ -4,7 +4,6 @@ export const REVIEW_APPROVAL = {
   K23: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation: "Nur Erstberechtigung. Aufsichtsperson und Wiedererlangung zählen gesondert.",
   },
 }

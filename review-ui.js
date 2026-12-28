@@ -366,19 +366,14 @@ export function catalog({ context, view, node, table, lists }) {
   view.replaceChildren(root)
   const warning = node("p", "Änderungen im Browser nicht gespeichert.")
   warning.setAttribute("role", "alert")
-  root.append(node("p", "Prüfdimension → Prüfaspekt → Prüfregel"))
   let group
   for (const area of dimensions) {
     const codes = rulesFor(area.id)
-    if (!codes.length && !area.mode) continue
+    if (!codes.length) continue
     if (group !== area.group) root.append(node("h2", (group = area.group)))
     const items = node("ul")
     items.setAttribute("role", "list")
-    root.append(node("h3", area.label))
-    if (!codes.length) {
-      root.append(node("p", "Geplant. Noch keine ausführbare Regel."))
-      continue
-    }
+    if (area.label) root.append(node("h3", area.label))
     root.append(items)
     for (const code of codes) {
       const edition = context.edition || state.edition
@@ -717,7 +712,8 @@ export function check({
           link.ariaLabel = [d, code, metrics[status], link.textContent].join(" · ")
           return link
         })
-        const dimension = node("span", node("strong", area.group), " (" + area.label + ")")
+        const dimension = node("span", node("strong", area.group))
+        if (area.label) dimension.append(" (" + area.label + ")")
         matrix.push([dimension, node("span", code + " · ", questionTitle(node, code, edition)), ...cells])
       }
     }
@@ -1142,7 +1138,7 @@ export function check({
         for (const d of checkTree(doc, visible)) {
           const parent = branch(root, d.name)
           for (const area of d.areas) {
-            const sub = branch(parent, area.name)
+            const sub = area.name ? branch(parent, area.name) : parent
             for (const item of area.rules) {
               const b = branch(
                 sub,

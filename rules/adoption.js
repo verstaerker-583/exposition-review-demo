@@ -5,7 +5,6 @@ export const ADOPTION = {
   V30: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Nur eindeutig zugeordnete Felder. Eigene EASA-Genehmigung und Übernahme brauchen gesonderte Belege im Handbuch.",
   },

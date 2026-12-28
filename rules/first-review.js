@@ -4,7 +4,6 @@ export const FIRST_REVIEW = {
   K67: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation: "Behördliche Anerkennung und Verfahrensgenehmigung zählen gesondert.",
   },
 }

@@ -7,13 +7,11 @@ export const PERMITS = {
   V20: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation: "Antrag und Vorbereitung für die Behörde belegen kein eigenes Ausstellungsrecht.",
   },
   K40: {
     version: 2,
     mode: "local",
-    aspect: "conditions",
     explanation: "Zusatzfälle und persönliche Berechtigungen zählen gesondert.",
   },
 }

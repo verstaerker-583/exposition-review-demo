@@ -6,13 +6,11 @@ export const REVIEW_REGISTER = {
   V32: {
     version: 2,
     mode: "local",
-    aspect: "completeness",
     explanation: "Eine Berechtigung zur Verlängerung allein genügt nicht.",
   },
   K53: {
     version: 2,
     mode: "local",
-    aspect: "roles",
     explanation:
       "Nur bei gleicher Person, gleichem Muster und Zeitraum. Gemeinsame ARS-Berechtigungen genügen.",
   },

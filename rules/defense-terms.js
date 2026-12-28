@@ -5,7 +5,6 @@ export const DEFENSE_TERMS = {
   K47: {
     version: 1,
     mode: "local",
-    aspect: "definitions",
     explanation:
       "Offene Listen lassen weitere Elemente zu. Historische Verfahren und Zitate sind ausgenommen.",
   },

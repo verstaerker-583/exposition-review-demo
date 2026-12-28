@@ -5,7 +5,6 @@ export const ROLE_MANDATES = {
   V40: {
     version: 2,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Vollständige Register zählen je Spalte. Sonst gelten Besetzung und Zusatzrollen nach den beanspruchten Rechten.",
   },

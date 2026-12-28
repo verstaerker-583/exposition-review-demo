@@ -4,7 +4,6 @@ export const AIRWORTHINESS_RECORDS = {
   K63: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation: "Maßgeblich ist das verwendete Bordbuchsystem. Aufbewahrungsfristen zählen gesondert.",
   },
 }

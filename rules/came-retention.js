@@ -6,7 +6,6 @@ export const CAME_RETENTION = {
   K13: {
     version: 2,
     mode: "local",
-    aspect: "limits",
     explanation:
       "Nur vollständige Personalakten oder ausdrücklich zugeordnete Akten des Prüfpersonals. Schulungsnachweise und Laufzeiten der Berechtigung zählen gesondert.",
   },

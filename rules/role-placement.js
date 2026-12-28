@@ -7,7 +7,6 @@ export const ROLE_PLACEMENT = {
   K39: {
     version: 1,
     mode: "local",
-    aspect: "roles",
     explanation:
       "Gleichwertige Titel zählen je Funktion, die Leitungsverbindung ohne Richtung. Ohne Namen zählt nur die Funktion. Mehrfachbesetzungen bleiben offen.",
   },

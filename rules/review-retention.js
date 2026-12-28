@@ -5,7 +5,6 @@ export const REVIEW_RETENTION = {
   K36: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation: "Maßgeblich ist der Umfang der beanspruchten Prüfrechte.",
   },
 }

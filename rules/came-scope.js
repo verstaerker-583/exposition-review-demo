@@ -4,13 +4,11 @@ export const CAME_SCOPE = {
   V38: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation: "Maßgeblich ist die eigene Zuständigkeit für konkrete Muster, auch per Flottenverweis.",
   },
   K64: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Nur ausdrückliche Sitzangaben bei eigenen Prüfrechten. Aus dem Kennzeichen lässt sich der Sitz nicht ableiten.",
   },

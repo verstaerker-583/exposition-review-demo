@@ -5,14 +5,12 @@ export const EXTENSION_CONDITIONS = {
   K26: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Nur ausdrückliche Erlaubnisse und Verbote je Ausschlussgrund. Die Erstausstellung bleibt offen.",
   },
   K27: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Nur Verlängerungen von MARC des LufABw oder einer anderen CAMO. Erstausstellung und Aufbewahrungsdauer zählen gesondert.",
   },

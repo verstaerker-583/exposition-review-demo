@@ -117,6 +117,7 @@ export function prepareRequirements(catalog) {
     })
 }
 
+export let caeBasis
 export function initializeEngine(cae, rows) {
   const operatingLimits = compileOperatingLimits(cae)
 
@@ -141,6 +142,7 @@ export function initializeEngine(cae, rows) {
   loadOperatingLimits(operatingLimits)
   loadDeadlines(deadlines)
   loadAssignmentLimits(assignmentLimits)
+  caeBasis = cae
   loadRequirements(requirements)
   loadRetention(retention)
   return { operatingLimits, deadlines, assignmentLimits, requirements, retention }

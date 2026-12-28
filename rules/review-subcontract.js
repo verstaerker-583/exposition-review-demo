@@ -5,7 +5,6 @@ export const REVIEW_SUBCONTRACT = {
   K61: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Die Vergabe von Instandhaltung, Führung oder Unterstützung belegt keine Untervergabe der Prüfung nach Teil-ML.",
   },

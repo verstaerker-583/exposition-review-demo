@@ -5,7 +5,6 @@ export const PRIOR_APPROVAL = {
   K30: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Jeder ausdrücklich genannte Anlass zählt einzeln. Meldung oder Zustimmung nach Umsetzung genügen nicht.",
   },

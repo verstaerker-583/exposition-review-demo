@@ -10,7 +10,6 @@ function check(term, explanation, guard, inspect, ...messages) {
     definition: {
       version: term === "changeCategories" ? 2 : 1,
       mode: "local",
-      aspect: term === "ndt" ? "completeness" : "conditions",
       explanation,
     },
     guard,
@@ -285,4 +284,3 @@ export function caeObligations(input, regulations, rule) {
     { rule, terms: [term], applies: () => true, messages },
   ])
 }
-export const obligationTerm = (rule) => checks[rule].term

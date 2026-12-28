@@ -5,7 +5,6 @@ export const MANUAL_APPROVAL = {
   K32: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
   },
 }
 export const manualTerms = ["manualCurrency", "initialApproval", "manualApproval"]

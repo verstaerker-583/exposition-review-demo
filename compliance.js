@@ -1,18 +1,15 @@
-import { dimensions, ruleDefinitions, rulesFor, ruleText } from "./review.js"
+import { ruleDefinitions, rulesFor, ruleText } from "./review.js"
 import { mappingLink } from "./review-ui.js"
 import { mappingClause, resolveMapping, reviewIds } from "./rules/shared.js"
 import { normText } from "./norm-text.js"
 
 const states = { Geplant: "○", "In Prüfung": "◐", Abgenommen: "●" }
 const numeric = new Intl.Collator("de", { numeric: true })
-const labels = new Map(dimensions.map(({ id, label }) => [id, label]))
-labels.set(null, "Ohne Prüfaspekt")
 
 function mappingRow(refs, questions) {
-  const { rule, aspect, status: first } = questions[0]
+  const { rule, status: first } = questions[0]
   const status = questions.every((q) => q.status === first) ? first : "In Prüfung"
   const notes = new Set([status])
-  if (!rule) notes.add(labels.get(aspect))
   for (const { partial, releasedRule } of questions) {
     if (partial) notes.add(partial)
     if (releasedRule) notes.add("Abgenommen über " + releasedRule)
@@ -22,17 +19,15 @@ function mappingRow(refs, questions) {
 
 // Both views share one question per requirement, including its approval and result.
 function pairs(basis, { rules, planned }, filter) {
-  const order = dimensions.flatMap(({ id }) => rulesFor(id))
+  const order = rulesFor("compliance")
   const questions = new Map()
   for (const rule of order) {
     if (!rules[rule]) continue
-    const { aspect, requirements } = rules[rule]
-    const entries = Object.entries(requirements)
+    const entries = Object.entries(rules[rule])
     for (const [term, entry] of entries)
-      questions.set(term, { term, rule, aspect, ...entry, unique: entries.length === 1, refs: [] })
+      questions.set(term, { term, rule, ...entry, unique: entries.length === 1, refs: [] })
   }
-  for (const [term, aspect] of Object.entries(planned))
-    questions.set(term, { term, aspect, status: "Geplant", refs: [] })
+  for (const term of planned) questions.set(term, { term, status: "Geplant", refs: [] })
   if (filter) for (const term of questions.keys()) if (!filter.has(term)) questions.delete(term)
 
   const laws = new Map()
@@ -45,20 +40,18 @@ function pairs(basis, { rules, planned }, filter) {
     const items = Array.from(ids, (term) => questions.get(term))
     for (const q of items) q.refs.push(ref)
     const rows = laws.getOrInsertComputed(norm.document, () => [])
-    for (const group of Map.groupBy(items, (q) => q.rule ?? q.aspect).values())
-      rows.push(mappingRow([ref], group))
+    for (const group of Map.groupBy(items, (q) => q.rule).values()) rows.push(mappingRow([ref], group))
   }
 
   const appendix = (ref) => ref.section.type === "appendix"
   const compare = (a, b) => appendix(a) - appendix(b) || numeric.compare(a.clause, b.clause)
   const rank = ({ rule }) => (rule ? order.indexOf(rule) : order.length)
   for (const items of laws.values()) items.sort((a, b) => compare(a.refs[0], b.refs[0]) || rank(a) - rank(b))
-  const aspects = new Map()
+  const ruleRows = []
   for (const q of questions.values()) {
     q.refs.sort((a, b) => numeric.compare(a.norm.document, b.norm.document) || compare(a, b))
-    const items = aspects.getOrInsertComputed(q.aspect, () => [])
     const row = mappingRow(q.refs, [q])
-    const shared = items.find(
+    const shared = ruleRows.find(
       ({ rule, approval, refs }) =>
         rule === q.rule &&
         approval === row.approval &&
@@ -66,9 +59,9 @@ function pairs(basis, { rules, planned }, filter) {
         refs.every((ref, i) => ref === q.refs[i]),
     )
     if (shared) shared.questions.push(q)
-    else items.push(row)
+    else ruleRows.push(row)
   }
-  return { laws, aspects, questions }
+  return { laws, ruleRows, questions }
 }
 
 export function compliance({
@@ -86,7 +79,7 @@ export function compliance({
   const params = new URLSearchParams(query)
   const selected = params.get("rule")
   const filter = Object.hasOwn(ruleDefinitions, selected) && ruleText(selected).byId
-  const { laws, aspects, questions } = pairs(basis, mapping, filter)
+  const { laws, ruleRows, questions } = pairs(basis, mapping, filter)
   let byRule = params.get("view") === "rule"
   const root = node("div")
   root.className = "checks compliance"
@@ -121,11 +114,12 @@ export function compliance({
   bar.className = "checkFilters"
   root.append(bar)
   const all = filter && node("a", "Alle Prüffragen")
+  const selectedCount =
+    filter && node("span", " · " + questions.size + (questions.size === 1 ? " Prüffrage" : " Prüffragen"))
   if (filter) {
     const label = node("a", ruleText(selected).role + " " + selected)
     label.href = "#catalog/" + selected
-    const count = questions.size + (questions.size === 1 ? " Prüffrage" : " Prüffragen")
-    root.append(node("p", label, " · ", count, " · ", all))
+    root.append(node("p", label, selectedCount, " · ", all))
     if (!mapping.rules[selected])
       root.append(node("p", "Abnahme und Ergebnis gelten für die jeweilige Hauptregel."))
   }
@@ -214,11 +208,12 @@ export function compliance({
   function table(items, label) {
     const grid = node("table")
     grid.setAttribute("aria-label", label)
-    const fields = byRule ? ["Regel", "Normstelle"] : ["Normstelle", "Regel"]
+    const fields = ["Normstelle", "Prüffrage", "Regel"]
+    if (byRule) fields.reverse()
     grid
       .createTHead()
       .insertRow()
-      .append(...[...fields, "Prüffrage"].map((name) => node("th", name)))
+      .append(...fields.map((name) => node("th", name)))
     const primary = byRule ? ruleCell : normCell
     const secondary = byRule ? normCell : ruleCell
     const key = byRule ? (row) => (row.rule ? row.rule + "/" + row.approval : row) : (row) => row.refs[0]
@@ -234,14 +229,14 @@ export function compliance({
           first.rowSpan = list.length
           tr.append(first)
         }
-        tr.append(secondary(row), questionCell(row))
+        tr.append(questionCell(row), secondary(row))
       }
     }
     return grid
   }
 
   function addGroup(parent, label, items) {
-    const size = byRule ? items.reduce((sum, item) => sum + item.questions.length, 0) : items.length
+    const size = byRule ? questions.size : items.length
     const count = node("span", String(size))
     count.className = "mappingCount"
     const units = byRule ? ["Prüffrage", "Prüffragen"] : ["Zuordnung", "Zuordnungen"]
@@ -255,19 +250,16 @@ export function compliance({
 
   function draw() {
     if (location.hash !== route(edition)) history.replaceState(null, "", route(edition))
-    if (all) all.href = mappingLink(edition, null, byRule)
+    if (all) {
+      all.href = mappingLink(edition, null, byRule)
+      selectedCount.hidden = byRule
+    }
     for (const button of modes.children)
       button.setAttribute("aria-pressed", (button.value === "rule") === byRule)
     groups.replaceChildren()
     groups.className = byRule ? "byRule" : "byNorm"
-    if (!laws.size) groups.append(node("p", "Keine Zuordnungen vorhanden."))
-    if (byRule) {
-      for (const [id, label] of labels) {
-        const items = aspects.get(id)
-        if (items) addGroup(groups, label, items).append(table(items, label))
-      }
-      return
-    }
+    if (!laws.size) return groups.append(node("p", "Keine Zuordnungen vorhanden."))
+    if (byRule) return addGroup(groups, "Prüffragen", ruleRows).append(table(ruleRows, "Prüffragen"))
     for (const [name, items] of laws) {
       const law = addGroup(groups, name, items)
       for (const [id, part] of Map.groupBy(items, (row) => row.refs[0].norm.section)) {

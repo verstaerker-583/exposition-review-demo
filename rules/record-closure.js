@@ -5,7 +5,6 @@ export const RECORD_CLOSURE = {
   K28: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation: "Einzelne Vertragsenden und Wechsel der führenden Organisation sind ausgenommen.",
   },
 }

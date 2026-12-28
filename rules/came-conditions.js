@@ -8,7 +8,6 @@ export const CAME_CONDITIONS = {
   K10: {
     version: 3,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Nur einzelne Bedingungen im englischen EASA-CAME einschließlich direkt verknüpfter Definitionen. Der Gesamtnachweis bleibt offen.",
   },

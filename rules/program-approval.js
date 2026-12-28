@@ -4,13 +4,11 @@ export const PROGRAM_APPROVAL = {
   V31: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation: "Zum Verfahren gehören Geltungsbereich, Vorbereitung, Prüfung und Freigabe.",
   },
   K49: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Verfahrensgenehmigung und einzelne Programmrevision sind getrennte Fälle. Vertragsgrundlage und Aufsicht zählen nur bei einschlägigen Angaben.",
   },

@@ -5,7 +5,6 @@ export const CAME_STAFFING = {
   V12: {
     version: 3,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Zusagen, ausgefüllte Personalübersichten und anlassbezogene Planänderungen zählen getrennt. Die tatsächliche Personalstärke bleibt ungeprüft.",
   },

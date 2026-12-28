@@ -30,9 +30,6 @@ export const STATEMENTS = {
   },
 }
 let catalog = []
-export function catalogRequirement(id) {
-  return catalog.find((item) => item.id === id)
-}
 export function loadRequirements(items) {
   catalog = items
 }
@@ -322,7 +319,7 @@ export function requirementTasks(input, code = "V07", items = catalog, pilot) {
   items = items.filter(({ supplement }) => !supplement || (supplement === "DE" && national))
   const method = pilot?.base ?? code
   if (pilot?.base) pilot = undefined
-  const statement = STATEMENTS[method] ?? (pilot?.aspect === "definitions" ? pilot : undefined)
+  const statement = STATEMENTS[method] ?? (method === "K09" ? pilot : undefined)
   const schema = code === "V09" ? objectFormat : statement ? statementFormat : format
   return items.flatMap((item) => {
     const {

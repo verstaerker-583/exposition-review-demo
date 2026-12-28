@@ -4,13 +4,11 @@ export const CAE_PROCEDURES = {
   V18: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation: "Die Vergabe einzelner Fertigungsschritte zählt gesondert.",
   },
   V19: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation: "Standorteignung und Einzelgenehmigung allein belegen keinen zulässigen Anlass.",
   },
 }

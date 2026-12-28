@@ -6,7 +6,6 @@ export const MANAGEMENT_RETENTION = {
   K19: {
     version: 1,
     mode: "local",
-    aspect: "limits",
     explanation:
       "Fristen zählen je Aussage und Fristbeginn. Vertragsfristen gelten für Unteraufträge nur bei ausdrücklicher Einbeziehung.",
   },

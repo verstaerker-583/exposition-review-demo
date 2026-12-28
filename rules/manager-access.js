@@ -7,7 +7,6 @@ export const MANAGER_ACCESS = {
   K33: {
     version: 3,
     mode: "local",
-    aspect: "roles",
     explanation:
       "Zugangsrecht und Berichtsweg brauchen eigene Belege je Funktion. Das Organigramm allein belegt keine Berichtsrichtung.",
   },

@@ -5,7 +5,6 @@ export const EVALUATION_RIGHTS = {
   K84: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Beide Zugangswege zählen. Der Ausschluss eines Wegs oder die Einzelgenehmigung für ein Luftfahrzeug allein genügt nicht.",
   },

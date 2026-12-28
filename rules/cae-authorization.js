@@ -2,34 +2,27 @@ import { maintenanceCategory } from "./cae-scope.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
-function definition(aspect, explanation) {
-  return { version: 1, mode: "local", aspect, explanation }
+function definition(explanation) {
+  return { version: 1, mode: "local", explanation }
 }
 export const AUTHORIZATION = {
   V50: definition(
-    "completeness",
     "Ausleihe, Einkauf und Vollständigkeitskontrolle allein belegen keinen Werkzeugersatz. Die technische Gleichwertigkeit bleibt ungeprüft.",
   ),
   V51: definition(
-    "completeness",
     "Nur ausdrückliche Überleitungen. Eine frühere Genehmigung oder die Umstellung des AMP genügt nicht.",
   ),
   K74: {
-    ...definition(
-      "conditions",
-      "Titelblatt, Änderungsdienst und interne Freigabe späterer Ausgaben zählen gesondert.",
-    ),
+    ...definition("Titelblatt, Änderungsdienst und interne Freigabe späterer Ausgaben zählen gesondert."),
     version: 2,
   },
   K75: {
     ...definition(
-      "roles",
       "Maßgeblich sind Genehmigungsangaben, Arbeitsumfang und Rechtematrix. Separate Urkunden und Musterlisten sind nicht erforderlich.",
     ),
     version: 3,
   },
   K76: definition(
-    "conditions",
     "Maßgeblich sind Personalakte und Kompetenznachweise für alle betroffenen Gruppen. Einzelne Lizenznachweise genügen nicht.",
   ),
 }

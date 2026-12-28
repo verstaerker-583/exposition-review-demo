@@ -4,7 +4,6 @@ import { hasInaccessibleContent } from "./shared.js"
 export const CAME_AMENDMENTS = {
   V11: {
     version: 2,
-    aspect: "completeness",
     mode: "local",
     explanation:
       "Lücken nur bei ausdrücklich vollständigen Kurzbeschreibungen. Die Zulässigkeit des Genehmigungswegs bleibt offen.",

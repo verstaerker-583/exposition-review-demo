@@ -5,14 +5,12 @@ export const CONTRACT_CONTROL = {
   V34: {
     version: 3,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Kennzeichen und Vertragskennung verbinden Programm und Vertrag. Vollständig übertragene Führung und reine Instandhaltung sind getrennte Fälle.",
   },
   K58: {
     version: 2,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Maßgeblich sind Abnahmekriterien, Korrekturen und Einbindung ins Managementsystem im Vertrag oder zugehörigen Verfahren.",
   },

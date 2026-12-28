@@ -2,14 +2,12 @@ import { PROGRAM_APPROVAL, assessProgram, programTerms } from "./program-approva
 import { changes } from "./log-changes.js"
 import { obsoleteChart } from "./management.js"
 import { evidenceTasks } from "./evidence-tasks.js"
-export const caeProgramTerms = programTerms
 export const CAE_PROGRAM = {
   V44: { ...PROGRAM_APPROVAL.V31, version: 1 },
   K68: { ...PROGRAM_APPROVAL.K49, version: 1 },
   K69: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation: "Nur ausdrücklich gewählte CAO-Klauseln. Teil-ML und Erstgenehmigungen sind ausgenommen.",
   },
 }

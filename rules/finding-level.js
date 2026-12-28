@@ -5,7 +5,6 @@ export const FINDING_LEVEL = {
   K48: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Maßgeblich sind auch die Verknüpfung und mögliche oder tatsächliche Folgen. Eigene interne Stufen sind ausgenommen.",
   },

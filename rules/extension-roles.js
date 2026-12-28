@@ -5,7 +5,6 @@ export const EXTENSION_ROLES = {
   K18: {
     version: 1,
     mode: "local",
-    aspect: "roles",
     explanation:
       "Nur ausdrückliche Einzelbenennungen im selben Geltungsbereich. Gruppen und Wirksamkeit der Berechtigung bleiben offen.",
   },

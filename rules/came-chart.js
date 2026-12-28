@@ -6,7 +6,6 @@ export const CAME_CHART = {
   V14: {
     version: 3,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Nur in der Quelle bestätigte Organigramme. Vollständigkeit der Rollen und einzelne Berichtswege zählen gesondert.",
   },

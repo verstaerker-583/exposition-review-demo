@@ -7,14 +7,12 @@ export const SUBCONTRACTING = {
   V22: {
     version: 3,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Je Kontrolle zählen Prüfhandlung und Anlass oder Turnus. Die Genehmigung des Unterauftragnehmers wird gesondert beurteilt.",
   },
   K43: {
     version: 3,
     mode: "local",
-    aspect: "conditions",
     explanation: "Der allgemeine Behördenzugang gilt auch ohne Unteraufträge.",
   },
 }

@@ -4,7 +4,6 @@ export const ACCESS_CONTROL = {
   V49: {
     version: 2,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Maßgeblich sind Ausbauzweck, Freigabe und Grenzen der Instandhaltungsunterlagen. Komponentenrechte zählen gesondert.",
   },

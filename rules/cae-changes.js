@@ -5,13 +5,11 @@ export const CAE_CHANGES = {
   K62: {
     version: 2,
     mode: "local",
-    aspect: "conditions",
     explanation: "Vorherige Genehmigung zählt mit. Die Einstufung der Änderung bleibt gesondert.",
   },
   V36: {
     version: 2,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Ausdrücklich einbezogene Prüfschritte zählen mit. Arbeitsumfang und Meldefrist werden gesondert beurteilt.",
   },

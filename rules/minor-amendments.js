@@ -5,13 +5,11 @@ export const MINOR_AMENDMENTS = {
   V17: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation: "Nur ausdrücklich fehlende Verfahrensbestandteile begründen einen Befund.",
   },
   K31: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
   },
 }
 export const minorTerms = ["minorScope", "minorProcedure", "minorReporting"]

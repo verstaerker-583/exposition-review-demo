@@ -4,7 +4,6 @@ export const MAINTENANCE = {
   K35: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation: "Die Genehmigung muss aus Auswahlregeln oder Vertrags- und Vergabeverfahren hervorgehen.",
   },
 }

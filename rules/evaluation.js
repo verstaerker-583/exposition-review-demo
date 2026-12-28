@@ -5,15 +5,13 @@ export const EVALUATION = {
   V33: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Nur das Zusatzrecht. Standläufe, gewöhnliche Lufttüchtigkeitsprüfungen und Instandhaltungsprogramme sind ausgenommen.",
   },
-  K56: { version: 1, mode: "local", aspect: "conditions" },
+  K56: { version: 1, mode: "local" },
   K57: {
     version: 1,
     mode: "local",
-    aspect: "roles",
     explanation: "Persönliche Qualifikation allein belegt keine Genehmigung der Organisation.",
   },
 }

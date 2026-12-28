@@ -140,7 +140,6 @@ export const CAME_RULES = {
   V09: {
     explanation:
       "Bezeichnung und Wert müssen im selben Satz stehen. Platzhalter und ausdrückliche Fehlanzeigen zählen als fehlende Werte.",
-    aspect: "completeness",
     version: 5,
     mode: "model",
     prompt:
@@ -149,7 +148,6 @@ export const CAME_RULES = {
   K09: {
     explanation:
       "Offene Listen lassen weitere Elemente zu. Ausdrückliche Ausschlüsse und die Übernahme verbotener Fachbegriffe zählen einzeln. Schreibvarianten, Zitate und historische Verwendungen sind ausgenommen.",
-    aspect: "definitions",
     version: 4,
     mode: "model",
     prompt:
@@ -207,7 +205,7 @@ export function cameDefinitions({ regulations, items }, shared) {
     [...codes].map((code) => {
       const rule = CAME_RULES[code] ?? shared[code]
       if (!rule) throw Error("Unbekannte CAME-Regel: " + code)
-      return [code, { dimension: "compliance", ...shared[rule.base], ...rule }]
+      return [code, { ...shared[rule.base], ...rule, dimension: "compliance", aspect: "compliance" }]
     }),
   )
 }

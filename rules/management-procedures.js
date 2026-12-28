@@ -4,7 +4,6 @@ export const MANAGEMENT_PROCEDURES = {
   V37: {
     version: 2,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Unterweisung und Kenntnisnahme gehören zusammen. Ein CAME-Verweis muss das Änderungsverfahren mit der betroffenen Dokumentation verbinden.",
   },

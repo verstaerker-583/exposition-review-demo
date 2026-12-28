@@ -5,18 +5,16 @@ export const MAINTENANCE_EXCEPTIONS = {
   V42: {
     version: 2,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Je Ausnahme zählen gewerblicher Einsatz, verantwortlicher Pilot, Lizenz und praktische Schulung. Vorflugkontrollen erfordern die ausdrückliche Erlaubnis der Lufttüchtigkeitsanweisung. Piloten-/Eigentümerarbeiten zählen gesondert.",
   },
   V43: {
     version: 2,
     mode: "local",
-    aspect: "completeness",
     explanation: "Verfahren und Nachweise je Leistungsart. Die tatsächliche Überwachung bleibt ungeprüft.",
   },
 }
-export const pilotTerms = ["pilotPreflight", "pilotRemote"]
+const pilotTerms = ["pilotPreflight", "pilotRemote"]
 function authorization(s, pre) {
   if (!/begrenzte Freigabeberechtigung|limited certification authori[sz]ation/i.test(s)) return
   if (

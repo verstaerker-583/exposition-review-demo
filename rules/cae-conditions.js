@@ -4,14 +4,12 @@ export const CAE_CONDITIONS = {
   K37: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Nur Ausstellung nach abgeschlossener Prüfung gemäß Teil-ML. Muster, Verlängerungen und mitgeführte Unterlagen genügen nicht.",
   },
   K38: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation: "Eine ausdrückliche Aufgabenübertragung zählt mit. Haushaltszahlen bleiben ungeprüft.",
   },
 }

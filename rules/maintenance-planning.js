@@ -5,14 +5,12 @@ export const PLANNING = {
   K71: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Gemeinsame Planung und fallweise Vertretung sind ausgenommen. Leistung und Motorenzahl zählen einzeln.",
   },
   V47: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Bei Erweiterungen zählen Genehmigung, personelle und materielle Voraussetzungen sowie Freigabe. Frist und Vorabmitteilung zählen gesondert.",
   },

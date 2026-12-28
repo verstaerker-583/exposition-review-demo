@@ -749,11 +749,11 @@ main a[href] {
   vertical-align: top;
 }
 .byNorm th:first-child,
-.byRule th:nth-child(2) {
+.byRule th:last-child {
   width: 23%;
 }
 .byRule th:first-child,
-.byNorm th:nth-child(2) {
+.byNorm th:last-child {
   width: 6.25rem;
 }
 .mappingNorm {
@@ -868,7 +868,10 @@ main a[href] {
     grid-template-columns: auto 1fr;
   }
   .mappingRow {
-    display: contents;
+    display: grid;
+    grid-column: 1/-1;
+    grid-template-columns: subgrid;
+    row-gap: 6px;
   }
   .mappingGroup td {
     border: 0;
@@ -881,6 +884,7 @@ main a[href] {
   }
   .mappingQuestion {
     grid-column: 1/-1;
+    grid-row: 2;
   }
 }
 @media (max-width: 470px) {

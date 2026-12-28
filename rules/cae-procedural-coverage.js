@@ -5,7 +5,6 @@ export const CAE_COVERAGE = {
   V48: {
     version: 2,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Bei kombiniertem Arbeitsumfang zählt auch der externe Meldeweg. Ausdrückliche Meldefristen der Organisation ab Kenntnis zählen gesondert.",
   },

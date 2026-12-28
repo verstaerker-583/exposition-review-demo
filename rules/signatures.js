@@ -6,14 +6,12 @@ export const SIGNATURES = {
   V26: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Nur Original oder ausdrücklicher Zeichnungsvermerk im selben Erklärungsabschnitt. Name, Funktion und Datum allein genügen nicht. Die Echtheit bleibt ungeprüft.",
   },
   V27: {
     version: 1,
     mode: "local",
-    aspect: "completeness",
     explanation:
       "Beide Zeichnungen müssen dieselbe Erklärung betreffen. Personalunion zählt nur bei ausdrücklicher Angabe.",
   },

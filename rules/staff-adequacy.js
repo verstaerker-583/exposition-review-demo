@@ -3,7 +3,6 @@ export const STAFF_ADEQUACY = {
   K22: {
     version: 1,
     mode: "local",
-    aspect: "conditions",
     explanation:
       "Nur die Planung von Bedarf und Qualifikation. Mindestzahl und tatsächliche Besetzung bleiben offen.",
   },
