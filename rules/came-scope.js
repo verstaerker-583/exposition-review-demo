@@ -5,8 +5,7 @@ export const CAME_SCOPE = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    explanation:
-      "Maßgeblich ist die eigene Zuständigkeit für konkrete Muster, auch per Flottenverweis. Teil-T setzt belegte Anwendbarkeit voraus.",
+    explanation: "Maßgeblich ist die eigene Zuständigkeit für konkrete Muster, auch per Flottenverweis.",
   },
   K64: {
     version: 1,

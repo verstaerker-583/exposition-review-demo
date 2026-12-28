@@ -187,17 +187,14 @@ export function cameStaffing(input, regulations, staffing = staffingEvidence(inp
       document.sections[0].blocks.length === 1 &&
       !hasInaccessibleContent(source)
     const status = !missing.length ? "clear" : closed && !found[term].length ? "finding" : "open"
-    const reason =
-      regulations.requirements[term].text +
-      " " +
-      {
-        clear:
-          term === "staffPlanning"
-            ? "Ein Turnus oder Änderungsanlass für die Personalplanung ist beschrieben."
-            : "Eine allgemeine Ressourcenangabe liegt vor. Die tatsächliche Besetzung bleibt ungeprüft.",
-        finding: "Das Handbuch schließt diese Beschreibung ausdrücklich aus.",
-        open: "Der Umfang der fehlenden Angaben bleibt offen.",
-      }[status]
+    const reason = {
+      clear:
+        term === "staffPlanning"
+          ? "Ein Turnus oder Änderungsanlass für die Personalplanung ist beschrieben."
+          : "Eine allgemeine Ressourcenangabe liegt vor. Die tatsächliche Besetzung bleibt ungeprüft.",
+      finding: "Das Handbuch schließt diese Beschreibung ausdrücklich aus.",
+      open: "Der Umfang der fehlenden Angaben bleibt offen.",
+    }[status]
     tasks.push({
       id: [document.id, "V12", term].join("/"),
       rule: "V12",

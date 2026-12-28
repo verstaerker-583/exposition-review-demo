@@ -330,7 +330,12 @@ export function loadRuleTexts(requirements, links = requirements) {
     const group = rows.every(([, r]) => r.family === family) && family
     const title =
       questions.length === 1 ? questions[0] : group || DIMENSIONS.find((d) => d.id === aspect).label
-    texts.set(code, { title, questions, byId })
+    const role = rows.some(([, r]) => r.primary === code)
+      ? "Hauptregel"
+      : rows.some(([, r]) => r.rule === code)
+        ? "Vergleichsregel"
+        : "Parallelprüfung"
+    texts.set(code, { title, questions, byId, role })
   }
 }
 export function ruleText(code, term) {

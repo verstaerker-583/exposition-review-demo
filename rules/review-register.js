@@ -7,7 +7,7 @@ export const REVIEW_REGISTER = {
     version: 2,
     mode: "local",
     aspect: "completeness",
-    explanation: "Eine reine Verlängerung genügt nicht.",
+    explanation: "Eine Berechtigung zur Verlängerung allein genügt nicht.",
   },
   K53: {
     version: 2,

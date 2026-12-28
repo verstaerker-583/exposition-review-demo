@@ -106,14 +106,15 @@ export function cameLimits({ document, lines }, regulations, scope) {
           context,
         )
       const status = uncertain || match === undefined ? "open" : match ? "clear" : "finding"
-      const reason =
-        regulations.requirements[term].text +
-        " " +
-        {
-          clear: "Die Teilangabe stimmt überein.",
-          finding: "Die Teilangabe widerspricht der Vorgabe.",
-          open: "Die Zuordnung bleibt offen.",
-        }[status]
+      const limit =
+        term === "arcExtensionLimit"
+          ? `höchstens ${count(repetitions)} Verlängerungen um je ${months} Monate`
+          : `bei mehr als ${days} Tagen Vorlauf ab Verlängerungstag, sonst ab bisherigem Ablaufdatum`
+      const reason = {
+        clear: `Die Angabe entspricht der Vorgabe (${limit}).`,
+        finding: `Die Angabe weicht von der Vorgabe ab (${limit}).`,
+        open: "Vorschrift oder Zeitangabe nicht eindeutig zuordenbar.",
+      }[status]
       tasks.push({
         id: [document.id, "K08", term, line.id].join("/"),
         rule: "K08",

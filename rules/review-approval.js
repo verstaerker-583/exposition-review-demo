@@ -131,14 +131,17 @@ export function reviewApproval({ document, lines }, regulations) {
     const sources = [...new Set(found.flatMap((f) => f.sources))]
     const status = consensus(found)
     const rule = "K23"
-    const reason =
-      req.text +
-      " " +
-      {
-        clear: "Das Verfahren setzt dies voraus.",
-        finding: "Das Verfahren schließt diese Voraussetzung ausdrücklich aus.",
-        open: "Die Verfahrensangaben widersprechen sich.",
-      }[status]
+    const condition =
+      term === check
+        ? "die Prüfung unter Aufsicht"
+        : term === recognition
+          ? "die förmliche Anerkennung"
+          : "die behördliche Verfahrensgenehmigung"
+    const reason = {
+      clear: `Das Verfahren verlangt ${condition}.`,
+      finding: `Das Handbuch beschreibt einen Ablauf ohne ${condition}.`,
+      open: "Die Verfahrensangaben widersprechen sich.",
+    }[status]
     tasks.push(evidenceTask(document.id, term, { rule, status, reason, sources }))
   }
   return tasks

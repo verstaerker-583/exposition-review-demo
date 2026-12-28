@@ -5,7 +5,7 @@ export const RULES = {
     version: 2,
     mode: "local",
     explanation:
-      "Nur eigene Listen für Freigaben, AMP und Lufttüchtigkeitsprüfungen. Beispiele, externe Listen, Aktualität, Abgleich mit dem Personalbestand und Gültigkeit der Erlaubnisse bleiben offen.",
+      "Nur eigene Listen für Freigaben, AMP und Lufttüchtigkeitsprüfungen. Aktualität, tatsächlicher Personalbestand und Gültigkeit der Erlaubnisse bleiben ungeprüft.",
   },
 }
 

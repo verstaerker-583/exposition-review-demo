@@ -13,8 +13,7 @@ export const SYSTEM_PROCEDURES = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    explanation:
-      "Nur Kennung und Revision beider Angaben im Handbuch. Eine externe Fassung ist nicht erforderlich.",
+    explanation: "Nur Kennung und Revision beider Angaben im Handbuch.",
   },
 }
 export const systemTerms = ["managementProcedure", "keyProcesses", "compliance"]

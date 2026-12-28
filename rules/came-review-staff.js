@@ -174,19 +174,16 @@ export function cameReviewStaff({ document, lines, index = passageIndex(lines) }
     rule = "K11"
   const unclear = legacy || checks.some((d) => d.status === "open")
   const status = failure ? "finding" : unclear ? "open" : consensus(decisions)
-  const reason =
-    regulations.requirements[term].text +
-    " " +
-    {
-      clear:
-        "Qualifikationsanforderung und Berechtigungsverfahren sind für die Erstberechtigung beschrieben. Die Aufsichtsperson bleibt gesondert zu prüfen.",
-      finding: failure
-        ? "Die angegebene Mindesterfahrung unterschreitet die Vorgabe."
-        : "Die eigenständige Prüfung ist ausdrücklich schon vor oder ohne Qualifikation oder Berechtigung zulässig.",
-      open: legacy
-        ? "Die Qualifikation nach M.A.707 belegt keine Erstberechtigung nach Teil-CAMO."
-        : "Qualifikation und Erstberechtigung sind nicht gemeinsam eindeutig belegt.",
-    }[status]
+  const reason = {
+    clear:
+      "Qualifikationsanforderung und Berechtigungsverfahren sind für die Erstberechtigung beschrieben. Die Aufsichtsperson bleibt gesondert zu prüfen.",
+    finding: failure
+      ? "Die angegebene Mindesterfahrung unterschreitet die Vorgabe."
+      : "Die eigenständige Prüfung ist ausdrücklich schon vor oder ohne Qualifikation oder Berechtigung zulässig.",
+    open: legacy
+      ? "Die Qualifikation nach M.A.707 belegt keine Erstberechtigung nach Teil-CAMO."
+      : "Qualifikation und Erstberechtigung sind nicht gemeinsam eindeutig belegt.",
+  }[status]
   const proof = failure ? [failure] : [...decisions, ...checks]
   const sources = [...new Set(proof.flatMap((d) => d.sources))]
   return [evidenceTask(document.id, term, { rule, status, reason, sources }, proof[0].section)]

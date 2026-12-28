@@ -6,13 +6,12 @@ export const MINOR_AMENDMENTS = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    explanation: "Nur ausdrücklich fehlende Angaben begründen je Verfahrensbestandteil einen Befund.",
+    explanation: "Nur ausdrücklich fehlende Verfahrensbestandteile begründen einen Befund.",
   },
   K31: {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    explanation: "Behördliche Einzelfallentscheidungen bleiben ungeprüft.",
   },
 }
 export const minorTerms = ["minorScope", "minorProcedure", "minorReporting"]

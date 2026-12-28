@@ -12,8 +12,7 @@ export const CAE_CONDITIONS = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    explanation:
-      "Eine ausdrückliche Aufgabenübertragung zählt mit. Haushaltszahlen und tatsächliche Finanzierung sind ausgenommen.",
+    explanation: "Eine ausdrückliche Aufgabenübertragung zählt mit. Haushaltszahlen bleiben ungeprüft.",
   },
 }
 const issuance =

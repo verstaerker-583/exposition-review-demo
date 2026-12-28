@@ -139,7 +139,7 @@ export const CAME_RULES = {
   ...CAME_AMENDMENTS,
   V09: {
     explanation:
-      "Nur Zuordnungen je Person oder Funktion im selben Satz. Platzhalter und ausdrückliche Fehlanzeigen sind keine Werte.",
+      "Bezeichnung und Wert müssen im selben Satz stehen. Platzhalter und ausdrückliche Fehlanzeigen zählen als fehlende Werte.",
     aspect: "completeness",
     version: 5,
     mode: "model",
@@ -270,8 +270,8 @@ export function camePlan(source, { regulations, items, retention }) {
   const tasks = [
     ...extensionStaff(view, extension, regulations),
     ...extensionConditions(input, extension, regulations),
-    ...extensionRoles(view, extension, regulations),
-    ...extensionAssignment(view, extension, regulations),
+    ...extensionRoles(view, extension),
+    ...extensionAssignment(view, extension),
     ...facilities,
     ...sites(input, regulations, facilities),
     ...declarationTasks(input, regulations),

@@ -1,4 +1,5 @@
-import { dimensions, rulesFor } from "./review.js"
+import { dimensions, ruleDefinitions, rulesFor, ruleText } from "./review.js"
+import { mappingLink } from "./review-ui.js"
 import { mappingClause, resolveMapping, reviewIds } from "./rules/shared.js"
 import { normText } from "./norm-text.js"
 
@@ -20,7 +21,7 @@ function mappingRow(refs, questions) {
 }
 
 // Both views share one question per requirement, including its approval and result.
-function pairs(basis, { rules, planned }) {
+function pairs(basis, { rules, planned }, filter) {
   const order = dimensions.flatMap(({ id }) => rulesFor(id))
   const questions = new Map()
   for (const rule of order) {
@@ -32,10 +33,12 @@ function pairs(basis, { rules, planned }) {
   }
   for (const [term, aspect] of Object.entries(planned))
     questions.set(term, { term, aspect, status: "Geplant", refs: [] })
+  if (filter) for (const term of questions.keys()) if (!filter.has(term)) questions.delete(term)
 
   const laws = new Map()
   for (const norm of basis.mappings) {
-    const ids = new Set(norm.links.flatMap((link) => reviewIds(link, basis.mappingPolicy)))
+    const linked = norm.links.flatMap((link) => reviewIds(link, basis.mappingPolicy))
+    const ids = new Set(filter ? linked.filter((term) => filter.has(term)) : linked)
     if (!ids.size) continue
     const { section } = resolveMapping(basis, norm)
     const ref = { norm, section, clause: mappingClause(norm) }
@@ -80,8 +83,11 @@ export function compliance({
   select,
   htmlBlock,
 }) {
-  const { laws, aspects, questions } = pairs(basis, mapping)
-  let byRule = new URLSearchParams(query).get("view") === "rule"
+  const params = new URLSearchParams(query)
+  const selected = params.get("rule")
+  const filter = Object.hasOwn(ruleDefinitions, selected) && ruleText(selected).byId
+  const { laws, aspects, questions } = pairs(basis, mapping, filter)
+  let byRule = params.get("view") === "rule"
   const root = node("div")
   root.className = "checks compliance"
   const groups = node("div")
@@ -102,7 +108,7 @@ export function compliance({
     }
     modes.append(button)
   }
-  const route = (id) => "#mapping/" + id + (byRule ? "?view=rule" : "")
+  const route = (id) => mappingLink(id, filter && selected, byRule)
   const picker = select(
     "Fassung",
     editions.map((id) => [id, id]),
@@ -114,6 +120,15 @@ export function compliance({
   const bar = node("div", picker, modes)
   bar.className = "checkFilters"
   root.append(bar)
+  const all = filter && node("a", "Alle Prüffragen")
+  if (filter) {
+    const label = node("a", ruleText(selected).role + " " + selected)
+    label.href = "#catalog/" + selected
+    const count = questions.size + (questions.size === 1 ? " Prüffrage" : " Prüffragen")
+    root.append(node("p", label, " · ", count, " · ", all))
+    if (!mapping.rules[selected])
+      root.append(node("p", "Abnahme und Ergebnis gelten für die jeweilige Hauptregel."))
+  }
   if (!resultFor) root.append(node("p", "Prüfergebnisse für diese Fassung nicht verfügbar."))
   root.append(groups)
   view.replaceChildren(root)
@@ -240,6 +255,7 @@ export function compliance({
 
   function draw() {
     if (location.hash !== route(edition)) history.replaceState(null, "", route(edition))
+    if (all) all.href = mappingLink(edition, null, byRule)
     for (const button of modes.children)
       button.setAttribute("aria-pressed", (button.value === "rule") === byRule)
     groups.replaceChildren()

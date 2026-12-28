@@ -6,8 +6,7 @@ export const RECORD_CLOSURE = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    explanation:
-      "Abweichende Behördenanordnungen zählen mit. Einzelne Vertragsenden und Wechsel der führenden Organisation sind ausgenommen.",
+    explanation: "Einzelne Vertragsenden und Wechsel der führenden Organisation sind ausgenommen.",
   },
 }
 
@@ -81,13 +80,10 @@ export function recordClosure({ document, lines }, regulations) {
   if (!facts.length) return []
   const status = consensus(facts)
   const sources = [...new Set(facts.map((f) => f.line))]
-  const reason =
-    req.text +
-    " " +
-    {
-      clear: "Das Verfahren benennt den vorgeschriebenen Empfänger.",
-      finding: "Das Verfahren benennt ausschließlich einen anderen Empfänger.",
-      open: "Empfänger oder Ausnahmen sind nicht eindeutig belegt.",
-    }[status]
+  const reason = {
+    clear: "Das Verfahren benennt den vorgeschriebenen Empfänger.",
+    finding: "Das Verfahren benennt ausschließlich einen anderen Empfänger.",
+    open: "Empfänger oder Ausnahmen sind nicht eindeutig belegt.",
+  }[status]
   return [evidenceTask(document.id, term, { rule, status, reason, sources })]
 }

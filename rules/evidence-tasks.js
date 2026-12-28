@@ -25,7 +25,7 @@ export function evidenceTasks(document, regulations, facts, groups) {
       if (!rows.length) continue
       const sources = [...new Set(rows.flatMap((r) => r.sources))]
       const status = consensus(rows)
-      const reason = req.text + " " + messages[status]
+      const reason = messages[status]
       tasks.push(evidenceTask(document.id, term, { rule, status, reason, sources }))
     }
   }

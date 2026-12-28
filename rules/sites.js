@@ -8,7 +8,7 @@ export const SITES = {
     mode: "local",
     aspect: "completeness",
     explanation:
-      "Vollständige Verzeichnisse und räumlich zusammenhängende Einrichtungen zählen mit. Vorlagen und ungeklärte Verweise bleiben offen.",
+      "Lücken nur bei ausdrücklicher Fehlanzeige oder abgeschlossenem Verzeichnis. Vorlagen und unklare Verweise bleiben offen.",
   },
 }
 export const siteTerms = ["facilities", "location"]

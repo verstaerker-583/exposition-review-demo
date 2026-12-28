@@ -62,13 +62,10 @@ export function workRecords({ document, lines }, regulations) {
   if (!facts.length) return []
   const status = consensus(facts)
   const sources = [...new Set(facts.flatMap((f) => f.sources))]
-  const reason =
-    req.text +
-    " " +
-    {
-      clear: "Die beschriebenen Nachweise umfassen die Arbeitsdetails.",
-      finding: "Die Dokumentation ist ausdrücklich auf einen Teil der Arbeitsangaben beschränkt.",
-      open: "Die Angaben zum Dokumentationsumfang widersprechen sich.",
-    }[status]
+  const reason = {
+    clear: "Die beschriebenen Nachweise umfassen die Arbeitsdetails.",
+    finding: "Die Dokumentation ist ausdrücklich auf einen Teil der Arbeitsangaben beschränkt.",
+    open: "Die Angaben zum Dokumentationsumfang widersprechen sich.",
+  }[status]
   return [evidenceTask(document.id, term, { rule, status, reason, sources })]
 }

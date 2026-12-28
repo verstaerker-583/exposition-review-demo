@@ -7,7 +7,7 @@ export const CAME_AMENDMENTS = {
     aspect: "completeness",
     mode: "local",
     explanation:
-      "Nur bei vollständig abgegrenzten Kurzbeschreibungen sind Lücken feststellbar. Die Zulässigkeit des Genehmigungswegs bleibt offen.",
+      "Lücken nur bei ausdrücklich vollständigen Kurzbeschreibungen. Die Zulässigkeit des Genehmigungswegs bleibt offen.",
   },
 }
 

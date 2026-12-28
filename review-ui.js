@@ -336,12 +336,25 @@ export function markFindings(manual, nodes, data, node) {
   }
 }
 
-function ruleDetails(node, code, term) {
+export function mappingLink(edition, code, byRule = true) {
+  const params = new URLSearchParams()
+  if (byRule) params.set("view", "rule")
+  if (code) params.set("rule", code)
+  return "#mapping" + (edition ? "/" + edition : "") + (params.size ? "?" + params : "")
+}
+
+function ruleDetails(node, code, edition, term, models = []) {
   const { questions } = ruleText(code, term)
-  const { explanation } = ruleDefinitions[code]
-  const lines = questions.length > 1 ? questions.map((q) => node("p", q)) : []
-  if (explanation) lines.push(node("p", node("em", explanation)))
-  return lines
+  const { mode, explanation } = ruleDefinitions[code]
+  const labels = [ruleText(code).role, methods[mode], ...models]
+  if (unpublished.has(code)) labels.push("Keine Demo-Freigabe")
+  const details = node("small", labels.filter(Boolean).join(" · "))
+  if (questions.length > 1) {
+    const link = node("a", questions.length + " Prüffragen")
+    link.href = mappingLink(edition, code)
+    details.append(" · ", link)
+  }
+  return explanation ? [details, node("p", node("em", explanation))] : [details]
 }
 
 export function catalog({ context, view, node, table, lists }) {
@@ -365,7 +378,7 @@ export function catalog({ context, view, node, table, lists }) {
     }
     root.append(items)
     for (const code of codes) {
-      const { mode } = ruleDefinitions[code]
+      const edition = context.edition || state.edition
       const box = node("input")
       box.type = "checkbox"
       box.value = code
@@ -373,7 +386,7 @@ export function catalog({ context, view, node, table, lists }) {
       const label = code + " · " + ruleText(code).title
       box.setAttribute("aria-label", label)
       const link = node("a", label)
-      const url = ruleLink(code, "auto", context.edition || state.edition)
+      const url = ruleLink(code, "auto", edition)
       if (box.checked) link.href = url
       box.onchange = () => {
         if (box.checked) {
@@ -392,16 +405,8 @@ export function catalog({ context, view, node, table, lists }) {
           if (!warning.isConnected) root.prepend(warning)
         }
       }
-      const item = node(
-        "li",
-        box,
-        node("strong", link),
-        node("small", methods[mode]),
-        ...ruleDetails(node, code),
-      )
+      const item = node("li", box, node("strong", link), ...ruleDetails(node, code, edition))
       item.id = "catalog/" + code
-      if (unpublished.has(code))
-        item.append(node("p", "Diese Regelversion ist für die Demo noch nicht freigegeben."))
       items.append(item)
       const list = lists[code]
       if (list?.rows.length) {
@@ -1056,11 +1061,10 @@ export function check({
       }
 
       function details(code, term) {
-        const { mode } = ruleDefinitions[code]
         const box = node("details", node("summary", "Prüfdetails · " + code))
         box.className = "ruleText"
         const models = selection.modelsByRule.get(code) ?? []
-        box.append(node("small", [methods[mode], ...models].join(" · ")), ...ruleDetails(node, code, term))
+        box.append(...ruleDetails(node, code, edition, term, models))
         if (!rule) {
           const link = anchor("Nur diese Regel", ruleLink(code))
           box.append(link)

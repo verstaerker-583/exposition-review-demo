@@ -73,9 +73,7 @@ export function extensionStaff(view, extension, regulations) {
     ? "Nicht anwendbar · Das Handbuch schließt die hier maßgeblichen " +
       scope.certificate +
       "-Verlängerungen ausdrücklich aus."
-    : regulations.requirements[term].text +
-      " " +
-      {
+    : {
         clear:
           "Das Verfahren setzt eine Benennung voraus oder weist die Berechtigung ausdrücklich einer Personengruppe zu.",
         finding: "Das Verfahren lässt eine Verlängerung ausdrücklich ohne Benennung zu.",

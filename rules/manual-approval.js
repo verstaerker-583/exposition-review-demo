@@ -6,8 +6,6 @@ export const MANUAL_APPROVAL = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    explanation:
-      "Nur Verfahrensvorgaben. Genehmigungsbescheide und tatsächliche Organisationsverhältnisse bleiben ungeprüft.",
   },
 }
 export const manualTerms = ["manualCurrency", "initialApproval", "manualApproval"]

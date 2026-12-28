@@ -84,20 +84,17 @@ export function cameConditions({ document, lines, index = passageIndex(lines) },
         !/\b(?:if|provided that|despite|even after|regardless of)\b/i.test(line.text)
       for (const [term, match] of decisions(source.text, months)) {
         const status = uncertain || match === undefined ? "open" : match ? "clear" : "finding"
-        const reason =
-          regulations.requirements[term].text +
-          " " +
-          {
-            clear:
-              term === "arcControlPeriod"
-                ? "Die Teilangabe schließt einen Wechsel der betreuenden Organisation aus."
-                : "Die Teilangabe verlangt einen genehmigten Betrieb. Genehmigungsumfang und Ausnahmen sind gesondert zu prüfen.",
-            finding:
-              term === "arcControlPeriod"
-                ? "Die Verlängerung ist ausdrücklich trotz CAMO-Wechsel zulässig."
-                : "Die Verlängerung lässt ausdrücklich einen nicht genehmigten Betrieb zu.",
-            open: "Der Geltungsbereich oder die Bedingung bleibt offen.",
-          }[status]
+        const reason = {
+          clear:
+            term === "arcControlPeriod"
+              ? "Die Teilangabe schließt einen Wechsel der betreuenden Organisation aus."
+              : "Die Teilangabe verlangt einen genehmigten Betrieb. Genehmigungsumfang und Ausnahmen sind gesondert zu prüfen.",
+          finding:
+            term === "arcControlPeriod"
+              ? "Die Verlängerung ist ausdrücklich trotz CAMO-Wechsel zulässig."
+              : "Die Verlängerung lässt ausdrücklich einen nicht genehmigten Betrieb zu.",
+          open: "Der Geltungsbereich oder die Bedingung bleibt offen.",
+        }[status]
         tasks.push({
           id: [document.id, "K10", term, source.id].join("/"),
           rule: "K10",

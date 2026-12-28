@@ -5,8 +5,7 @@ export const MAINTENANCE = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    explanation:
-      "Die Genehmigung muss aus Auswahlregeln oder Vertrags- und Vergabeverfahren hervorgehen. Abweichende militärische Genehmigungen setzen die Zulassungsstrategie des Musters voraus.",
+    explanation: "Die Genehmigung muss aus Auswahlregeln oder Vertrags- und Vergabeverfahren hervorgehen.",
   },
 }
 export const maintenanceTerms = ["maintenanceProvider", "maintenanceContract"]

@@ -7,7 +7,6 @@ export const COMMITMENT = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    explanation: "Die Zeichnung der Erklärung wird gesondert beurteilt.",
   },
 }
 const term = "declaration"

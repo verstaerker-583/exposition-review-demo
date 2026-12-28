@@ -12,7 +12,7 @@ export const AUTHORIZATION = {
   ),
   V51: definition(
     "completeness",
-    "Nur ausdrückliche Überleitungen nach der einschlägigen Vorschrift. Eine frühere Genehmigung oder die Umstellung des AMP genügt nicht.",
+    "Nur ausdrückliche Überleitungen. Eine frühere Genehmigung oder die Umstellung des AMP genügt nicht.",
   ),
   K74: {
     ...definition(

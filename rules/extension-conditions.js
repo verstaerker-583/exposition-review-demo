@@ -94,9 +94,7 @@ export function extensionConditions({ document, lines, view }, scope, regulation
     ? "Nicht anwendbar · Das Handbuch schließt " +
       claims.certificate +
       "-Verlängerungen im geprüften Umfang aus."
-    : req.text +
-      " " +
-      {
+    : {
         clear: military
           ? "Das Verfahren verlangt die Kopie."
           : "Der genannte Grund schließt die Verlängerung aus.",

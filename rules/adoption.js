@@ -7,7 +7,7 @@ export const ADOPTION = {
     mode: "local",
     aspect: "completeness",
     explanation:
-      "Genehmigung und Übernahme brauchen eigene Belege außerhalb des Registers. Nur vollständige, eindeutig zugeordnete Felder sind beurteilbar.",
+      "Nur eindeutig zugeordnete Felder. Eigene EASA-Genehmigung und Übernahme brauchen gesonderte Belege im Handbuch.",
   },
 }
 export const adoptionTerms = ["adoptionMarker", "adoptionReference"]

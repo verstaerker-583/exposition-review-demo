@@ -5,7 +5,8 @@ export const SAFETY_CHANNEL = {
     version: 3,
     mode: "local",
     aspect: "completeness",
-    explanation: "Externe Pflichtmeldungen allein genügen nicht.",
+    explanation:
+      "Nur Meldeberechtigte, Anlass und interner Meldeweg. Die Auswertung der Meldungen bleibt ungeprüft.",
   },
 }
 const term = "safetyReporting"

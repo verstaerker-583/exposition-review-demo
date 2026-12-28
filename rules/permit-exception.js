@@ -6,8 +6,7 @@ export const PERMIT_EXCEPTION = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    explanation:
-      "Der Sitz der CAO zählt gesondert. Im Zusatzfall sind beide Bedingungen nach M.A.902 und eine etwaige Betreiberalternative zu berücksichtigen.",
+    explanation: "Im Zusatzfall müssen beide einschlägigen Bedingungen aus M.A.902 erfüllt sein.",
   },
 }
 export const exceptionTerms = ["permitAdditionalCase", "permitSeat"]

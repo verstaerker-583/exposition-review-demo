@@ -69,15 +69,12 @@ export function organizationTasks({ source, view }, regulations) {
   if (!sources.length) return []
   const complete = gaps.length && selfContainedText(source, view)
   const status = !gaps.length ? "clear" : complete && !nodes.length ? "finding" : "open"
-  const reason =
-    requirement.text +
-    " " +
-    {
-      clear:
-        "Das bestätigte Organigramm enthält verbundene Leitungsfunktionen. Die einzelnen Zuständigkeiten bleiben gesondert zu prüfen.",
-      finding: "Das vollständig erfasste Handbuch schließt die Darstellung ausdrücklich aus.",
-      open: "Der Umfang oder die Zuordnung des Organigramms bleibt offen.",
-    }[status]
+  const reason = {
+    clear:
+      "Das bestätigte Organigramm enthält verbundene Leitungsfunktionen. Die einzelnen Zuständigkeiten bleiben gesondert zu prüfen.",
+    finding: "Das vollständig erfasste Handbuch schließt die Darstellung ausdrücklich aus.",
+    open: "Der Umfang oder die Zuordnung des Organigramms bleibt offen.",
+  }[status]
   return [evidenceTask(view.documentId, term, { rule, status, reason, sources })]
 }
 

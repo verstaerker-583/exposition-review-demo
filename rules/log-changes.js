@@ -5,8 +5,7 @@ export const LOG_CHANGES = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    explanation:
-      "Nur ausdrücklich gewählte CAMO-Klauseln bei belegtem Regelwerk. Die Erstausgabe ist ausgenommen.",
+    explanation: "Nur ausdrücklich gewählte CAMO-Klauseln bei belegtem Regelwerk.",
   },
 }
 const term = "logChanges"

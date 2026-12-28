@@ -5,15 +5,13 @@ export const CAE_PROCEDURES = {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    explanation:
-      "Zweck, Umfang und Unterlagen gehören zusammen. Fremdvergabe einzelner Schritte zählt gesondert.",
+    explanation: "Die Vergabe einzelner Fertigungsschritte zählt gesondert.",
   },
   V19: {
     version: 1,
     mode: "local",
     aspect: "completeness",
-    explanation:
-      "Standorteignung und Einzelgenehmigung allein belegen weder fehlende Einsatzfähigkeit noch die Unterstützung gelegentlicher Instandhaltung.",
+    explanation: "Standorteignung und Einzelgenehmigung allein belegen keinen zulässigen Anlass.",
   },
 }
 const fab = "fabrication",

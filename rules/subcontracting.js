@@ -9,7 +9,7 @@ export const SUBCONTRACTING = {
     mode: "local",
     aspect: "completeness",
     explanation:
-      "Je Kontrolle zählen Prüfhandlung und Anlass oder Turnus. Eigene Genehmigungen der Werft zählen gesondert.",
+      "Je Kontrolle zählen Prüfhandlung und Anlass oder Turnus. Die Genehmigung des Unterauftragnehmers wird gesondert beurteilt.",
   },
   K43: {
     version: 3,

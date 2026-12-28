@@ -48,7 +48,7 @@ function compare(claims, scope, others) {
   }
 }
 
-export function extensionAssignment(view, extension, regulations) {
+export function extensionAssignment(view, extension) {
   const tasks = []
   for (const term of assignmentTerms) {
     const scope = extension.get(term)
@@ -62,9 +62,7 @@ export function extensionAssignment(view, extension, regulations) {
           )
     const result = compare(claims, scope, others)
     if (!result) continue
-    const { status, sources } = result
-    const reason =
-      scope.status === "excluded" ? result.reason : regulations.requirements[term].text + " " + result.reason
+    const { status, sources, reason } = result
     const rule = "K20"
     tasks.push(evidenceTask(view.documentId, term, { rule, status, reason, sources }))
   }

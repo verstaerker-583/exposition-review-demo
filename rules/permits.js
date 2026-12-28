@@ -14,7 +14,7 @@ export const PERMITS = {
     version: 2,
     mode: "local",
     aspect: "conditions",
-    explanation: "Nur der Regelfall. Zusatzfälle und persönliche Berechtigungen zählen gesondert.",
+    explanation: "Zusatzfälle und persönliche Berechtigungen zählen gesondert.",
   },
 }
 const [procedure, conditions] = permitTerms.V20

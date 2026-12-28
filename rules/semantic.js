@@ -220,14 +220,13 @@ export const RULES = {
   V05: {
     version: 5,
     mode: "model",
-    explanation:
-      "Ohne eindeutigen Zeichnungsvermerk bleibt die Zeichnung offen. Die Echtheit wird nicht geprüft.",
+    explanation: "Ohne eindeutigen Zeichnungsvermerk bleibt die Unterschrift offen. Keine Echtheitsprüfung.",
   },
   V06: {
     version: 12,
     mode: "model",
     explanation:
-      "Eine interne Freigabe zur Verteilung belegt nur die Zuständigkeit. Der Genehmigungsweg derselben Änderung braucht einen eigenen Beleg. Seine Zulässigkeit bleibt offen.",
+      "Eine Freigabe zur Verteilung belegt nur die Zuständigkeit. Der Genehmigungsweg braucht einen eigenen Beleg. Seine Zulässigkeit bleibt offen.",
   },
 }
 

@@ -5,7 +5,7 @@ export const STAFF_ADEQUACY = {
     mode: "local",
     aspect: "conditions",
     explanation:
-      "Bedarf und Qualifikation zählen getrennt. Mindestzahl, tatsächliche Besetzung und Qualifikation bleiben offen.",
+      "Nur die Planung von Bedarf und Qualifikation. Mindestzahl und tatsächliche Besetzung bleiben offen.",
   },
 }
 export const staffTerms = ["staffNumbers", "staffPlanningMatch"]
@@ -49,8 +49,6 @@ export function staffAdequacy({ document }, regulations, staffing) {
     const sources = [...new Set(found.map((f) => f.line))]
     const status = consensus(found)
     const reason =
-      req.text +
-      " " +
       (skills ? "Die Qualifikation" : "Der Personalbedarf") +
       {
         clear: " wird berücksichtigt.",

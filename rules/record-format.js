@@ -45,13 +45,10 @@ export function recordFormat({ document, lines }, regulations) {
   if (!entries.length) return []
   const status = consensus(entries)
   const sources = [...new Set(entries.map((e) => e.line))]
-  const reason =
-    requirement.text +
-    " " +
-    {
-      finding: "Die Organisation schließt eine Formatvorgabe ausdrücklich aus.",
-      clear: "Mindestens ein Format ist ausdrücklich festgelegt.",
-      open: "Formatvorgabe und Ausschluss stehen nebeneinander.",
-    }[status]
+  const reason = {
+    finding: "Die Organisation schließt eine Formatvorgabe ausdrücklich aus.",
+    clear: "Mindestens ein Format ist ausdrücklich festgelegt.",
+    open: "Formatvorgabe und Ausschluss stehen nebeneinander.",
+  }[status]
   return [evidenceTask(document.id, term, { rule, status, reason, sources })]
 }

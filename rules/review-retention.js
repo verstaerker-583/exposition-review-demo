@@ -6,7 +6,7 @@ export const REVIEW_RETENTION = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    explanation: "Bei DEMAR zählen alle einschlägigen Verlängerungen im Rahmen des beanspruchten Rechts.",
+    explanation: "Maßgeblich ist der Umfang der beanspruchten Prüfrechte.",
   },
 }
 const term = "reviewRetention"

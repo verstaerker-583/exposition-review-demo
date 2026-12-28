@@ -11,7 +11,7 @@ export const ISSUER_RECORDS = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    explanation: "Nur eigene Erteilung nach DEMAR. Zivile Fristen sind ausgenommen.",
+    explanation: "Nur selbst erteilte Fluggenehmigungen.",
   },
 }
 export const issuerRecordTerms = ["permitRetention", "issuerRetention"]

@@ -118,7 +118,7 @@ export function roleCoverage({ view, source }, { requirements }) {
         isolated.map((e) => e.title).join(", ") +
         "."
       : status === "finding"
-        ? requirements[term].text + " Das Handbuch schließt diese Angabe ausdrücklich aus."
+        ? "Das Handbuch schließt diese Angabe ausdrücklich aus."
         : status === "open"
           ? "Die Ausschlussangabe lässt sich nicht abschließend bestätigen."
           : focus[term] +
@@ -147,12 +147,9 @@ function registerCheck(view, requirements, roles, term) {
     return
   const gaps = rows.filter((r) => r.vacant)
   const status = gaps.length ? "finding" : "clear"
-  const reason =
-    requirements[term].text +
-    " " +
-    (gaps.length
-      ? "Im vollständigen Register fehlt die Angabe für " + gaps.map((r) => r.subject).join(", ") + "."
-      : "Das vollständige Register ordnet jeder aufgeführten Position die geforderte Angabe zu.")
+  const reason = gaps.length
+    ? "Im vollständigen Register fehlt die Angabe für " + gaps.map((r) => r.subject).join(", ") + "."
+    : "Das vollständige Register ordnet jeder aufgeführten Position die geforderte Angabe zu."
   const sources = [...gaps.map((r) => r.line), header, ...rows.filter((r) => !r.vacant).map((r) => r.line)]
   const rule = "V16"
   return evidenceTask(view.documentId, term, { rule, status, reason, sources }, header.section)

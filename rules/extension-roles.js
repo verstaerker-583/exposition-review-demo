@@ -31,7 +31,7 @@ export function extensionNominee(sentence) {
   if (name && role) return { issuer, name: name.normalize("NFC").toLowerCase(), role }
 }
 
-export function extensionRoles(view, extension, regulations) {
+export function extensionRoles(view, extension) {
   const tasks = []
   for (const term of extensionTerms) {
     const scope = extension.get(term)
@@ -53,15 +53,14 @@ export function extensionRoles(view, extension, regulations) {
         : same(byName ? "name" : "role")
           ? "clear"
           : "finding"
+    const field = byName ? "Namen" : "Funktionstitel"
     const reason = excluded
       ? "Nicht anwendbar · Das Handbuch schließt die hier maßgeblichen " +
         scope.certificate +
         "-Verlängerungen ausdrücklich aus."
-      : regulations.requirements[term].text +
-        " " +
-        {
-          clear: "Die Einzelbenennungen stimmen in diesem Merkmal überein.",
-          finding: "Die Einzelbenennungen weichen in diesem Merkmal voneinander ab.",
+      : {
+          clear: `Die ${field} stimmen überein.`,
+          finding: `Die ${field} weichen voneinander ab.`,
           open: "Der Ausschluss widerspricht der Einzelbenennung.",
         }[status]
     const rule = "K18"

@@ -8,13 +8,12 @@ export const ALTERNATIVE_MEANS = {
     version: 3,
     mode: "local",
     aspect: "completeness",
-    explanation: "Ein Antrag allein löst keine Listenpflicht aus. Maßgeblich sind gültige Kennungen.",
+    explanation: "Ein Antrag allein löst keine Listenpflicht aus.",
   },
   K44: {
     version: 2,
     mode: "local",
     aspect: "conditions",
-    explanation: "Interne Freigaben allein genügen nicht.",
   },
 }
 const alternative = /\b(?:AltMoCs?|alternative[rns]? Nachweisverfahren|alternative means)\b/i

@@ -434,7 +434,6 @@ main a[href] {
 }
 .catalog small {
   display: inline;
-  white-space: nowrap;
   margin-left: 8px;
 }
 .comparison .selectedEdition {

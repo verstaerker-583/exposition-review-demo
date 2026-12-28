@@ -45,14 +45,11 @@ export function nameChecks(view, regulations) {
           ? "clear"
           : "finding"
     const rule = "K16"
-    const reason =
-      requirement.text +
-      " " +
-      {
-        clear: "Die verglichenen Stellen nennen für dieselbe Funktion denselben Namen.",
-        finding: "Die verglichenen Stellen nennen für dieselbe Funktion unterschiedliche Namen.",
-        open: "Mehrere Namen für dieselbe Funktion lassen keinen eindeutigen Einzelvergleich zu.",
-      }[status]
+    const reason = {
+      clear: "Die verglichenen Stellen nennen für dieselbe Funktion denselben Namen.",
+      finding: "Die verglichenen Stellen nennen für dieselbe Funktion unterschiedliche Namen.",
+      open: "Mehrere Namen für dieselbe Funktion lassen keinen eindeutigen Einzelvergleich zu.",
+    }[status]
     const sources = [...text, ...profiles, ...chart].flatMap((e) => [...(e.context ?? []), e.line])
     tasks.push(evidenceTask(view.documentId, term, { rule, status, reason, sources }))
   }

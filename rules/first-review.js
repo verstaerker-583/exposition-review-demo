@@ -5,8 +5,7 @@ export const FIRST_REVIEW = {
     version: 1,
     mode: "local",
     aspect: "conditions",
-    explanation:
-      "Die Reihenfolge zählt. Behördliche Anerkennung und Verfahrensgenehmigung bleiben gesondert.",
+    explanation: "Behördliche Anerkennung und Verfahrensgenehmigung zählen gesondert.",
   },
 }
 export function supervisedAttempt(sentence) {

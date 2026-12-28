@@ -5,7 +5,7 @@ export const RULES = {
     version: 6,
     mode: "model",
     explanation:
-      "In A.3 und C.5 zählen Listen, Lagepläne, eindeutige Verweise und bei leerem Feld zugehörige aktuelle Standortangaben. Fehlanzeigen erfordern ein abgeschlossenes, auswertbares Verzeichnis. Externe Genehmigungen bleiben ungeprüft.",
+      "Lücken in den Standortangaben nur bei abgeschlossenen, auswertbaren Verzeichnissen. Externe Genehmigungen bleiben ungeprüft.",
   },
 }
 const address = /\b\d{4,5}\s+\p{Lu}\p{L}{2,}/u

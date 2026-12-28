@@ -11,7 +11,7 @@ export const RULES = {
   V01: {
     version: 6,
     explanation:
-      "Nur die als eigener Arbeitsumfang ausgewiesene Matrix mit allen Zeilen, Spalten und Fußnoten. Ausdrückliche Ausschlüsse sind zulässig. Urkunde und materielle Grenzen der Rechte bleiben ungeprüft.",
+      "Nur die eigene Rechtematrix mit Spalten und Fußnoten. Ausdrückliche Ausschlüsse sind zulässig. Urkunde und materielle Grenzen der Rechte bleiben ungeprüft.",
     mode: "local",
   },
 }
