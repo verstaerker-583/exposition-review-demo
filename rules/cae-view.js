@@ -1,3 +1,4 @@
+import { manualFacts } from "./manual-facts.js"
 import { passages } from "./shared.js"
 import { caeScopeTasks } from "./cae-scope.js"
 import { passageView, cues } from "./manual-view.js"
@@ -19,7 +20,7 @@ function revisionSteps(sections, id) {
     }
   }
 }
-export function createCaeView(input) {
+export function createCaeView(input, regulations) {
   const { document, lines } = input
   let roles, chart, components, scope
   return {
@@ -30,6 +31,7 @@ export function createCaeView(input) {
       arcDispatch,
       linkedRow,
     }),
+    facts: manualFacts(input, regulations),
     revisionSteps: (id) => revisionSteps(document.sections, id) ?? [],
     get scopeTasks() {
       return (scope ??= caeScopeTasks(input))

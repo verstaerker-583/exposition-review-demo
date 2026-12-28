@@ -403,7 +403,7 @@ export function responseFormat(task) {
 }
 
 // Share the expanded source only within one review. Each plan owns its tasks.
-export function prepareDocument(source) {
+export function prepareDocument(source, regulations = caeBasis) {
   if (!source?.id || !source.sections?.length)
     throw new TypeError("Ungültige Prüfgrundlage oder ungültiger Prüfaspekt")
   const input = prepareManual(source)
@@ -411,12 +411,12 @@ export function prepareDocument(source) {
   if (new Set(sections).size !== sections.length || sections.some((id) => !id))
     throw new Error("Abschnittskennungen fehlen oder sind mehrdeutig")
   input.inaccessible = hasInaccessibleContent(document)
-  input.view = createCaeView(input)
+  input.view = createCaeView(input, regulations)
   return input
 }
 
-export function caeView(source) {
-  return prepareDocument(source).view
+export function caeView(source, regulations) {
+  return prepareDocument(source, regulations).view
 }
 
 export function prepareReview(document) {

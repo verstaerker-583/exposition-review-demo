@@ -73,6 +73,7 @@ import { amendmentTasks, CAME_AMENDMENTS } from "./amendments.js"
 import { workScope } from "./completeness.js"
 import { compileRetention, retentionTasks } from "./retention.js"
 import { ARC_VALIDITY, arcValidity } from "./arc-validity.js"
+import { CAME_FORM, cameForm } from "./came-form.js"
 import { cameLimits, CAME_LIMITS } from "./came-limits.js"
 
 export const SHARED_CAME_RULES = ["V07", "K05", "K07"]
@@ -80,6 +81,7 @@ export const SHARED_CAME_RULES = ["V07", "K05", "K07"]
 // CAME releases and inputs are separate from CAE.
 export const CAME_RULES = {
   ...ARC_VALIDITY,
+  ...CAME_FORM,
   ...CAME_LIMITS,
   ...EXTENSION_STAFF,
   ...EXTENSION_CONDITIONS,
@@ -246,7 +248,7 @@ function currentEvidence({ lines, view }, staffing, proofs) {
 }
 
 export function camePlan(source, { regulations, items, retention }) {
-  const prepared = prepareCame(source)
+  const prepared = prepareCame(source, regulations)
   const { lines, charts, view } = prepared
   const organizations = view.roles.map((r) => r.line)
   const input = { ...prepared, ...(regulations.regime === "EASA" && { search: englishSearch }) }
@@ -355,6 +357,7 @@ export function camePlan(source, { regulations, items, retention }) {
         : input
     tasks.push(...requirementTasks({ ...selected, proofs, active }, rule, items, CAME_RULES[rule]))
   }
+  tasks.push(...cameForm(input, regulations))
   return {
     tasks: resolve(tasks),
     sections: prepared.sections,

@@ -1,3 +1,4 @@
+import { manualFacts } from "./manual-facts.js"
 import { extensionNominee } from "./extension-roles.js"
 import { extensionEvidence } from "./extension-scope.js"
 import { passages, diagramGraph, diagramCitations } from "./shared.js"
@@ -41,7 +42,7 @@ function arcDispatch({ text }) {
       (authority.test(s) || /Member State of Registry/i.test(s)),
   )
 }
-export function prepareCame(source) {
+export function prepareCame(source, regulations) {
   const input = prepareManual(source, { englishTime: true })
   const { document, sections, charts, connections } = input
   const graph = diagramGraph(document, charts, connections)
@@ -73,6 +74,7 @@ export function prepareCame(source) {
   const profileRegisters = []
   const view = {
     ...passageView(input, { cues: hints, references, changeNotice, arcDispatch }),
+    facts: manualFacts(input, regulations, superseded),
     chart: graph,
     superseded,
     appointments,
@@ -90,8 +92,8 @@ export function prepareCame(source) {
   return { ...input, view }
 }
 
-export function cameView(source) {
-  return prepareCame(source).view
+export function cameView(source, regulations) {
+  return prepareCame(source, regulations).view
 }
 
 // Treat a closed list as one unit. Do not join rows from separate sections.

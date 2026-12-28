@@ -430,7 +430,7 @@ function germanStatement(sentence) {
   )
 }
 
-function germanScope({ title, text, context }) {
+export function germanScope({ title, text, context }) {
   if (REFERENCE_LIST.test(title) || REFERENCE_LIST.test(context)) return false
   return text.split(/(?<!\bAbs|\bNr|\bArt|\bgem|\bpara)[.!?;]\s+/iu).some(germanStatement)
 }

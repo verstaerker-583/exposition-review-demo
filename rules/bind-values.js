@@ -23,7 +23,7 @@ const militaryArc = {
   resultHours: /innerhalb von (\p{L}+|\d+) Stunden ab dem Zeitpunkt/gu,
 }
 
-function certificateValue(basis, id, key) {
+export function certificateValue(basis, id, key) {
   if (key === "validity") {
     const years = validityYears(basis)
     if (!Number.isInteger(years)) throw Error("Ungültige Jahreszahl: " + id)
