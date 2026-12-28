@@ -7,49 +7,65 @@ const numeric = new Intl.Collator("de", { numeric: true })
 const labels = new Map(dimensions.map(({ id, label }) => [id, label]))
 labels.set(null, "Ohne Prüfaspekt")
 
-// Rules own the assignments. Resolve their IDs against the active basis in both directions.
+function mappingRow(refs, questions) {
+  const { rule, aspect, status: first } = questions[0]
+  const status = questions.every((q) => q.status === first) ? first : "In Prüfung"
+  const notes = new Set([status])
+  if (!rule) notes.add(labels.get(aspect))
+  for (const { partial, releasedRule } of questions) {
+    if (partial) notes.add(partial)
+    if (releasedRule) notes.add("Abgenommen über " + releasedRule)
+  }
+  return { refs, questions, rule, status, approval: [...notes].join(" · ") }
+}
+
+// Both views share one question per requirement, including its approval and result.
 function pairs(basis, { rules, planned }) {
   const order = dimensions.flatMap(({ id }) => rulesFor(id))
-  const norms = new Map()
+  const questions = new Map()
+  for (const rule of order) {
+    if (!rules[rule]) continue
+    const { aspect, requirements } = rules[rule]
+    const entries = Object.entries(requirements)
+    for (const [term, entry] of entries)
+      questions.set(term, { term, rule, aspect, ...entry, unique: entries.length === 1, refs: [] })
+  }
+  for (const [term, aspect] of Object.entries(planned))
+    questions.set(term, { term, aspect, status: "Geplant", refs: [] })
+
   const laws = new Map()
   for (const norm of basis.mappings) {
-    const ids = norm.links.flatMap((link) => reviewIds(link, basis.mappingPolicy))
-    if (ids.length && !laws.has(norm.document)) laws.set(norm.document, [])
-    for (const id of ids) norms.getOrInsertComputed(id, () => new Set()).add(norm)
+    const ids = new Set(norm.links.flatMap((link) => reviewIds(link, basis.mappingPolicy)))
+    if (!ids.size) continue
+    const { section } = resolveMapping(basis, norm)
+    const ref = { norm, section, clause: mappingClause(norm) }
+    const items = Array.from(ids, (term) => questions.get(term))
+    for (const q of items) q.refs.push(ref)
+    const rows = laws.getOrInsertComputed(norm.document, () => [])
+    for (const group of Map.groupBy(items, (q) => q.rule ?? q.aspect).values())
+      rows.push(mappingRow([ref], group))
   }
 
-  function add(rule, aspect, ids, requirements) {
-    const byNorm = new Map()
-    for (const id of ids)
-      for (const norm of norms.get(id) ?? []) byNorm.getOrInsertComputed(norm, () => []).push(id)
-    for (const [norm, terms] of byNorm) {
-      const entries = terms.map((id) => requirements?.[id] ?? { status: "Geplant" })
-      const status = entries.every((x) => x.status === entries[0].status) ? entries[0].status : "In Prüfung"
-      const notes = new Set([status])
-      if (!rule) notes.add(labels.get(aspect))
-      for (const entry of entries) {
-        if (entry.partial) notes.add(entry.partial)
-        if (entry.releasedRule) notes.add("Abgenommen über " + entry.releasedRule)
-      }
-      const { section } = resolveMapping(basis, norm)
-      laws.get(norm.document).push({
-        norm,
-        section,
-        rule,
-        aspect,
-        status,
-        questions: terms.map((term) => ({ term })),
-        unique: ids.length === 1 && byNorm.size === 1,
-        clause: mappingClause(norm),
-        approval: [...notes].join(" · "),
-        index: rule ? order.indexOf(rule) : order.length,
-      })
-    }
+  const appendix = (ref) => ref.section.type === "appendix"
+  const compare = (a, b) => appendix(a) - appendix(b) || numeric.compare(a.clause, b.clause)
+  const rank = ({ rule }) => (rule ? order.indexOf(rule) : order.length)
+  for (const items of laws.values()) items.sort((a, b) => compare(a.refs[0], b.refs[0]) || rank(a) - rank(b))
+  const aspects = new Map()
+  for (const q of questions.values()) {
+    q.refs.sort((a, b) => numeric.compare(a.norm.document, b.norm.document) || compare(a, b))
+    const items = aspects.getOrInsertComputed(q.aspect, () => [])
+    const row = mappingRow(q.refs, [q])
+    const shared = items.find(
+      ({ rule, approval, refs }) =>
+        rule === q.rule &&
+        approval === row.approval &&
+        refs.length === q.refs.length &&
+        refs.every((ref, i) => ref === q.refs[i]),
+    )
+    if (shared) shared.questions.push(q)
+    else items.push(row)
   }
-  for (const [rule, { aspect, requirements }] of Object.entries(rules))
-    add(rule, aspect, Object.keys(requirements), requirements)
-  for (const [aspect, ids] of Map.groupBy(Object.keys(planned), (id) => planned[id])) add(null, aspect, ids)
-  return { laws, norms }
+  return { laws, aspects, questions }
 }
 
 export function compliance({
@@ -64,14 +80,7 @@ export function compliance({
   select,
   htmlBlock,
 }) {
-  const { laws, norms } = pairs(basis, mapping)
-  const appendix = (row) => row.section.type === "appendix"
-  for (const items of laws.values())
-    items.sort(
-      (a, b) => appendix(a) - appendix(b) || numeric.compare(a.clause, b.clause) || a.index - b.index,
-    )
-  const sorted = [...laws.values()].flat().sort((a, b) => a.index - b.index)
-  const aspects = Map.groupBy(sorted, (row) => row.aspect)
+  const { laws, aspects, questions } = pairs(basis, mapping)
   let byRule = new URLSearchParams(query).get("view") === "rule"
   const root = node("div")
   root.className = "checks compliance"
@@ -121,15 +130,12 @@ export function compliance({
   return refreshResults
 
   function refreshResults(next) {
-    for (const { rule, norm, unique, questions } of sorted) {
-      if (!rule) continue
-      for (const q of questions) q.result = next?.({ rule, norm, unique, term: q.term }, norms)
-    }
+    for (const q of questions.values()) if (q.rule) q.result = next?.(q)
     draw()
   }
 
-  function normCell(row) {
-    const label = byRule ? row.norm.document + " · " + row.clause : row.clause
+  function normButton({ norm, clause }) {
+    const label = byRule ? norm.document + " · " + clause : clause
     const button = node("button", label)
     button.className = "mappingNorm"
     button.setAttribute("aria-haspopup", "dialog")
@@ -137,14 +143,18 @@ export function compliance({
       const close = node("button", "Schließen")
       const head = node("div", node("h2", label), close)
       head.className = "row"
-      const dialog = node("dialog", head, normText({ node, basis, mapping: row.norm, htmlBlock }))
+      const dialog = node("dialog", head, normText({ node, basis, mapping: norm, htmlBlock }))
       dialog.setAttribute("aria-label", label)
       close.onclick = () => dialog.close()
       dialog.onclose = () => dialog.remove()
       root.append(dialog)
       dialog.showModal()
     }
-    const cell = node("td", button)
+    return button
+  }
+
+  function normCell({ refs }) {
+    const cell = node("td", ...refs.map(normButton))
     cell.className = "mappingClause"
     return cell
   }
@@ -174,21 +184,16 @@ export function compliance({
     return signal
   }
 
-  function questionCell({ rule, questions }) {
+  function questionCell({ rule, questions: items }) {
     const cell = node("td")
     cell.className = "mappingQuestion"
-    for (const { term, result } of questions) {
+    for (const { term, refs, result } of items) {
       const line = node("div", basis.requirements[term].question)
-      if (rule) line.prepend(resultSignal(result))
+      // A shared result cannot be attributed to an individual clause.
+      if (rule) line.prepend(resultSignal(byRule || refs.length === 1 ? result : undefined))
       cell.append(line)
     }
     return cell
-  }
-
-  function sameQuestions(a, b) {
-    return (
-      a.length === b.length && a.every((q, i) => q.term === b[i].term && q.result?.href === b[i].result?.href)
-    )
   }
 
   function table(items, label) {
@@ -201,35 +206,31 @@ export function compliance({
       .append(...[...fields, "Prüffrage"].map((name) => node("th", name)))
     const primary = byRule ? ruleCell : normCell
     const secondary = byRule ? normCell : ruleCell
-    const key = byRule ? (row) => (row.rule ? row.rule + "/" + row.approval : row) : (row) => row.norm
+    const key = byRule ? (row) => (row.rule ? row.rule + "/" + row.approval : row) : (row) => row.refs[0]
     for (const list of Map.groupBy(items, key).values()) {
       const body = grid.createTBody()
-      const shared = byRule && list.every((row) => sameQuestions(row.questions, list[0].questions))
       for (const row of list) {
         const tr = body.insertRow()
         tr.className = "mappingRow"
-        tr.dataset.clause = row.clause
+        if (row.refs.length === 1) tr.dataset.clause = row.refs[0].clause
         tr.dataset.rule = row.rule ?? ""
         if (row === list[0]) {
           const first = primary(row)
           first.rowSpan = list.length
           tr.append(first)
         }
-        tr.append(secondary(row))
-        if (!shared || row === list[0]) {
-          const question = questionCell(row)
-          if (shared) question.rowSpan = list.length
-          tr.append(question)
-        }
+        tr.append(secondary(row), questionCell(row))
       }
     }
     return grid
   }
 
   function addGroup(parent, label, items) {
-    const count = node("span", String(items.length))
+    const size = byRule ? items.reduce((sum, item) => sum + item.questions.length, 0) : items.length
+    const count = node("span", String(size))
     count.className = "mappingCount"
-    count.title = items.length === 1 ? "Zuordnung" : "Zuordnungen"
+    const units = byRule ? ["Prüffrage", "Prüffragen"] : ["Zuordnung", "Zuordnungen"]
+    count.title = units[size === 1 ? 0 : 1]
     const top = parent === groups
     const box = node("section", node(top ? "h2" : "h3", count, label))
     box.className = top ? "mappingGroup" : "mappingSection"
@@ -253,8 +254,8 @@ export function compliance({
     }
     for (const [name, items] of laws) {
       const law = addGroup(groups, name, items)
-      for (const [id, part] of Map.groupBy(items, (row) => row.norm.section)) {
-        const label = [id, part[0].section.title].filter(Boolean).join(" · ")
+      for (const [id, part] of Map.groupBy(items, (row) => row.refs[0].norm.section)) {
+        const label = [id, part[0].refs[0].section.title].filter(Boolean).join(" · ")
         addGroup(law, label, part).append(table(part, label))
       }
     }

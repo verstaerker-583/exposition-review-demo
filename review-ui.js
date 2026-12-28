@@ -298,10 +298,7 @@ export function mappingResults(doc) {
   modelChoices({ documents: [doc] })
   const rows = rowsByRule(prepared(doc).rows)
 
-  return ({ rule, term, norm, unique }, norms) => {
-    // Checks identify a question, not the individual clauses of a shared question.
-    const anchors = norms.get(term)
-    if (anchors?.size !== 1 || !anchors.has(norm)) return
+  return ({ rule, term, unique }) => {
     const cases = rows.get(rule)?.filter((row) => row.term === term || (!row.term && unique && !row.direct))
     if (!cases?.length) return
     for (const status of ["finding", "failed", "technical", "pending", "clear"]) {

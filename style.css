@@ -758,6 +758,7 @@ main a[href] {
   width: 6.25rem;
 }
 .mappingNorm {
+  display: block;
   color: var(--accent);
   text-align: left;
   text-decoration: underline;
@@ -785,6 +786,7 @@ main a[href] {
   display: flex;
   gap: 8px;
 }
+.mappingNorm + .mappingNorm,
 .mappingQuestion > div + div {
   margin-top: 4px;
 }
@@ -880,9 +882,6 @@ main a[href] {
   }
   .mappingQuestion {
     grid-column: 1/-1;
-  }
-  .byRule .mappingQuestion[rowspan] {
-    order: 1;
   }
 }
 @media (max-width: 470px) {
