@@ -4,47 +4,52 @@ import { normText } from "./norm-text.js"
 
 const states = { Geplant: "○", "In Prüfung": "◐", Abgenommen: "●" }
 const numeric = new Intl.Collator("de", { numeric: true })
-const appendix = (norm) => /^(?:Appendix|Anlage|Anhang) /u.test(norm.section)
+const labels = new Map(dimensions.map(({ id, label }) => [id, label]))
+labels.set(null, "Ohne Prüfaspekt")
 
-// The same clause can be reached through several questions or links.
-function pairs(basis, mapping, resultFor) {
-  const order = dimensions.flatMap((area) => rulesFor(area.id))
-  const rows = []
+// Rules own the assignments. Resolve their IDs against the active basis in both directions.
+function pairs(basis, { rules, planned }) {
+  const order = dimensions.flatMap(({ id }) => rulesFor(id))
+  const norms = new Map()
+  const laws = new Map()
   for (const norm of basis.mappings) {
-    const ids = new Set(norm.links.flatMap((link) => reviewIds(link, basis.mappingPolicy)))
-    // Planned checks do not have a code yet. Keep their distinct aspects.
-    const byRule = Map.groupBy(ids, (id) => mapping[id].rule ?? mapping[id].aspect)
-    for (const terms of byRule.values()) {
-      const entries = terms.map((id) => mapping[id])
-      const { rule, aspect } = entries[0]
+    const ids = norm.links.flatMap((link) => reviewIds(link, basis.mappingPolicy))
+    if (ids.length && !laws.has(norm.document)) laws.set(norm.document, [])
+    for (const id of ids) norms.getOrInsertComputed(id, () => new Set()).add(norm)
+  }
+
+  function add(rule, aspect, ids, requirements) {
+    const byNorm = new Map()
+    for (const id of ids)
+      for (const norm of norms.get(id) ?? []) byNorm.getOrInsertComputed(norm, () => []).push(id)
+    for (const [norm, terms] of byNorm) {
+      const entries = terms.map((id) => requirements?.[id] ?? { status: "Geplant" })
       const status = entries.every((x) => x.status === entries[0].status) ? entries[0].status : "In Prüfung"
       const notes = new Set([status])
-      if (!rule) notes.add(dimensions.find((area) => area.id === aspect).label)
+      if (!rule) notes.add(labels.get(aspect))
       for (const entry of entries) {
         if (entry.partial) notes.add(entry.partial)
         if (entry.releasedRule) notes.add("Abgenommen über " + entry.releasedRule)
       }
-      rows.push({
+      const { section } = resolveMapping(basis, norm)
+      laws.get(norm.document).push({
         norm,
+        section,
         rule,
-        status,
         aspect,
+        status,
+        terms,
+        unique: ids.length === 1 && byNorm.size === 1,
         clause: mappingClause(norm),
         approval: [...notes].join(" · "),
         index: rule ? order.indexOf(rule) : order.length,
-        result: rule && resultFor?.(rule, terms, norm),
       })
     }
   }
-  return rows
-}
-
-function citation({ norm, clause }, byRule) {
-  if (norm.section.startsWith("§"))
-    return norm.document + " " + clause.replace(/\((\d+)\)/u, " Abs. $1").replace(/\((\d+)\)/u, " Nr. $1")
-  return byRule && (appendix(norm) || /^Art(?:ikel|\.) /u.test(clause))
-    ? norm.document + " " + clause
-    : clause
+  for (const [rule, { aspect, requirements }] of Object.entries(rules))
+    add(rule, aspect, Object.keys(requirements), requirements)
+  for (const [aspect, ids] of Map.groupBy(Object.keys(planned), (id) => planned[id])) add(null, aspect, ids)
+  return { laws, norms }
 }
 
 export function compliance({
@@ -59,11 +64,11 @@ export function compliance({
   select,
   htmlBlock,
 }) {
-  const laws = Map.groupBy(pairs(basis, mapping, resultFor), (row) => row.norm.document)
+  const { laws, norms } = pairs(basis, mapping)
+  const appendix = (row) => row.section.type === "appendix"
   for (const items of laws.values())
     items.sort(
-      (a, b) =>
-        appendix(a.norm) - appendix(b.norm) || numeric.compare(a.clause, b.clause) || a.index - b.index,
+      (a, b) => appendix(a) - appendix(b) || numeric.compare(a.clause, b.clause) || a.index - b.index,
     )
   const sorted = [...laws.values()].flat().sort((a, b) => a.index - b.index)
   const aspects = Map.groupBy(sorted, (row) => row.aspect)
@@ -103,7 +108,7 @@ export function compliance({
   if (!resultFor) root.append(node("p", "Prüfergebnisse für diese Fassung nicht verfügbar."))
   root.append(groups)
   view.replaceChildren(root)
-  draw()
+  refreshResults(resultFor)
 
   // Return to the selected link after a visit to the catalog or a result.
   groups.onclick = (event) => {
@@ -113,9 +118,15 @@ export function compliance({
     history.replaceState({ focus }, "")
   }
   if (history.state?.focus != null) groups.querySelectorAll("a")[history.state.focus]?.focus()
+  return refreshResults
+
+  function refreshResults(next) {
+    for (const row of sorted) if (row.rule) row.result = next?.(row, norms)
+    draw()
+  }
 
   function normCell(row) {
-    const label = citation(row, byRule)
+    const label = byRule ? row.norm.document + " · " + row.clause : row.clause
     const button = node("button", label)
     button.className = "mappingNorm"
     button.setAttribute("aria-haspopup", "dialog")
@@ -221,7 +232,7 @@ export function compliance({
     groups.className = byRule ? "byRule" : "byNorm"
     if (!laws.size) groups.append(node("p", "Keine Zuordnungen vorhanden."))
     if (byRule) {
-      for (const { id, label } of dimensions) {
+      for (const [id, label] of labels) {
         const items = aspects.get(id)
         if (items) addGroup(groups, label, items).append(table(items, label))
       }
@@ -230,8 +241,7 @@ export function compliance({
     for (const [name, items] of laws) {
       const law = addGroup(groups, name, items)
       for (const [id, part] of Map.groupBy(items, (row) => row.norm.section)) {
-        const { section } = resolveMapping(basis, part[0].norm)
-        const label = [id, section.title].filter(Boolean).join(" · ")
+        const label = [id, part[0].section.title].filter(Boolean).join(" · ")
         addGroup(law, label, part).append(table(part, label))
       }
     }

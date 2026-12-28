@@ -1,5 +1,4 @@
 import { initializeInputs } from "./rules/review-inputs.js"
-import { reviewIds } from "./rules/shared.js"
 import * as engine from "./review.js"
 import { resultKey, prepareModel, runModel, modelError } from "./model-client.js"
 import { fileStamp, digest, MAX_TOKENS, defaultModel, fetchModels, supportsReview } from "./openrouter.js"
@@ -101,7 +100,7 @@ let model = defaultModel
 const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 4 }) + " USD"
 
 let storagePrefix = "exposition-review."
-const ruleKey = () => storagePrefix + "disabledRules"
+export const ruleKey = () => storagePrefix + "disabledRules"
 const disabled = new Set()
 const unpublished = new Set()
 const ruleChoices = new Map()
@@ -127,11 +126,13 @@ export async function loadInputs({ basis, inputs }, load) {
 }
 
 export function initializeRules(released = {}) {
+  disabled.clear()
+  unpublished.clear()
+  ruleChoices.clear()
   try {
-    const saved = JSON.parse(localStorage.getItem(ruleKey()) ?? "[]")
-    // Older clients stored only explicitly disabled codes.
-    for (const [code, value] of Array.isArray(saved) ? saved.map((id) => [id, false]) : Object.entries(saved))
-      ruleChoices.set(code, value)
+    const saved = JSON.parse(localStorage.getItem(ruleKey()) ?? "{}")
+    for (const code of Object.keys(ruleDefinitions))
+      if (Object.hasOwn(saved, code)) ruleChoices.set(code, saved[code])
   } catch {
     // Selection works in memory when storage is unavailable.
   }
@@ -244,6 +245,11 @@ function saveProtocol({ documents }) {
   )
   download("review-protocol_" + fileStamp(new Date(report.exportedAt)) + ".json", report)
 }
+function modelChoices(data) {
+  const choices = availableModels(data)
+  if (!state.includeModel || !choices.has(state.model)) state.model = ""
+  return choices
+}
 function prepared(doc) {
   return prepareChecks(doc, state.includeModel, {
     disabled,
@@ -286,24 +292,23 @@ function findingLink({ edition, id }) {
     includeModel: state.includeModel,
   })
 }
-export function mappingResults(doc, { mappings, mappingPolicy }) {
+export function mappingResults(doc) {
+  modelChoices({ documents: [doc] })
   const rows = rowsByRule(prepared(doc).rows)
-  const norms = new Map()
-  for (const norm of mappings)
-    for (const link of norm.links)
-      for (const id of reviewIds(link, mappingPolicy))
-        norms.getOrInsertComputed(id, () => new Set()).add(norm)
 
-  return (rule, ids, norm) => {
+  return ({ rule, terms: ids, norm, unique }, norms) => {
     // Checks identify a question, not the individual clauses of a shared question.
-    const cases = rows
-      .get(rule)
-      ?.filter(({ term }) => ids.includes(term) && norms.get(term)?.size === 1 && norms.get(term).has(norm))
+    const term = (row) => row.term ?? (unique && !row.direct ? ids[0] : undefined)
+    const cases = rows.get(rule)?.filter((row) => {
+      const id = term(row)
+      const anchors = norms.get(id)
+      return ids.includes(id) && anchors?.size === 1 && anchors.has(norm)
+    })
     if (!cases?.length) return
     for (const status of ["finding", "failed", "technical", "pending", "clear"]) {
       const match = cases.find((row) => engine.matchesResult(row, status))
       if (!match) continue
-      if (status === "clear" && !ids.every((id) => cases.some((row) => row.term === id))) return
+      if (status === "clear" && !ids.every((id) => cases.some((row) => term(row) === id))) return
       const href = route(status === "finding" ? "protocol" : "check", {
         edition: doc.id,
         rule,
@@ -761,8 +766,7 @@ export function check({
     const titles = new Map(outline)
     if (!titles.has(state.chapter)) state.chapter = ""
     const book = page === "comparison" ? null : bookFor(doc)
-    const sourcesAvailable = availableModels(data)
-    if (!includeModel || !sourcesAvailable.has(state.model)) state.model = ""
+    const sourcesAvailable = modelChoices(data)
     if (rule && params.get("result") === "auto") {
       params.delete("result")
       state.status = "auto"

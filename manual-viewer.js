@@ -509,7 +509,7 @@ async function manual(requested) {
   }
 }
 
-let tools, saved, versions, storageKey, prefix
+let tools, saved, versions, storageKey, prefix, refreshMapping
 function reviewTools() {
   return (tools ??= Promise.all([
     import("./review-ui.js"),
@@ -520,6 +520,11 @@ function reviewTools() {
       const { regulations } = await ui.loadInputs(versions, (file) => load(prefix + file))
       const lists = prefix ? {} : ui.loadLanguageLists(words, phrases, versions.terminology)
       ui.initializeRules(versions.released)
+      window.addEventListener("storage", ({ key, storageArea }) => {
+        if (storageArea !== localStorage || (key !== null && key !== ui.ruleKey())) return
+        ui.initializeRules(versions.released)
+        refreshMapping?.()
+      })
       return { ui, lists, regulations }
     })
     .catch((error) => {
@@ -566,10 +571,11 @@ async function referenceView(page, requested, query, hash) {
     ])
     if (hash !== location.hash) return
     context.edition = edition
-    return compliance({
+    const resultFor = () => review && ui.mappingResults(review)
+    const refreshResults = compliance({
       basis: regulations,
       mapping: versions.mapping,
-      resultFor: review && ui.mappingResults(review, regulations),
+      resultFor: resultFor(),
       edition,
       editions: editions.sort(compareManuals),
       query,
@@ -578,6 +584,8 @@ async function referenceView(page, requested, query, hash) {
       select,
       htmlBlock,
     })
+    if (review) refreshMapping = () => refreshResults(resultFor())
+    return
   }
 
   const { ui, lists } = await reviewTools()
@@ -587,6 +595,7 @@ async function referenceView(page, requested, query, hash) {
 }
 
 async function render() {
+  refreshMapping = undefined
   const hash = location.hash
   const [path, query] = hash.slice(1).split("?")
   const [route, ...selection] = path.split("/")
