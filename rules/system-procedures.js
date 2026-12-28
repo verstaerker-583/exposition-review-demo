@@ -3,15 +3,18 @@ import { consensus, evidenceTasks } from "./evidence-tasks.js"
 import { quantity } from "./normalize.js"
 export const SYSTEM_PROCEDURES = {
   V41: {
+    title: "Managementsystem und Führung der Lufttüchtigkeit",
     version: 2,
     mode: "local",
     explanation:
-      "Externe, interne und Folgemeldungen zählen getrennt. Nur ausdrückliche Fristen mit passendem Beginn sind vergleichbar.",
+      "Fristen der Erstmeldung sind nur bei passendem Beginn vergleichbar. Je nach Prüfgrundlage zählt die Kenntnis oder die Feststellung des Ereignisses.",
   },
   K66: {
+    title: "Revisionsstand der Managementverfahren",
     version: 1,
     mode: "local",
-    explanation: "Nur Kennung und Revision beider Angaben im Handbuch.",
+    explanation:
+      "Nur Kennung und Revisionsstand werden verglichen. Externe Fassungen und die inhaltliche Übereinstimmung bleiben ungeprüft.",
   },
 }
 export const systemTerms = ["managementProcedure", "keyProcesses", "compliance"]

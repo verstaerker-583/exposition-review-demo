@@ -3,12 +3,7 @@ import { compareRetention, transferApplies } from "./retention.js"
 import { obsoleteChart } from "./management.js"
 
 export const TRANSFER_RETENTION = {
-  K29: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Auch der Umfang der Kopien zählt. Vertragsende, Betriebseinstellung und Empfängerfristen sind getrennte Fälle.",
-  },
+  K29: { title: "Kopien bei Übertragung der Lufttüchtigkeitsführung", version: 1, mode: "local" },
 }
 const from = /^(?:ab|nach) (?:der )?Übertragung(?: auf)?$|^(?:from|after) (?:the )?transfer$/i
 function evaluate(text, spec, normalized, reference) {

@@ -2,10 +2,11 @@ import { diagramEvidence, diagramGraph, diagramCitations } from "./shared.js"
 
 export const RULES = {
   V03: {
+    title: "Leitungspersonal und Aufgaben",
     version: 2,
     mode: "local",
     explanation:
-      "Nur ausdrückliche Zuordnungen in Leitungstabellen und Rollenabschnitten samt Verbindung zum verantwortlichen Betriebsleiter. Personalunion ist zulässig. Vertretung, fachliche Angemessenheit und Unterstellungsrichtung bleiben offen.",
+      "Eine Person kann mehrere Funktionen innehaben. Stellvertretungen, fachliche Eignung und Richtung der Unterstellung bleiben offen.",
   },
 }
 export const managementRequirements = ["roleTitle", "roleName", "orgLinks"]

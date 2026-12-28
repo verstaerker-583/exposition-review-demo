@@ -2,15 +2,13 @@ import { evidenceTasks } from "./evidence-tasks.js"
 
 export const CAE_PROCEDURES = {
   V18: {
+    title: "Teilefertigung für den Eigenbedarf",
     version: 1,
     mode: "local",
-    explanation: "Die Vergabe einzelner Fertigungsschritte zählt gesondert.",
+    explanation:
+      "Die Vergabe einzelner Fertigungsschritte und die tatsächliche Herstellung bleiben ungeprüft.",
   },
-  V19: {
-    version: 1,
-    mode: "local",
-    explanation: "Standorteignung und Einzelgenehmigung allein belegen keinen zulässigen Anlass.",
-  },
+  V19: { title: "Instandhaltung außerhalb genehmigter Standorte", version: 1, mode: "local" },
 }
 const fab = "fabrication",
   away = "awayMaintenance"

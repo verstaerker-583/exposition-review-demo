@@ -2,12 +2,7 @@ import { mandatory } from "./role-coverage.js"
 import { roleNumber, nameRequirements } from "./role-names.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const ROLE_MANDATES = {
-  V40: {
-    version: 2,
-    mode: "local",
-    explanation:
-      "Vollständige Register zählen je Spalte. Sonst gelten Besetzung und Zusatzrollen nach den beanspruchten Rechten.",
-  },
+  V40: { title: "Pflichten und Befugnisse je Funktion", version: 2, mode: "local" },
 }
 export const mandateTerms = ["duties", "responsibilities", "accountability", "authority"]
 function column(value) {
@@ -61,7 +56,7 @@ function additional(tasks, military) {
   const evidence = []
   for (const term of exclusions) {
     const task = tasks.find(
-      (t) => t.term === term && t.verdict === "clear" && t.assessment.reason.startsWith("Nicht anwendbar · "),
+      (t) => t.term === term && t.verdict === "clear" && t.assessment.applicable === false,
     )
     if (!task) return
     evidence.push(...task.assessment.sources)

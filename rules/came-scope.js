@@ -1,17 +1,14 @@
 import { activeProcedure } from "./change-evidence.js"
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 export const CAME_SCOPE = {
   V38: {
-    version: 1,
-    mode: "local",
-    explanation: "Maßgeblich ist die eigene Zuständigkeit für konkrete Muster, auch per Flottenverweis.",
-  },
-  K64: {
+    title: "Luftfahrzeugmuster in eigener Betreuung",
     version: 1,
     mode: "local",
     explanation:
-      "Nur ausdrückliche Sitzangaben bei eigenen Prüfrechten. Aus dem Kennzeichen lässt sich der Sitz nicht ableiten.",
+      "Eine Flottenliste allein belegt keine eigene Zuständigkeit. Bei widersprüchlichen Angaben zur Geltung von Teil-T bleibt dieser Teil offen.",
   },
+  K64: { title: "Hauptgeschäftssitz bei eigenen Prüfrechten", version: 1, mode: "local" },
 }
 export const scopeTerms = ["workScope", "partTProcedures"]
 function activity(text) {
@@ -118,7 +115,6 @@ export function cameScope(input, regulations, scope) {
   if (excluded && !active)
     for (const t of tasks)
       if (t.term === "partTProcedures")
-        t.assessment.reason =
-          "Nicht anwendbar · Es werden keine Luftfahrzeuge mit Drittstaateneintragung geführt."
+        excludeTask(t, "Es werden keine Luftfahrzeuge mit Drittstaateneintragung geführt.")
   return tasks
 }

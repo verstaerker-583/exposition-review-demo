@@ -2,18 +2,19 @@ import { blockLocation, passageId, cellText, diagramEvidence } from "./shared.js
 
 export const RULES = {
   H01: {
+    title: "Vollständigkeit angekündigter Inhalte",
     version: 1,
-    question: "Sind die angekündigten Inhalte vollständig?",
-    explanation:
-      "Listenlänge, Diagrammzahl und Tabellenfelder schließen Untergliederungen und Fortsetzungen ein. „N/Z“ zählt als Eintrag.",
     mode: "local",
+    explanation: "Der erwartete Umfang muss aus dem Handbuch hervorgehen. „N/Z“ zählt als Eintrag.",
+    question: "Sind die angekündigten Inhalte vollständig?",
   },
   H02: {
+    title: "Zahlen und Grenzwerte",
     version: 2,
-    question: "Sind alle erforderlichen Zahlen- und Grenzwerte angegeben und eindeutig zugeordnet?",
-    explanation:
-      "Nur kurze, als vollständig ausgewiesene Fallunterscheidungen. Zuständigkeiten sind ausgenommen.",
     mode: "mixed",
+    explanation:
+      "Die Prüfung erfasst kurze, ausdrücklich vollständige Fallunterscheidungen. Zuständigkeiten sind ausgenommen.",
+    question: "Sind alle erforderlichen Zahlen- und Grenzwerte angegeben und eindeutig zugeordnet?",
   },
 }
 

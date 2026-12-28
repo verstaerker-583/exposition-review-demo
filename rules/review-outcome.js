@@ -1,18 +1,15 @@
 import { arcForm } from "./cae-conditions.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
-const base = { version: 2, mode: "local" }
 export const OUTCOME = {
   K72: {
-    ...base,
+    title: "Abhilfe vor der ARC-Ausstellung",
+    version: 2,
+    mode: "local",
     explanation:
-      "Nur Prüfabschluss und Ausstellung nach Teil-ML. Zulässige Rückstellungen nach ML.A.403 zählen gesondert.",
+      "Nur der Abschluss vor der ARC-Ausstellung nach Teil-ML wird geprüft. Zulässig zurückgestellte Mängel zählen gesondert.",
   },
-  K73: {
-    ...base,
-    explanation:
-      "Prüfvermerke, Checkliste und Abschlussbestätigung zählen mit. Die ARC-Ablage allein genügt nicht.",
-  },
+  K73: { title: "Inhalt des Lufttüchtigkeitsprüfberichts", version: 2, mode: "local" },
 }
 function closure(lines, add) {
   const find = (re) => lines.find((l) => re.test(l.text))

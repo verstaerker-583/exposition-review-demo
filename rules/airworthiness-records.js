@@ -1,11 +1,7 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const AIRWORTHINESS_RECORDS = {
-  K63: {
-    version: 1,
-    mode: "local",
-    explanation: "Maßgeblich ist das verwendete Bordbuchsystem. Aufbewahrungsfristen zählen gesondert.",
-  },
+  K63: { title: "Umfang der Lufttüchtigkeitsakten", version: 1, mode: "local" },
 }
 const term = "airworthinessRecords"
 function scope(lines, logs, military) {

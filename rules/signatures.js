@@ -1,20 +1,10 @@
 import { validName } from "./management.js"
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 import { commitment } from "./commitment.js"
 
 export const SIGNATURES = {
-  V26: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Nur Original oder ausdrücklicher Zeichnungsvermerk im selben Erklärungsabschnitt. Name, Funktion und Datum allein genügen nicht. Die Echtheit bleibt ungeprüft.",
-  },
-  V27: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Beide Zeichnungen müssen dieselbe Erklärung betreffen. Personalunion zählt nur bei ausdrücklicher Angabe.",
-  },
+  V26: { title: "Unterschrift der verantwortlichen Betriebsleitung", version: 1, mode: "local" },
+  V27: { title: "Gegenzeichnung der Verpflichtungserklärung", version: 1, mode: "local" },
 }
 function role(text, military) {
   if (
@@ -98,15 +88,16 @@ function signed(input, regulations, statement) {
       rule: "V27",
       terms: ["countersignature"],
       applies: (req) =>
-        /Gegenzeichnung der Erklärung/.test(req.text) && /verschiedene Personen/.test(req.when),
+        req.dependsOn === "declaration" &&
+        req.requires.includes("executiveRole") &&
+        req.requires.includes("signatoryRole"),
       messages,
     },
   ])
   if (union)
     for (const t of tasks)
       if (t.rule === "V27")
-        t.assessment.reason =
-          "Nicht anwendbar · Dieselbe Person ist für den Betrieb verantwortlich und führt allein die Geschäfte."
+        excludeTask(t, "Dieselbe Person ist für den Betrieb verantwortlich und führt allein die Geschäfte.")
   return tasks
 }
 export function statements(input, regulations) {

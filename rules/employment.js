@@ -1,13 +1,8 @@
 import { activeProcedure } from "./change-evidence.js"
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 export const EMPLOYMENT = {
-  K60: { version: 1, mode: "local", explanation: "Nur bei eigener Betriebsgenehmigung." },
-  K59: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Eigene Zulassung und Gruppenvertrag sind getrennte Fälle. Maßgeblich sind Funktion, Auftraggeber und zuständige Behörde.",
-  },
+  K60: { title: "Gemeinsame Betriebsleitung", version: 1, mode: "local" },
+  K59: { title: "Benennung und Beschäftigung bei Auftragnehmern", version: 1, mode: "local" },
 }
 export const employmentTerms = {
   K60: ["accountableManagerIdentity"],
@@ -117,10 +112,11 @@ export function employment(input, regulations) {
   )
   for (const t of tasks)
     if (excluded.has(t.term))
-      t.assessment.reason =
-        "Nicht anwendbar · " +
-        (t.term === "groupIndependence"
+      excludeTask(
+        t,
+        t.term === "groupIndependence"
           ? "Kein Gruppenvertrag nach M.A.201(ea)."
-          : "Die CAMO hat keine eigene Betriebsgenehmigung als Luftfahrtunternehmen.")
+          : "Die CAMO hat keine eigene Betriebsgenehmigung als Luftfahrtunternehmen.",
+      )
   return tasks
 }

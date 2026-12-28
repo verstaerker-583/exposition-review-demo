@@ -1,13 +1,8 @@
-import { evidenceTask } from "./evidence-tasks.js"
+import { evidenceTask, notApplicable } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const EXTENSION_STAFF = {
-  K17: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Ausdrückliche Ausnahmen zählen mit. Namen, Titel, Qualifikation und einzelne Verlängerungen zählen gesondert.",
-  },
+  K17: { title: "Benennungspflicht für ARC- und MARC-Verlängerungen", version: 1, mode: "local" },
 }
 
 // Preserve issuer scope. An organization's own certificates alone cannot establish DEMAR applicability.
@@ -68,15 +63,19 @@ export function extensionStaff(view, extension, regulations) {
     : exclusions.length || rows.some((r) => r.status !== rows[0].status)
       ? "open"
       : rows[0].status
-  const reason = !rows.length
-    ? "Nicht anwendbar · Das Handbuch schließt die hier maßgeblichen " +
-      scope.certificate +
-      "-Verlängerungen ausdrücklich aus."
+  const detail = !rows.length
+    ? notApplicable(
+        "Das Handbuch schließt die hier maßgeblichen " +
+          scope.certificate +
+          "-Verlängerungen ausdrücklich aus.",
+      )
     : {
-        clear:
-          "Das Verfahren setzt eine Benennung voraus oder weist die Berechtigung ausdrücklich einer Personengruppe zu.",
-        finding: "Das Verfahren lässt eine Verlängerung ausdrücklich ohne Benennung zu.",
-        open: "Die Angaben zu Benennung oder Geltungsbereich widersprechen sich.",
-      }[status]
-  return [evidenceTask(view.documentId, term, { rule, status, reason, sources })]
+        reason: {
+          clear:
+            "Das Verfahren setzt eine Benennung voraus oder weist die Berechtigung ausdrücklich einer Personengruppe zu.",
+          finding: "Das Verfahren lässt eine Verlängerung ausdrücklich ohne Benennung zu.",
+          open: "Die Angaben zu Benennung oder Geltungsbereich widersprechen sich.",
+        }[status],
+      }
+  return [evidenceTask(view.documentId, term, { rule, status, ...detail, sources })]
 }

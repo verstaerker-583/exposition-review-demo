@@ -4,12 +4,7 @@ import { relevantCharts } from "./came-chart.js"
 import { nameRequirements } from "./role-names.js"
 
 export const MANAGER_ACCESS = {
-  K33: {
-    version: 3,
-    mode: "local",
-    explanation:
-      "Zugangsrecht und Berichtsweg brauchen eigene Belege je Funktion. Das Organigramm allein belegt keine Berichtsrichtung.",
-  },
+  K33: { title: "Direkter Zugang und Rechenschaft gegenüber der Betriebsleitung", version: 3, mode: "local" },
 }
 export const accessTerms = ["directAccess", "reportingLines"]
 const [access, report] = accessTerms

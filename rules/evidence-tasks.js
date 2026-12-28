@@ -1,3 +1,12 @@
+// Keep applicability independent of the wording shown to the reviewer.
+export function notApplicable(reason) {
+  return { applicable: false, reason: "Nicht anwendbar · " + reason }
+}
+
+export function excludeTask(task, reason) {
+  Object.assign(task.assessment, notApplicable(reason))
+}
+
 // Only unanimous evidence settles the question. Some rules prioritize a finding instead.
 export function consensus(rows) {
   return rows.length && rows.every((r) => r.status === rows[0].status) ? rows[0].status : "open"
@@ -26,7 +35,8 @@ export function evidenceTasks(document, regulations, facts, groups) {
       const sources = [...new Set(rows.flatMap((r) => r.sources))]
       const status = consensus(rows)
       const reason = messages[status]
-      tasks.push(evidenceTask(document.id, term, { rule, status, reason, sources }))
+      const detail = typeof reason === "string" ? { reason } : reason
+      tasks.push(evidenceTask(document.id, term, { rule, status, ...detail, sources }))
     }
   }
   return tasks

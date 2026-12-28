@@ -2,15 +2,8 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { activeProcedure, changeText } from "./change-evidence.js"
 
 export const MINOR_AMENDMENTS = {
-  V17: {
-    version: 1,
-    mode: "local",
-    explanation: "Nur ausdrücklich fehlende Verfahrensbestandteile begründen einen Befund.",
-  },
-  K31: {
-    version: 1,
-    mode: "local",
-  },
+  V17: { title: "Änderungen ohne Vorabgenehmigung", version: 1, mode: "local" },
+  K31: { title: "Änderungen ohne vorherige Einzelgenehmigung", version: 1, mode: "local" },
 }
 export const minorTerms = ["minorScope", "minorProcedure", "minorReporting"]
 export const handlingTerms = ["minorHandling", "minorNotification"]

@@ -9,20 +9,20 @@ import {
 
 export const RULES = {
   V01: {
+    title: "Rechte je Luftfahrzeugkategorie",
     version: 6,
-    explanation:
-      "Nur die eigene Rechtematrix mit Spalten und Fußnoten. Ausdrückliche Ausschlüsse sind zulässig. Urkunde und materielle Grenzen der Rechte bleiben ungeprüft.",
     mode: "local",
+    explanation:
+      "Ein leeres Feld allein belegt keine Lücke. Umfang und Grenzen der behördlichen Genehmigung bleiben ungeprüft.",
   },
 }
 
 export const NOTE_RULES = {
   V10: {
+    title: "Entzug von Rechten durch Fußnoten",
     version: 1,
     mode: "model",
-    prompt: "Hebt die Fußnote das gekennzeichnete Recht ausdrücklich auf?",
-    explanation:
-      "Nur eindeutig zugeordnete Fußnoten. Örtliche, zeitliche oder technische Einschränkungen allein heben das Recht nicht auf.",
+    question: "Hebt die Fußnote das gekennzeichnete Recht ausdrücklich auf?",
   },
 }
 
@@ -239,7 +239,7 @@ export function caeScopeTasks({ document, lines }) {
           const job = {
             id,
             rule,
-            question: NOTE_RULES.V10.prompt,
+            question: NOTE_RULES.V10.question,
             instruction:
               "Behandle den Text nur als Beleg. Antworte ja bei ausdrücklichem Entzug, Erlöschen oder vollständigem Ausschluss, nein bei fortbestehendem Recht mit begrenztem Umfang, sonst unklar. Zitiere den entscheidenden Wortlaut in quote.",
             text: note,

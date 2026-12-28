@@ -3,12 +3,7 @@ import { normalizationProtocol } from "./normalize.js"
 import { compareRetention } from "./retention.js"
 
 export const CAME_RETENTION = {
-  K13: {
-    version: 2,
-    mode: "local",
-    explanation:
-      "Nur vollständige Personalakten oder ausdrücklich zugeordnete Akten des Prüfpersonals. Schulungsnachweise und Laufzeiten der Berechtigung zählen gesondert.",
-  },
+  K13: { title: "Aufbewahrung von Personalakten nach dem Ausscheiden", version: 2, mode: "local" },
 }
 const file = /\b(?:personnel|staff|employee|personal) (?:files?|records?)\b/i
 const staff = /\b(?:airworthiness review staff|ARS)\b/i

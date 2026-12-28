@@ -3,15 +3,11 @@ import { caeChanges } from "./cae-changes.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
-function check(term, explanation, guard, inspect, ...messages) {
+function check(term, definition, guard, inspect, ...messages) {
   const [clear, finding, open] = messages
   return {
     term,
-    definition: {
-      version: term === "changeCategories" ? 2 : 1,
-      mode: "local",
-      explanation,
-    },
+    definition,
     guard,
     inspect,
     messages: { clear, finding, open },
@@ -193,7 +189,7 @@ function backup(s, all, add) {
 const checks = {
   V52: check(
     "ndt",
-    "Eine Ausnahme von der Vergabe belegt noch kein internes Prüfverfahren.",
+    { title: "Zerstörungsfreie Prüfungen im eigenen Betrieb", version: 1, mode: "local" },
     "selbst instand gehaltenen",
     ndt,
     "Verfahren und Personal sind beschrieben.",
@@ -202,7 +198,7 @@ const checks = {
   ),
   K77: check(
     "changeCategories",
-    "Für jede Kategorie zählen Kontrollweg und Folgemeldung. Die Genehmigungspflicht allein genügt nicht.",
+    { title: "Meldeweg je Änderungsart", version: 2, mode: "local" },
     "CAO.A.105(b)",
     changes,
     "Vorabmitteilung und interne Kontrolle sind zugeordnet.",
@@ -211,7 +207,7 @@ const checks = {
   ),
   K78: check(
     "reviewProcedureApproval",
-    "Aufsicht oder Genehmigung einer einzelnen Prüfung belegen keine Verfahrensgenehmigung.",
+    { title: "Genehmigung des Prüfverfahrens", version: 1, mode: "local" },
     "genehmigten Verfahren",
     procedure,
     "Die Behörde genehmigt das Verfahren.",
@@ -220,7 +216,7 @@ const checks = {
   ),
   K79: check(
     "reviewFormalRecognition",
-    "Voraussetzungsprüfung und interne Bestellung belegen keine förmliche Anerkennung.",
+    { title: "Förmliche Anerkennung als Prüfpersonal", version: 1, mode: "local" },
     "förmlich",
     recognition,
     "Die behördliche Anerkennung ist von der internen Bestellung getrennt.",
@@ -229,7 +225,13 @@ const checks = {
   ),
   K80: check(
     "reviewIncomplete",
-    "Die Meldung gefährlicher Mängel und eine feste Höchstfrist zählen gesondert.",
+    {
+      title: "Meldung bei unmöglichem Prüfabschluss",
+      version: 1,
+      mode: "local",
+      explanation:
+        "Gefährliche Mängel sind ein eigener Meldeanlass. Eine Höchstfrist allein belegt keine schnellstmögliche Meldung.",
+    },
     "Behörde des Eintragungsmitgliedstaats",
     incomplete,
     "Adressat und Zeitpunkt stimmen überein.",
@@ -238,7 +240,7 @@ const checks = {
   ),
   K81: check(
     "recordHandover",
-    "Unterauftrag, Eigentümerwechsel und Wechsel der Führung sind getrennte Fälle.",
+    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 1, mode: "local" },
     "(a)(2) bis (5)",
     transfer,
     "Die übernehmende Stelle erhält die Aufzeichnungen.",
@@ -247,7 +249,7 @@ const checks = {
   ),
   K82: check(
     "recordClosure",
-    "Die Aufbewahrung von Instandhaltungsunterlagen zählt gesondert.",
+    { title: "Aktenübergabe bei Tätigkeitsende", version: 1, mode: "local" },
     "(a)(2) bis (5)",
     closure,
     "Der Eigentümer erhält die Aufzeichnungen.",
@@ -256,7 +258,7 @@ const checks = {
   ),
   K83: check(
     "backupLocation",
-    "Lagerort und Umgebung brauchen eigene Belege. Eine Cloud oder tägliche Datensicherung allein genügt nicht.",
+    { title: "Lagerort und Schutz der Sicherungshardware", version: 1, mode: "local" },
     "anderen Ort",
     backup,
     "Lagerort und Umgebung sind geeignet.",

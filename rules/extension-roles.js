@@ -1,13 +1,8 @@
-import { evidenceTask } from "./evidence-tasks.js"
+import { evidenceTask, notApplicable } from "./evidence-tasks.js"
 import { chartRole, validName } from "./management.js"
 
 export const EXTENSION_ROLES = {
-  K18: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Nur ausdrückliche Einzelbenennungen im selben Geltungsbereich. Gruppen und Wirksamkeit der Berechtigung bleiben offen.",
-  },
+  K18: { title: "Allein benannte Person für ARC- und MARC-Verlängerungen", version: 1, mode: "local" },
 }
 export const extensionTerms = ["roleNameMatchExtension", "roleTitleMatchExtension"]
 
@@ -53,17 +48,21 @@ export function extensionRoles(view, extension) {
           ? "clear"
           : "finding"
     const field = byName ? "Namen" : "Funktionstitel"
-    const reason = excluded
-      ? "Nicht anwendbar · Das Handbuch schließt die hier maßgeblichen " +
-        scope.certificate +
-        "-Verlängerungen ausdrücklich aus."
+    const detail = excluded
+      ? notApplicable(
+          "Das Handbuch schließt die hier maßgeblichen " +
+            scope.certificate +
+            "-Verlängerungen ausdrücklich aus.",
+        )
       : {
-          clear: `Die ${field} stimmen überein.`,
-          finding: `Die ${field} weichen voneinander ab.`,
-          open: "Der Ausschluss widerspricht der Einzelbenennung.",
-        }[status]
+          reason: {
+            clear: `Die ${field} stimmen überein.`,
+            finding: `Die ${field} weichen voneinander ab.`,
+            open: "Der Ausschluss widerspricht der Einzelbenennung.",
+          }[status],
+        }
     const rule = "K18"
-    tasks.push(evidenceTask(view.documentId, term, { rule, status, reason, sources }))
+    tasks.push(evidenceTask(view.documentId, term, { rule, status, ...detail, sources }))
   }
   return tasks
 }

@@ -1,18 +1,16 @@
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 export const permitTerms = {
   V20: ["permitProcedure", "flightConditions"],
   K40: ["permitRights", "permitAircraft"],
 }
 export const PERMITS = {
-  V20: {
-    version: 1,
-    mode: "local",
-    explanation: "Antrag und Vorbereitung für die Behörde belegen kein eigenes Ausstellungsrecht.",
-  },
+  V20: { title: "Ausstellung von Fluggenehmigungen", version: 1, mode: "local" },
   K40: {
+    title: "Rechte für Fluggenehmigungen",
     version: 2,
     mode: "local",
-    explanation: "Zusatzfälle und persönliche Berechtigungen zählen gesondert.",
+    explanation:
+      "Im CAE bleibt die Bewertung bei nur einem Recht nach CAO.A.095(c) wegen abweichender Sprachfassungen offen. Zusatzfälle und persönliche Berechtigungen zählen gesondert.",
   },
 }
 const [procedure, conditions] = permitTerms.V20
@@ -145,9 +143,9 @@ export function permits({ document, view }, regulations, rule) {
   ])
   if (excluded)
     for (const task of tasks)
-      task.assessment.reason =
-        "Nicht anwendbar · Das Handbuch sieht keine eigene Ausstellung von Fluggenehmigungen nach " +
-        clause +
-        " vor."
+      excludeTask(
+        task,
+        "Das Handbuch sieht keine eigene Ausstellung von Fluggenehmigungen nach " + clause + " vor.",
+      )
   return tasks
 }

@@ -3,10 +3,11 @@ import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const MAINTENANCE_DECISION = {
   V39: {
+    title: "Abgrenzung der Instandhaltung",
     version: 1,
     mode: "local",
     explanation:
-      "Nur das eingebundene Infoschreiben. Bei Restzweifeln zählen Vorschriftenprüfung, dokumentierte Entscheidung und Prüfung der Programmänderung.",
+      "Maßgeblich ist nur die eingebundene Fassung des Infoschreibens. Die Einstufung einzelner Arbeiten bleibt ungeprüft.",
   },
 }
 const term = "maintenanceDecision"

@@ -1,12 +1,7 @@
 import { hasInaccessibleContent, quotedAnswer, quotedFormat } from "./shared.js"
 
 export const RULES = {
-  V04: {
-    version: 6,
-    mode: "model",
-    explanation:
-      "Lücken in den Standortangaben nur bei abgeschlossenen, auswertbaren Verzeichnissen. Externe Genehmigungen bleiben ungeprüft.",
-  },
+  V04: { title: "Betriebseinrichtungen und Instandhaltungsorte", version: 6, mode: "model" },
 }
 const address = /\b\d{4,5}\s+\p{Lu}\p{L}{2,}/u
 const indirect =

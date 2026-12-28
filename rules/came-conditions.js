@@ -6,10 +6,11 @@ import { extensionBasis } from "./came-limits.js"
 
 export const CAME_CONDITIONS = {
   K10: {
+    title: "Kontrollierte Umgebung bei ARC-Verlängerung",
     version: 3,
     mode: "local",
     explanation:
-      "Nur einzelne Bedingungen im englischen EASA-CAME einschließlich direkt verknüpfter Definitionen. Der Gesamtnachweis bleibt offen.",
+      "Im englischsprachigen CAME bleiben der genaue Zeitraum, der Genehmigungsumfang und etwaige Ausnahmen gesondert zu prüfen.",
   },
 }
 

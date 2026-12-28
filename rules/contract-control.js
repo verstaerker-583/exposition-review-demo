@@ -3,16 +3,17 @@ import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const CONTRACT_CONTROL = {
   V34: {
+    title: "Instandhaltungsprogramme und Vertragskontrolle",
     version: 3,
     mode: "local",
     explanation:
-      "Kennzeichen und Vertragskennung verbinden Programm und Vertrag. Vollständig übertragene Führung und reine Instandhaltung sind getrennte Fälle.",
+      "Im EASA-CAME kann der Programmabgleich bei einem Hinweis auf ML.A.302(e) das betroffene Luftfahrzeug überspringen, auch wenn die Ausnahme ungeklärt ist.",
   },
   K58: {
+    title: "Kontrolle vergebener Instandhaltung",
     version: 2,
     mode: "local",
-    explanation:
-      "Maßgeblich sind Abnahmekriterien, Korrekturen und Einbindung ins Managementsystem im Vertrag oder zugehörigen Verfahren.",
+    explanation: "Nur eindeutig verknüpfte Angaben zählen. Die Ausführung der Arbeiten bleibt ungeprüft.",
   },
 }
 export const contractTerms = {

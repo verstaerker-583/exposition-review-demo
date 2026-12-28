@@ -3,16 +3,13 @@ import { obsoleteChart } from "./management.js"
 
 export const MAINTENANCE_EXCEPTIONS = {
   V42: {
+    title: "Begrenzte Freigabeberechtigung für Piloten",
     version: 2,
     mode: "local",
     explanation:
-      "Je Ausnahme zählen gewerblicher Einsatz, verantwortlicher Pilot, Lizenz und praktische Schulung. Vorflugkontrollen erfordern die ausdrückliche Erlaubnis der Lufttüchtigkeitsanweisung. Piloten-/Eigentümerarbeiten zählen gesondert.",
+      "Die Ausnahmen zählen nur im jeweils zugehörigen Verfahren. Piloten-/Eigentümerarbeiten werden gesondert geprüft.",
   },
-  V43: {
-    version: 2,
-    mode: "local",
-    explanation: "Verfahren und Nachweise je Leistungsart. Die tatsächliche Überwachung bleibt ungeprüft.",
-  },
+  V43: { title: "Vergabe spezieller Instandhaltungsleistungen", version: 2, mode: "local" },
 }
 const pilotTerms = ["pilotPreflight", "pilotRemote"]
 function authorization(s, pre) {

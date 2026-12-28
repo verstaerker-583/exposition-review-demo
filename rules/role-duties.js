@@ -3,12 +3,7 @@ import { roleNumber } from "./role-names.js"
 import { obsoleteChart } from "./management.js"
 
 export const ROLE_DUTIES = {
-  K34: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Je Funktion zählt die gesondert belegte Aufgabenverteilung. Mitwirkung anderer allein ist kein Widerspruch.",
-  },
+  K34: { title: "Aufgaben der benannten Funktionen im Verfahren", version: 1, mode: "local" },
 }
 const terms = {
   pca: "roleDutiesMatchManagement",

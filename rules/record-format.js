@@ -2,12 +2,7 @@ import { consensus, evidenceTask } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const RECORD_FORMAT = {
-  K21: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Maßgeblich ist das Format auf Papier oder in elektronischer Form. Inhalt, Datensicherung und Frist allein genügen nicht. Die Abdeckung aller Aktenarten bleibt offen.",
-  },
+  K21: { title: "Format der Aufzeichnungen", version: 1, mode: "local" },
 }
 const omission =
   /^(?:(?:Die CAMO|Die Organisation|Das Archiv|Die Leitung) (?:legt kein Format für (?:die|alle|sämtliche) (?:Aufzeichnungen|Akten) fest|schreibt kein Format für (?:die|alle|sämtliche) (?:Aufzeichnungen|Akten) vor)|The (?:CAMO|organisation|company|records office) (?:does not (?:specify|prescribe) a|defines no) format for (?:all|the) (?:records|files))$/i

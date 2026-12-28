@@ -3,12 +3,7 @@ import { compareRetention } from "./retention.js"
 import { obsoleteChart } from "./management.js"
 
 export const MANAGEMENT_RETENTION = {
-  K19: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Fristen zählen je Aussage und Fristbeginn. Vertragsfristen gelten für Unteraufträge nur bei ausdrücklicher Einbeziehung.",
-  },
+  K19: { title: "Mindestfristen für Managementunterlagen und Verträge", version: 1, mode: "local" },
 }
 const records =
   /^(?:Managementsystem(?:aufzeichnungen|unterlagen)|Aufzeichnungen zum Managementsystem|Management system (?:records|documentation)|Records of the management system)\b/i

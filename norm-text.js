@@ -1,6 +1,31 @@
-import { resolveMapping } from "./rules/shared.js"
+import { mappingClause, resolveMapping, reviewIds } from "./rules/shared.js"
+import { guidanceFor } from "./rules/review-inputs.js"
 
 export function normText({ node, basis, mapping, htmlBlock }) {
+  const hints = guidanceFor(basis.mappings)
+  const guidance = new Set(
+    mapping.links.flatMap((link) =>
+      reviewIds(link, basis.mappingPolicy).flatMap((id) => hints(mapping, link, id)),
+    ),
+  )
+  const clause = mappingClause(mapping)
+  const contents = node("div", excerpt(node, basis, mapping, htmlBlock))
+  for (const related of basis.mappings) {
+    if (related === mapping) continue
+    const hint = related.links.some((link) => guidance.has(link))
+    const context = related.links.some(
+      (link) => link.use === "context" && (link.via?.includes(clause) || link.relatedTo?.includes(clause)),
+    )
+    if (!hint && !context) continue
+    contents.append(
+      node("h3", (hint ? "Auslegungshilfe" : "Kontext") + " · " + mappingClause(related)),
+      excerpt(node, basis, related, htmlBlock),
+    )
+  }
+  return contents
+}
+
+function excerpt(node, basis, mapping, htmlBlock) {
   const match = resolveMapping(basis, mapping)
   if (!match) return node("p", "Wortlaut nicht verfügbar.")
   const { section, target } = match

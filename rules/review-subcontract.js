@@ -2,12 +2,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const REVIEW_SUBCONTRACT = {
-  K61: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Die Vergabe von Instandhaltung, Führung oder Unterstützung belegt keine Untervergabe der Prüfung nach Teil-ML.",
-  },
+  K61: { title: "Untervergabe der Lufttüchtigkeitsprüfung", version: 1, mode: "local" },
 }
 const term = "reviewSubcontract"
 function decision(text) {

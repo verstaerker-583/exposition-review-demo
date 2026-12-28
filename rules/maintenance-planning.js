@@ -1,19 +1,15 @@
 import { plannerLimit, plannerCount } from "./operating-limits.js"
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, notApplicable } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 export const PLANNING = {
   K71: {
+    title: "Antriebsart bei Einzelplanung",
     version: 1,
     mode: "local",
     explanation:
-      "Gemeinsame Planung und fallweise Vertretung sind ausgenommen. Leistung und Motorenzahl zählen einzeln.",
+      "Die Prüfung betrifft die alleinige Planung aller Aufgaben. Gemeinsame Planung und fallweise Vertretung fallen aus dem Vergleich.",
   },
-  V47: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Bei Erweiterungen zählen Genehmigung, personelle und materielle Voraussetzungen sowie Freigabe. Frist und Vorabmitteilung zählen gesondert.",
-  },
+  V47: { title: "Erweiterung des Arbeitsumfangs", version: 1, mode: "local" },
 }
 function allocation(lines, add, max) {
   const sole = lines.find(
@@ -91,7 +87,7 @@ export function maintenancePlanning(input, regulations, rule) {
       messages: {
         clear: solo
           ? shared
-            ? "Nicht anwendbar · Planung oder Ausführung ist auf mehrere Personen verteilt."
+            ? notApplicable("Planung oder Ausführung ist auf mehrere Personen verteilt.")
             : "Der Antrieb ist zulässig."
           : "Genehmigungsumfang, Ressourcen und Freigabe werden kontrolliert.",
         finding: solo

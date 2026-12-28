@@ -119,6 +119,7 @@ export function bindValues(basis, law = basis, resolve) {
       if (!Object.hasOwn(arc, key)) throw Error("Unbekannter Sollwert: " + key)
       return arc[key]
     }
+    row.text ??= row.question
     for (const field of ["text", "when"])
       row[field] = row[field].replace(/\{(\w+)\}/gu, (token, key) => {
         try {

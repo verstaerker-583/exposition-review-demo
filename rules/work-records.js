@@ -2,12 +2,7 @@ import { consensus, evidenceTask } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const WORK_RECORDS = {
-  K25: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Zusammenfassungen und Freigaben allein genügen nicht. Fristen und Vollständigkeit einzelner Akten zählen gesondert.",
-  },
+  K25: { title: "Dokumentation der ausgeführten Arbeiten", version: 1, mode: "local" },
 }
 
 const direct =

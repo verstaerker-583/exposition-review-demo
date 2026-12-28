@@ -3,10 +3,11 @@ import { evidenceTasks } from "./evidence-tasks.js"
 
 export const DEFENSE_TERMS = {
   K47: {
+    title: "Fachbegriffe der DEMAR",
     version: 1,
     mode: "local",
     explanation:
-      "Offene Listen lassen weitere Elemente zu. Historische Verfahren und Zitate sind ausgenommen.",
+      "Offene Listen schließen weitere Elemente nicht aus. Zitate, Originaltitel und frühere Verfahren zählen nicht.",
   },
 }
 const [product, component, equipment, article, usage] = [

@@ -1,19 +1,16 @@
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 import { validName, obsoleteChart } from "./management.js"
 import { registerFacts } from "./permit-register.js"
 
 export const REVIEW_REGISTER = {
   V32: {
-    version: 2,
-    mode: "local",
-    explanation: "Eine Berechtigung zur Verlängerung allein genügt nicht.",
-  },
-  K53: {
+    title: "Verzeichnis des Lufttüchtigkeitsprüfpersonals",
     version: 2,
     mode: "local",
     explanation:
-      "Nur bei gleicher Person, gleichem Muster und Zeitraum. Gemeinsame ARS-Berechtigungen genügen.",
+      "Verlängerungen allein lösen diese Prüfung nicht aus. Ein fehlender Eintrag belegt keine Sperre.",
   },
+  K53: { title: "Persönliche Berechtigung je Prüfauftrag", version: 2, mode: "local" },
 }
 export const reviewAssignments = ["reviewAssignment", "recommendationAssignment"]
 const [issue, recommend] = reviewAssignments,
@@ -96,7 +93,6 @@ export function reviewRegister(input, regulations) {
   ])
   if (excluded)
     for (const task of tasks)
-      if (task.term === recommend)
-        task.assessment.reason = "Nicht anwendbar · Empfehlungen sind ausgeschlossen."
+      if (task.term === recommend) excludeTask(task, "Empfehlungen sind ausgeschlossen.")
   return tasks
 }

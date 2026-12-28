@@ -1,14 +1,16 @@
-import { PROGRAM_APPROVAL, assessProgram, programTerms } from "./program-approval.js"
+import { assessProgram, programTerms } from "./program-approval.js"
 import { changes } from "./log-changes.js"
 import { obsoleteChart } from "./management.js"
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, notApplicable } from "./evidence-tasks.js"
 export const CAE_PROGRAM = {
-  V44: { ...PROGRAM_APPROVAL.V31, version: 1 },
-  K68: { ...PROGRAM_APPROVAL.K49, version: 1 },
+  V44: { title: "Indirekte Programmgenehmigung durch die CAO", version: 1, mode: "local" },
+  K68: { title: "Indirekte Programmgenehmigung der CAO", version: 1, mode: "local" },
   K69: {
+    title: "Änderung des CAO-Bordbuchsystems",
     version: 1,
     mode: "local",
-    explanation: "Nur ausdrücklich gewählte CAO-Klauseln. Teil-ML und Erstgenehmigungen sind ausgenommen.",
+    explanation:
+      "Die Erstgenehmigung ist ausgenommen. Ein eindeutig auf Teil-ML beschränkter Arbeitsumfang schließt den Vergleich aus.",
   },
 }
 const criteria = {
@@ -59,7 +61,7 @@ export function caeProgram(input, regulations, procedure) {
       ])
   const messages = {
     clear: ml
-      ? "Nicht anwendbar · Der Arbeitsumfang ist auf Teil-ML beschränkt."
+      ? notApplicable("Der Arbeitsumfang ist auf Teil-ML beschränkt.")
       : "Das beschriebene Verfahren entspricht der Anforderung.",
     finding: "Das Verfahren widerspricht der Anforderung.",
     open: "Die Angaben zum Geltungsbereich oder Verfahren widersprechen sich.",

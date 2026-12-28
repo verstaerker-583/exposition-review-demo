@@ -1,32 +1,32 @@
+import { notApplicable } from "./evidence-tasks.js"
 import { bilingualEvidence, civilFocus, documentChanges } from "./came-evidence.js"
 import { decodeReply, searchFacts, selectEvidence } from "./shared.js"
 
 export const RULES = {
   V07: {
+    title: "Nachweis von Pflichtinhalten",
     version: 11,
     mode: "model",
     prompt: "Ist der geforderte Inhalt unter den genannten Voraussetzungen belegt?",
-    explanation:
-      "Anwendbarkeit und Inhalt zählen getrennt. Bei unvollständiger Suche bleibt ein fehlender Nachweis offen.",
   },
 }
 
 export const STATEMENTS = {
   K05: {
+    title: "Voraussetzungen und Rechtsfolgen",
     version: 17,
     mode: "model",
     prompt:
       "Ist die ausdrücklich festgelegte Rechtsfolge unter denselben Voraussetzungen wie in der Vorschrift zulässig?",
     explanation:
-      "Ausnahmen und Geltungsbereich zählen mit. Eine unerwähnte Voraussetzung allein belegt keinen Widerspruch.",
+      "Eine unerwähnte Voraussetzung allein belegt keinen Widerspruch. Die Zuordnung zur LuftGerPV anhand von Sachangaben im Handbuch kann unsicher sein.",
   },
   K07: {
+    title: "Zuständigkeiten und Befugnisse",
     version: 9,
     mode: "model",
     prompt:
       "Stimmen die ausdrücklich zugeordnete Aufgabe, Zuständigkeit und Berechtigung für dasselbe Objekt mit der Vorschrift überein?",
-    explanation:
-      "Nur dieselbe Funktion oder dasselbe Objekt. Bloße Erwähnung oder Organigramm allein belegen keine Befugnis.",
   },
 }
 let catalog = []
@@ -557,7 +557,7 @@ function assessRequirement(task, reply) {
     return open("Anwendbarkeit und Widerspruch schließen sich in der Antwort gegenseitig aus.")
   if (missingSupervision(task, content, sources))
     return open("Die angeführte Stelle belegt die Zuordnung der erstmaligen Prüfaufsicht nicht eindeutig.")
-  if (applicable === "no") return { status: "clear", reason: "Nicht anwendbar · " + reason, sources }
+  if (applicable === "no") return { status: "clear", ...notApplicable(reason), sources }
   const gap = statementGap(task, proof)
   if (gap) return open(gap)
   if (content === "uncertain") return open(reason)

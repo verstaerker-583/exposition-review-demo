@@ -298,7 +298,8 @@ export function mappingResults(doc) {
   modelChoices({ documents: [doc] })
   const rows = rowsByRule(prepared(doc).rows)
 
-  return ({ rule, term, unique }) => {
+  return ({ rule, term }) => {
+    const unique = ruleText(rule).byId.size === 1
     const cases = rows.get(rule)?.filter((row) => row.term === term || (!row.term && unique && !row.direct))
     if (!cases?.length) return
     for (const status of ["finding", "failed", "technical", "pending", "clear"]) {
@@ -336,28 +337,33 @@ export function markFindings(manual, nodes, data, node) {
   }
 }
 
-export function mappingLink(edition, code, byRule = true) {
+export function mappingLink(edition, code) {
   const params = new URLSearchParams()
-  if (byRule) params.set("view", "rule")
   if (code) params.set("rule", code)
   return "#mapping" + (edition ? "/" + edition : "") + (params.size ? "?" + params : "")
 }
 
-function questionTitle(node, code, edition) {
-  const { title, questions } = ruleText(code)
-  if (questions.length === 1) return title
+function ruleTitle(node, code, edition) {
+  const { title, byId } = ruleText(code)
+  if (!byId) return title
   const link = node("a", title)
   link.href = mappingLink(edition, code)
   link.ariaLabel = code + " · " + title
   return link
 }
 
-function ruleDetails(node, code, models = []) {
+function ruleDetails(node, code, models = [], term) {
   const { mode, explanation } = ruleDefinitions[code]
-  const labels = [ruleText(code).role, methods[mode], ...models]
+  const labels = [ruleText(code, term).role, methods[mode], ...models]
   if (unpublished.has(code)) labels.push("Keine Demo-Freigabe")
   const details = node("small", labels.filter(Boolean).join(" · "))
   return explanation ? [details, node("p", node("em", explanation))] : [details]
+}
+
+function questionList(node, questions) {
+  return questions.length === 1
+    ? node("p", questions[0])
+    : node("ol", ...questions.map((question) => node("li", question)))
 }
 
 export function catalog({ context, view, node, table, lists }) {
@@ -381,7 +387,7 @@ export function catalog({ context, view, node, table, lists }) {
       box.type = "checkbox"
       box.value = code
       box.checked = !disabled.has(code)
-      const title = questionTitle(node, code, edition)
+      const title = ruleTitle(node, code, edition)
       const link = node("a", code)
       const heading = node("strong", link)
       const target = typeof title === "string" ? link : heading
@@ -415,9 +421,17 @@ export function catalog({ context, view, node, table, lists }) {
           node("details", node("summary", list.title + " · " + code), table(list.headers, list.rows)),
         )
       }
+      const { questions } = ruleText(code)
+      const block = questionList(node, questions)
+      item.append(
+        questions.length === 1
+          ? block
+          : node("details", node("summary", questions.length + " Prüffragen"), block),
+      )
     }
   }
 }
+
 export function check({
   allResults,
   replace,
@@ -714,7 +728,7 @@ export function check({
         })
         const dimension = node("span", node("strong", area.group))
         if (area.label) dimension.append(" (" + area.label + ")")
-        matrix.push([dimension, node("span", code + " · ", questionTitle(node, code, edition)), ...cells])
+        matrix.push([dimension, node("span", code + " · ", ruleTitle(node, code, edition)), ...cells])
       }
     }
     return matrix.length
@@ -920,7 +934,14 @@ export function check({
                 draw()
               })
               choice.className = "rating"
-              return [a, f.rule, choice, comment(entry)]
+              const { title, questions } = ruleText(f.rule, f.term)
+              const detail = node(
+                "div",
+                node("strong", f.rule + " · " + title),
+                questionList(node, questions),
+              )
+              if (f.reason) detail.append(node("small", f.reason))
+              return [a, detail, choice, comment(entry)]
             }),
           ),
         )
@@ -1062,16 +1083,27 @@ export function check({
         box.append(comment(item), actions)
       }
 
-      function details(code) {
+      function details(code, term) {
         const box = node("details", node("summary", "Prüfdetails · " + code))
         box.className = "ruleText"
         const models = selection.modelsByRule.get(code) ?? []
-        box.append(...ruleDetails(node, code, models))
+        box.append(...ruleDetails(node, code, models, term))
         if (!rule) {
           const link = anchor("Nur diese Regel", ruleLink(code))
           box.append(link)
         }
         return box
+      }
+      function criteria(box, { rule: code, term }) {
+        const requirement = context.requirements[term]
+        if (!requirement || !ruleText(code).byId?.has(term)) return
+        const { when, text, primary } = requirement
+        const approval = primary === code && context.mapping[term]
+        if (approval?.partial) box.append(node("small", "Teilabnahme · " + approval.partial))
+        if (approval?.releasedRule) box.append(node("small", "Abgenommen über " + approval.releasedRule))
+        if (when && when !== "always") box.append(node("small", "Anwendung · " + when))
+        if (!ruleDefinitions[code].question && text && text !== requirement.question)
+          box.append(node("small", "Prüfkriterium · " + text))
       }
       function caseView(r) {
         const badge = node("span", r.pending ? metrics.pending : metrics[r.resultClass])
@@ -1080,9 +1112,11 @@ export function check({
           .filter((t) => titles.has(t) && t !== sectionId(r.location))
           .map(locationLabel)
           .join(", ")
-        const question = ruleText(r.rule).byId?.get(r.term)
+        const { questions } = ruleText(r.rule, r.term)
+        const term = !ruleText(r.rule).byId && r.term
         const title =
-          (r.term ? (question ?? r.term) + " · " : "") +
+          (questions.length === 1 ? questions[0] + " · " : "") +
+          (term ? term + " · " : "") +
           locationLabel(sectionId(r.location)) +
           (target ? (r.scope === "contradictions" ? " ↔ " : " → ") + target : "")
         const box = node("details", node("summary", title + " · ", badge))
@@ -1095,7 +1129,7 @@ export function check({
         boxes.set(r.id, box)
         box.ontoggle = () => {
           if (!box.open || box.children.length > 1) return
-          if (!question && group !== "rule") box.append(node("h3", questionTitle(node, r.rule, edition)))
+          if (group !== "rule") box.append(node("h3", r.rule + " · ", ruleTitle(node, r.rule, edition)))
           const quotes = sources(r)
           if (r.reason) box.append(node("p", r.reason))
           if (quotes.length) {
@@ -1113,7 +1147,13 @@ export function check({
             }
             box.append(excerpts)
           } else box.append(node("small", locationLabel(r.location)))
-          if (group !== "rule") box.append(details(r.rule))
+          if (group === "rule") criteria(box, r)
+          else {
+            const info = details(r.rule, r.term)
+            criteria(info, r)
+            box.append(info)
+          }
+          if (questions.length > 1) box.append(questionList(node, questions))
           if (item) evaluate(r, box, item)
         }
         box.firstChild.onclick = () => {
@@ -1143,7 +1183,7 @@ export function check({
               const b = branch(
                 sub,
                 item.code + " · ",
-                questionTitle(node, item.code, edition),
+                ruleTitle(node, item.code, edition),
                 item.count === 1 ? " · 1 Fall" : " · " + item.count + " Fälle",
               )
               b.dataset.path = item.code

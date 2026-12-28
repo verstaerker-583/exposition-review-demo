@@ -1,11 +1,7 @@
 import { reviewSupervisor } from "./review-supervisor.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const FIRST_REVIEW = {
-  K67: {
-    version: 1,
-    mode: "local",
-    explanation: "Behördliche Anerkennung und Verfahrensgenehmigung zählen gesondert.",
-  },
+  K67: { title: "Eigene Prüfung vor der Erstberechtigung", version: 1, mode: "local" },
 }
 export function supervisedAttempt(sentence) {
   const attempt =

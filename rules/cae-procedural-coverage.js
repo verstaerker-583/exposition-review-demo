@@ -3,10 +3,11 @@ import { obsoleteChart } from "./management.js"
 import { quantity } from "./normalize.js"
 export const CAE_COVERAGE = {
   V48: {
+    title: "Verfahren bei kombiniertem Arbeitsumfang",
     version: 2,
     mode: "local",
     explanation:
-      "Bei kombiniertem Arbeitsumfang zählt auch der externe Meldeweg. Ausdrückliche Meldefristen der Organisation ab Kenntnis zählen gesondert.",
+      "Der Fristvergleich erfasst nur ausdrückliche Pflichtmeldungen der Organisation ab Kenntnis. Freiwillige Meldungen, Ausnahmen und Folgemeldungen bleiben ausgeklammert.",
   },
 }
 const steps = [

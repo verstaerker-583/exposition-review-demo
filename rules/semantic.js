@@ -217,16 +217,13 @@ export const semanticEngine = {
 }
 
 export const RULES = {
-  V05: {
-    version: 5,
-    mode: "model",
-    explanation: "Ohne eindeutigen Zeichnungsvermerk bleibt die Unterschrift offen. Keine Echtheitsprüfung.",
-  },
+  V05: { title: "Verpflichtungserklärung und Zeichnungsvermerke", version: 5, mode: "model" },
   V06: {
+    title: "Ablauf von Handbuchänderungen",
     version: 12,
     mode: "model",
     explanation:
-      "Eine Freigabe zur Verteilung belegt nur die Zuständigkeit. Der Genehmigungsweg braucht einen eigenen Beleg. Seine Zulässigkeit bleibt offen.",
+      "Eine Freigabe zur Verteilung belegt nur die interne Zuständigkeit. Die rechtliche Zulässigkeit des Genehmigungswegs bleibt offen.",
   },
 }
 

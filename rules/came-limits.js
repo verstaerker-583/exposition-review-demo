@@ -4,10 +4,11 @@ import { count } from "./normalize.js"
 
 export const CAME_LIMITS = {
   K08: {
+    title: "Anzahl und Laufzeit der ARC-Verlängerungen",
     version: 4,
     mode: "local",
     explanation:
-      "Nur Verlängerungen im englischen CAME nach Teil-M oder Teil-ML. Kopieversand und Ausstellung sind ausgenommen.",
+      "Das englischsprachige CAME muss die Zuordnung zu Teil-M oder Teil-ML ermöglichen. Aktenprüfung, Ausstellung oder Versand allein bestimmen keinen Verlängerungsbeginn.",
   },
 }
 const numbers = {

@@ -2,10 +2,11 @@ import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const SAFETY_CHANNEL = {
   V24: {
+    title: "Interner Meldeweg für Sicherheitsereignisse",
     version: 3,
     mode: "local",
     explanation:
-      "Nur Meldeberechtigte, Anlass und interner Meldeweg. Die Auswertung der Meldungen bleibt ungeprüft.",
+      "Externe Pflichtmeldungen allein belegen keinen internen Meldeweg. Die weitere Auswertung der Meldungen bleibt gesondert zu prüfen.",
   },
 }
 const term = "safetyReporting"

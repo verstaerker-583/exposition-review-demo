@@ -1,18 +1,11 @@
 import { activeProcedure, changeText } from "./change-evidence.js"
 import { obsoleteChart } from "./management.js"
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 
 export const alternativeTerms = ["alternativeApproval", "alternativeNotification"]
 export const ALTERNATIVE_MEANS = {
-  V23: {
-    version: 3,
-    mode: "local",
-    explanation: "Ein Antrag allein löst keine Listenpflicht aus.",
-  },
-  K44: {
-    version: 2,
-    mode: "local",
-  },
+  V23: { title: "Verzeichnis alternativer Nachweisverfahren", version: 3, mode: "local" },
+  K44: { title: "Einsatz alternativer Nachweisverfahren", version: 2, mode: "local" },
 }
 const alternative = /\b(?:AltMoCs?|alternative[rns]? Nachweisverfahren|alternative means)\b/i
 const register = "alternativeMeans"
@@ -152,7 +145,6 @@ export function alternativeMeans(input, regulations) {
   ])
   if (excluded)
     for (const t of tasks)
-      if (t.term === register)
-        t.assessment.reason = "Nicht anwendbar · Es ist kein alternatives Nachweisverfahren zugelassen."
+      if (t.term === register) excludeTask(t, "Es ist kein alternatives Nachweisverfahren zugelassen.")
   return tasks
 }

@@ -2,25 +2,26 @@ import { blockLocation, cellParts, cellText, passageId, passages } from "./share
 
 export const RULES = {
   S01: {
+    title: "Einheitliche Schreibweise",
     version: 4,
-    question: "Sind Fachbegriffe und Abkürzungen innerhalb der Handbuchfassung einheitlich geschrieben?",
-    explanation:
-      "Maßstab ist die vorherrschende Schreibweise derselben Fassung. Dazu zählen seltene und gelistete Varianten bei Wortverbindungen, Bindestrichen und einzelnen Buchstaben, für Kürzel auch Verzeichnis und Fußnoten. Zitate, allgemeine Rechtschreibung und Grammatik sind ausgenommen.",
     mode: "local",
+    explanation:
+      "Erfasst werden Varianten bei Wortverbindungen, Bindestrichen und einzelnen Buchstaben. Zitate, allgemeine Rechtschreibung und Grammatik sind ausgenommen.",
+    question: "Sind Fachbegriffe und Abkürzungen innerhalb der Handbuchfassung einheitlich geschrieben?",
   },
   S02: {
+    title: "Vorzugsbegriffe",
     version: 2,
-    question: "Entsprechen die Benennungen dem Vorzugsbegriff?",
-    explanation:
-      "Nur gelistete Varianten im jeweiligen Anwendungsbereich, außer in Zitaten. Maßgeblich ist die DEMAR, ersatzweise der vorherrschende Gebrauch dieser Fassung.",
     mode: "local",
+    explanation:
+      "Nur gelistete Varianten außerhalb von Zitaten zählen. Bei Gleichstand oder überwiegender Verwendung einer ausdrücklich unerwünschten Variante bleibt die Bewertung offen.",
+    question: "Entsprechen die Benennungen dem Vorzugsbegriff?",
   },
   S03: {
+    title: "Erklärung von Abkürzungen",
     version: 2,
-    question: "Sind die verwendeten Abkürzungen im Handbuch erklärt?",
-    explanation:
-      "Nur Kürzel aus drei bis sechs Großbuchstaben. Erklärungen in Verzeichnissen und im Text zählen auch in Übersetzung. Bei Mehrdeutigkeit fließen ausgewählte Textstellen ein.",
     mode: "mixed",
+    question: "Sind die im Handbuch verwendeten Kürzel aus drei bis sechs Großbuchstaben erklärt?",
   },
 }
 

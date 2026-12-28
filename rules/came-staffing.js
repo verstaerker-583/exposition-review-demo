@@ -3,10 +3,11 @@ import { passageIndex, hasInaccessibleContent } from "./shared.js"
 
 export const CAME_STAFFING = {
   V12: {
+    title: "Personalbestand und Bedarfsplanung",
     version: 3,
     mode: "local",
     explanation:
-      "Zusagen, ausgefüllte Personalübersichten und anlassbezogene Planänderungen zählen getrennt. Die tatsächliche Personalstärke bleibt ungeprüft.",
+      "Nur eine ausdrückliche Lücke im vollständig erfassten Einzelabsatz zählt. Tatsächliche Personalstärke und Angemessenheit bleiben ungeprüft.",
   },
 }
 

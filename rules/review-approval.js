@@ -1,11 +1,7 @@
 import { consensus, evidenceTask } from "./evidence-tasks.js"
 import { supervisedAttempt } from "./first-review.js"
 export const REVIEW_APPROVAL = {
-  K23: {
-    version: 1,
-    mode: "local",
-    explanation: "Nur Erstberechtigung. Aufsichtsperson und Wiedererlangung zählen gesondert.",
-  },
+  K23: { title: "Beaufsichtigte Prüfung vor der Erstberechtigung", version: 1, mode: "local" },
 }
 export const approvalTerms = ["reviewSupervisedCheck", "reviewFormalRecognition", "reviewProcedureApproval"]
 const [check, recognition, procedure] = approvalTerms

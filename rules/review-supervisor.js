@@ -1,11 +1,6 @@
 import { consensus, evidenceTask } from "./evidence-tasks.js"
 export const REVIEW_SUPERVISOR = {
-  K24: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Wiedererlangung und allgemeine Schulungsaufsicht sind ausgenommen. Ohne Angabe der Aufsichtsperson bleibt ihre Eignung offen.",
-  },
+  K24: { title: "Aufsichtsperson bei der ersten Lufttüchtigkeitsprüfung", version: 1, mode: "local" },
 }
 const later =
   /\b(?:Erneuerung|Wiedererlangung|Entwurf|Beispiel|Verlängerung|recency|restore|regain|renewal|example|draft|superseded|previously|requalification)\b/i

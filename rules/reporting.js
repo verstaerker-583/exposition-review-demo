@@ -3,10 +3,11 @@ import { roleOf, chartLabel } from "./management.js"
 
 export const RULES = {
   K02: {
+    title: "Unterstellung der benannten Leitungspersonen",
     version: 4,
     mode: "model",
     explanation:
-      "Nur ausdrückliche Unterstellung bei getrennter Besetzung. Der Satzbau bestimmt die Richtung. Organigrammlinien allein belegen kein Weisungsrecht. Personalunion bleibt offen.",
+      "Personalunion bleibt offen. „Nur bei Personalunion entfällt …“ kann bei getrennter Besetzung einen Fehlalarm auslösen.",
   },
 }
 

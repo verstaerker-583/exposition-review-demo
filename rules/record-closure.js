@@ -2,11 +2,7 @@ import { consensus, evidenceTask } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const RECORD_CLOSURE = {
-  K28: {
-    version: 1,
-    mode: "local",
-    explanation: "Einzelne Vertragsenden und Wechsel der führenden Organisation sind ausgenommen.",
-  },
+  K28: { title: "Aktenübergabe bei Betriebseinstellung", version: 1, mode: "local" },
 }
 
 const german =

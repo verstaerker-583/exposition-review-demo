@@ -2,29 +2,18 @@ import { maintenanceCategory } from "./cae-scope.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
-function definition(explanation) {
-  return { version: 1, mode: "local", explanation }
-}
 export const AUTHORIZATION = {
-  V50: definition(
-    "Ausleihe, Einkauf und Vollständigkeitskontrolle allein belegen keinen Werkzeugersatz. Die technische Gleichwertigkeit bleibt ungeprüft.",
-  ),
-  V51: definition(
-    "Nur ausdrückliche Überleitungen. Eine frühere Genehmigung oder die Umstellung des AMP genügt nicht.",
-  ),
-  K74: {
-    ...definition("Titelblatt, Änderungsdienst und interne Freigabe späterer Ausgaben zählen gesondert."),
-    version: 2,
+  V50: { title: "Alternative Werkzeuge für Routinearbeiten", version: 1, mode: "local" },
+  V51: { title: "Rechte aus früheren Genehmigungen", version: 1, mode: "local" },
+  K74: { title: "Erstgenehmigung des Handbuchs", version: 2, mode: "local" },
+  K75: { title: "Genehmigte Instandhaltungskategorien", version: 3, mode: "local" },
+  K76: {
+    title: "Nachweis der Personalqualifikation",
+    version: 1,
+    mode: "local",
+    explanation:
+      "Lizenz- und Erfahrungsnachweise einzelner Personen belegen keine Bewertung des gesamten Personals.",
   },
-  K75: {
-    ...definition(
-      "Maßgeblich sind Genehmigungsangaben, Arbeitsumfang und Rechtematrix. Separate Urkunden und Musterlisten sind nicht erforderlich.",
-    ),
-    version: 3,
-  },
-  K76: definition(
-    "Maßgeblich sind Personalakte und Kompetenznachweise für alle betroffenen Gruppen. Einzelne Lizenznachweise genügen nicht.",
-  ),
 }
 function tools(lines, add) {
   const applies = lines.find((l) =>

@@ -1,21 +1,14 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const SAFETY_POLICY = {
-  K45: {
-    version: 3,
-    mode: "local",
-    explanation: "Die Übertragung einzelner Sicherheitsaufgaben ändert die Verantwortung nicht.",
-  },
-  V28: {
-    version: 1,
-    mode: "local",
-    explanation: "Sicherheitsgrundsätze oder verbindliche Verbesserungsziele brauchen konkrete Maßnahmen.",
-  },
+  K45: { title: "Sicherheitsverantwortung der Betriebsleitung", version: 3, mode: "local" },
+  V28: { title: "Sicherheitsrichtlinie", version: 1, mode: "local" },
   K46: {
+    title: "Umsetzung der Sicherheitsgrundsätze",
     version: 2,
     mode: "local",
     explanation:
-      "Nur ausdrückliche Anweisungen zu Arbeitsstopp, Meldeschutz und Lernen aus Fehlern. Ohne Vergleichsbeleg bleibt der jeweilige Grundsatz offen.",
+      "Arbeitsstopp, Meldeschutz und Lernen aus Fehlern zählen jeweils nur mit zugehörigem Verfahrensbeleg.",
   },
 }
 const account = "safetyAccountability",

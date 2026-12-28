@@ -1,17 +1,8 @@
 import { activeProcedure } from "./change-evidence.js"
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 export const PROGRAM_APPROVAL = {
-  V31: {
-    version: 1,
-    mode: "local",
-    explanation: "Zum Verfahren gehören Geltungsbereich, Vorbereitung, Prüfung und Freigabe.",
-  },
-  K49: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Verfahrensgenehmigung und einzelne Programmrevision sind getrennte Fälle. Vertragsgrundlage und Aufsicht zählen nur bei einschlägigen Angaben.",
-  },
+  V31: { title: "Indirekte Programmgenehmigung durch die CAMO", version: 1, mode: "local" },
+  K49: { title: "Indirekte Programmgenehmigung der CAMO", version: 1, mode: "local" },
 }
 export const programTerms = ["indirectAmpAuthority", "indirectAmpScope", "ampOversight"]
 const procedure = "indirectAmp"
@@ -136,10 +127,11 @@ export function programApproval(input, regulations) {
   ])
   if (excluded && own && !use.length)
     for (const t of tasks)
-      t.assessment.reason =
-        "Nicht anwendbar · " +
-        (mil
+      excludeTask(
+        t,
+        mil
           ? "Das LufABw genehmigt Programm und Änderungen direkt."
-          : "Die Genehmigung richtet sich ausschließlich nach Teil-ML.")
+          : "Die Genehmigung richtet sich ausschließlich nach Teil-ML.",
+      )
   return tasks
 }

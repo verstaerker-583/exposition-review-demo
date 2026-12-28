@@ -242,33 +242,42 @@ export function rulesFor(id) {
   return id === "compliance" ? codes.sort() : codes
 }
 
-// A check may cover several requirements. Keep the link by ID for individual findings.
+// A rule can cover different questions or have different roles on each basis.
 const texts = new Map()
+let assignments
+function roleFor(code, link) {
+  if (link.primary === code) return "Hauptregel"
+  if (link.rule === code) return "Vergleichsregel"
+  if (link.extra?.includes(code)) return "Parallelprüfung"
+}
 export function loadRuleTexts(requirements, links = requirements) {
   texts.clear()
+  assignments = links
   const entries = Object.entries(links)
-  for (const [code, { question }] of Object.entries(ruleDefinitions)) {
-    if (question) {
-      texts.set(code, { title: question, questions: [question] })
+  for (const [code, { title, question, dimension }] of Object.entries(ruleDefinitions)) {
+    if (dimension !== "compliance") {
+      texts.set(code, { title, questions: [question] })
       continue
     }
-    const rows = entries.filter(([, r]) => r.primary === code || r.rule === code || r.extra?.includes(code))
-    if (!rows.length) throw Error("Keine Prüffrage für " + code)
-    const byId = new Map(rows.map(([id]) => [id, requirements[id].question]))
-    const questions = [...byId.values()]
-    const title = questions.length === 1 ? questions[0] : questions.length + " Prüffragen"
-    const role = rows.some(([, r]) => r.primary === code)
-      ? "Hauptregel"
-      : rows.some(([, r]) => r.rule === code)
-        ? "Vergleichsregel"
-        : "Parallelprüfung"
-    texts.set(code, { title, questions, byId, role })
+    const byId = new Map()
+    const roles = new Set()
+    for (const [id, link] of entries) {
+      const role = roleFor(code, link)
+      if (!role) continue
+      roles.add(role)
+      const wording = typeof question === "string" ? question : (question?.[id] ?? requirements[id].question)
+      byId.set(id, wording)
+    }
+    if (!byId.size) throw Error("Keine Prüffrage für " + code)
+    texts.set(code, { title, questions: [...new Set(byId.values())], byId, role: [...roles].join(" · ") })
   }
 }
 export function ruleText(code, term) {
   const text = texts.get(code)
   const question = text.byId?.get(term)
-  return question ? { title: question, questions: [question] } : text
+  return question
+    ? { title: text.title, questions: [question], role: roleFor(code, assignments[term]) }
+    : text
 }
 let cameChecks
 // One active basis per page. Switching basis reloads the document and its module state.
@@ -931,7 +940,8 @@ export function browserPlans(document) {
 // Keep protocol identity stable across editorial changes and display label corrections.
 export function reviewBasis(checks) {
   return JSON.stringify(checks, (key, value) => {
-    if (key === "assessment") return { ...value, reason: undefined }
+    // The local verdict and its evidence identify the case. Its explanation can be reworded.
+    if (key === "assessment") return { ...value, reason: undefined, applicable: undefined }
     if (value?.rule === "S01" && value.term) return { ...value, term: undefined }
     if (value?.rule === "V01" && value.term === "workScope") return { ...value, term: "Arbeitsumfang" }
     return value
@@ -1151,9 +1161,7 @@ export function reviewEntries(doc, rows, records = []) {
       date: doc.date,
       rule: r.rule,
       version: ruleVersion(r.rule),
-      description: [...ruleText(r.rule, r.term).questions, ruleDefinitions[r.rule].explanation]
-        .filter(Boolean)
-        .join(" "),
+      term: r.term,
       location: r.location,
       target: r.target ?? "",
       resultClass: r.resultClass,

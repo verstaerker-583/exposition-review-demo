@@ -1,11 +1,12 @@
-import { evidenceTask } from "./evidence-tasks.js"
+import { evidenceTask, notApplicable } from "./evidence-tasks.js"
 import { relevantCharts } from "./came-chart.js"
 export const EXTENSION_ASSIGNMENT = {
   K20: {
+    title: "Verlängerungszuständigkeit in Verfahren und Organigramm",
     version: 1,
     mode: "local",
     explanation:
-      "Nur exklusive Zuordnungen im selben Geltungsbereich. Die Verbindung zur Leitung belegt keine Berichtsrichtung.",
+      "Alle Belege müssen dieselbe Verlängerungsbefugnis betreffen. Aus der Verbindung zur Leitung lässt sich keine Berichtsrichtung ableiten.",
   },
 }
 export const assignmentTerms = ["roleDutiesMatchExtension", "roleChartMatchExtension"]
@@ -18,10 +19,11 @@ function compare(claims, scope, others) {
     return {
       status: "clear",
       sources: scope.sources,
-      reason:
-        "Nicht anwendbar · Das Handbuch schließt die hier maßgeblichen " +
-        scope.certificate +
-        "-Verlängerungen ausdrücklich aus.",
+      ...notApplicable(
+        "Das Handbuch schließt die hier maßgeblichen " +
+          scope.certificate +
+          "-Verlängerungen ausdrücklich aus.",
+      ),
     }
   if (exclusions.length && applicable.length)
     return {
@@ -61,9 +63,7 @@ export function extensionAssignment(view, extension) {
           )
     const result = compare(claims, scope, others)
     if (!result) continue
-    const { status, sources, reason } = result
-    const rule = "K20"
-    tasks.push(evidenceTask(view.documentId, term, { rule, status, reason, sources }))
+    tasks.push(evidenceTask(view.documentId, term, { rule: "K20", ...result }))
   }
   return tasks
 }

@@ -2,12 +2,7 @@ import { arcForm } from "./cae-conditions.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { scopeRight } from "./cae-scope.js"
 export const EVALUATION_RIGHTS = {
-  K84: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Beide Zugangswege zählen. Der Ausschluss eines Wegs oder die Einzelgenehmigung für ein Luftfahrzeug allein genügt nicht.",
-  },
+  K84: { title: "Prüfrechte als Grundlage für Prüfprogramme", version: 1, mode: "local" },
 }
 function rights(line) {
   const review = scopeRight(line, /^(?:Prüfung der Lufttüchtigkeit(?: \(AR\))?|AR|airworthiness review)$/i)

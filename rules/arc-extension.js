@@ -2,10 +2,11 @@ import { quotedFormat, quotedAnswer } from "./shared.js"
 
 export const RULES = {
   K03: {
+    title: "Voraussetzungen der ARC-Verlängerung",
     version: 8,
     mode: "model",
     explanation:
-      "Die Ausnahme für Piloten-/Eigentümerarbeiten zählt mit. Vertragsdauer allein belegt keine durchgehende Betreuung seit ARC-Ausstellung.",
+      "Teil-ML im deutschsprachigen CAE. Die Vertragsdauer allein belegt keine lückenlose Betreuung. Der Umfang von „Instandsetzung“ bleibt offen.",
   },
 }
 

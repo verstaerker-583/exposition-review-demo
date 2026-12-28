@@ -1,4 +1,4 @@
-import { ruleDefinitions, rulesFor, ruleText } from "./review.js"
+import { ruleDefinitions, ruleText } from "./review.js"
 import { mappingLink } from "./review-ui.js"
 import { mappingClause, resolveMapping, reviewIds } from "./rules/shared.js"
 import { normText } from "./norm-text.js"
@@ -6,62 +6,22 @@ import { normText } from "./norm-text.js"
 const states = { Geplant: "○", "In Prüfung": "◐", Abgenommen: "●" }
 const numeric = new Intl.Collator("de", { numeric: true })
 
-function mappingRow(refs, questions) {
-  const { rule, status: first } = questions[0]
-  const status = questions.every((q) => q.status === first) ? first : "In Prüfung"
-  const notes = new Set([status])
-  for (const { partial, releasedRule } of questions) {
-    if (partial) notes.add(partial)
-    if (releasedRule) notes.add("Abgenommen über " + releasedRule)
-  }
-  return { refs, questions, rule, status, approval: [...notes].join(" · ") }
-}
-
-// Both views share one question per requirement, including its approval and result.
-function pairs(basis, { rules, planned }, filter) {
-  const order = rulesFor("compliance")
-  const questions = new Map()
-  for (const rule of order) {
-    if (!rules[rule]) continue
-    const entries = Object.entries(rules[rule])
-    for (const [term, entry] of entries)
-      questions.set(term, { term, rule, ...entry, unique: entries.length === 1, refs: [] })
-  }
-  for (const term of planned) questions.set(term, { term, status: "Geplant", refs: [] })
-  if (filter) for (const term of questions.keys()) if (!filter.has(term)) questions.delete(term)
-
+// Keep the exact set of requirements connecting each provision and primary rule.
+function byLaw(basis, filter) {
   const laws = new Map()
   for (const norm of basis.mappings) {
-    const linked = norm.links.flatMap((link) => reviewIds(link, basis.mappingPolicy))
-    const ids = new Set(filter ? linked.filter((term) => filter.has(term)) : linked)
-    if (!ids.size) continue
+    const ids = norm.links.flatMap((link) => reviewIds(link, basis.mappingPolicy))
+    const terms = filter ? ids.filter((id) => filter.has(id)) : ids
+    if (!terms.length) continue
     const { section } = resolveMapping(basis, norm)
-    const ref = { norm, section, clause: mappingClause(norm) }
-    const items = Array.from(ids, (term) => questions.get(term))
-    for (const q of items) q.refs.push(ref)
-    const rows = laws.getOrInsertComputed(norm.document, () => [])
-    for (const group of Map.groupBy(items, (q) => q.rule).values()) rows.push(mappingRow([ref], group))
+    const groups = Map.groupBy(terms, (id) => basis.requirements[id].primary)
+    const items = laws.getOrInsertComputed(norm.document, () => [])
+    items.push({ norm, section, clause: mappingClause(norm), groups })
   }
-
   const appendix = (ref) => ref.section.type === "appendix"
-  const compare = (a, b) => appendix(a) - appendix(b) || numeric.compare(a.clause, b.clause)
-  const rank = ({ rule }) => (rule ? order.indexOf(rule) : order.length)
-  for (const items of laws.values()) items.sort((a, b) => compare(a.refs[0], b.refs[0]) || rank(a) - rank(b))
-  const ruleRows = []
-  for (const q of questions.values()) {
-    q.refs.sort((a, b) => numeric.compare(a.norm.document, b.norm.document) || compare(a, b))
-    const row = mappingRow(q.refs, [q])
-    const shared = ruleRows.find(
-      ({ rule, approval, refs }) =>
-        rule === q.rule &&
-        approval === row.approval &&
-        refs.length === q.refs.length &&
-        refs.every((ref, i) => ref === q.refs[i]),
-    )
-    if (shared) shared.questions.push(q)
-    else ruleRows.push(row)
-  }
-  return { laws, ruleRows, questions }
+  for (const items of laws.values())
+    items.sort((a, b) => appendix(a) - appendix(b) || numeric.compare(a.clause, b.clause))
+  return laws
 }
 
 export function compliance({
@@ -76,32 +36,12 @@ export function compliance({
   select,
   htmlBlock,
 }) {
-  const params = new URLSearchParams(query)
-  const selected = params.get("rule")
+  const selected = new URLSearchParams(query).get("rule")
   const filter = Object.hasOwn(ruleDefinitions, selected) && ruleText(selected).byId
-  const { laws, ruleRows, questions } = pairs(basis, mapping, filter)
-  let byRule = params.get("view") === "rule"
+  const laws = byLaw(basis, filter)
   const root = node("div")
   root.className = "checks compliance"
-  const groups = node("div")
-  const modes = node("div")
-  modes.className = "actions"
-  modes.setAttribute("role", "group")
-  modes.setAttribute("aria-label", "Gruppieren nach")
-  for (const [key, label] of [
-    ["norm", "Normstelle"],
-    ["rule", "Prüfregel"],
-  ]) {
-    const button = node("button", label)
-    button.value = key
-    button.onclick = () => {
-      if (byRule === (key === "rule")) return
-      byRule = key === "rule"
-      draw()
-    }
-    modes.append(button)
-  }
-  const route = (id) => mappingLink(id, filter && selected, byRule)
+  const route = (id) => mappingLink(id, filter && selected)
   const picker = select(
     "Fassung",
     editions.map((id) => [id, id]),
@@ -110,162 +50,146 @@ export function compliance({
       location.hash = route(id)
     },
   )
-  const bar = node("div", picker, modes)
+  const bar = node("div", picker)
   bar.className = "checkFilters"
   root.append(bar)
-  const all = filter && node("a", "Alle Prüffragen")
-  const selectedCount =
-    filter && node("span", " · " + questions.size + (questions.size === 1 ? " Prüffrage" : " Prüffragen"))
   if (filter) {
-    const label = node("a", ruleText(selected).role + " " + selected)
+    const label = node("a", selected + " · " + ruleDefinitions[selected].title)
     label.href = "#catalog/" + selected
-    root.append(node("p", label, selectedCount, " · ", all))
-    if (!mapping.rules[selected])
+    const all = node("a", "Alle Zuordnungen")
+    all.href = mappingLink(edition)
+    root.append(node("p", label, " · ", all))
+    if (Array.from(filter.keys()).some((id) => basis.requirements[id].primary !== selected))
       root.append(node("p", "Abnahme und Ergebnis gelten für die jeweilige Hauptregel."))
   }
   if (!resultFor) root.append(node("p", "Prüfergebnisse für diese Fassung nicht verfügbar."))
-  root.append(groups)
+  if (!laws.size) root.append(node("p", "Keine Zuordnungen vorhanden."))
+  const signals = new Map()
+  for (const [name, items] of laws) {
+    const law = group("h2", name, items)
+    law.className = "mappingGroup"
+    for (const [section, part] of Map.groupBy(items, (ref) => ref.section)) {
+      const label = [section.id, section.title].filter(Boolean).join(" · ")
+      const box = group("h3", label, part)
+      box.className = "mappingSection"
+      box.append(table(part, label))
+      law.append(box)
+    }
+    root.append(law)
+  }
+  if (location.hash !== route(edition)) history.replaceState(null, "", route(edition))
   view.replaceChildren(root)
   refreshResults(resultFor)
 
   // Return to the selected link after a visit to the catalog or a result.
-  groups.onclick = (event) => {
+  root.onclick = (event) => {
     const link = event.target.closest("a")
     if (!link) return
-    const focus = [...groups.querySelectorAll("a")].indexOf(link)
+    const focus = [...root.querySelectorAll("a")].indexOf(link)
     history.replaceState({ focus }, "")
   }
-  if (history.state?.focus != null) groups.querySelectorAll("a")[history.state.focus]?.focus()
+  if (history.state?.focus != null) root.querySelectorAll("a")[history.state.focus]?.focus()
   return refreshResults
 
   function refreshResults(next) {
-    for (const q of questions.values()) if (q.rule) q.result = next?.(q)
-    draw()
+    for (const [term, links] of signals) {
+      const { primary: rule, question } = basis.requirements[term]
+      const result = next?.({ rule, term })
+      for (const signal of links) {
+        const label = result?.label ?? "Kein zuordenbares Prüfergebnis"
+        signal.title = label + " · " + question
+        signal.setAttribute("aria-label", signal.title)
+        if (result) {
+          signal.removeAttribute("role")
+          signal.href = result.href
+          signal.dataset.status = result.status
+        } else {
+          signal.removeAttribute("href")
+          delete signal.dataset.status
+          signal.setAttribute("role", "img")
+        }
+      }
+    }
   }
 
-  function normButton({ norm, clause }) {
-    const label = byRule ? norm.document + " · " + clause : clause
-    const button = node("button", label)
+  function normCell({ norm, clause, groups }) {
+    const button = node("button", clause)
     button.className = "mappingNorm"
     button.setAttribute("aria-haspopup", "dialog")
     button.onclick = () => {
       const close = node("button", "Schließen")
-      const head = node("div", node("h2", label), close)
+      const head = node("div", node("h2", clause), close)
       head.className = "row"
       const dialog = node("dialog", head, normText({ node, basis, mapping: norm, htmlBlock }))
-      dialog.setAttribute("aria-label", label)
+      dialog.setAttribute("aria-label", clause)
       close.onclick = () => dialog.close()
       dialog.onclose = () => dialog.remove()
       root.append(dialog)
       dialog.showModal()
     }
-    return button
-  }
-
-  function normCell({ refs }) {
-    const cell = node("td", ...refs.map(normButton))
-    cell.className = "mappingClause"
+    const cell = node("td", button)
+    cell.rowSpan = groups.size
     return cell
   }
 
-  function ruleCell({ rule, approval, status }) {
+  function approvalCell(terms) {
+    const entries = terms.map((id) => mapping[id] ?? { status: "Geplant" })
+    const first = entries[0].status
+    const status = entries.every((q) => q.status === first) ? first : "In Prüfung"
+    const notes = new Set([status])
+    for (const { partial, releasedRule } of entries) {
+      if (partial) notes.add(partial)
+      if (releasedRule) notes.add("Abgenommen über " + releasedRule)
+    }
     const mark = node("span", states[status])
     mark.className = "mappingStatus"
-    mark.title = approval
+    mark.title = [...notes].join(" · ")
     mark.setAttribute("role", "img")
-    mark.setAttribute("aria-label", approval)
-    const code = rule ? node("a", rule) : node("span", "–")
-    if (rule) code.href = "#catalog/" + rule
-    const cell = node("td", mark, " ", code)
-    cell.className = "mappingRule"
-    return cell
-  }
-
-  function resultSignal(result) {
-    const signal = node(result ? "a" : "span")
-    signal.className = "mappingSignal"
-    signal.title = result?.label ?? "Kein zuordenbares Prüfergebnis"
-    signal.setAttribute("aria-label", signal.title)
-    if (result) {
-      signal.href = result.href
-      signal.dataset.status = result.status
-    } else signal.setAttribute("role", "img")
-    return signal
-  }
-
-  function questionCell({ rule, questions: items }) {
-    const cell = node("td")
-    cell.className = "mappingQuestion"
-    for (const { term, refs, result } of items) {
-      const line = node("div", basis.requirements[term].question)
-      // A shared result cannot be attributed to an individual clause.
-      if (rule) line.prepend(resultSignal(byRule || refs.length === 1 ? result : undefined))
-      cell.append(line)
-    }
-    return cell
+    mark.setAttribute("aria-label", mark.title)
+    return node("td", mark)
   }
 
   function table(items, label) {
     const grid = node("table")
     grid.setAttribute("aria-label", label)
-    const fields = ["Normstelle", "Prüffrage", "Regel"]
-    if (byRule) fields.reverse()
+    const fields = ["Normstelle", "Abnahme", "Prüfergebnis", "Prüfregel"]
     grid
       .createTHead()
       .insertRow()
       .append(...fields.map((name) => node("th", name)))
-    const primary = byRule ? ruleCell : normCell
-    const secondary = byRule ? normCell : ruleCell
-    const key = byRule ? (row) => (row.rule ? row.rule + "/" + row.approval : row) : (row) => row.refs[0]
-    for (const list of Map.groupBy(items, key).values()) {
+    for (const ref of items) {
       const body = grid.createTBody()
-      for (const row of list) {
+      for (const [rule, terms] of ref.groups) {
         const tr = body.insertRow()
         tr.className = "mappingRow"
-        if (row.refs.length === 1) tr.dataset.clause = row.refs[0].clause
-        tr.dataset.rule = row.rule ?? ""
-        if (row === list[0]) {
-          const first = primary(row)
-          first.rowSpan = list.length
-          tr.append(first)
+        tr.dataset.clause = ref.clause
+        tr.dataset.rule = rule ?? ""
+        if (tr.sectionRowIndex === 0) tr.append(normCell(ref))
+        tr.append(approvalCell(terms))
+        const results = tr.insertCell()
+        if (!rule) {
+          tr.insertCell().append("Geplant")
+          continue
         }
-        tr.append(questionCell(row), secondary(row))
+        const link = node("a", ruleDefinitions[rule].title)
+        link.href = "#catalog/" + rule
+        tr.insertCell().append(link)
+        for (const term of terms) {
+          const signal = node("a")
+          signal.className = "mappingSignal"
+          signals.getOrInsertComputed(term, () => []).push(signal)
+          results.append(signal)
+        }
       }
     }
     return grid
   }
 
-  function addGroup(parent, label, items) {
-    const size = byRule ? questions.size : items.length
+  function group(tag, label, items) {
+    const size = items.reduce((sum, item) => sum + item.groups.size, 0)
     const count = node("span", String(size))
     count.className = "mappingCount"
-    const units = byRule ? ["Prüffrage", "Prüffragen"] : ["Zuordnung", "Zuordnungen"]
-    count.title = units[size === 1 ? 0 : 1]
-    const top = parent === groups
-    const box = node("section", node(top ? "h2" : "h3", count, label))
-    box.className = top ? "mappingGroup" : "mappingSection"
-    parent.append(box)
-    return box
-  }
-
-  function draw() {
-    if (location.hash !== route(edition)) history.replaceState(null, "", route(edition))
-    if (all) {
-      all.href = mappingLink(edition, null, byRule)
-      selectedCount.hidden = byRule
-    }
-    for (const button of modes.children)
-      button.setAttribute("aria-pressed", (button.value === "rule") === byRule)
-    groups.replaceChildren()
-    groups.className = byRule ? "byRule" : "byNorm"
-    if (!laws.size) return groups.append(node("p", "Keine Zuordnungen vorhanden."))
-    if (byRule) return addGroup(groups, "Prüffragen", ruleRows).append(table(ruleRows, "Prüffragen"))
-    for (const [name, items] of laws) {
-      const law = addGroup(groups, name, items)
-      for (const [id, part] of Map.groupBy(items, (row) => row.refs[0].norm.section)) {
-        const label = [id, part[0].refs[0].section.title].filter(Boolean).join(" · ")
-        addGroup(law, label, part).append(table(part, label))
-      }
-    }
+    count.title = size === 1 ? "Zuordnung" : "Zuordnungen"
+    return node("section", node(tag, count, label))
   }
 }

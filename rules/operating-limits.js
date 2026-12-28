@@ -3,12 +3,7 @@ import { neededFacts } from "./shared.js"
 import { count, quantity } from "./normalize.js"
 
 export const RULES = {
-  K06: {
-    version: 2,
-    mode: "local",
-    explanation:
-      "Maßgeblich ist die Frist ab Durchführung. Bei mehreren Fristen oder Ausnahmen bleibt der Vergleich offen. Für vollständige Motoren und Hubschrauber gelten getrennte Grenzen.",
-  },
+  K06: { title: "Meldefrist für sonstige Änderungen", version: 2, mode: "local" },
 }
 let bounds
 export function loadOperatingLimits(values) {

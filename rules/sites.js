@@ -3,12 +3,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const SITES = {
-  V29: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Lücken nur bei ausdrücklicher Fehlanzeige oder abgeschlossenem Verzeichnis. Vorlagen und unklare Verweise bleiben offen.",
-  },
+  V29: { title: "Standort und Beschreibung der Einrichtungen", version: 1, mode: "local" },
 }
 export const siteTerms = ["facilities", "location"]
 function prose(line, add) {
@@ -46,10 +41,7 @@ export function sites(input, regulations, prior = facilityTasks(input, regulatio
     {
       rule: "V29",
       terms: siteTerms,
-      applies: (r, t) =>
-        t === "facilities"
-          ? /Einrichtungen allgemein beschreiben/.test(r.text)
-          : /Standort je Einrichtung nennen/.test(r.text),
+      applies: (r, t) => r.requires.includes(t === "facilities" ? "facilityDescription" : "facilityLocation"),
       messages: {
         clear: "Die Einrichtung ist der Angabe zugeordnet.",
         finding:

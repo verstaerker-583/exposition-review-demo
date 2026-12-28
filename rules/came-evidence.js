@@ -1,10 +1,27 @@
 // Alternate retrieval for civil CAME. The underlying method still decides the result.
 export const CIVIL_SEARCH = {
-  K15: { version: 4, base: "K05", mode: "model", bilingual: true },
-  V15: { version: 4, base: "V07", mode: "model", bilingual: true },
-  K14: { version: 2, base: "K07", mode: "model" },
-  K12: { version: 6, base: "K05", mode: "model" },
-  V13: { version: 5, base: "V07", mode: "model" },
+  K15: {
+    title: "Vertrags-, Dokumentations- und Revisionspflichten",
+    version: 4,
+    mode: "model",
+    base: "K05",
+    bilingual: true,
+  },
+  V15: {
+    title: "Verfahren und Verzeichnisse auf Deutsch und Englisch",
+    version: 4,
+    mode: "model",
+    base: "V07",
+    bilingual: true,
+  },
+  K14: { title: "Funktionszuordnung im englischsprachigen Handbuch", version: 2, mode: "model", base: "K07" },
+  K12: {
+    title: "Verfahrensbedingungen im englischsprachigen Handbuch",
+    version: 6,
+    mode: "model",
+    base: "K05",
+  },
+  V13: { title: "Pflichtinhalte im englischen Handbuch", version: 5, mode: "model", base: "V07" },
 }
 
 const roles = {

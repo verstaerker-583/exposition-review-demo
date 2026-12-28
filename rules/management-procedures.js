@@ -1,12 +1,7 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const MANAGEMENT_PROCEDURES = {
-  V37: {
-    version: 2,
-    mode: "local",
-    explanation:
-      "Unterweisung und Kenntnisnahme gehören zusammen. Ein CAME-Verweis muss das Änderungsverfahren mit der betroffenen Dokumentation verbinden.",
-  },
+  V37: { title: "Unterweisung und Dokumentenlenkung", version: 2, mode: "local" },
 }
 export const managementTerms = ["processOwnership", "processChanges", "amendments"]
 function instruction(text) {

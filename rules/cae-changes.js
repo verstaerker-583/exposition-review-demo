@@ -2,17 +2,8 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const CAE_CHANGES = {
-  K62: {
-    version: 2,
-    mode: "local",
-    explanation: "Vorherige Genehmigung zählt mit. Die Einstufung der Änderung bleibt gesondert.",
-  },
-  V36: {
-    version: 2,
-    mode: "local",
-    explanation:
-      "Ausdrücklich einbezogene Prüfschritte zählen mit. Arbeitsumfang und Meldefrist werden gesondert beurteilt.",
-  },
+  K62: { title: "Vorabmitteilung von Änderungen", version: 2, mode: "local" },
+  V36: { title: "Interne Prüfung und Freigabe von Änderungen", version: 2, mode: "local" },
 }
 function notice({ text, title }, clause) {
   const explicit = text.replaceAll(" ", "").includes(clause)

@@ -2,12 +2,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const PRIOR_APPROVAL = {
-  K30: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Jeder ausdrücklich genannte Anlass zählt einzeln. Meldung oder Zustimmung nach Umsetzung genügen nicht.",
-  },
+  K30: { title: "Genehmigung vor Organisationsänderungen", version: 1, mode: "local" },
 }
 export const priorTerms = [
   "priorApproval",

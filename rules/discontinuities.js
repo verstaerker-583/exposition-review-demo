@@ -2,19 +2,21 @@ import { diagramEvidence, diagramGraph, classify } from "./shared.js"
 
 export const RULES = {
   H03: {
+    title: "Prozessübergänge",
     version: 1,
-    question: "Sind alle Prozessschritte erreichbar und die Übergänge vollständig?",
-    explanation:
-      "Nur kurze, verifizierte Flussdiagramme. Kritisch sind offene Anschlüsse, fehlende Entscheidungszweige oder Rückwege und Schleifen ohne Ausgang.",
     mode: "local",
+    explanation:
+      "Nur kurze, verifizierte Flussdiagramme sind auswertbar. Eine fehlende Pfadbedingung allein belegt keinen übersprungenen Schritt.",
+    question: "Sind alle Prozessschritte erreichbar und die Übergänge vollständig?",
   },
   H04: {
+    title: "Voraussetzungen für Folgeschritte",
     version: 2,
+    mode: "mixed",
+    explanation:
+      "Ein Antrag allein belegt keine Genehmigung. Für weitere Übergänge in Texten und Diagrammen liefert die KI mögliche Belege zur Prüfung.",
     question:
       "Sind die Voraussetzungen für den nächsten Prozessschritt auf allen vorgesehenen Wegen erfüllt?",
-    explanation:
-      "Kurze Genehmigungsabläufe sind direkt prüfbar. Bei weiteren Übergängen in Text und Diagrammen liefert die KI mögliche Belege.",
-    mode: "mixed",
   },
 }
 

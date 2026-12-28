@@ -5,10 +5,11 @@ import { obsoleteChart } from "./management.js"
 
 export const ROLE_PLACEMENT = {
   K39: {
+    title: "Funktionstitel und Einordnung im Organigramm",
     version: 1,
     mode: "local",
     explanation:
-      "Gleichwertige Titel zählen je Funktion, die Leitungsverbindung ohne Richtung. Ohne Namen zählt nur die Funktion. Mehrfachbesetzungen bleiben offen.",
+      "Ohne Namen beschränkt sich der Vergleich auf die Funktion. Mehrfachbesetzungen und die Richtung der Berichtswege bleiben offen.",
   },
 }
 const checks = Object.entries(nameRequirements).flatMap(([role, id]) =>

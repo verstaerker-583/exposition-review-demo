@@ -6,10 +6,11 @@ import { nameRequirements, roleNumber } from "./role-names.js"
 export const coreTerms = ["roleTitle", "roleName", "orgLinks"]
 export const ROLE_COVERAGE = {
   V16: {
+    title: "Ständig erforderliche Leitungsfunktionen",
     version: 4,
     mode: "local",
     explanation:
-      "Nur stets vorgeschriebene Funktionen. Zusatzrollen, Gruppenbesetzung und Berichtsrichtung zählen gesondert.",
+      "Die Prüfung erfasst die stets geforderten Funktionen. Zusatzrollen, Gruppenbesetzungen und die Richtung der Berichtswege bleiben offen.",
   },
 }
 

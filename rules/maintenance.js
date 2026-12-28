@@ -2,9 +2,11 @@ import { evidenceTasks } from "./evidence-tasks.js"
 
 export const MAINTENANCE = {
   K35: {
+    title: "Instandhaltungsvertrag und Auswahl des Betriebs",
     version: 1,
     mode: "local",
-    explanation: "Die Genehmigung muss aus Auswahlregeln oder Vertrags- und Vergabeverfahren hervorgehen.",
+    explanation:
+      "Ein positives Ergebnis zur Betriebsauswahl deckt Einzelaufträge und Ausnahmen nicht verlässlich ab.",
   },
 }
 export const maintenanceTerms = ["maintenanceProvider", "maintenanceContract"]

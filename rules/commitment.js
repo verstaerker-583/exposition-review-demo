@@ -3,10 +3,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const COMMITMENT = {
-  V25: {
-    version: 1,
-    mode: "local",
-  },
+  V25: { title: "Dauerhafte Bindung an Vorschriften und Handbuch", version: 1, mode: "local" },
 }
 const term = "declaration"
 const temporal = /jederzeit|stets|zu jedem Zeitpunkt|at all times|continuously|continuous compliance/i

@@ -2,16 +2,13 @@ import { evidenceTasks } from "./evidence-tasks.js"
 
 export const CAE_CONDITIONS = {
   K37: {
+    title: "Formblatt für die ARC-Ausstellung",
     version: 1,
     mode: "local",
     explanation:
-      "Nur Ausstellung nach abgeschlossener Prüfung gemäß Teil-ML. Muster, Verlängerungen und mitgeführte Unterlagen genügen nicht.",
+      "Nur die ARC-Ausstellung nach Teil-ML wird geprüft. Musterformulare und Verlängerungen belegen keine Festlegung für die Ausstellung.",
   },
-  K38: {
-    version: 1,
-    mode: "local",
-    explanation: "Eine ausdrückliche Aufgabenübertragung zählt mit. Haushaltszahlen bleiben ungeprüft.",
-  },
+  K38: { title: "Finanzierungsbefugnis der Betriebsleitung", version: 1, mode: "local" },
 }
 const issuance =
   /^(?:Nach erfolgreicher Prüfung nach Teil-ML stellt .{2,42} das ARC auf @ aus\.|.{2,42} verwendet nach zufriedenstellender Lufttüchtigkeitsprüfung gemäß Teil-ML für das ARC @\.|Bei positivem Abschluss der Prüfung nach Teil-ML ist das ARC auf @ auszustellen\.|After a satisfactory Part-ML review, .{2,42} issues the ARC using @\.|.{2,42} uses @ for the ARC following a successful Part-ML airworthiness review\.|After a successful Part-ML review the ARC must be issued on @\.|Das ARC wird von der CAO auf einem @ (?:\([^)]+\) )?ausgestellt(?: und .+)?\.|Das ARC gemäß @ (?:\([^)]+\) )?wird wie folgt ausgestellt:)$/i

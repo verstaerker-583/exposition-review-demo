@@ -2,10 +2,11 @@ import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const REVIEW_PROCEDURE = {
   V35: {
+    title: "Ablauf der Lufttüchtigkeitsprüfung",
     version: 1,
     mode: "local",
     explanation:
-      "Die Schritte müssen demselben Verfahren angehören. Verweise aus der Erstberechtigung auf den Ablauf zählen mit.",
+      "Die Prüfung erfasst das Verfahren, bei DEMAR auch die verknüpfte Erstberechtigung. Einzelne Checklistenpunkte bleiben ungeprüft.",
   },
 }
 export const procedureTerms = ["reviewProcedure", "supervision"]

@@ -2,10 +2,11 @@ import { hasInaccessibleContent } from "./shared.js"
 
 export const RULES = {
   V02: {
+    title: "Personal und Berechtigungsumfang",
     version: 2,
     mode: "local",
     explanation:
-      "Nur eigene Listen für Freigaben, AMP und Lufttüchtigkeitsprüfungen. Aktualität, tatsächlicher Personalbestand und Gültigkeit der Erlaubnisse bleiben ungeprüft.",
+      "Eine Lizenznummer allein belegt keine Berechtigung. Aktualität, Gültigkeit und Vollständigkeit gegenüber dem Personalbestand bleiben ungeprüft.",
   },
 }
 

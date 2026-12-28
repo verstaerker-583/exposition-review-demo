@@ -2,18 +2,18 @@ import { blockLocation } from "./shared.js"
 
 export const RULES = {
   F01: {
+    title: "Gliederung und Inhaltsverzeichnis",
     version: 1,
-    question: "Stimmen Nummern und Überschriften im Verzeichnis mit der Gliederung überein?",
-    explanation:
-      "Lokale Nummern und verteilte Titel derselben Fassung zählen mit. Fehlende Einträge werden nur auf nahezu vollständig verzeichneten Ebenen gemeldet.",
     mode: "local",
+    explanation:
+      "Fehlende Einträge zählen nur auf nahezu vollständig verzeichneten Ebenen. Seitenzahlen bleiben ungeprüft.",
+    question: "Stimmen Nummern und Überschriften im Verzeichnis mit der Gliederung überein?",
   },
   F02: {
+    title: "Listennummerierung",
     version: 2,
-    question: "Folgen die Listenpunkte einer einheitlichen Nummerierung?",
-    explanation:
-      "Sprünge und Wiederholungen zählen je geordneter Liste. Für Zeichen nach Zahlen und Buchstaben gilt das bisher vorherrschende Muster im Abschnitt. Fußnoten bilden eine eigene Folge.",
     mode: "local",
+    question: "Sind Listenpunkte und Fußnoten jeweils einheitlich nummeriert?",
   },
 }
 
@@ -25,7 +25,7 @@ function result(document, rule, key, { term = key[0], reason, sources }) {
     section: key[0],
     term,
     verdict: status,
-    assessment: { rule, status, reason: reason || "Keine Abweichung festgestellt.", sources },
+    assessment: { rule, status, reason, sources },
   }
 }
 

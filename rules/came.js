@@ -138,20 +138,22 @@ export const CAME_RULES = {
   ...CAME_CONDITIONS,
   ...CAME_AMENDMENTS,
   V09: {
-    explanation:
-      "Bezeichnung und Wert müssen im selben Satz stehen. Platzhalter und ausdrückliche Fehlanzeigen zählen als fehlende Werte.",
+    title: "Zuordnung einzelner Pflichtangaben",
     version: 5,
     mode: "model",
     prompt:
       "Welche konkrete Angabe verlangt requirement.text je Objekt? Erfasse alle betroffenen Rollen oder Personen einzeln, auch solche ohne Angabe. Liefere pro Objekt genau ein Paar aus object (Originalbezeichnung), value (nur der zugeordnete Wert im selben Satz) und id (Passagen-ID). Ein Platzhalter oder die ausdrückliche Angabe, dass ein Eintrag fehlt, ist kein Wert. Gib in diesen Fällen value als leere Zeichenfolge zurück. Keine Aussagen über mehrere Objekte zusammenfassen. Keine Sammelobjekte oder Normen als Objekt. Nenne alle verwendeten IDs in evidenceIds. Setze content auf enumerated, wenn die Objektmenge vollständig erfasst ist, auch bei leeren Werten, sonst uncertain. Begründe knapp.",
+    explanation:
+      "Bezeichnung und Wert müssen im selben Satz stehen. Eine Lücke setzt eine vollständig erfasste und ausgewertete Objektmenge voraus.",
   },
   K09: {
-    explanation:
-      "Offene Listen lassen weitere Elemente zu. Ausdrückliche Ausschlüsse und die Übernahme verbotener Fachbegriffe zählen einzeln. Schreibvarianten, Zitate und historische Verwendungen sind ausgenommen.",
+    title: "Bedeutung und Verwendung von Fachbegriffen",
     version: 4,
     mode: "model",
     prompt:
       "Widerspricht die eigene Begriffsbestimmung der ausdrücklich vorgeschriebenen Bedeutung? Prüfe jede behauptete Zugehörigkeit einzeln. Eine zutreffende Teilmenge ist consistent. Eine Liste allein schließt nur bei ausdrücklich abschließender Aufzählung weitere Elemente aus. Prüfe getrennt jede Verneinung oder Ausnahme. Ein ausdrücklicher Ausschluss einer vorgeschriebenen Teilmenge ist immer conflict, auch ohne Aufzählung. Bei einem Verwendungsverbot prüfe die Übernahme als eigenen Fachbegriff. Bloße Schreibvarianten, Zitate und historische Verwendungen sind kein Bedeutungswiderspruch.",
+    explanation:
+      "Für militärische Handbücher ist die Begriffsbestimmung nach A-275/3 maßgeblich. Beispiele schließen weitere Fälle nicht aus, und Zitate allein gelten nicht als eigene Definition.",
   },
 }
 
@@ -205,7 +207,7 @@ export function cameDefinitions({ regulations, items }, shared) {
     [...codes].map((code) => {
       const rule = CAME_RULES[code] ?? shared[code]
       if (!rule) throw Error("Unbekannte CAME-Regel: " + code)
-      return [code, { ...shared[rule.base], ...rule, dimension: "compliance", aspect: "compliance" }]
+      return [code, { ...rule, dimension: "compliance", aspect: "compliance" }]
     }),
   )
 }

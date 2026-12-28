@@ -2,12 +2,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { activeProcedure } from "./change-evidence.js"
 
 export const SAFETY_REPORTING = {
-  K42: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Nur Verfahren mit passendem Meldeumfang. Der Verbindlichkeitsgrad jeder Anforderung bleibt maßgeblich.",
-  },
+  K42: { title: "Internes Sicherheitsmeldesystem", version: 1, mode: "local" },
 }
 const specs = {
   mandatoryCollection: /Erfassung aller nach CAMO\.A\.160/,

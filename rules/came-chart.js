@@ -4,10 +4,11 @@ import { hasInaccessibleContent } from "./shared.js"
 
 export const CAME_CHART = {
   V14: {
+    title: "Organigramm",
     version: 3,
     mode: "local",
     explanation:
-      "Nur in der Quelle bestätigte Organigramme. Vollständigkeit der Rollen und einzelne Berichtswege zählen gesondert.",
+      "Die Vollständigkeit der Funktionen und die einzelnen Berichtswege werden gesondert geprüft.",
   },
 }
 // Bind negation to the chart itself, not to an unrelated role, field or requirement.

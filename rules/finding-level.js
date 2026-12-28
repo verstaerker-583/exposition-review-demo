@@ -3,10 +3,10 @@ import { obsoleteChart } from "./management.js"
 
 export const FINDING_LEVEL = {
   K48: {
+    title: "Behördliche Beanstandungsstufen",
     version: 1,
     mode: "local",
-    explanation:
-      "Maßgeblich sind auch die Verknüpfung und mögliche oder tatsächliche Folgen. Eigene interne Stufen sind ausgenommen.",
+    explanation: "Eigene interne Stufen und die Vollständigkeit des Fallkatalogs bleiben außer Betracht.",
   },
 }
 const term = "findingLevel"

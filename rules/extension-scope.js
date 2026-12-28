@@ -1,3 +1,4 @@
+import { notApplicable } from "./evidence-tasks.js"
 import { extensionNominee, extensionDuty } from "./extension-roles.js"
 import { obsoleteChart } from "./management.js"
 
@@ -94,7 +95,7 @@ export function excludedArc(document, regulations, scope, rule, terms) {
       rule,
       status: "clear",
       sources,
-      reason: "Nicht anwendbar · Das CAME schließt ARC-Verlängerungen ausdrücklich aus.",
+      ...notApplicable("Das CAME schließt ARC-Verlängerungen ausdrücklich aus."),
     },
   }))
 }

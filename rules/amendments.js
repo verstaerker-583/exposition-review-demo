@@ -3,10 +3,11 @@ import { hasInaccessibleContent } from "./shared.js"
 // This local CAME check is distinct from the semantic CAE rule V06.
 export const CAME_AMENDMENTS = {
   V11: {
+    title: "Genehmigungsweg für Handbuchänderungen",
     version: 2,
     mode: "local",
     explanation:
-      "Lücken nur bei ausdrücklich vollständigen Kurzbeschreibungen. Die Zulässigkeit des Genehmigungswegs bleibt offen.",
+      "Ein Lückenbefund setzt eine eigenständige, ausdrücklich vollständige englische Kurzbeschreibung aus zwei Sätzen voraus. Die rechtliche Zulässigkeit bleibt offen.",
   },
 }
 

@@ -1,11 +1,6 @@
 import { evidenceTask } from "./evidence-tasks.js"
 export const ROLE_NAMES = {
-  K16: {
-    version: 3,
-    mode: "local",
-    explanation:
-      "Nur eindeutige Einzelzuordnungen. Gruppen, Stellvertretung und Wirksamkeit der Bestellung zählen gesondert.",
-  },
+  K16: { title: "Namentliche Besetzung der Leitungsfunktionen", version: 3, mode: "local" },
 }
 
 export const nameRequirements = {

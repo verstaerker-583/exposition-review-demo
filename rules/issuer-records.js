@@ -1,16 +1,8 @@
 import { activeProcedure } from "./change-evidence.js"
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 export const ISSUER_RECORDS = {
-  K54: {
-    version: 1,
-    mode: "local",
-    explanation: "Eigene Führung und Ausschluss der Ausstellung brauchen getrennte Belege.",
-  },
-  K55: {
-    version: 1,
-    mode: "local",
-    explanation: "Nur selbst erteilte Fluggenehmigungen.",
-  },
+  K54: { title: "Aufbewahrungsfristen für Aussteller", version: 1, mode: "local" },
+  K55: { title: "Kopien militärischer Fluggenehmigungen", version: 1, mode: "local" },
 }
 export const issuerRecordTerms = ["permitRetention", "issuerRetention"]
 const [permit, issuer] = issuerRecordTerms
@@ -76,7 +68,6 @@ export function issuerRecords(input, regulations, records) {
       },
     },
   ])
-  for (const task of tasks)
-    if (exceptions.has(task.term)) task.assessment.reason = "Nicht anwendbar · " + exceptions.get(task.term)
+  for (const task of tasks) if (exceptions.has(task.term)) excludeTask(task, exceptions.get(task.term))
   return tasks
 }

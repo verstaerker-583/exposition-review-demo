@@ -1,19 +1,10 @@
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 import { validName, obsoleteChart } from "./management.js"
 
 export const EVALUATION = {
-  V33: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Nur das Zusatzrecht. Standläufe, gewöhnliche Lufttüchtigkeitsprüfungen und Instandhaltungsprogramme sind ausgenommen.",
-  },
-  K56: { version: 1, mode: "local" },
-  K57: {
-    version: 1,
-    mode: "local",
-    explanation: "Persönliche Qualifikation allein belegt keine Genehmigung der Organisation.",
-  },
+  V33: { title: "Prüfprogramme nach Teil 21 und Teil 21 Leicht", version: 1, mode: "local" },
+  K56: { title: "Voraussetzungen für Prüfprogramme", version: 1, mode: "local" },
+  K57: { title: "Genehmigung für das Prüfluftfahrzeug", version: 1, mode: "local" },
 }
 export const evaluationTerms = {
   V33: ["evaluationList", "program", "investigation", "report"],
@@ -138,7 +129,6 @@ export function evaluation(input, regulations, selected) {
   const tasks = evidenceTasks(input.document, regulations, facts, groups)
   if (!cae && data.denied)
     for (const task of tasks)
-      if (task.verdict === "clear")
-        task.assessment.reason = "Nicht anwendbar · Kein Vorhaben nach Teil 21 oder Teil 21 Leicht."
+      if (task.verdict === "clear") excludeTask(task, "Kein Vorhaben nach Teil 21 oder Teil 21 Leicht.")
   return tasks
 }

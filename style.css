@@ -462,13 +462,10 @@ main a[href] {
     font-size: 14px;
     color: var(--muted);
   }
-  :is(.protocol, .comparison) td:nth-child(2) {
+  .comparison td:nth-child(2) {
     font-weight: 650;
   }
-  .protocol tr {
-    grid-template-columns: 1fr auto;
-  }
-  .protocol td:nth-child(n + 3) {
+  .protocol td {
     grid-column: 1/-1;
   }
   .comparison td:nth-child(n + 3) {
@@ -701,15 +698,18 @@ main a[href] {
   padding: 0;
 }
 
+.protocol td:nth-child(2) {
+  max-width: 55ch;
+}
+.protocol td:nth-child(2) p {
+  margin: 4px 0;
+}
 .protocol tr:focus {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 .compliance .checkFilters {
   margin-bottom: 18px;
-}
-.compliance .actions {
-  margin: 0;
 }
 .mappingGroup :is(h2, h3) {
   margin: 0;
@@ -748,13 +748,12 @@ main a[href] {
   padding: 9px 10px;
   vertical-align: top;
 }
-.byNorm th:first-child,
-.byRule th:last-child {
+.mappingGroup th:first-child {
   width: 23%;
 }
-.byRule th:first-child,
-.byNorm th:last-child {
-  width: 6.25rem;
+.mappingGroup :is(th, td):is(:nth-last-child(2), :nth-last-child(3)) {
+  width: 8rem;
+  text-align: center;
 }
 .mappingNorm {
   display: block;
@@ -769,9 +768,6 @@ main a[href] {
   font: inherit;
   overflow-wrap: anywhere;
 }
-.mappingRule {
-  white-space: nowrap;
-}
 .mappingStatus {
   display: inline-block;
   text-align: center;
@@ -781,21 +777,13 @@ main a[href] {
   vertical-align: -1px;
   color: var(--muted);
 }
-.mappingQuestion > div {
-  display: flex;
-  gap: 8px;
-}
-.mappingNorm + .mappingNorm,
-.mappingQuestion > div + div {
-  margin-top: 4px;
-}
 .mappingSignal {
-  display: grid;
+  display: inline-grid;
   place-items: center;
-  flex: none;
   width: 24px;
   height: 24px;
   text-decoration: none;
+  vertical-align: top;
 }
 .mappingSignal::before {
   content: "";
@@ -844,10 +832,6 @@ main a[href] {
   margin-top: 8px;
 }
 @media (max-width: 760px) {
-  .compliance .actions button {
-    flex: auto;
-    padding-inline: 5px;
-  }
   .mappingSection {
     padding-inline-start: 8px;
   }
@@ -859,13 +843,10 @@ main a[href] {
   }
   .mappingGroup tbody {
     display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 6px 10px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px 8px;
     padding: 10px 0;
     border-bottom: 1px solid var(--line);
-  }
-  .byRule tbody {
-    grid-template-columns: auto 1fr;
   }
   .mappingRow {
     display: grid;
@@ -878,13 +859,19 @@ main a[href] {
     padding: 0;
     min-width: 0;
   }
-  .byNorm .mappingRule,
-  .byRule .mappingClause {
-    grid-column: 2;
+  .mappingGroup td:is(:nth-last-child(2), :nth-last-child(3)) {
+    width: auto;
   }
-  .mappingQuestion {
+  .mappingRow td:nth-last-child(4) {
     grid-column: 1/-1;
-    grid-row: 2;
+  }
+  .mappingRow td:nth-last-child(2) {
+    order: 1;
+    grid-column: 3;
+    white-space: nowrap;
+  }
+  .mappingRow td:last-child {
+    grid-column: 2;
   }
 }
 @media (max-width: 470px) {

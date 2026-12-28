@@ -3,12 +3,7 @@ import { retentionValue } from "./norm-values.js"
 import { normalizationProtocol } from "./normalize.js"
 
 export const RULES = {
-  K01: {
-    version: 4,
-    mode: "local",
-    explanation:
-      "Monate und Jahre je Aktenart und Rolle, auch bei getrennter Ausstellung und Führung. Fehlende Angaben, abweichende Fristbeginne und längere Fristen ohne klare Mindestvorgabe belegen keinen Verstoß.",
-  },
+  K01: { title: "Aufbewahrungsfristen für Unterlagen", version: 4, mode: "local" },
 }
 
 const issueDate =

@@ -1,12 +1,7 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const INVESTIGATION_COOPERATION = {
-  K65: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Gemeinsame Ursachenanalyse und allgemeine Kooperationsregeln zählen mit. Eine Behördenmeldung allein genügt nicht.",
-  },
+  K65: { title: "Partner bei Sicherheitsuntersuchungen", version: 1, mode: "local" },
 }
 const term = "investigationCooperation"
 function cooperation(s) {

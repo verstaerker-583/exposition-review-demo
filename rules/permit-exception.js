@@ -1,12 +1,8 @@
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const PERMIT_EXCEPTION = {
-  K50: {
-    version: 1,
-    mode: "local",
-    explanation: "Im Zusatzfall müssen beide einschlägigen Bedingungen aus M.A.902 erfüllt sein.",
-  },
+  K50: { title: "Fluggenehmigungen im Zusatzfall", version: 1, mode: "local" },
 }
 const exceptionTerms = ["permitAdditionalCase", "permitSeat"]
 const [extra, seat] = exceptionTerms
@@ -91,8 +87,6 @@ export function permitException({ document, view, lines }, regulations) {
       },
     },
   ])
-  if (excluded)
-    for (const t of tasks)
-      t.assessment.reason = "Nicht anwendbar · Keine eigene Ausstellung von Fluggenehmigungen."
+  if (excluded) for (const t of tasks) excludeTask(t, "Keine eigene Ausstellung von Fluggenehmigungen.")
   return tasks
 }

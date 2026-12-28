@@ -1,11 +1,6 @@
 import { consensus, evidenceTask } from "./evidence-tasks.js"
 export const STAFF_ADEQUACY = {
-  K22: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Nur die Planung von Bedarf und Qualifikation. Mindestzahl und tatsächliche Besetzung bleiben offen.",
-  },
+  K22: { title: "Personalbedarf und Qualifikationsplanung", version: 1, mode: "local" },
 }
 export const staffTerms = ["staffNumbers", "staffPlanningMatch"]
 const explicit = [

@@ -1,18 +1,14 @@
-import { evidenceTask } from "./evidence-tasks.js"
+import { evidenceTask, notApplicable } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const EXTENSION_CONDITIONS = {
-  K26: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Nur ausdrückliche Erlaubnisse und Verbote je Ausschlussgrund. Die Erstausstellung bleibt offen.",
-  },
+  K26: { title: "Lufttüchtigkeit als Voraussetzung der ARC-Verlängerung", version: 1, mode: "local" },
   K27: {
+    title: "Kopien verlängerter MARC",
     version: 1,
     mode: "local",
     explanation:
-      "Nur Verlängerungen von MARC des LufABw oder einer anderen CAMO. Erstausstellung und Aufbewahrungsdauer zählen gesondert.",
+      "Erfasst sind MARC des Luftfahrtamts der Bundeswehr oder einer anderen CAMO. Die Erstausstellung und die Aufbewahrungsdauer bleiben gesondert zu prüfen.",
   },
 }
 const english =
@@ -88,18 +84,20 @@ export function extensionConditions({ document, lines, view }, scope, regulation
       ? "open"
       : rows[0].status
   const sources = [...new Set([...rows, ...excluded].map((r) => r.line))]
-  const reason = inactive
-    ? "Nicht anwendbar · Das Handbuch schließt " +
-      claims.certificate +
-      "-Verlängerungen im geprüften Umfang aus."
+  const detail = inactive
+    ? notApplicable(
+        "Das Handbuch schließt " + claims.certificate + "-Verlängerungen im geprüften Umfang aus.",
+      )
     : {
-        clear: military
-          ? "Das Verfahren verlangt die Kopie."
-          : "Der genannte Grund schließt die Verlängerung aus.",
-        finding: military
-          ? "Das Verfahren schließt eine Kopie ausdrücklich aus."
-          : "Das Verfahren lässt die Verlängerung trotzdem zu.",
-        open: "Geltungsbereich oder Verfahrensaussagen widersprechen sich.",
-      }[status]
-  return [evidenceTask(document.id, term, { rule, status, reason, sources })]
+        reason: {
+          clear: military
+            ? "Das Verfahren verlangt die Kopie."
+            : "Der genannte Grund schließt die Verlängerung aus.",
+          finding: military
+            ? "Das Verfahren schließt eine Kopie ausdrücklich aus."
+            : "Das Verfahren lässt die Verlängerung trotzdem zu.",
+          open: "Geltungsbereich oder Verfahrensaussagen widersprechen sich.",
+        }[status],
+      }
+  return [evidenceTask(document.id, term, { rule, status, ...detail, sources })]
 }

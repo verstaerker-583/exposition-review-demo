@@ -1,13 +1,8 @@
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const ARC_ISSUER = {
-  K52: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Maßgeblich sind Aufgabe und Grenzen der Berechtigung. Die Gültigkeit externer Einträge bleibt offen.",
-  },
+  K52: { title: "Berechtigung für ARC und Empfehlungen", version: 1, mode: "local" },
 }
 const issuerTerms = ["arcIssuer", "arcRecommendation"]
 const [issue, recommend] = issuerTerms
@@ -67,7 +62,6 @@ export function arcIssuer({ document, lines }, regulations) {
   ])
   if (excluded)
     for (const task of tasks)
-      if (task.term === recommend)
-        task.assessment.reason = "Nicht anwendbar · Empfehlungen sind ausdrücklich ausgeschlossen."
+      if (task.term === recommend) excludeTask(task, "Empfehlungen sind ausdrücklich ausgeschlossen.")
   return tasks
 }

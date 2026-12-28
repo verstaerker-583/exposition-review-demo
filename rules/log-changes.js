@@ -1,10 +1,12 @@
 import { activeProcedure } from "./change-evidence.js"
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 export const LOG_CHANGES = {
   K51: {
+    title: "Änderung des CAMO-Bordbuchsystems",
     version: 1,
     mode: "local",
-    explanation: "Nur ausdrücklich gewählte CAMO-Klauseln bei belegtem Regelwerk.",
+    explanation:
+      "Nur ausdrücklich gewählte CAMO-Verfahren zählen. Erstgenehmigung und reine Teil-ML-Fälle sind ausgenommen.",
   },
 }
 const term = "logChanges"
@@ -60,7 +62,6 @@ export function logChanges(input, regulations) {
     },
   ])
   if (excluded)
-    for (const task of tasks)
-      task.assessment.reason = "Nicht anwendbar · Teil-ML schließt den Änderungsweg nach M.A.306 hier aus."
+    for (const task of tasks) excludeTask(task, "Teil-ML schließt den Änderungsweg nach M.A.306 hier aus.")
   return tasks
 }

@@ -1,13 +1,8 @@
 import { activeProcedure } from "./change-evidence.js"
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 import { hasInaccessibleContent } from "./shared.js"
 export const ADOPTION = {
-  V30: {
-    version: 1,
-    mode: "local",
-    explanation:
-      "Nur eindeutig zugeordnete Felder. Eigene EASA-Genehmigung und Übernahme brauchen gesonderte Belege im Handbuch.",
-  },
+  V30: { title: "Übernahme aus dem EASA-Handbuch", version: 1, mode: "local" },
 }
 export const adoptionTerms = ["adoptionMarker", "adoptionReference"]
 const [marker, reference] = adoptionTerms
@@ -107,7 +102,6 @@ export function adoption(input, regulations) {
   ])
   if (excluded)
     for (const task of tasks)
-      task.assessment.reason =
-        "Nicht anwendbar · Keine eigene EASA-Genehmigung und keine Übernahme aus einem EASA-CAME."
+      excludeTask(task, "Keine eigene EASA-Genehmigung und keine Übernahme aus einem EASA-CAME.")
   return tasks
 }

@@ -1,12 +1,19 @@
+import { notApplicable } from "./evidence-tasks.js"
 import { quantity } from "./normalize.js"
 import { hasInaccessibleContent } from "./shared.js"
 
 export const RULES = {
   V08: {
+    title: "Zuordnungen in Tabellen zum Arbeitsumfang",
     version: 1,
     mode: "local",
     explanation:
-      "Nur vollständige Tabellen des eigenen Arbeitsumfangs. Für Triebwerke genügt eine zulässige Angabe. Die fachliche Richtigkeit von Muster und Systemklasse bleibt offen.",
+      "Nur ausdrücklich vollständige Tabellen mit eindeutigen Spalten sind auswertbar. Die fachliche Eignung von Muster und Systemklasse bleibt offen.",
+    question: {
+      aircraftType: "Ist der Luftfahrzeugkategorie das erforderliche Muster zugeordnet?",
+      engineScope: "Enthält die Zeile zur Triebwerksart mindestens eine zulässige Angabe zum Arbeitsumfang?",
+      componentRating: "Ist der Komponente eine zulässige Systemberechtigung zugeordnet?",
+    },
   },
 }
 let limits
@@ -103,17 +110,20 @@ function isClosed(document, section, lead, table, columns) {
 }
 
 function decision(result, targets, columns) {
-  const status = result === "excluded" ? "clear" : (result ?? "open")
+  if (result === "excluded")
+    return {
+      status: "clear",
+      ...notApplicable("Die angegebene Kategorie fällt nicht unter die Teilpflicht."),
+    }
+  const status = result ?? "open"
   const reason =
-    result === "excluded"
-      ? "Nicht anwendbar · Die angegebene Kategorie fällt nicht unter die Teilpflicht."
-      : status === "finding"
-        ? "Die vollständige Zeile enthält keine gültige Zuordnung für „" +
-          targets.map((j) => columns[j]).join(" / ") +
-          "“."
-        : status === "clear"
-          ? "Die geforderte Angabe steht beim selben Objekt."
-          : "Anwendbarkeit, Vollständigkeit oder Zuordnung bleibt unklar."
+    status === "finding"
+      ? "Die vollständige Zeile enthält keine gültige Zuordnung für „" +
+        targets.map((j) => columns[j]).join(" / ") +
+        "“."
+      : status === "clear"
+        ? "Die geforderte Angabe steht beim selben Objekt."
+        : "Anwendbarkeit, Vollständigkeit oder Zuordnung bleibt unklar."
   return { status, reason }
 }
 
@@ -142,14 +152,14 @@ export function assignmentTasks({ document, lines }) {
           const closed = isClosed(document, section, lead, table, columns)
           for (const row of rows) {
             const result = closed ? assess(term, columns, targets, row) : undefined
-            const { status, reason } = decision(result, targets, columns)
+            const detail = decision(result, targets, columns)
             tasks.push({
               id: [document.id, "V08", term, row.id].join("/"),
               rule: "V08",
               term,
               section: section.id,
-              verdict: status,
-              assessment: { rule: "V08", status, reason, sources: [row, lead] },
+              verdict: detail.status,
+              assessment: { rule: "V08", ...detail, sources: [row, lead] },
             })
           }
         }

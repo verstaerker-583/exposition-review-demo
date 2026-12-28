@@ -2,11 +2,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { activeProcedure } from "./change-evidence.js"
 
 export const REVIEW_RETENTION = {
-  K36: {
-    version: 1,
-    mode: "local",
-    explanation: "Maßgeblich ist der Umfang der beanspruchten Prüfrechte.",
-  },
+  K36: { title: "Unterlagen zur Lufttüchtigkeitsprüfung", version: 1, mode: "local" },
 }
 const term = "reviewRetention"
 function list(line, lines) {

@@ -1,19 +1,15 @@
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 import { validName } from "./management.js"
 
 export const PERMIT_REGISTER = {
   V21: {
+    title: "Ausstellerverzeichnis für Fluggenehmigungen",
     version: 2,
     mode: "local",
     explanation:
-      "Nur ausdrückliche Ausschlüsse oder Auslassungen benannter Aussteller. Einzelberechtigungen zählen gesondert.",
+      "Ein fehlender Listeneintrag allein belegt keine fehlende Berechtigung. Die persönliche Berechtigung wird gesondert geprüft.",
   },
-  K41: {
-    version: 2,
-    mode: "local",
-    explanation:
-      "Nur bei gleicher Person, gleichem Zeitraum und Muster. Fehlende Angaben allein belegen keinen Widerspruch.",
-  },
+  K41: { title: "Persönliche Berechtigung für Fluggenehmigungen", version: 2, mode: "local" },
 }
 function assigned(line) {
   const de = /^(.+?) stellt im Jahr (\d{4}) (?:militärische )?Fluggenehmigungen für ([^.]+) aus\.$/i.exec(
@@ -116,7 +112,6 @@ export function permitRegister({ view, document }, regulations, rule) {
   ])
   if (excluded)
     for (const task of tasks)
-      task.assessment.reason =
-        "Nicht anwendbar · Ohne eigene Ausstellung entfällt die Zuordnung von Ausstellern."
+      excludeTask(task, "Ohne eigene Ausstellung entfällt die Zuordnung von Ausstellern.")
   return tasks
 }

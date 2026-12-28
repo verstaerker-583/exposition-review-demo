@@ -4,9 +4,11 @@ import { regime } from "./arc-extension.js"
 
 export const RULES = {
   K04: {
+    title: "Fristen für ARC-Prüfung, Verlängerung und Versand",
     version: 3,
     mode: "local",
-    explanation: "Nur Teil-ML. Bei unklarem Bezugsdatum bleibt der Vergleich offen.",
+    explanation:
+      "Für Teil-ML im deutschsprachigen CAE bleiben unklare Bezugsdaten und mehrere mögliche Versandfristen offen.",
   },
 }
 let civil

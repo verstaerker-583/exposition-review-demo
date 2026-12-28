@@ -2,12 +2,7 @@ import { consensus, evidenceTask } from "./evidence-tasks.js"
 import { durations } from "./normalize.js"
 import { passageIndex } from "./shared.js"
 export const CAME_REVIEW_STAFF = {
-  K11: {
-    version: 4,
-    mode: "local",
-    explanation:
-      "Nur Erstberechtigung. Grund- und Zusatzzeiten zählen getrennt. Aufsichtsperson und Personalakten bleiben ungeprüft.",
-  },
+  K11: { title: "Qualifikation und Erstberechtigung des Prüfpersonals", version: 4, mode: "local" },
 }
 const later =
   /\b(?:Wiedererlangung|Verlängerung|restor\w*|regain\w*|renew\w*|reactivat\w*|reinstat\w*|recency|recent experience|revalidation|reassessment|re-assessment|requalification|re-qualification|recurrent|revoke\w*|expired|lapsed)\b/i

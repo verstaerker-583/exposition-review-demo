@@ -1,12 +1,7 @@
 import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 export const ACCESS_CONTROL = {
-  V49: {
-    version: 2,
-    mode: "local",
-    explanation:
-      "Maßgeblich sind Ausbauzweck, Freigabe und Grenzen der Instandhaltungsunterlagen. Komponentenrechte zählen gesondert.",
-  },
+  V49: { title: "Vorübergehender Ausbau von Komponenten", version: 2, mode: "local" },
 }
 function access(lines, add, generalOrder) {
   const find = (re) => lines.find((l) => re.test(l.text))

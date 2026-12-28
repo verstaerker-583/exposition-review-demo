@@ -2,10 +2,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { activeProcedure, changeText } from "./change-evidence.js"
 
 export const MANUAL_APPROVAL = {
-  K32: {
-    version: 1,
-    mode: "local",
-  },
+  K32: { title: "Genehmigung und Aktualisierung des Handbuchs", version: 1, mode: "local" },
 }
 export const manualTerms = ["manualCurrency", "initialApproval", "manualApproval"]
 const [currency, initial, amendment] = manualTerms

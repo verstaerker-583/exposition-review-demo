@@ -1,11 +1,12 @@
 import { quantity as parseQuantity } from "./normalize.js"
 export const RULES = {
   C01: {
+    title: "Widersprüchliche Angaben",
     version: 6,
-    question: "Stimmen die Angaben zum selben Sachverhalt überein?",
-    explanation:
-      "Dazu zählen Werte, Fristen, Empfänger und Versandwege. Bei eindeutigen Massengrenzen für die Führung der Lufttüchtigkeit zählt auch der Einschluss des Grenzwerts („kleiner als“ <, „bis zu“ ≤).",
     mode: "mixed",
+    explanation:
+      "Der Vergleich setzt denselben Geltungsbereich voraus. Konflikte zwischen Geboten und Verboten bleiben ausgeklammert.",
+    question: "Stimmen die Angaben zum selben Sachverhalt überein?",
   },
 }
 

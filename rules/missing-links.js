@@ -2,17 +2,18 @@ import { selectContext, diagramEvidence, diagramGraph, diagramCitations } from "
 
 export const RULES = {
   C03: {
+    title: "Interne Verweisziele",
     version: 4,
-    question: "Existiert der genannte Abschnitt?",
-    explanation:
-      "Nur interne Verweise. Ziele in ausdrücklich genannten Fremdhandbüchern und nicht eindeutig zuordenbare Formularnummern bleiben offen.",
     mode: "local",
+    question: "Existiert der genannte Abschnitt im Handbuch?",
   },
   C04: {
+    title: "Inhalt des Verweisziels",
     version: 19,
-    question: "Enthält das Verweisziel die angekündigte Information?",
-    explanation: "Dasselbe Thema allein genügt nicht.",
     mode: "mixed",
+    explanation:
+      "Bei langen Tabellen kann die Zuordnung zu Sammelbegriffen offenbleiben. Ein Seitenverweis auf ein Formblatt belegt keine Formularfelder. Externe Register bleiben ungeprüft.",
+    question: "Enthält das Verweisziel die angekündigte Information?",
   },
 }
 

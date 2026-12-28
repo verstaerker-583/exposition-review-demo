@@ -1,20 +1,11 @@
 import { activeProcedure } from "./change-evidence.js"
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 
 const procedure = "subcontractProcedure"
 export const subcontractTerms = ["subcontractControl", "authorityAccess", "reportingAccess"]
 export const SUBCONTRACTING = {
-  V22: {
-    version: 3,
-    mode: "local",
-    explanation:
-      "Je Kontrolle zählen Prüfhandlung und Anlass oder Turnus. Die Genehmigung des Unterauftragnehmers wird gesondert beurteilt.",
-  },
-  K43: {
-    version: 3,
-    mode: "local",
-    explanation: "Der allgemeine Behördenzugang gilt auch ohne Unteraufträge.",
-  },
+  V22: { title: "Überwachung von Unteraufträgen", version: 3, mode: "local" },
+  K43: { title: "Unteraufträge und Zugangsrechte", version: 3, mode: "local" },
 }
 
 const patterns = [
@@ -170,8 +161,7 @@ export function subcontracting(input, regulations) {
   if (excluded.length && !conflict) {
     for (const task of tasks) {
       if (task.term === "authorityAccess") continue
-      task.assessment.reason =
-        "Nicht anwendbar · Die CAMO erledigt alle Aufgaben selbst. Es bestehen keine CAMO-Unteraufträge."
+      excludeTask(task, "Die CAMO erledigt alle Aufgaben selbst. Es bestehen keine CAMO-Unteraufträge.")
     }
   }
   return tasks

@@ -1,4 +1,4 @@
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 import { quantity } from "./normalize.js"
 const scopeTerms = {
@@ -8,22 +8,19 @@ const scopeTerms = {
 }
 export const SCOPE_RIGHTS = {
   V45: {
+    title: "Muster und Berechtigungen im Arbeitsumfang",
     version: 1,
     mode: "local",
     explanation:
-      "Vollständige Objekttabellen zählen, bei reinen Luftfahrzeugrechten auch Teil-ML, Kategorie und Masse. Externe Urkunden bleiben ungeprüft.",
+      "Reine Luftfahrzeugrechte belegen keine gesonderten Triebwerks- oder Komponentenrechte. Die Genehmigungsurkunde bleibt ungeprüft.",
   },
-  V46: {
-    version: 2,
-    mode: "local",
-    explanation:
-      "Reine Luftfahrzeugrechte sind ausgenommen. Bei unterschiedlicher Reichweite der Sprachfassungen von Anlage I(d) bleibt das Urteil offen.",
-  },
+  V46: { title: "Arbeiten an eingebauten Triebwerken und Komponenten", version: 2, mode: "local" },
   K70: {
+    title: "Motorenzahl und Leistung bei Einzelplanung",
     version: 1,
     mode: "local",
     explanation:
-      "Maßgeblich ist die Rechtematrix. Arbeiten am Luftfahrzeug begründen keine eigene Motorenberechtigung.",
+      "Arbeiten am Luftfahrzeug begründen kein eigenständiges Recht zur Instandhaltung vollständiger Triebwerke.",
   },
 }
 function controls(group) {
@@ -124,10 +121,11 @@ export function scopeRights(input, regulations, prior, limits) {
   )
   for (const t of tasks)
     if (excluded.some((f) => f.term === t.term) && !facts.some((f) => f.term === t.term))
-      t.assessment.reason =
-        "Nicht anwendbar · " +
-        (t.term === "aircraftType"
+      excludeTask(
+        t,
+        t.term === "aircraftType"
           ? "Die ausgewiesenen Teil-ML-Kategorien und Massen lösen keine Musterpflicht aus."
-          : "Die Rechtematrix umfasst ausschließlich Luftfahrzeugkategorien. Eine gesonderte Triebwerks-, Komponenten- oder Hubschrauberberechtigung ist nicht ausgewiesen.")
+          : "Die Rechtematrix umfasst ausschließlich Luftfahrzeugkategorien. Eine gesonderte Triebwerks-, Komponenten- oder Hubschrauberberechtigung ist nicht ausgewiesen.",
+      )
   return tasks
 }
