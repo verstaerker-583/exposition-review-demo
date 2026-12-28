@@ -713,13 +713,23 @@ main a[href] {
 }
 .compliance [role="status"],
 .mappingHead,
-.mappingRow > summary > span {
+.mappingRow > summary > span:not(.mappingText),
+.mappingText > span {
   color: var(--muted);
   font-size: 14px;
 }
+.mappingGroup > summary {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--accent);
+  border-top: 1px solid var(--line);
+}
+.mappingGroup > details:not(.mappingRow) {
+  padding-left: 34px;
+}
 .compliance h3 {
   font-size: 17px;
-  margin: 20px 0 6px;
+  margin: 12px 0 6px;
 }
 .mappingRow {
   border-top: 1px solid var(--line);
@@ -728,9 +738,12 @@ main a[href] {
 .mappingRow > summary {
   display: grid;
   align-items: center;
-  grid-template-columns: 1rem 19% 1fr 10% 8rem;
+  grid-template-columns: 1rem 1fr 14% 8rem;
   gap: 12px;
   padding: 12px 6px;
+}
+.byChapter :is(.mappingHead, .mappingRow > summary) {
+  grid-template-columns: 1rem 24% 1fr 8rem;
 }
 .mappingHead::before,
 .mappingRow > summary::before {
@@ -749,10 +762,10 @@ main a[href] {
 .mappingRow[open] > summary::before {
   transform: rotate(45deg);
 }
-.mappingRow > summary > strong {
-  font-weight: 500;
+.mappingText {
+  font-weight: 400;
 }
-.mappingRow:not([open]) > summary > strong {
+.mappingRow:not([open]) .mappingText {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -774,6 +787,9 @@ main a[href] {
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 16px;
   margin-top: 16px;
+}
+.mappingSources > :only-child {
+  grid-column: 1/-1;
 }
 .mappingSources > div > strong {
   display: block;
@@ -817,22 +833,20 @@ main a[href] {
   .mappingHead {
     display: none;
   }
-  .mappingRow > summary {
+  .mappingRow > summary,
+  .byChapter .mappingRow > summary {
     grid-template-columns: 12px 1fr auto;
     gap: 4px 10px;
     padding-inline: 2px;
   }
-  .mappingRow > summary > strong {
+  .mappingText {
     grid-area: 1/2/2/-1;
   }
-  .mappingRow > summary > span:first-child {
+  .mappingRow > summary > span:not(.mappingText, :last-child) {
     grid-area: 2/2;
   }
-  .mappingRow > summary > span:nth-child(3) {
-    grid-area: 3/2;
-  }
   .mappingRow > summary > span:last-child {
-    grid-area: 2/3/4;
+    grid-area: 2/3;
   }
   .mappingDetail {
     padding: 0 8px 12px 24px;
