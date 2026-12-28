@@ -1,7 +1,8 @@
+import { statements } from "./statements.js"
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const SAFETY_POLICY = {
-  K45: { title: "Sicherheitsverantwortung der Betriebsleitung", version: 5, mode: "local" },
+  K45: { title: "Sicherheitsverantwortung der Betriebsleitung", version: 8, mode: "local" },
   V28: { title: "Sicherheitsrichtlinie", version: 1, mode: "local" },
   K46: {
     title: "Umsetzung der Sicherheitsgrundsätze",
@@ -14,60 +15,102 @@ export const SAFETY_POLICY = {
 const account = "safetyAccountability",
   policy = "safetyPolicy",
   consistency = "safetyPrinciples"
-// Bind the predicate to the accountable manager. A recipient or an assigned task alone proves nothing.
-const manager =
-  /(?:^|, )(?:(?:the|our|der|die|unser|unsere) )?(?:AM|accountable manager|verantwortlicher? Betriebsleiter(?:in)?)(?: \(AM\))? (.+)/i
-const duty =
-  /^(?:(?:the|his|her|die|seine|ihre) )?(?:(?:direct|ultimate|overall|final) (?:safety accountability|accountability for safety)|(?:direkte|unmittelbare|letzte) (?:Sicherheitsverantwortung|(?:Verantwortung|Rechenschaftspflicht) für die Sicherheit))\b(?! (?:for|für) )/i
-function assignment(action) {
-  const predicate = /^(?:is|remains|ist|bleibt) (.+)/i.exec(action)?.[1]
-  if (
-    predicate &&
-    (/^(?:not |no longer )?directly accountable for safety(?:[.!,:]|$| (?:even|at|while|throughout|in|under|regardless|despite)\b)/i.test(
-      predicate,
-    ) ||
-      /^(?:für die Sicherheit (?:nicht (?:mehr )?)?(?:direkt|unmittelbar)|(?:nicht (?:mehr )?)?(?:direkt|unmittelbar) für die Sicherheit) rechenschaftspflichtig/i.test(
-        predicate,
-      ))
-  )
-    return /^(?:(?:für die Sicherheit )?nicht|not|no longer)\b/i.test(predicate) ? "finding" : "clear"
-  const denied = /^(?:no longer (?:holds|retains)|does not (?:hold|retain)|trägt keine|hat keine) (.+)/i.exec(
-    action,
-  )
-  if (denied && duty.test(denied[1])) return "finding"
-  if (/\b(?:not|nicht|niemals|keinesfalls)\b/i.test(action)) return
-  const keep = /^(?:holds?|retains?|keeps?|is holding|behält|trägt) (.+)/i.exec(action)
-  if (keep && duty.test(keep[1])) return "clear"
-  const change =
-    /^(?:(?:may|can|shall|must) )?(?:delegates?|transfers?|assigns?|relinquishes|überträgt|delegiert|gibt) (.+)/i.exec(
-      action,
-    )
-  if (!change || (/^gibt /i.test(action) && !/\bab\b/i.test(action))) return
-  if (duty.test(change[1]) || /^(?:all |the )?safety accountability\b/i.test(change[1])) return "finding"
+const manager = /\b(?:AM|[Aa]ccountable [Mm]anagers?|[Vv]erantwortliche[rsnm]? Betriebsleiter(?:in|s)?)\b/
+const relinquish =
+  /(?<!\p{L})(?:delegat(?!ion)|transfer|assign|relinquish|übertr(?!agung)|delegier|ab(?:zu)?geb|abgibt|abtritt|tritt .+ ab\b|gibt .+ ab\b|abzutreten|übergeh|wechselt|geht .+ (?:auf|an) |aufzugeben|abtreten|freizustellen|abzulösen|verlager|herauslös|enden|in place of|entfällt|trennung|entlast|ablös|entbind|entbund|befrei|freigestellt|exempt|reliev|release|exclude|untersag|verbiet)/iu
+// Require an assertion of ownership. A nominal reference may describe
+// options, proposals or even the content of a rejected policy.
+const retain =
+  /\b(?:(?:retain|hold|remain|stay|keep|rest)(?:s|ing)?|lies?|behält|behalten|bleibt|bleiben|verbleibt|verbleiben|trägt|tragen?|liegt|directly accountable|answer directly|rechenschaftspflichtig|no direct accountability|keine Rechenschaft|Rechenschaft .+abzulegen|unmittelbar .+verantwortlich)\b/i
+const responsibility = {
+  role: manager,
+  object: /\b(?:safety|Sicherheit(?:sverantwortung|sverantwortlich\w*|srechenschaftspflicht)?)\b/i,
+  action: retain,
+  deny: relinquish,
 }
-function accountable(text, self) {
-  if (/\?$|\b(?:never|only|nur|unless|außer|except|nicht nur|not only)\b/i.test(text)) return
+const direct = /\b(?:direct(?:ly)?|ultimate|overall|final|all safety|direkt\w*|unmittelbar\w*|letzt\w*)\b/i
+const liability =
+  /accountability|accountable for|answer (?:directly )?for|verantwortung|verantwortlich\b|rechenschaft/i
+const regulation = /\b(?:DEMAR|Sollvorgabe|Sollbestimmung|Sollregel)\b/i
+const directive =
+  /\b(?:vorgeschrieben|schreib|verlang|forder|gemäß|nach|muss|müssen|soll|vorgabe|verpflicht|zwingend|weise?n?\b|ausdrücklich|bestimm|untersag|verbiet|legen|ordne|laut)/i
+
+function safetyDuty({ clause, context, negated }) {
+  const duty = /\b(?:it|sie|(?:that|this|dies\w*) (?:accountability|Pflicht|Verantwortung))\b/i.test(clause)
+    ? context + " " + clause
+    : clause
+  if (!liability.test(duty) || !(direct.test(duty) || (negated && /Rechenschaft/i.test(duty)))) return false
+  // A task-specific delegation says nothing about overall accountability.
   if (
-    /^(?:die )?(?:unmittelbare|direkte) (?:Sicherheitsverantwortung|Rechenschaftspflicht für die Sicherheit) (?:geht|wechselt) vom (?:AM|verantwortlichen Betriebsleiter|Accountable Manager) (?:auf|an) /i.test(
-      text,
+    /accountability for (?!safety\b|CAMO safety)|for safety (?:training|reviews?|meetings?|checks?|audits?|reports?|investigations?|management|promotion)\b|Sicherheitsverantwortung für (?!die (?:CAMO|Organisation))/i.test(
+      clause,
     )
   )
-    return "finding"
-  const subject = duty.exec(text)?.[0]
-  if (subject) {
-    const owner =
-      /^ (?:rests|lies|remains|stays) (not |no longer )?with (?:the |our )?(?:accountable manager|AM)[.!]?$|^ (?:liegt|bleibt) (nicht (?:mehr )?)?beim (?:AM|verantwortlichen Betriebsleiter|Accountable Manager)[.!]?$/i.exec(
-        text.slice(subject.length),
-      )
-    if (owner) return owner[1] || owner[2] ? "finding" : "clear"
+    return false
+  return true
+}
+
+function holdsRole({ clause, sentence, party, context, verb }, personal) {
+  const self = personal && /^(?:I|Ich)\b/.test(sentence)
+  if (!party && !self) return false
+  // A reference to the same duty does not carry its former holder forward.
+  if (
+    context &&
+    party?.input === context &&
+    !/^(?:Er|Sie|He|She)\b/i.test(clause) &&
+    !sentence.includes(context)
+  )
+    return false
+  const before = party?.input === clause ? clause.slice(0, party.index) : ""
+  if (/\b(?:to|an|auf|durch|für|mit) (?:(?:the|den|die|dem) )?$/i.test(before)) return false
+  if (/\b(?:instruct|ask|require)\w* .+ to (?:retain|hold|keep|assume)/i.test(clause)) return false
+  if (party?.input === clause && party.index < verb.index) {
+    const between = clause.slice(party.index + party[0].length, verb.index)
+    if (/\b(?:that|dass|the|der|die|ein|eine)\b/i.test(between) && !liability.test(between)) return false
   }
-  const action = manager.exec(text)?.[1] ?? (self && /^I (.+)/i.exec(text)?.[1])
-  if (!action) return
-  const parts = action
-    .split(/ (?:and|und) /i)
-    .map(assignment)
-    .filter(Boolean)
-  if (parts.length) return parts.every((status) => status === parts[0]) ? parts[0] : "open"
+  return true
+}
+
+function confirmedHolder({ clause, party, verb }) {
+  const before = party?.input === clause ? clause.slice(0, party.index) : ""
+  // With an inverted subject, bind the holder to the predicate. A
+  // possessive or a comparison with the manager is not an assignment.
+  if (
+    before &&
+    verb.index < party.index &&
+    !/\b(?:bei(?:m)?|with|by|trägt|tragen|bleibt|behält|ist|hat) (?:dem |der |die |the |our )?$/i.test(before)
+  )
+    return false
+  return true
+}
+
+function* accountability(text, advisory, signed) {
+  const personal = signed || /\bI, [^.]+\baccountable manager,/i.test(text)
+  for (const claim of statements(text, responsibility)) {
+    const { clause, sentence, context, negated, denied, limited } = claim
+    if (!safetyDuty(claim) || !holdsRole(claim, personal)) continue
+    if (negated && (/\bwithout\b/i.test(clause) || (relinquish.test(clause) && !retain.test(clause))))
+      continue
+    if (limited || /\b(?:nur|only)\b/i.test(clause)) yield "open"
+    else if (negated || denied) {
+      // Only a misstatement of the norm itself contradicts an advisory provision.
+      const binding =
+        regulation.test(sentence + " " + context) &&
+        directive.test(sentence) &&
+        !/abweich|entgegen|anders als|trotz|ungeachtet/i.test(sentence)
+      yield advisory && !binding ? "open" : "finding"
+    } else if (/\b(?:may|might|can|kann|darf)\b/i.test(clause)) yield "open"
+    else {
+      if (!confirmedHolder(claim)) continue
+      if (
+        /\b(?:außerhalb|anstelle|statt|outside|instead|alone|allein|exclusively|ausschließlich)\b/i.test(
+          clause,
+        )
+      )
+        yield "open"
+      else yield "clear"
+    }
+  }
 }
 function provisions(lines, add) {
   const principles = [
@@ -125,17 +168,11 @@ export function safetyPolicy(input, regulations) {
   const active = new Set(lines)
   for (const l of input.view.evidence(requirement)) {
     if (!active.has(l)) continue
-    const self = /\bI, [^.]+\baccountable manager,/i.test(l.text)
-    for (const sentence of l.text.split(/(?<=[.!?;])\s+/)) {
-      const status = accountable(sentence, self)
-      if (status) add(account, advisory && status === "finding" ? "open" : status, l)
-    }
-    if (/trage unmittelbar die letzte Verantwortung für die Sicherheit/.test(l.text)) {
-      const signed = lines.find(
-        (r) => r.section === l.section && /^Gez\. .+, verantwortliche Betriebsleiterin/.test(r.text),
-      )
-      if (signed) add(account, "clear", l, signed)
-    }
+    const signed =
+      /\bIch\b/.test(l.text) &&
+      lines.find((r) => r.section === l.section && /^Gez\. .+, verantwortliche Betriebsleiterin/.test(r.text))
+    for (const status of accountability(l.text, advisory, signed))
+      add(account, status, l, ...(signed ? [signed] : []))
   }
   provisions(lines, add)
   return evidenceTasks(input.document, regulations, facts, [
@@ -145,9 +182,11 @@ export function safetyPolicy(input, regulations) {
       applies: (req) => /unmittelbare Sicherheits(?:rechenschaftspflicht|verantwortung)/i.test(req.text),
       messages: {
         clear: "Die Leitung behält die unmittelbare Verantwortung.",
-        finding: "Die unmittelbare Sicherheitsverantwortung liegt ausdrücklich nicht bei der Leitung.",
+        finding: advisory
+          ? "Die Aussage kehrt die Sollvorgabe zur Sicherheitsverantwortung um."
+          : "Die unmittelbare Sicherheitsverantwortung liegt ausdrücklich nicht bei der Leitung.",
         open: advisory
-          ? "Eine Abgabe der unmittelbaren Verantwortung ist beschrieben."
+          ? "Die Zuordnung der unmittelbaren Verantwortung bleibt offen."
           : "Die Angaben zur Verantwortung widersprechen einander.",
       },
     },

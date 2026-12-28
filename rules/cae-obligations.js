@@ -1,3 +1,4 @@
+import { statements } from "./statements.js"
 import { scopeFacts } from "./scope-rights.js"
 import { caeChanges } from "./cae-changes.js"
 import { evidenceTasks } from "./evidence-tasks.js"
@@ -163,90 +164,106 @@ function incomplete(s, all, add, requirement) {
   }
 }
 const transfer =
-  /(?:Übertragung|Transfer|Wechsel|Übergang|Abgabe) (?:der |des )?(?:Lufttüchtigkeitsführung|Führung|Aufrechterhaltung der Lufttüchtigkeit|Überwachungstätigkeit|Verantwortung für die Lufttüchtigkeit)|(?:CAO|CAMO)-Wechsel|(?:Lufttüchtigkeitsführung|Führung der Lufttüchtigkeit|Aufrechterhaltung der Lufttüchtigkeit).{0,55}(?:übertragen|übergeht|wechselt)/i
+  /090\s*\(f\)|(?:CAO|CAMO|Zuständigkeits|Betreuer)-?wechsel|^(?=.*(?:Führung|Lufttüchtigkeit|Überwachungstätigkeit|zuständigkeit|CAMO))(?=.*(?:wechsel|übertr|transfer|übergang|abgabe|übern[ai]|geht .+ über|abgibt|betraut))/i
 const closure =
-  /Tätigkeitsende|endet die (?:gesamte )?Tätigkeit (?:der CAO|des Betriebs)|Betriebs(?:einstellung|aufgabe|schließung)|(?:Beendigung|Einstellung|Aufgabe|Ende) (?:der |des |unserer? )?(?:Geschäfts)?(?:Tätigkeit|Betrieb)|beendet .{0,40}(?:ihre |die )?Tätigkeit|(?:Tätigkeit|Betrieb) (?:dauerhaft |endgültig )?(?:eingestellt|beendet|ein)\b/i
+  /090\s*\(g\)|Tätigkeitsende|Betriebs(?:ende|einstellung|aufgabe|schließung|stilllegung)|\b(?:beend|endet|Ende\b|Einstellung|eingestellt|stellt(?= .+ ein\b)|aufgabe|aufgegeben|gibt(?= .+ auf\b)|schließ|Stillleg|stillgelegt|auflös)[^,;]{0,40}\b(?:Tätigkeit|Betrieb)|\b(?:Tätigkeit|Betrieb|CAO)\b[^,;]{1,32}\b(?:beendet|endet|eingestellt|aufgegeben|stillgelegt|aufgelöst)|\b(?:Schließung|Stilllegung|Auflösung|Ende) der (?:Organisation|CAO)\b/i
 const successor =
-  /(?:übernehmende[nr]?|neue[nr]?|künftig zuständige[nr]?) (?:Person|Stelle|Organisation|CAO|CAMO)|Nachfolger(?:in)?\b/i
-const owner = /(?:Luftfahrzeug|Flugzeug)?Eigentümer(?:in)?\b/i
-const records = /\b(?:Lufttüchtigkeits)?(?:Aufzeichnungen|Akten|Unterlagen|Nachweise)\b/i
-
-const handoverNoun = /(?:Übergabe|Weitergabe|Herausgabe)\b/i
+  /(?:(?:übernehmend|nachfolgend|ander|neu|künftig zuständig|neu zuständig|künftig verantwortlich)\w* (?:verantwortliche[nr]? )?(?:Person|Stelle|Organisation|Betrieb|CAO|CAMO)|Nachfolge(?:r(?:in)?|betrieb)|Rechtsnachfolger(?:in)?)\b/i
+const owner = /(?:Luftfahrzeug|Flugzeug)?Eigentümer(?:in|n)?\b/i
+const records =
+  /\b(?:Lufttüchtigkeits)?(?:Aufzeichnungen|Akten|Unterlagen|Nachweise|dokumentation|dossiers?)\b|\(a\)\s*\(2\)/i
 const delivery =
-  /übergibt|übergeben|aus(?:zu)?händig|ausgehändigt|übermittel[nt]|erhält|bekommt|empfängt|gehen (?:.{1,55} )?an /i
+  /Übergabe|Herausgabe|Weitergabe|Aushändigung|Übermittlung|Übersendung|Überlassung|Zustellung|Aufzubewahren|Empfang|übergibt|übergeben|aus(?:zu|ge)?händig|übermittel|überlass|überlässt|mitgegeben|zu(?:zu)?leit|zu(?:zu)?stell|übereign|sende[nt]|schick|erhalten|erhält|bekommt|empfängt|gehen (?:.{1,55} )?an /i
+const withholding =
+  /vorenthalt|vorenthält|zurück(?:zu)?halt|zurückbehalt|behalten .+ zurück|unzugänglich|gesperrt|vernicht|unter Verschluss|untersagt|verweig|ausschluss|entscheidet .+frei|frei\w* (?:Ermessen|entscheiden)|nach Belieben|freiwillig|ersatzlos/i
+const receive = /\b(?:bekommt|erhält|erhalten|empfängt)\b/i
+const complete =
+  /\b(?:alle|sämtlich\w*|vollständige\w*|vorgeschrieben\w*) (?:(?:einschlägigen|aufbewahrten|geführten|vorgeschriebenen|zugehörigen) )?(?:Lufttüchtigkeits)?(?:Aufzeichnungen|Akten|Unterlagen|Nachweise)\b|\bvollständig\b|\(a\)\s*\(2\)\s*(?:bis|–|-)\s*\(5\)/i
 
-// Keep the event, records and recipient in the same statement. An actor is not a recipient.
-function destination(s, party) {
-  const match = party.exec(s)
-  if (!match) return
-  const before = s.slice(0, match.index)
-  const after = s.slice(match.index + match[0].length)
-  if (
-    /(?:erhält|bekommt|empfängt) (?:die|der) $/i.test(before) ||
-    /^(?: des Luftfahrzeuge?s)? (?:erhält|bekommt|empfängt)\b/i.test(after)
-  )
-    return "received"
-  if (
-    /an (?:die|den) $/i.test(before) &&
-    transfer.test(before) &&
-    !records.test(before) &&
-    !delivery.test(before) &&
-    !handoverNoun.test(before)
-  )
-    return
-  const feminine = /(?:in|Organisation|CAO|CAMO|Person|Stelle)$/i.test(match[0])
-  if ((feminine ? /(?:an die|der) $/i : /(?:an den|dem) $/i).test(before))
-    return /nicht (?:an (?:die|den)|dem|der) $/i.test(before) ? "denied" : "to"
-}
-function recordStatus(s, party) {
-  const target = destination(s, party)
-  // Naming a transfer, even with its correct recipient, does not impose it.
-  if (handoverNoun.test(s)) {
-    if (!target || /\b(?:nicht|kein\w*|sofern|soweit|außer)\b/i.test(s)) return "open"
-    if (
-      /schließ(?:t|en) [^,;]*?(?:jede|die) (?:Übergabe|Herausgabe|Weitergabe) .+ aus(?=[,.;!]|$)|\b(?:ist|wird) (?:verboten|ausgeschlossen|untersagt)|freien? Ermessen|nach Belieben|darf (?:dauerhaft |endgültig )?verweigert werden/i.test(
-        s,
-      )
+// Resolve recipient and sender separately. An organisation receiving the
+// management function is not necessarily the recipient of the records.
+function recipient({ clause, party, verb, context }) {
+  if (!party) return false
+  if (party.input !== clause)
+    return (
+      !!context &&
+      ((receive.test(verb[0]) && /^(?:Er|Sie)\b/i.test(clause)) ||
+        /\b(?:ih[mr]|ihnen|an (?:ihn|sie|diese)|dieser)\b/i.test(clause))
     )
-      return "finding"
-    if (!delivery.test(s)) return "open"
+  const before = clause.slice(0, party.index)
+  const after = clause.slice(party.index + party[0].length)
+  if (receive.test(verb[0])) {
+    if (/\b(?:von|vom|für|durch|an) (?:de[rmn] )?$/i.test(before)) return false
+    const between =
+      verb.index < party.index
+        ? clause.slice(verb.index + verb[0].length, party.index)
+        : after.slice(0, verb.index - party.index - party[0].length)
+    return !records.test(between) && !/\b(?:Halter|Betreiber|Versicherer|CAO)\b/i.test(between)
   }
+  if (/\ban (?:den|die|das|eine?) /i.test(after.split(/\b(?:statt|anstelle)\b/i)[0])) return false
   if (
-    /nicht (?:nur|immer)|\b(?:oder|sofern|soweit|ausgenommen|außer|optional|freiwillig|Ermessen|verweigern|kann|können|dürfen|darf|ohne)\b|auf (?:Anfrage|Verlangen|Antrag)/i.test(
-      s,
+    /\ban (?:die|den|eine) $/i.test(before) &&
+    transfer.test(before) &&
+    verb.index > party.index &&
+    !records.test(before)
+  )
+    return false
+  if (/\b(?:ih[mr]|ihnen|dieser|diese)\b/i.test(after)) return true
+  const feminine = /(?:in|Organisation|CAO|CAMO|Person|Stelle)$/i.test(party[0])
+  return (
+    feminine
+      ? /\b(?:an (?:die|eine)|der|einer) (?:jeweiligen )?$/i
+      : /\b(?:an (?:den|die)|dem) (?:jeweiligen )?$/i
+  ).test(before)
+}
+
+function recordScope({ clause, verb, negated, denied }) {
+  const exclusive = /\b(?:nur|ausschließlich|allein|lediglich)\b/i.test(clause)
+  // A reference to the legal range can also modify an index or a receipt.
+  const index = clause.search(records)
+  const indirect =
+    index === -1 ||
+    /(?:Auszug|Verzeichnis|Liste|Bericht|Zusammenfassung|Kopie|Bestätigung|Beleg|Quittung|Nachricht|Auskunft|Übersicht|Verweis)\b/i.test(
+      clause.slice(0, index),
     )
+  if (denied || withholding.test(clause) || negated || (exclusive && indirect)) return "finding"
+  if (
+    indirect ||
+    exclusive ||
+    /ung$|gabe$|empfang/i.test(verb[0]) ||
+    !complete.test(clause) ||
+    /\b(?:Teil|darf|kann|dürfen|können)\b/i.test(clause)
   )
     return "open"
-  if (
-    target === "denied" ||
-    (target &&
-      /(?:nicht|niemals|nie) (?:übergeben|ausgehändigt|übermittelt)\b|keine (?:Lufttüchtigkeits)?(?:Aufzeichnungen|Akten|Unterlagen)/i.test(
-        s,
-      ))
-  )
-    return "finding"
-  if (/\b(?:nicht|keine[nr]?|nie|niemals|keinesfalls)\b/i.test(s)) return "open"
-  if (
-    /(?:ausschließlich|nur) (?:an )?(?:den|die|dem|der|das) (?:bisherige[nr]? )?(?:Halter|LBA|Aufsichtsbehörde|Behörde|Instandhaltungsbetrieb|Archiv)\b/i.test(
-      s,
-    )
-  )
-    return "finding"
-  if (!target || /\b(?:nur|statt|anstelle|teilweise|einige|ausgewählte|Teil)\b/i.test(s)) return "open"
-  const complete =
-    /(?:alle|sämtliche|vollständigen?|vorgeschriebenen?) (?:(?:einschlägigen|aufbewahrten|vorgeschriebenen|geführten) )?(?:Aufzeichnungen|Lufttüchtigkeits(?:aufzeichnungen|akten|unterlagen|nachweise))\b/iu.test(
-      s,
-    ) || /CAO\.A\.090\s*\(a\)\s*\(2\)\s*(?:bis|–|-)\s*\(5\)/i.test(s)
-  return complete ? "clear" : "open"
+  return "clear"
 }
+
 function handover(text, all, add, requirement, term) {
   const change = term === "recordHandover"
-  const party = change ? successor : owner
-  if (!party.test(requirement)) return
-  for (const s of text.split(/(?<=[.!?;])\s+(?=\p{Lu})/u)) {
-    if (!(change ? transfer : closure).test(s) || !records.test(s)) continue
-    if ((change ? closure : transfer).test(s) || /aufzubewahren/i.test(s)) add("open")
-    else if (delivery.test(s) || handoverNoun.test(s)) add(recordStatus(s, party))
+  const role = change ? successor : owner
+  if (!role.test(requirement)) return
+  const profile = {
+    scope: change ? transfer : closure,
+    otherScope: change ? closure : transfer,
+    role,
+    object: records,
+    action: delivery,
+    deny: withholding,
+  }
+  for (const claim of statements(text, profile)) {
+    const { clause, negated, denied, limited, party } = claim
+    const substitute = clause.search(/\b(?:anstelle|statt)\b/i)
+    const otherRecipient =
+      /\b(?:nur|ausschließlich|allein|lediglich) (?:an (?:die|den|das)|dem|der(?= (?:zuständigen )?(?:Aufsichts)?Behörde)|im) (?:bisherige[nr]? |zuständigen )?(?:Halter|LBA|Aufsichtsbehörde|Behörde|Instandhaltungsbetrieb|Archiv|Betriebsarchiv|Mieter|Betreiber|Versicherer)\b/i.test(
+        clause,
+      )
+    const destination = recipient(claim)
+    if (/\b(?:oder|optional)\b/i.test(clause) || (/aufzubewahren/i.test(clause) && !denied)) add("open")
+    else if (limited) add("open")
+    else if (otherRecipient && !negated && !destination) add("finding")
+    else if (substitute >= 0) add(destination && substitute < party.index ? "finding" : "open")
+    else if (!destination) add("open")
+    else add(recordScope(claim))
   }
 }
 function backup(s, all, add) {
@@ -319,20 +336,20 @@ const checks = {
   ),
   K81: check(
     "recordHandover",
-    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 4, mode: "local" },
+    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 7, mode: "local" },
     "(a)(2) bis (5)",
     handover,
     "Die übernehmende Stelle erhält die Aufzeichnungen.",
-    "Die vollständige Übergabe an die übernehmende Stelle ist nicht vorgeschrieben.",
+    "Die Regelung schließt die vollständige Übergabe an die übernehmende Stelle aus oder stellt sie frei.",
     "Empfänger oder Umfang der Übergabe bleiben unklar.",
   ),
   K82: check(
     "recordClosure",
-    { title: "Aktenübergabe bei Tätigkeitsende", version: 4, mode: "local" },
+    { title: "Aktenübergabe bei Tätigkeitsende", version: 7, mode: "local" },
     "(a)(2) bis (5)",
     handover,
     "Der Eigentümer erhält die Aufzeichnungen.",
-    "Die vollständige Übergabe an den Eigentümer ist nicht vorgeschrieben.",
+    "Die Regelung schließt die vollständige Übergabe an den Eigentümer aus oder stellt sie frei.",
     "Vollständigkeit und Verbleib aller einschlägigen Aufzeichnungen bleiben offen.",
   ),
   K83: check(

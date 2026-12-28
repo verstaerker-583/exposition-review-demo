@@ -1,61 +1,61 @@
+import { statements } from "./statements.js"
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const INVESTIGATION_COOPERATION = {
-  K65: { title: "Partner bei Sicherheitsuntersuchungen", version: 3, mode: "local" },
+  K65: { title: "Partner bei Sicherheitsuntersuchungen", version: 6, mode: "local" },
 }
 const term = "investigationCooperation"
-function cooperation(text) {
-  if (
-    !/Sicherheitsuntersuchung|Untersuchung(?:en)? (?:von |der )?sicherheitsrelevante|safety investigation|investigation(?:s)? (?:of|into) safety/i.test(
-      text,
+const cooperation = {
+  scope:
+    /Sicherheitsuntersuch|Untersuchung\w* (?:von |der )?sicherheitsrelevante|safety investigation|investigation\w* (?:of|into) safety/i,
+  otherScope:
+    /\b(?:during|for|on|bei|für) (?:audits?|procurement|contract negotiations|Vertragsverhandlungen|Einkauf)\b/i,
+  role: /\b(?:wir|unsere|CAMO|[\p{L}]*leiter(?:in)?|Leitung|Untersuchungs\p{L}+|Fallführ\p{L}*|Sicherheitsmanager\p{L}*|we|our|investigat(?:or|ion lead)|manager|officer|team)\b/iu,
+  object:
+    /\b(?:Partner|Organisation|Organization|Contractor|Dienstleister|Anbieter|Provider|Service|Betrieb|Instandhaltungsbetrieb|Vertragsunternehmen|Unternehmen)/i,
+  action:
+    /Zusammenarbeit|Kooperation|Mitwirkung|Einbeziehung|Zusammenwirken|Austausch|gemeinsam|arbeit\w* .+zusammen|kooperier|beteilig|einbez|bezieh\w* .+ ein\b|bind\w* .+ ein\b|einbind|co-?operat|collaborat|involv|participat|joint|together|work\w* with|liais|exclud|ausschließ|schließ.+ aus\b/i,
+  deny: /Kontaktverbot|fernzuhalten|unzulässig|untersagt/i,
+}
+const material =
+  /sicherheits(?:relevant|kritisch)|wesentlich|maßgeblich|erheblich|entscheidend|zentral|relevant|kritisch|essential|critical|significant|material|major|vital|substantial|key |crucial|important/i
+// A named activity or a passive mention of a partner alone is not a procedure.
+const jointAction =
+  /\b(?:vereinbar\w*|kooperier\w*|arbeit\w* .+zusammen|bezieh\w* .+ ein|bind\w* .+ ein|einbezogen|beteiligen|beteiligt|gemeinsam|co-?operates?|collaborates?|involves?|includes?|works? with|jointly|together)\b/i
+function* participation(text) {
+  for (const { clause, party, context, sentence, denied, negated, limited } of statements(
+    text,
+    cooperation,
+  )) {
+    if (!material.test(sentence + " " + context)) continue
+    if (
+      /\b(?:the|der|die) (?:supplier|provider|contractor|partner|Dienstleister|Auftragnehmer)\w* (?:cooperat|refus|verweiger|declin|will|shall|must)/i.test(
+        clause,
+      )
     )
-  )
-    return
-  if (!/\b(?:Partner|Organi[sz]ation)\w*/i.test(text)) return
-  if (
-    !/sicherheits(?:relevant|kritisch)|(?:wesentlich|maßgeblich|relevant|kritisch)\w*.{0,40}Sicherheit|Sicherheit.{0,30}(?:wesentlich|maßgeblich|relevant|kritisch)|(?:essential|critical|relevant|significant) (?:to|for) safety|safety[- ](?:critical|relevant)/i.test(
-      text,
+      continue
+    const passive =
+      /\b(?:Kontaktverbot|is|are|wird|werden|ist|sind|shall be|must be|darf|dürfen|hat|unterbleibt)\b/i.test(
+        clause,
+      )
+    if (!party && !passive) continue
+    if (limited || /\b(?:nur|only|may|kann|können)\b/i.test(clause)) yield "open"
+    else if (negated || denied) yield "finding"
+    else if (
+      party &&
+      jointAction.test(clause) &&
+      !/\b(?:prüft|erwägt|considers?|discusses?|bespricht)\b/i.test(clause)
     )
-  )
-    return
-  // A partner named as the actor cannot establish the CAMO's own procedure.
-  const declarative =
-    /(?:^|, |investigations? )(?:(?:the|our) (?:CAMO|(?:safety )?manager)|(?:die|unsere) (?:CAMO|Leitung|Sicherheitsmanagerin)|der Sicherheitsmanager|we|wir) (.+)/i.exec(
-      text,
-    )
-  const inverted =
-    /(?:^| )(\p{L}+) (?:(?:die|unsere) (?:CAMO|Leitung|Sicherheitsmanagerin)|der Sicherheitsmanager|wir) (.+)/iu.exec(
-      text,
-    )
-  const action = declarative?.[1] ?? (inverted && inverted[1] + " " + inverted[2])
-  if (!action) return
-  const denial =
-    /^(?:verweiger\w* .*Zusammenarbeit|refuses? cooperation|vereinbar\w* .*keine Zusammenarbeit|(?:does |do )?not (?:cooperate|collaborate|involve)|arbeit\w* .*nicht zusammen)/i.test(
-      action,
-    )
-  const joint =
-    /^(?:vereinbar\w* .*Zusammenarbeit|(?:cooperate|collaborate)s? with|arbeit\w* .*zusammen|kooperier\w* mit|bezieh\w* .* ein\b|beteiligt .*an |involves? )/i.test(
-      action,
-    )
-  if (!denial && !joint) return
-  if (
-    /\b(?:nur|teilweise|gelegentlich|only|sometimes|unless|except|außer|manchmal)\b|\?$|verweiger\w* .*\bnicht\b/i.test(
-      action,
-    )
-  )
-    return "open"
-  if (denial) return "finding"
-  return /\b(?:nicht|keine?|not|never|no)\b/i.test(action) ? "open" : "clear"
+      yield "clear"
+    else yield "open"
+  }
 }
 export function investigationCooperation(input, regulations, reports) {
   if (!regulations.requirements[term]) return []
   const facts = []
   const lines = input.view.evidence(regulations.requirements[term])
   for (const l of activeProcedure({ view: input.view, lines })) {
-    for (const sentence of l.text.split(/(?<=[.!?])\s+/)) {
-      const status = cooperation(sentence)
-      if (status) facts.push({ term, status, sources: [l] })
-    }
+    for (const status of participation(l.text)) facts.push({ term, status, sources: [l] })
   }
   for (const cause of reports.filter((t) => t.term === "causes" && t.verdict === "clear")) {
     const sources = cause.assessment.sources
