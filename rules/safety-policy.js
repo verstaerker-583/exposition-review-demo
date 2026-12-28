@@ -2,7 +2,7 @@ import { statements } from "./statements.js"
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const SAFETY_POLICY = {
-  K45: { title: "Sicherheitsverantwortung der Betriebsleitung", version: 8, mode: "local" },
+  K45: { title: "Sicherheitsverantwortung der Betriebsleitung", version: 9, mode: "mixed" },
   V28: { title: "Sicherheitsrichtlinie", version: 1, mode: "local" },
   K46: {
     title: "Umsetzung der Sicherheitsgrundsätze",
@@ -157,7 +157,7 @@ function provisions(lines, add) {
     for (const l of controls) add(consistency, no.test(l.text) ? "finding" : "clear", l, ...policies)
   }
 }
-export function safetyPolicy(input, regulations) {
+export function safetyPolicy(input, regulations, ask) {
   const requirement = regulations.requirements[account]
   const advisory = /Sollvorgabe/u.test(requirement?.text)
   const lines = activeProcedure(input),
@@ -178,6 +178,7 @@ export function safetyPolicy(input, regulations) {
   return evidenceTasks(input.document, regulations, facts, [
     {
       rule: "K45",
+      ask: ask && ((rule, term) => ask(rule, term, advisory)),
       terms: [account],
       applies: (req) => /unmittelbare Sicherheits(?:rechenschaftspflicht|verantwortung)/i.test(req.text),
       messages: {

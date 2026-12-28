@@ -66,7 +66,7 @@ import { staffingEvidence, cameStaffing, CAME_STAFFING } from "./came-staffing.j
 import { cameConditions, CAME_CONDITIONS } from "./came-conditions.js"
 import { prepareCame } from "./came-view.js"
 export { cameView } from "./came-view.js"
-import { localProofs, requirementTasks } from "./required-content.js"
+import { localProofs, requirementTasks, statementQuestions } from "./required-content.js"
 import { facilityTasks } from "./facilities.js"
 import { declarationTasks } from "./declaration.js"
 import { amendmentTasks, CAME_AMENDMENTS } from "./amendments.js"
@@ -248,6 +248,7 @@ export function camePlan(source, { regulations, items, retention }) {
   const { lines, charts, view } = prepared
   const organizations = view.roles.map((r) => r.line)
   const input = { ...prepared, ...(regulations.regime === "EASA" && { search: englishSearch }) }
+  const { ask, resolve } = statementQuestions(input, regulations)
   const structured = { ...input, lines: [...organizations, ...lines] }
   const titles = new Map(charts.map((c) => [c.chartId, c.title]))
   const roles = {
@@ -291,7 +292,7 @@ export function camePlan(source, { regulations, items, retention }) {
     ...reviewProcedure(input, regulations, approvals),
     ...managerAccess(input, regulations),
     ...reports,
-    ...investigationCooperation(input, regulations, reports),
+    ...investigationCooperation(input, regulations, reports, ask),
     ...maintenanceDecision(input, regulations),
     ...subcontracting(input, regulations),
     ...findingLevel(input, regulations),
@@ -302,7 +303,7 @@ export function camePlan(source, { regulations, items, retention }) {
     ...airworthinessRecords(input, regulations, logs),
     ...programApproval(input, regulations),
     ...defenseDefinitions(input, regulations),
-    ...safetyPolicy(input, regulations),
+    ...safetyPolicy(input, regulations, ask),
     ...statements(input, regulations),
     ...safetyChannel(input, regulations),
     ...alternativeMeans(input, regulations),
@@ -352,7 +353,7 @@ export function camePlan(source, { regulations, items, retention }) {
     tasks.push(...requirementTasks({ ...selected, proofs, active }, rule, items, CAME_RULES[rule]))
   }
   return {
-    tasks,
+    tasks: resolve(tasks),
     sections: prepared.sections,
     view,
     extension,

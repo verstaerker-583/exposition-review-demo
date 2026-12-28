@@ -312,7 +312,7 @@ const checks = {
   ),
   K79: check(
     "reviewFormalRecognition",
-    { title: "Förmliche Anerkennung als Prüfpersonal", version: 2, mode: "local" },
+    { title: "Förmliche Anerkennung als Prüfpersonal", version: 3, mode: "mixed" },
     "förmlich",
     recognition,
     "Die behördliche Anerkennung ist von der internen Bestellung getrennt.",
@@ -336,7 +336,7 @@ const checks = {
   ),
   K81: check(
     "recordHandover",
-    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 7, mode: "local" },
+    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 8, mode: "mixed" },
     "(a)(2) bis (5)",
     handover,
     "Die übernehmende Stelle erhält die Aufzeichnungen.",
@@ -345,7 +345,7 @@ const checks = {
   ),
   K82: check(
     "recordClosure",
-    { title: "Aktenübergabe bei Tätigkeitsende", version: 7, mode: "local" },
+    { title: "Aktenübergabe bei Tätigkeitsende", version: 8, mode: "mixed" },
     "(a)(2) bis (5)",
     handover,
     "Der Eigentümer erhält die Aufzeichnungen.",
@@ -363,8 +363,8 @@ const checks = {
   ),
 }
 export const OBLIGATIONS = Object.fromEntries(Object.entries(checks).map(([id, c]) => [id, c.definition]))
-export function caeObligations(input, regulations, rule) {
-  const { term, guard, inspect, messages } = checks[rule],
+export function caeObligations(input, regulations, rule, ask) {
+  const { term, guard, inspect, messages, definition } = checks[rule],
     facts = []
   if (regulations.subject !== "CAE" || !regulations.requirements[term]?.text.includes(guard)) return []
   const lines = inspect === handover ? input.view.evidence(regulations.requirements[term]) : input.lines
@@ -381,6 +381,6 @@ export function caeObligations(input, regulations, rule) {
         term,
       )
   return evidenceTasks(input.document, regulations, facts, [
-    { rule, terms: [term], applies: () => true, messages },
+    { rule, terms: [term], applies: () => true, messages, ask: definition.mode === "mixed" && ask },
   ])
 }

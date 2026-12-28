@@ -26,11 +26,13 @@ export function evidenceTask(documentId, term, assessment, section = assessment.
 
 export function evidenceTasks(document, regulations, facts, groups) {
   const tasks = []
-  for (const { rule, terms, applies, messages } of groups) {
+  for (const { rule, terms, applies, messages, ask } of groups) {
     for (const term of terms) {
       const req = regulations.requirements[term]
       if (!req || !applies(req, term)) continue
       const rows = facts.filter((f) => f.term === term)
+      // Never let one model answer overrule conflicting local proofs.
+      if (ask && rows.every((r) => r.status === "open")) ask(rule, term)
       if (!rows.length) continue
       const sources = [...new Set(rows.flatMap((r) => r.sources))]
       const status = consensus(rows)

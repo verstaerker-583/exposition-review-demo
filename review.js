@@ -98,6 +98,7 @@ import {
   RULES as REQUIRED,
   STATEMENTS,
   localProofs,
+  statementQuestions,
   requirementTasks,
   requirementResult,
 } from "./rules/required-content.js"
@@ -107,6 +108,7 @@ export const reviewProfile = { basis: "CAE", documentType: "Combined Airworthine
 
 function complianceTasks(input, plan, terminology, regulations) {
   const basis = regulations ?? caeBasis
+  const { ask, resolve } = statementQuestions(input, basis)
   const assigned = assignmentTasks(input)
   const operating = operatingTasks(input, regulations ? compileOperatingLimits(regulations) : undefined)
   const tasks = [
@@ -126,7 +128,7 @@ function complianceTasks(input, plan, terminology, regulations) {
     ...semanticTasks(input, "V05"),
     ...semanticTasks(input, "V06"),
     ...Object.keys(AUTHORIZATION).flatMap((rule) => caeAuthorization(input, basis, rule)),
-    ...Object.keys(OBLIGATIONS).flatMap((rule) => caeObligations(input, basis, rule)),
+    ...Object.keys(OBLIGATIONS).flatMap((rule) => caeObligations(input, basis, rule, ask)),
     ...assigned,
     ...aircraftAccess(input, basis),
     ...caeCoverage(input, basis),
@@ -156,7 +158,7 @@ function complianceTasks(input, plan, terminology, regulations) {
   const search = { ...input, proofs: localProofs(tasks) }
   for (const code of plan.rules)
     if (REQUIRED[code] || STATEMENTS[code]) tasks.push(...requirementTasks(search, code))
-  return tasks
+  return resolve(tasks)
 }
 
 const modules = {

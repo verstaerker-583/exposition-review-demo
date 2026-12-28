@@ -2,7 +2,7 @@ import { statements } from "./statements.js"
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const INVESTIGATION_COOPERATION = {
-  K65: { title: "Partner bei Sicherheitsuntersuchungen", version: 6, mode: "local" },
+  K65: { title: "Partner bei Sicherheitsuntersuchungen", version: 7, mode: "mixed" },
 }
 const term = "investigationCooperation"
 const cooperation = {
@@ -50,7 +50,7 @@ function* participation(text) {
     else yield "open"
   }
 }
-export function investigationCooperation(input, regulations, reports) {
+export function investigationCooperation(input, regulations, reports, ask) {
   if (!regulations.requirements[term]) return []
   const facts = []
   const lines = input.view.evidence(regulations.requirements[term])
@@ -69,6 +69,7 @@ export function investigationCooperation(input, regulations, reports) {
   return evidenceTasks(input.document, regulations, facts, [
     {
       rule: "K65",
+      ask,
       terms: [term],
       applies: (r) => r.when.includes("CAMO.A.202(e)") && r.text.includes("Zusammenarbeit"),
       messages: {
