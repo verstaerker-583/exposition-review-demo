@@ -108,14 +108,17 @@ import {
   requirementResult,
 } from "./rules/required-content.js"
 import { RULES as OBJECTS, assignmentTasks } from "./rules/object-assignment.js"
-import { RULES as OPERATING, operatingTasks, compileOperatingLimits } from "./rules/operating-limits.js"
+import { RULES as OPERATING, operatingChecks, compileOperatingLimits } from "./rules/operating-limits.js"
 export const reviewProfile = { basis: "CAE", documentType: "Combined Airworthiness Exposition" }
 
 function complianceTasks(input, plan, terminology, regulations) {
   const basis = regulations ?? caeBasis
   const { ask, resolve } = statementQuestions(input, basis)
   const assigned = assignmentTasks(input)
-  const operating = operatingTasks(input, regulations ? compileOperatingLimits(regulations) : undefined)
+  const { notices, plannerFacts } = operatingChecks(
+    input,
+    regulations ? compileOperatingLimits(regulations) : undefined,
+  )
   const tasks = [
     ...(input.view?.scopeTasks ?? caeScopeTasks(input)),
     ...caeChanges(input, basis, "V36"),
@@ -138,7 +141,7 @@ function complianceTasks(input, plan, terminology, regulations) {
     ...aircraftAccess(input, basis),
     ...caeCoverage(input, basis),
     ...maintenancePlanning(input, basis, "V47"),
-    ...scopeRights(input, basis, assigned, false),
+    ...scopeRights(input, basis, { assigned }),
     ...arcTasks(input, basis),
     ...arcIssuer(input, basis),
     ...caeChanges(input, basis, "K62"),
@@ -153,7 +156,7 @@ function complianceTasks(input, plan, terminology, regulations) {
     ...findingLevel(input, basis),
     ...permits(input, basis, "K40"),
     ...caeConditions(input, basis),
-    ...scopeRights(input, basis, operating, true),
+    ...scopeRights(input, basis, { plannerFacts }),
     ...retentionTasks(input, regulations ? compileRetention(regulations) : undefined),
     ...caeRetention(input, basis),
     ...programDuties(input, basis),
@@ -161,7 +164,7 @@ function complianceTasks(input, plan, terminology, regulations) {
     ...nationalDuties(input, basis),
     ...arcValidity(input, basis),
     ...deadlineTasks(input, regulations),
-    ...operating,
+    ...notices,
     ...reportingTasks(input, basis),
     ...reviewSupervisor(input, basis),
   ]

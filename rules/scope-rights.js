@@ -94,15 +94,17 @@ export function scopeFacts(input, regulations, active, terms) {
     .filter((t) => t !== "aircraftType" || simpleAircraft(rows, regulations.requirements[t]))
     .map((term) => ({ term, status: "clear", sources: [lead, ...rows, ml] }))
 }
-export function scopeRights(input, regulations, prior, limits) {
+export function scopeRights(input, regulations, { assigned = [], plannerFacts } = {}) {
   if (regulations.subject !== "CAE") return []
-  const groups = limits ? ["K70"] : ["V45", "V46"]
+  const groups = plannerFacts ? ["K70"] : ["V45", "V46"]
   const active = input.lines.filter((l) => !obsoleteChart(l.title) && !/:note\d+$/.test(l.id))
   const terms = groups.flatMap((k) => scopeTerms[k])
-  const facts = prior
-    .filter((t) => terms.includes(t.term))
-    .map((t) => ({ term: t.term, status: t.verdict, sources: t.assessment.sources }))
-  if (!limits) facts.push(...Object.values(Object.groupBy(active, (l) => l.section)).flatMap(controls))
+  const facts =
+    plannerFacts ??
+    assigned
+      .filter((t) => terms.includes(t.term))
+      .map((t) => ({ term: t.term, status: t.verdict, sources: t.assessment.sources }))
+  if (!plannerFacts) facts.push(...Object.values(Object.groupBy(active, (l) => l.section)).flatMap(controls))
   const excluded = scopeFacts(input, regulations, active, terms)
   const tasks = evidenceTasks(
     input.document,

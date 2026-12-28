@@ -16,7 +16,7 @@ const conditions = {
 export function roleNumber(role, requirement) {
   const condition = requirement?.when
   if (!conditions[role].test(condition)) return
-  const match = condition.match(/ CAMO\.A\.305\(a\)\((\d+)\)\.$/)
+  const match = condition.match(/ CAMO\.A\.305\(a\)\((\d+)\)\.?\s*$/)
   if (match) return Number(match[1])
 }
 const canonical = (name) => name.normalize("NFC").toLowerCase().trim().replace(/\s+/gu, " ")

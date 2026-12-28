@@ -1,4 +1,4 @@
-import { consensus, evidenceTask } from "./evidence-tasks.js"
+import { consensus, evidenceTask, requiresOnly } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const WORK_RECORDS = {
@@ -32,7 +32,12 @@ export function workRecords({ document, lines }, regulations) {
   const term = "workRecords",
     rule = "K25"
   const req = regulations.requirements[term]
-  if (!/^Alle Einzelheiten der durchgeführten Arbeiten aufzeichnen\.$/.test(req?.text)) return []
+  if (!requiresOnly(req, "workPerformed", "workDetails", "recordingRequirement")) return []
+  if (
+    !/Einzelheiten|Details|vollständig|lückenlos/i.test(req.text) ||
+    /\b(?:nur|lediglich|ohne|nicht)\b/i.test(req.text)
+  )
+    return []
   const facts = []
   for (const [i, line] of lines.entries()) {
     if (obsoleteChart(line.title) || /:note\d+$/.test(line.id)) continue

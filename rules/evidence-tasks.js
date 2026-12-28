@@ -7,6 +7,12 @@ export function excludeTask(task, reason) {
   Object.assign(task.assessment, notApplicable(reason))
 }
 
+// A direct check covers exactly these mandatory facts, independent of order or display text.
+export function requiresOnly(requirement, ...fields) {
+  const needs = requirement?.requires
+  return needs?.length === fields.length && fields.every((field) => needs.includes(field))
+}
+
 // Only unanimous evidence settles the question. Some rules prioritize a finding instead.
 export function consensus(rows) {
   return rows.length && rows.every((r) => r.status === rows[0].status) ? rows[0].status : "open"

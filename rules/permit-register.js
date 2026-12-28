@@ -1,4 +1,4 @@
-import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask, requiresOnly } from "./evidence-tasks.js"
 import { validName } from "./management.js"
 
 export const PERMIT_REGISTER = {
@@ -98,8 +98,10 @@ export function permitRegister({ view, document }, regulations, rule) {
       rule,
       terms: [term],
       applies: (req) =>
-        /Fluggenehmigungen/.test(req.text) &&
-        (term === "permitList" ? req.text.endsWith("auflisten.") : req.when?.includes("CAMO.A.125(f)")),
+        (term === "permitList" || req.when?.includes("CAMO.A.125(f)")) &&
+        (rule === "K41"
+          ? /Fluggenehmigungen/.test(req.text)
+          : requiresOnly(req, "personName", "permitAuthorization")),
       messages: {
         clear: "Die Liste enthält die zugeordnete Person mit Zeitraum und Muster.",
         finding:

@@ -1,4 +1,4 @@
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, requiresOnly } from "./evidence-tasks.js"
 import { roleNumber } from "./role-names.js"
 import { obsoleteChart } from "./management.js"
 
@@ -104,7 +104,7 @@ export function roleDuties({ document, lines, view }, regulations) {
       rule: "K34",
       terms: dutyTerms,
       applies: (req, term) =>
-        req.text === "Zuständigkeit der benannten Person mit anderen Handbuchstellen abgleichen." &&
+        requiresOnly(req, "roleHolder", "assignedResponsibilities", "comparisonEntry") &&
         roleNumber(
           Object.keys(terms).find((k) => terms[k] === term),
           req,

@@ -1,5 +1,5 @@
 import { activeProcedure } from "./change-evidence.js"
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, requiresOnly } from "./evidence-tasks.js"
 
 export const DEFENSE_TERMS = {
   K47: {
@@ -22,8 +22,10 @@ const parts = (text) => text.split(/, | und /).map((t) => t.replace(/^alle /, ""
 function membership(text, norm, term) {
   const products = term === product
   const list = products
-    ? norm.match(/^(.+) sind Produkte und können eine eigene Musterzulassung besitzen[.]$/)?.[1]
-    : norm.match(/^Komponenten umfassen (.+)[.]$/)?.[1]
+    ? norm.match(
+        /^(.+?) (?:sind|gelten als) Produkte und können eine eigene Musterzulassung (?:besitzen|haben|erhalten)$/,
+      )?.[1]
+    : norm.match(/^(?:Komponenten umfassen|Zu den Komponenten zählen) (.+)$/)?.[1]
   if (!list) return
   const members = parts(list)
   if (products && /Produkte können keine eigene Musterzulassung besitzen/i.test(text)) return "finding"
@@ -42,7 +44,8 @@ function membership(text, norm, term) {
 }
 function qualification(t, norm) {
   if (
-    !/abgeschlossene Konfiguration.+qualifiziert und autorisiert/.test(norm) ||
+    !/abgeschlossene[rn]? Konfiguration.+qualifiziert und autorisiert/.test(norm) ||
+    /\bnicht\b/.test(norm) ||
     !/^DEMTSO-Artikel sind/.test(t)
   )
     return
@@ -55,7 +58,12 @@ function qualification(t, norm) {
     return "clear"
 }
 function additional(t, norm) {
-  if (!/nicht zum zugelassenen Muster.+Lufttüchtigkeit nicht beeinträchtigen/.test(norm)) return
+  if (
+    !/(?:nicht zum zugelassenen Muster|kein Teil des zugelassenen Musters).+Lufttüchtigkeit nicht beeinträchtigen/.test(
+      norm,
+    )
+  )
+    return
   const synonym = norm.match(/„([^“]+)“ ist als Synonym zulässig/)?.[1]
   if (!t.startsWith("Zusatzausrüstung ") && !(synonym && t.startsWith(synonym + " "))) return
   if (/gehört zum zugelassenen Muster|darf [^.]*Lufttüchtigkeit beeinträchtigen/i.test(t)) return "finding"
@@ -67,18 +75,18 @@ function additional(t, norm) {
     return "clear"
 }
 function terminology(t, norm) {
-  const word = norm.match(/^„([^“]+)“ .+nicht als eigenen Fachbegriff verwenden/)?.[1]
+  const word = norm.match(/^„([^“]+)“ .+nicht als eigen(?:ständig)?en Fachbegriff/)?.[1]
   if (!word || !t.includes(word)) return
   if (/verwenden wir nicht als eigenen Fachbegriff|wir verzichten auf die Bezeichnung/i.test(t))
     return "clear"
   if (/bezeichnen wir|ist unser Fachbegriff|unsere CAMO erfasst jedes/i.test(t)) return "finding"
 }
 const compare = {
-  [product]: membership,
-  [component]: membership,
-  [equipment]: additional,
-  [article]: qualification,
-  [usage]: terminology,
+  [product]: [membership, "productCategories", "typeCertificationEligibility"],
+  [component]: [membership, "componentCategories", "productRelationship"],
+  [equipment]: [additional, "typeDesignExclusion", "airworthinessImpact"],
+  [article]: [qualification, "articleCategory", "configuration", "qualification", "authorization"],
+  [usage]: [terminology, "termUsageContext", "ownTerminology"],
 }
 export function defenseDefinitions(input, regulations) {
   if (regulations.regime !== "DEMAR") return []
@@ -93,7 +101,8 @@ export function defenseDefinitions(input, regulations) {
     for (const term of defenseTerms) {
       const req = regulations.requirements[term]
       if (!req) continue
-      const status = compare[term](l.text, req.text, term)
+      const [check] = compare[term]
+      const status = check(l.text, req.text.trim().replace(/[.!?]+$/, ""), term)
       if (status) facts.push({ term, status, sources: [l] })
     }
   }
@@ -101,7 +110,8 @@ export function defenseDefinitions(input, regulations) {
     {
       rule: "K47",
       terms: defenseTerms,
-      applies: (req) => /Regelungsraum DEMAR/.test(req.when),
+      applies: (req, term) =>
+        /Regelungsraum DEMAR/.test(req.when) && requiresOnly(req, ...compare[term].slice(1)),
       messages: {
         clear: "Die eigene Aussage stimmt im geprüften Umfang mit der Vorgabe überein.",
         finding: "Die eigene Aussage widerspricht dieser Vorgabe.",

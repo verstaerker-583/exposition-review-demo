@@ -1,4 +1,4 @@
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, requiresOnly } from "./evidence-tasks.js"
 
 export const CAE_PROCEDURES = {
   V18: {
@@ -94,9 +94,8 @@ export function caeProcedures({ document, lines }, regulations) {
       rule: "V18",
       terms: [fab],
       applies: (req) =>
-        req.when?.includes("eigene Teilefertigung nach CAO.A.020(c)") &&
-        req.text ===
-          "Begrenzte Teilefertigung nach Instandhaltungsunterlagen für laufende Arbeiten in eigenen Einrichtungen beschreiben.",
+        req.when?.includes("CAO.A.020(c)") &&
+        requiresOnly(req, "fabricationScope", "maintenanceData", "workPurpose", "fabricationSite"),
       messages: {
         clear: "Begrenzung, Eigenbedarf und freigegebene Unterlagen sind beschrieben.",
         finding: "Das Verfahren erlaubt Vorratsfertigung oder Fertigung ohne Instandhaltungsunterlagen.",

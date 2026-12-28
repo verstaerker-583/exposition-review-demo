@@ -5,6 +5,29 @@ export const REVIEW_RETENTION = {
   K36: { title: "Unterlagen zur Lufttüchtigkeitsprüfung", version: 1, mode: "local" },
 }
 const term = "reviewRetention"
+function retentionScope({ requires, text, when }, military) {
+  if (!requires.includes("retentionRequirement") || !/Empfehlung/i.test(text)) return false
+  if (!military) {
+    const alternatives = requires.find((need) => need.anyOf)?.anyOf
+    return (
+      requires.length === 3 &&
+      requires.includes("reviewReport") &&
+      alternatives?.length === 2 &&
+      alternatives.includes("certificateCopy") &&
+      alternatives.includes("recommendationCopy")
+    )
+  }
+  const copy = (event, name) =>
+    requires.some((need) => need.if === event && need.then.length === 1 && need.then[0] === name)
+  return (
+    when?.includes("CAMO.A.125(e)") &&
+    requires.length === 5 &&
+    requires.includes("supportingDocuments") &&
+    copy("certificateIssued", "certificateCopy") &&
+    copy("certificateExtended", "extensionCopy") &&
+    copy("recommendationIssued", "recommendationCopy")
+  )
+}
 function list(line, lines) {
   if (
     !/^Copy of the ARC\b/i.test(line.text) ||
@@ -99,13 +122,7 @@ export function reviewRetention(input, regulations) {
     {
       rule: "K36",
       terms: [term],
-      applies: (req) =>
-        military
-          ? req.when?.includes("bei beanspruchtem Recht nach DEMAR CAMO.A.125(e)") &&
-            req.text ===
-              "Kopien erteilter und gegebenenfalls verlängerter MARC sowie der Empfehlungen mit allen Belegunterlagen aufbewahren."
-          : req.text ===
-            "Kopie jeder ausgestellten ARC bzw. erteilten Empfehlung zusammen mit dem Bericht über die Lufttüchtigkeitsprüfung aufbewahren.",
+      applies: (req) => retentionScope(req, military),
       messages: {
         clear: "Die Prüfakte umfasst Kopien und zugehörige Nachweise für den belegten Umfang.",
         finding: "Das Verfahren schließt vorgeschriebene Prüfunterlagen ausdrücklich aus.",

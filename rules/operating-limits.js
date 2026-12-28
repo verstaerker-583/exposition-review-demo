@@ -3,7 +3,7 @@ import { neededFacts } from "./shared.js"
 import { count, quantity } from "./normalize.js"
 
 export const RULES = {
-  K06: { title: "Meldefrist für sonstige Änderungen", version: 2, mode: "local" },
+  K06: { title: "Meldefrist für sonstige Änderungen", version: 3, mode: "local" },
 }
 let bounds
 export function loadOperatingLimits(values) {
@@ -97,25 +97,32 @@ export function changeNotice(line) {
   )
 }
 
-export function operatingTasks({ document, lines, view }, basis = bounds) {
-  if (!basis) return []
-  const tasks = []
+function verdict(comparison, sources) {
+  const uncertain = sources.some((p) => blocked.test([p.title, p.context, p.text].join(" ")))
+  return uncertain || comparison === undefined ? "open" : comparison ? "clear" : "finding"
+}
+
+export function operatingChecks({ document, lines, view }, basis = bounds) {
+  const notices = [],
+    plannerFacts = []
+  if (!basis) return { notices, plannerFacts }
   for (const [index, line] of lines.entries()) {
     const { section, text, title } = line
-    const prior = lines[index - 1]
-    const context = [title, line.context, text].join(" ")
-    function add(term, comparison, norm, sources = [line]) {
-      const uncertain = sources.some((p) => blocked.test([p.title, p.context, p.text].join(" ")))
-      const status = uncertain || comparison === undefined ? "open" : comparison ? "clear" : "finding"
-      const reason =
-        norm +
-        " · " +
-        {
-          open: "Bezug, Ausnahme oder Wert unklar.",
-          clear: "Die Angabe liegt innerhalb der Grenze.",
-          finding: "Die Angabe überschreitet die zulässige Grenze.",
-        }[status]
-      tasks.push({
+    if (view.get(line.id).changeNotice) {
+      const context = [title, line.context, text].join(" ")
+      const term = "noticeDeadline"
+      const sources = [line]
+      const status = verdict(
+        /sonstige[nr]? änderungen|CAO\.A\.105\s*\(b\)/i.test(context) ? notice(text, basis) : undefined,
+        sources,
+      )
+      const message = {
+        open: "Bezug, Ausnahme oder Wert unklar.",
+        clear: "Die Angabe liegt innerhalb der Grenze.",
+        finding: "Die Angabe überschreitet die zulässige Grenze.",
+      }[status]
+      const reason = `CAO.A.105(b) · ${basis.days} Tage ab ${basis.start} · ${message}`
+      notices.push({
         id: [document.id, "K06", term, line.id].join("/"),
         rule: "K06",
         section,
@@ -124,13 +131,8 @@ export function operatingTasks({ document, lines, view }, basis = bounds) {
         assessment: { rule: "K06", status, reason, sources },
       })
     }
-    if (view.get(line.id).changeNotice) {
-      add(
-        "noticeDeadline",
-        /sonstige[nr]? änderungen|CAO\.A\.105\s*\(b\)/i.test(context) ? notice(text, basis) : undefined,
-        "CAO.A.105(b) · " + basis.days + " Tage ab " + basis.start,
-      )
-    }
+    if (!/berechtig|genehmigt|dürfen|recht zur/i.test(text) || !/instandhalt|warten/i.test(text)) continue
+    const prior = lines[index - 1]
     const single = (p) =>
       p?.section === section &&
       plannerCount(p.text) <= basis.planners &&
@@ -138,23 +140,20 @@ export function operatingTasks({ document, lines, view }, basis = bounds) {
       /ausführ|führt.*aus/i.test(p.text) &&
       /(?:alle[rn]?|sämtliche[rn]?) instandhaltungsaufgaben/i.test(p.text)
     const source = single(line) ? line : single(prior) ? prior : null
-    if (!source || !/berechtig|genehmigt|dürfen|recht zur/i.test(text) || !/instandhalt|warten/i.test(text))
-      continue
+    if (!source) continue
     const sources = source === line ? [line] : [line, source]
     if (/hubschrauber/i.test(text))
-      add(
-        "singlePlannerHelicopter",
-        rotorLimit(text, basis.engines),
-        "CAO.A.020(a)(3)(b) · Höchstens " + basis.engines + " Kolbentriebwerk",
+      plannerFacts.push({
+        term: "singlePlannerHelicopter",
+        status: verdict(rotorLimit(text, basis.engines), sources),
         sources,
-      )
+      })
     else if (/vollständige\p{L}* (?:kolben)?(?:triebwerk|motor)/iu.test(text))
-      add(
-        "singlePlannerEngine",
-        powerLimit(text, basis),
-        "CAO.A.020(a)(3)(c) · " + (basis.inclusive ? "Höchstens " : "Unter ") + basis.power + " PS",
+      plannerFacts.push({
+        term: "singlePlannerEngine",
+        status: verdict(powerLimit(text, basis), sources),
         sources,
-      )
+      })
   }
-  return tasks
+  return { notices, plannerFacts }
 }

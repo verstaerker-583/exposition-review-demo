@@ -1,5 +1,5 @@
 import { validName } from "./management.js"
-import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
+import { evidenceTasks, excludeTask, requiresOnly } from "./evidence-tasks.js"
 import { commitment } from "./commitment.js"
 
 export const SIGNATURES = {
@@ -81,7 +81,11 @@ function signed(input, regulations, statement) {
     {
       rule: "V26",
       terms: ["signature"],
-      applies: (req) => /Erkennbare Zeichnung der Erklärung/.test(req.text),
+      applies: (req) =>
+        req.dependsOn === "declaration" &&
+        requiresOnly(req, "declaration", "signatoryRole", "signatureMark") &&
+        /Erklärung/i.test(req.text) &&
+        !/\b(?:nur|ausschließlich)\b/i.test(req.text),
       messages,
     },
     {

@@ -1,4 +1,4 @@
-import { evidenceTasks } from "./evidence-tasks.js"
+import { evidenceTasks, requiresOnly } from "./evidence-tasks.js"
 import { roleNumber, nameRequirements } from "./role-names.js"
 import { relevantCharts } from "./came-chart.js"
 import { obsoleteChart } from "./management.js"
@@ -89,11 +89,8 @@ export function rolePlacement({ document, view, lines }, regulations) {
       terms: placementTerms,
       applies: (req, term) => {
         const { role, kind } = checks.find((c) => c.term === term)
-        const subject =
-          kind === "Title"
-            ? "Funktionstitel der benannten Person"
-            : "Einordnung der benannten Person im Organigramm"
-        return roleNumber(role, req) && req.text === subject + " mit anderen Handbuchstellen abgleichen."
+        const field = kind === "Title" ? "functionTitle" : "chartPosition"
+        return roleNumber(role, req) && requiresOnly(req, "roleHolder", field, "comparisonEntry")
       },
       messages: {
         clear: "Die verglichenen Funktionsangaben stimmen überein.",
