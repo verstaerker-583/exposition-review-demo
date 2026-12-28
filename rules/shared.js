@@ -592,11 +592,22 @@ export function passageIndex(lines) {
 
 // Rank explicit norm references and distinctive words across the whole manual.
 // Keep adjacent context and one hop of chapter links. Never infer applicability from rank.
-function rankedEvidence(entries, chapters, related, requirement, view) {
+function rankedEvidence(entries, chapters, related, requirement, { view, sections = [] }) {
+  // Keep the printed IDs. Resolve A.5 to A5 only if there is no exact chapter.
+  const mapped = (id) => {
+    if (sections.includes(id)) return id
+    const compact = id.replace(/^([A-Z])\.(?=\d)/, "$1")
+    return sections.includes(compact) ? compact : id
+  }
+  chapters = chapters.map(mapped)
+  related = related.map(mapped)
   const links = new Set()
-  for (const { line, links: targets } of entries)
-    if (inChapter(chapters, line.section))
-      for (const target of targets) if (!view?.get(line.id)?.references.get(target)?.book) links.add(target)
+  for (const { line, links: targets } of entries) {
+    if (!inChapter(chapters, line.section)) continue
+    for (const target of targets)
+      if (!view?.get(line.id)?.references.get(target)?.book) links.add(mapped(target))
+    for (const [title] of line.text.matchAll(/\bappendix \d+\b/gi)) links.add(title.toUpperCase())
+  }
   const query = [requirement.text, requirement.when, ...requirement.anchors].join(" ").toLowerCase()
   const words = query.match(/\b[a-z]+\.a\.\d+\b|\b\d+[a-z]\b|\p{L}{7,}/gu) ?? []
   const terms = new Set(words.map((word) => word.replace(/(?<=\p{L}{7})e[nrs]?$/u, "")))
@@ -609,7 +620,7 @@ function rankedEvidence(entries, chapters, related, requirement, view) {
     entries.filter(({ text }) => identifiers.some((id) => text.includes(id))).map(({ line }) => line.section),
   )
   const parents = new Set([...specific].map((s) => s.split(".").slice(0, -1).join(".")))
-  const fallback = requirement.fallback ?? []
+  const fallback = (requirement.fallback ?? []).map(mapped)
   const weights = entries.map((entry) => {
     const { line, text } = entry
     const bonus = requirement.search?.(entry)
@@ -670,13 +681,8 @@ function fullyRepresented(source, sources, view) {
 }
 
 // Chapter mappings guide the search. Only complete coverage can prove absence.
-export function selectEvidence(
-  { lines, source, view, index = passageIndex(lines) },
-  chapters,
-  related,
-  requirement,
-  limit = 11200,
-) {
+export function selectEvidence(input, chapters, related, requirement, limit = 11200) {
+  const { lines, source, view, index = passageIndex(lines) } = input
   const entries = index.evidence(requirement.active ?? lines)
   const selected = new Set()
   let room = limit
@@ -700,7 +706,7 @@ export function selectEvidence(
   }
   for (const entry of candidates) if (preferred.has(entry.line.id)) include(entry)
   const ranked = candidates.reduce((sum, e) => sum + e.size, 0) > limit
-  for (const entry of ranked ? rankedEvidence(entries, chapters, related, requirement, view) : entries) {
+  for (const entry of ranked ? rankedEvidence(entries, chapters, related, requirement, input) : entries) {
     include(entry)
     if (ranked && entry.links.length && selected.has(entry.line)) includeAttachments(entry.line)
   }
