@@ -1,4 +1,5 @@
 import { initializeInputs } from "./rules/review-inputs.js"
+import { reviewIds } from "./rules/shared.js"
 import * as engine from "./review.js"
 import { resultKey, prepareModel, runModel, modelError } from "./model-client.js"
 import { fileStamp, digest, MAX_TOKENS, defaultModel, fetchModels, supportsReview } from "./openrouter.js"
@@ -263,9 +264,9 @@ function route(page, { edition, rule, status, includeModel, chapter, group, filt
     if (page === "check") {
       if (rule) params.set("rule", rule)
       if (group !== resultSelection(status).group) params.set("group", group || "none")
-      if (focus) params.set("case", focus.slice(edition.length + 1))
     }
   }
+  if (focus && page !== "comparison") params.set("case", focus.slice(edition.length + 1))
   return "#" + page + (page === "comparison" ? "" : "/" + edition) + (params.size ? "?" + params : "")
 }
 function ruleLink(rule, status = "finding", edition = state.edition) {
@@ -284,6 +285,35 @@ function findingLink({ edition, id }) {
     focus: id,
     includeModel: state.includeModel,
   })
+}
+export function mappingResults(doc, { mappings, mappingPolicy }) {
+  const rows = rowsByRule(prepared(doc).rows)
+  const norms = new Map()
+  for (const norm of mappings)
+    for (const link of norm.links)
+      for (const id of reviewIds(link, mappingPolicy))
+        norms.getOrInsertComputed(id, () => new Set()).add(norm)
+
+  return (rule, ids, norm) => {
+    // Checks identify a question, not the individual clauses of a shared question.
+    const cases = rows
+      .get(rule)
+      ?.filter(({ term }) => ids.includes(term) && norms.get(term)?.size === 1 && norms.get(term).has(norm))
+    if (!cases?.length) return
+    for (const status of ["finding", "failed", "technical", "pending", "clear"]) {
+      const match = cases.find((row) => engine.matchesResult(row, status))
+      if (!match) continue
+      if (status === "clear" && !ids.every((id) => cases.some((row) => row.term === id))) return
+      const href = route(status === "finding" ? "protocol" : "check", {
+        edition: doc.id,
+        rule,
+        ...resultSelection(status),
+        focus: match.id,
+        includeModel: state.includeModel,
+      })
+      return { status, label: metrics[status], href }
+    }
+  }
 }
 export function markFindings(manual, nodes, data, node) {
   const doc = data.documents.find((d) => d.id === manual.id)
@@ -391,6 +421,7 @@ export function check({
 }) {
   const [requestedEdition] = routeParts
   const params = new URLSearchParams(query)
+  if (page === "protocol" && !params.has("case")) state.focus = ""
   const known = (id) => data.editions.includes(id)
   if (known(requestedEdition) || query !== undefined) {
     const result = params.get("result")
@@ -854,7 +885,9 @@ export function check({
       for (const [key, label] of Object.entries({ "": "Alle", ...ratings })) {
         const n = groups.get(key)?.length ?? 0
         if (!key || n || state.filter === key)
-          filters.append(button(label + " · " + n, () => change({ filter: key }), state.filter === key))
+          filters.append(
+            button(label + " · " + n, () => change({ filter: key, focus: "" }), state.filter === key),
+          )
       }
       if (!noneActive) root.append(filters, progress(groups.get("open")?.length ?? 0, current.length))
       const entries = groups.get(state.filter) ?? []
@@ -881,6 +914,14 @@ export function check({
         root.append(
           empty(state.filter ? "Keine Auffälligkeiten mit dieser Einstufung." : "Keine Auffälligkeiten."),
         )
+      if (state.focus) {
+        const index = entries.findIndex((entry) => entry.finding.id === state.focus)
+        const row = root.querySelector("tbody")?.rows[index]
+        if (row) {
+          row.tabIndex = -1
+          row.focus()
+        }
+      }
       const exports = div("actions")
       for (const log of logs)
         exports.append(
@@ -958,7 +999,7 @@ export function check({
       }
       function drawEmpty() {
         if (total) {
-          const link = anchor("Prüfprotokoll →", route("protocol", { ...state, filter: "" }))
+          const link = anchor("Prüfprotokoll →", route("protocol", { ...state, filter: "", focus: "" }))
           root.append(node("p", "Keine offenen Auffälligkeiten für diese Auswahl. ", link))
         } else {
           root.append(

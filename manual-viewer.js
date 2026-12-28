@@ -553,27 +553,30 @@ async function results(requested, compare = false) {
 }
 
 async function referenceView(page, requested, query, hash) {
-  if (page === "compliance") {
+  if (page === "mapping") {
     const editions = Object.keys(catalog).filter(canReview)
     const edition = requested || editions[0]
-    const [{ compliance }, { regulations }, doc] = await Promise.all([
+    const [{ compliance }, { ui, regulations }, review] = await Promise.all([
       import("./compliance.js"),
       reviewTools(),
-      loadManual(edition),
+      results(edition).then(
+        ([, data]) => data.documents[0],
+        () => null,
+      ),
     ])
     if (hash !== location.hash) return
     context.edition = edition
     return compliance({
       basis: regulations,
       mapping: versions.mapping,
-      doc,
+      resultFor: review && ui.mappingResults(review, regulations),
+      edition,
       editions: editions.sort(compareManuals),
       query,
       view,
       node,
       select,
       htmlBlock,
-      manualAnchor,
     })
   }
 
@@ -587,7 +590,7 @@ async function render() {
   const hash = location.hash
   const [path, query] = hash.slice(1).split("?")
   const [route, ...selection] = path.split("/")
-  const page = ["manual", "comparison", "protocol", "compliance", "catalog"].includes(route) ? route : "check"
+  const page = ["manual", "comparison", "protocol", "mapping", "catalog"].includes(route) ? route : "check"
   if (page === "manual" && selection[0] && view.firstChild?.dataset?.manual === selection[0]) {
     jump()
     return
@@ -596,7 +599,7 @@ async function render() {
   const previous = document.querySelector("nav a[aria-current]")
   pageTitle.textContent = {
     manual: "Handbuch",
-    compliance: "Compliance",
+    mapping: "Mapping",
     catalog: "Regelkatalog",
     check: "Prüfen",
     comparison: "Vergleichen",
@@ -619,7 +622,7 @@ async function render() {
       )
       return
     }
-    if (["compliance", "catalog"].includes(page)) return await referenceView(page, requested, query, hash)
+    if (["mapping", "catalog"].includes(page)) return await referenceView(page, requested, query, hash)
     const [{ check }, data] = await results(requested, page === "comparison")
     if (hash !== location.hash) return
     view.replaceChildren()
@@ -671,7 +674,7 @@ export function start(metadata) {
         (key) => {
           const url = new URL("index.html", document.baseURI)
           url.searchParams.set("basis", key)
-          if (location.hash.startsWith("#compliance")) url.hash = "compliance"
+          if (location.hash.startsWith("#mapping")) url.hash = "mapping"
           location.assign(url)
         },
       ),
