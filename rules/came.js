@@ -1,9 +1,9 @@
 import { REVIEW_SUPERVISOR, reviewSupervisor } from "./review-supervisor.js"
 import { WORK_RECORDS, workRecords } from "./work-records.js"
 import { RECORD_CLOSURE, recordClosure } from "./record-closure.js"
-import { PRIOR_APPROVAL, priorApproval } from "./prior-approval.js"
-import { MINOR_AMENDMENTS, minorAmendments } from "./minor-amendments.js"
-import { MANUAL_APPROVAL, manualApproval } from "./manual-approval.js"
+import { PRIOR_APPROVAL, priorApproval, priorTerms } from "./prior-approval.js"
+import { MINOR_AMENDMENTS, minorAmendments, minorTerms, handlingTerms } from "./minor-amendments.js"
+import { MANUAL_APPROVAL, manualApproval, manualTerms } from "./manual-approval.js"
 import { ROLE_DUTIES, roleDuties } from "./role-duties.js"
 import { MAINTENANCE, maintenance } from "./maintenance.js"
 import { REVIEW_RETENTION, reviewRetention } from "./review-retention.js"
@@ -39,7 +39,7 @@ import { SUBCONTRACTING, subcontracting } from "./subcontracting.js"
 import { SAFETY_REPORTING, safetyReporting } from "./safety-reporting.js"
 import { MANAGER_ACCESS, managerAccess } from "./manager-access.js"
 import { REVIEW_APPROVAL, reviewApproval } from "./review-approval.js"
-import { STAFF_ADEQUACY, staffAdequacy } from "./staff-adequacy.js"
+import { STAFF_ADEQUACY, staffAdequacy, staffTerms } from "./staff-adequacy.js"
 import { RECORD_FORMAT, recordFormat } from "./record-format.js"
 import { EXTENSION_ASSIGNMENT, extensionAssignment } from "./extension-assignment.js"
 import { TRANSFER_RETENTION, transferRetention } from "./transfer-retention.js"
@@ -141,7 +141,7 @@ export const CAME_RULES = {
     name: "Angaben je Objekt",
     explanation: "Prüft die Zuordnung der geforderten Angaben zu einzelnen Objekten.",
     aspect: "completeness",
-    version: 4,
+    version: 5,
     mode: "model",
     question:
       "Welche konkrete Angabe verlangt requirement.text je Objekt? Erfasse alle betroffenen Rollen oder Personen einzeln, auch solche ohne Angabe. Liefere pro Objekt genau ein Paar aus object (Originalbezeichnung), value (nur der zugeordnete Wert im selben Satz) und id (Passagen-ID). Ein Platzhalter oder die ausdrückliche Angabe, dass ein Eintrag fehlt, ist kein Wert. Gib in diesen Fällen value als leere Zeichenfolge zurück. Keine Aussagen über mehrere Objekte zusammenfassen. Keine Sammelobjekte oder Normen als Objekt. Nenne alle verwendeten IDs in evidenceIds. Setze content auf enumerated, wenn die Objektmenge vollständig erfasst ist, auch bei leeren Werten, sonst uncertain. Begründe knapp.",
@@ -210,6 +210,37 @@ export function cameDefinitions({ regulations, items }, shared) {
       return [code, { dimension: "compliance", ...shared[rule.base], ...rule }]
     }),
   )
+}
+
+// A replacement only changes the search for the procedure or plan it supersedes.
+function currentEvidence({ lines, view }, staffing, proofs) {
+  const active = new Map()
+  function use(terms, replacements, current) {
+    if (replacements.size === 0) return
+    for (const term of terms) {
+      active.set(term, current)
+      const preferred = proofs.getOrInsertComputed(term, () => new Map())
+      for (const line of replacements.values()) preferred.set(line.id, line)
+      for (const [id, line] of preferred) if (replacements.has(line.section)) preferred.delete(id)
+    }
+  }
+  use([...staffTerms, "staffPlanning", "staffResources"], staffing.superseded, staffing.current)
+  const { procedures } = view.superseded
+  if (procedures.size)
+    use(
+      [
+        ...manualTerms,
+        ...minorTerms,
+        ...handlingTerms,
+        ...priorTerms,
+        "processChanges",
+        "amendments",
+        "changeImplementation",
+      ],
+      procedures,
+      lines.filter((line) => !procedures.has(line.section)),
+    )
+  return active
 }
 
 export function camePlan(source, { regulations, items, retention }) {
@@ -301,6 +332,7 @@ export function camePlan(source, { regulations, items, retention }) {
   tasks.push(...roleMandates(input, regulations, tasks))
   tasks.push(...systemProcedures(input, regulations, tasks))
   const proofs = localProofs(tasks)
+  const active = currentEvidence(input, staffing, proofs)
   for (const rule of new Set(items.map((item) => item.rule))) {
     const selected = CIVIL_SEARCH[rule]
       ? {
@@ -317,7 +349,7 @@ export function camePlan(source, { regulations, items, retention }) {
       : rule === "V09" || rule === "K07"
         ? structured
         : input
-    tasks.push(...requirementTasks({ ...selected, proofs }, rule, items, CAME_RULES[rule]))
+    tasks.push(...requirementTasks({ ...selected, proofs, active }, rule, items, CAME_RULES[rule]))
   }
   return {
     tasks,

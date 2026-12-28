@@ -102,13 +102,13 @@ function capacity(text) {
 }
 
 function replacedPlans(lines) {
-  const previous = new Set()
-  for (const { text, title: heading } of lines) {
-    if (uncertain.test(heading)) continue
-    const target = text.match(
+  const previous = new Map()
+  for (const line of lines) {
+    if (uncertain.test(line.title)) continue
+    const target = line.text.match(
       /^This (?:annual |monthly )?capacity plan replaces the (?:\d{4} )?allocation in ([\w.-]+?)\.(?: |$)/i,
     )
-    if (target) previous.add(target[1])
+    if (target) previous.set(target[1], line)
   }
   return previous
 }
@@ -161,7 +161,7 @@ export function staffingEvidence({ lines, index = passageIndex(lines) }) {
     )
       qualified.push(line)
   }
-  return { current, found, qualified, active }
+  return { current, found, qualified, active, superseded }
 }
 
 export function cameStaffing(input, regulations, staffing = staffingEvidence(input)) {

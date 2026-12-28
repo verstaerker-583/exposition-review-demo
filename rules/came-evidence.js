@@ -1,7 +1,7 @@
 // Alternate retrieval for civil CAME. The underlying method still decides the result.
 export const CIVIL_SEARCH = {
   K15: {
-    version: 2,
+    version: 4,
     base: "K05",
     aspect: "conditions",
     mode: "model",
@@ -9,7 +9,7 @@ export const CIVIL_SEARCH = {
     bilingual: true,
   },
   V15: {
-    version: 2,
+    version: 4,
     base: "V07",
     aspect: "completeness",
     mode: "model",
@@ -18,14 +18,14 @@ export const CIVIL_SEARCH = {
   },
   K14: { version: 2, base: "K07", aspect: "roles", mode: "model", name: "Rollen im englischen CAME" },
   K12: {
-    version: 4,
+    version: 6,
     base: "K05",
     aspect: "conditions",
     mode: "model",
     name: "Bedingungen im englischen CAME",
   },
   V13: {
-    version: 3,
+    version: 5,
     base: "V07",
     aspect: "completeness",
     mode: "model",
@@ -156,7 +156,8 @@ const primary = {
     /forwarded.{0,55}notification|(?:sends?|submits?) (?:the )?(?:revision|amendment).{0,45}for information/i,
   minorNotification:
     /forwarded.{0,55}notification|(?:sends?|submits?) (?:the )?(?:revision|amendment).{0,45}for information/i,
-  maintenanceProvider: /appropriately approved/i,
+  maintenanceProvider:
+    /appropriately approved|(?:expired|suspended|revoked|invalid|without) maintenance approval|(?:contractor|provider|workshop)s?.{0,55}maintenance approval|before.{0,30}order.{0,60}approval/i,
   recordFormat: /paper form|folders.{0,55}hardcopy|format of (?:the )?records/i,
   reviewProcedure: /(?:documented )?review of (?:the )?(?:aircraft|maintenance) records/i,
   reviewSupervisedCheck: /(?:completion of |conduct.{0,15})an? airworthiness review under/i,
@@ -196,6 +197,8 @@ export const procedureQuestions = {
 }
 
 export const conditionQuestions = {
+  maintenanceProvider:
+    "Welche Genehmigung muss der beauftragte Betrieb für die übertragenen Arbeiten besitzen? Prüfe Gültigkeit und Umfang. Zitiere zuerst die Auswahlbedingung. Die fehlende eigene Genehmigung der CAMO belegt nur den Anlass der Vergabe.",
   priorApproval:
     "Nenne die konkrete Änderung des Genehmigungsumfangs, beispielsweise neue Luftfahrzeugmuster, und die Regel zur Umsetzung. Bei Listen beide IDs angeben. Meldung und vorherige Genehmigung unterscheiden.",
   minorNotification:

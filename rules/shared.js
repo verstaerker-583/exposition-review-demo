@@ -677,7 +677,7 @@ export function selectEvidence(
   requirement,
   limit = 11200,
 ) {
-  const entries = index.evidence(lines)
+  const entries = index.evidence(requirement.active ?? lines)
   const selected = new Set()
   let room = limit
   // Local rules can also supply chart nodes and procedural lists outside the text index.
