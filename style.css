@@ -707,18 +707,17 @@ main a[href] {
   outline-offset: -2px;
 }
 .compliance .checkFilters {
-  grid-template-columns: auto auto 1fr;
   margin-bottom: 18px;
 }
 .compliance .actions {
   margin: 0;
 }
-.compliance .actions:last-child {
-  justify-self: end;
+.mappingGroup :is(h2, h3) {
+  margin: 0;
+  padding-block: 10px;
 }
-.mappingGroup > summary {
+.mappingGroup > h2 {
   font-size: 18px;
-  font-weight: 600;
   color: var(--accent);
   border-top: 1px solid var(--line);
 }
@@ -734,9 +733,8 @@ main a[href] {
 .mappingSection {
   padding-inline-start: 20px;
 }
-.mappingSection > summary {
-  font-weight: 600;
-  padding-block: 10px;
+.mappingSection > h3 {
+  font-size: inherit;
 }
 .mappingGroup table {
   table-layout: fixed;
@@ -842,14 +840,6 @@ main a[href] {
   margin-top: 8px;
 }
 @media (max-width: 760px) {
-  .compliance .checkFilters {
-    grid-template-columns: 1fr 1fr;
-    grid-auto-flow: row;
-  }
-  .compliance .actions:last-child {
-    grid-column: 1/-1;
-    justify-self: stretch;
-  }
   .compliance .actions button {
     flex: auto;
     padding-inline: 5px;

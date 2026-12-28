@@ -97,16 +97,7 @@ export function compliance({
       location.hash = route(id)
     },
   )
-  const actions = node("div")
-  actions.className = "actions"
-  for (const open of [true, false]) {
-    const button = node("button", open ? "Alle aufklappen" : "Alle zuklappen")
-    button.onclick = () => {
-      for (const group of groups.querySelectorAll("details")) group.open = open
-    }
-    actions.append(button)
-  }
-  const bar = node("div", picker, modes, actions)
+  const bar = node("div", picker, modes)
   bar.className = "checkFilters"
   root.append(bar)
   if (!resultFor) root.append(node("p", "Prüfergebnisse für diese Fassung nicht verfügbar."))
@@ -114,20 +105,14 @@ export function compliance({
   view.replaceChildren(root)
   draw()
 
-  // Save the disclosure state on the mapping history entry, not on the destination.
+  // Return to the selected link after a visit to the catalog or a result.
   groups.onclick = (event) => {
     const link = event.target.closest("a")
     if (!link) return
-    const open = [...groups.querySelectorAll("details")].map((group) => group.open)
     const focus = [...groups.querySelectorAll("a")].indexOf(link)
-    history.replaceState({ open, focus }, "")
+    history.replaceState({ focus }, "")
   }
-  if (history.state?.open) {
-    groups.querySelectorAll("details").forEach((group, i) => {
-      group.open = history.state.open[i]
-    })
-    groups.querySelectorAll("a")[history.state.focus]?.focus()
-  }
+  if (history.state?.focus != null) groups.querySelectorAll("a")[history.state.focus]?.focus()
 
   function normCell(row) {
     const label = citation(row, byRule)
@@ -221,9 +206,9 @@ export function compliance({
     const count = node("span", String(items.length))
     count.className = "mappingCount"
     count.title = items.length === 1 ? "Zuordnung" : "Zuordnungen"
-    const box = node("details", node("summary", count, label))
-    box.className = parent === groups ? "mappingGroup" : "mappingSection"
-    box.open = !byRule
+    const top = parent === groups
+    const box = node("section", node(top ? "h2" : "h3", count, label))
+    box.className = top ? "mappingGroup" : "mappingSection"
     parent.append(box)
     return box
   }
