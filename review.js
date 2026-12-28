@@ -94,6 +94,9 @@ import { CAE_PROCEDURES, caeProcedures } from "./rules/cae-procedures.js"
 import { RULES as REPORTING, reportingTasks, reportingResult } from "./rules/reporting.js"
 import { RULES as ARC, arcTasks, arcResult } from "./rules/arc-extension.js"
 import { CAE_RETENTION, caeRetention } from "./rules/cae-retention.js"
+import { PROGRAM_DUTIES, programDuties } from "./rules/program-duties.js"
+import { REVIEW_DUTIES, reviewDuties } from "./rules/review-duties.js"
+import { NATIONAL_DUTIES, nationalDuties } from "./rules/national-duties.js"
 import { ARC_VALIDITY, arcValidity } from "./rules/arc-validity.js"
 import { RULES as DEADLINES, deadlineTasks } from "./rules/arc-deadlines.js"
 import {
@@ -153,6 +156,9 @@ function complianceTasks(input, plan, terminology, regulations) {
     ...scopeRights(input, basis, operating, true),
     ...retentionTasks(input, regulations ? compileRetention(regulations) : undefined),
     ...caeRetention(input, basis),
+    ...programDuties(input, basis),
+    ...reviewDuties(input, basis),
+    ...nationalDuties(input, basis),
     ...arcValidity(input, basis),
     ...deadlineTasks(input, regulations),
     ...operating,
@@ -204,6 +210,9 @@ const modules = {
       ...EVALUATION_RIGHTS,
       ...RETENTION,
       ...CAE_RETENTION,
+      ...PROGRAM_DUTIES,
+      ...REVIEW_DUTIES,
+      ...NATIONAL_DUTIES,
       ...ARC_VALIDITY,
       ...DEADLINES,
       ...OPERATING,
