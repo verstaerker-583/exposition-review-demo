@@ -8,7 +8,7 @@ import {
   requestInterval,
 } from "./openrouter.js"
 
-export const bodyFor = ({ job, format }, model) => requestBody(model, job, format)
+export const bodyFor = ({ job, format, sampling }, model) => requestBody(model, job, format, sampling)
 export const resultKey = (item, model = defaultModel, hash = digest) =>
   hash(requestBasis(bodyFor(item, model), item.quantity, item.localTask))
 

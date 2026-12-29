@@ -12,10 +12,14 @@ export function fetchModels(signal) {
   })
 }
 
-export function requestBody(model, job, format) {
+function samplingFields({ temperature, top_p, top_k, min_p, presence_penalty, repetition_penalty }) {
+  return { temperature, top_p, top_k, min_p, presence_penalty, repetition_penalty }
+}
+
+export function requestBody(model, job, format, sampling = {}) {
   return JSON.stringify({
     model,
-    temperature: 0,
+    ...samplingFields({ temperature: 0, ...sampling }),
     max_completion_tokens: MAX_TOKENS,
     reasoning: { enabled: false },
     response_format: format,
@@ -44,12 +48,13 @@ export function supportsReview({ id, supported_parameters: parameters = [], reas
 
 // Routing and transport options do not define the model task.
 export function requestBasis(body, quantity, localTask) {
-  const { model, messages, response_format, temperature, reasoning, max_completion_tokens } = JSON.parse(body)
+  const request = JSON.parse(body)
+  const { model, messages, response_format, reasoning, max_completion_tokens } = request
   return JSON.stringify({
     model,
     messages,
     format: response_format,
-    temperature,
+    ...samplingFields(request),
     reasoning,
     tokenLimit: max_completion_tokens,
     quantity,
