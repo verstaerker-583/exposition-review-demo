@@ -431,6 +431,10 @@ main a[href] {
   display: inline;
   margin-left: 8px;
 }
+.catalog :target {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
 .comparison .selectedEdition {
   color: var(--ink);
   font-weight: 700;

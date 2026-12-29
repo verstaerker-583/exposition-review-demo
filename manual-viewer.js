@@ -295,7 +295,14 @@ const manualAnchor = (edition, id, block) => ["manual", edition, id, block].filt
 function jump() {
   const key = decodeURI(location.hash.slice(1))
   const target = document.getElementById(key) ?? document.getElementById(key.split("/", 3).join("/"))
-  if (target) target.scrollIntoView()
+  if (!target) return
+  if (key.startsWith("catalog/")) {
+    const group = target.closest("details")
+    if (group) group.open = true
+    target.scrollIntoView({ block: "center" })
+    return
+  }
+  target.scrollIntoView()
 }
 
 async function loadManual(id) {

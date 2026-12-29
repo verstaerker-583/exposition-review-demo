@@ -264,7 +264,7 @@ export function rulesFor(id) {
 
 // A rule can cover different questions or have different roles on each basis.
 const texts = new Map()
-let assignments
+let assignments, subjects
 function roleFor(code, link) {
   if (link.primary === code) return "Hauptregel"
   if (link.rule === code) return "Vergleichsregel"
@@ -273,7 +273,8 @@ function roleFor(code, link) {
 export function loadRuleTexts(requirements, links = requirements) {
   texts.clear()
   assignments = links
-  const entries = Object.entries(links)
+  subjects = requirements
+  const entries = Object.entries(links).sort(([a], [b]) => requirements[a].order - requirements[b].order)
   for (const [code, { title, question, dimension }] of Object.entries(ruleDefinitions)) {
     if (dimension !== "compliance") {
       texts.set(code, { title, questions: [question] })
@@ -289,15 +290,25 @@ export function loadRuleTexts(requirements, links = requirements) {
       byId.set(id, wording)
     }
     if (!byId.size) throw Error("Keine Prüffrage für " + code)
-    texts.set(code, { title, questions: [...new Set(byId.values())], byId, role: [...roles].join(" · ") })
+    // Keep a single switch for a rule with several questions.
+    const first = [...byId.keys()].find((id) => links[id].primary === code) ?? byId.keys().next().value
+    const { topic, order } = requirements[first]
+    texts.set(code, {
+      title,
+      questions: [...new Set(byId.values())],
+      byId,
+      role: [...roles].join(" · "),
+      topic,
+      order,
+    })
   }
 }
 export function ruleText(code, term) {
   const text = texts.get(code)
   const question = text.byId?.get(term)
-  return question
-    ? { title: text.title, questions: [question], role: roleFor(code, assignments[term]) }
-    : text
+  if (!question) return text
+  const { topic, order } = subjects[term]
+  return { title: text.title, questions: [question], role: roleFor(code, assignments[term]), topic, order }
 }
 let cameChecks
 // One active basis per page. Switching basis reloads the document and its module state.
@@ -1082,17 +1093,29 @@ export function checkTree(doc, visible) {
       return own.length || nested.length ? [{ id, title, own, nested }] : []
     })
   }
+  function branch(code, matches) {
+    return { code, count: matches.length, chapters: chapters(doc.outline, rowsBySection(matches)) }
+  }
   const groups = []
   const names = [...new Set(DIMENSIONS.map((d) => d.group))]
   for (const [i, name] of names.entries()) {
     const areas = []
     for (const [j, d] of DIMENSIONS.filter((x) => x.group === name).entries()) {
+      if (d.id === "compliance") {
+        const rows = visible.filter((r) => ruleAspect(r.rule) === d.id)
+        const byTopic = Map.groupBy(rows, (r) => ruleText(r.rule, r.term).topic)
+        for (const [topic, entries] of byTopic)
+          areas.push({
+            name: topic,
+            rules: Array.from(rowsByRule(entries), ([key, list]) => branch(key, list)),
+          })
+        continue
+      }
       const ruleGroups = []
       for (const code of rulesFor(d.id)) {
         const matches = byRule.get(code)
         if (!matches) continue
-        const bySection = rowsBySection(matches)
-        ruleGroups.push({ code, count: matches.length, chapters: chapters(doc.outline, bySection) })
+        ruleGroups.push(branch(code, matches))
       }
       if (ruleGroups.length)
         areas.push({
@@ -1326,7 +1349,7 @@ export function applyResults(doc, results) {
 export function selectChecks(
   review,
   { edition, chapter, rule, status = "all", includeModel = true } = {},
-  { disabled, book } = {},
+  { disabled, book, compare } = {},
 ) {
   const documents = review.documents.filter((doc) => !edition || doc.id === edition)
   if (book && documents.length !== 1) throw Error("A review protocol requires one edition")
@@ -1340,6 +1363,7 @@ export function selectChecks(
   if (status === "auto") status = defaultResult(scope)
   const matches = scope.filter((r) => matchesResult(r, status))
   if (order) matches.sort(order)
+  if (compare) matches.sort(compare)
   const work = matches.filter((r) => byId.has(r.id))
   const open = work.filter((r) => byId.get(r.id).rating === "open")
   const active = matches.filter((r) => !byId.has(r.id) || byId.get(r.id).rating === "open")

@@ -334,9 +334,10 @@ export function markFindings(manual, nodes, data, node) {
   }
 }
 
-export function mappingLink(edition, code) {
+export function mappingLink(edition, code, id) {
   const params = new URLSearchParams()
   if (code) params.set("rule", code)
+  if (id) params.set("question", id)
   return "#mapping" + (edition ? "/" + edition : "") + (params.size ? "?" + params : "")
 }
 
@@ -512,10 +513,35 @@ export function checklistQuestion(question) {
   return short === question ? question : short[0].toUpperCase() + short.slice(1)
 }
 
-function questionList(node, questions) {
-  return questions.length === 1
-    ? node("p", checklistQuestion(questions[0]))
-    : node("ol", ...questions.map((question) => node("li", checklistQuestion(question))))
+function questionList(node, questions, ids = []) {
+  const items = questions.map((question, index) => {
+    const item = node(questions.length === 1 ? "p" : "li", checklistQuestion(question))
+    if (ids[index]) item.id = "catalog/" + ids[index]
+    return item
+  })
+  return items.length === 1 ? items[0] : node("ol", ...items)
+}
+
+function topics(items, label) {
+  const info = ({ code, requirement }) => requirement ?? ruleText(code)
+  const sorted = items.toSorted((a, b) => info(a).order - info(b).order)
+  return Map.groupBy(sorted, (item) => info(item).topic ?? label)
+}
+
+function* catalogSections(requirements) {
+  for (const area of dimensions) {
+    const items = rulesFor(area.id).map((code) => ({ code }))
+    if (area.id === "compliance" && requirements)
+      for (const [id, requirement] of Object.entries(requirements))
+        if (!requirement.primary || ruleText(requirement.primary).topic !== requirement.topic)
+          items.push({ id, requirement })
+    for (const [label, group] of topics(items, area.label)) yield { ...area, label, items: group }
+  }
+}
+
+function questionOrder(a, b) {
+  const rank = ({ rule, term }) => ruleText(rule, term).order ?? -1
+  return rank(a) - rank(b)
 }
 
 export function catalog({ context, view, node, table, lists }) {
@@ -525,16 +551,24 @@ export function catalog({ context, view, node, table, lists }) {
   const warning = node("p", "Änderungen im Browser nicht gespeichert.")
   warning.setAttribute("role", "alert")
   let group
-  for (const area of dimensions) {
-    const codes = rulesFor(area.id)
-    if (!codes.length) continue
+  const edition = context.edition || state.edition
+  for (const area of catalogSections(context.requirements)) {
     if (group !== area.group) root.append(node("h2", (group = area.group)))
     const items = node("ul")
     items.setAttribute("role", "list")
     if (area.label) root.append(node("h3", area.label))
     root.append(items)
-    for (const code of codes) {
-      const edition = context.edition || state.edition
+    for (const { code, id, requirement } of area.items) {
+      if (!code) {
+        const label = node("a", checklistQuestion(requirement.question))
+        label.href = mappingLink(edition, null, id)
+        const shared = requirement.primary && node("a", requirement.primary)
+        if (shared) shared.href = "#catalog/" + requirement.primary
+        const entry = node("li", label, shared ? node("small", "Regel ", shared) : node("small", "Geplant"))
+        entry.id = "catalog/" + id
+        items.append(entry)
+        continue
+      }
       const box = node("input")
       box.type = "checkbox"
       box.value = code
@@ -573,12 +607,18 @@ export function catalog({ context, view, node, table, lists }) {
           node("details", node("summary", list.title + " · " + code), table(list.headers, list.rows)),
         )
       }
-      const { questions } = ruleText(code)
-      const block = questionList(node, questions)
+      const { questions, byId } = ruleText(code)
+      const terms =
+        byId &&
+        [...byId.keys()].filter((key) => {
+          const req = context.requirements[key]
+          return req.primary !== code || req.topic === area.label
+        })
+      const ids = terms?.map((key) => context.requirements[key].primary === code && key)
+      const labels = terms ? terms.map((key) => byId.get(key)) : questions
+      const block = questionList(node, labels, ids)
       item.append(
-        questions.length === 1
-          ? block
-          : node("details", node("summary", questions.length + " Prüffragen"), block),
+        labels.length === 1 ? block : node("details", node("summary", labels.length + " Prüffragen"), block),
       )
     }
   }
@@ -831,8 +871,8 @@ export function check({
     const documents = data.documents
     const sets = documents.map((d) => rowsByRule(filterChecks(d, prepared(d).rows, { chapter })))
     const matrix = []
-    for (const area of dimensions) {
-      for (const code of rulesFor(area.id)) {
+    for (const area of catalogSections()) {
+      for (const { code } of area.items) {
         const counts = sets.map((byRule) => comparisonCount(byRule.get(code) ?? [], status))
         if (!counts.some((count) => count > 0)) continue
         const cells = counts.map((count, i) => {
@@ -910,7 +950,8 @@ export function check({
       params.delete("result")
       state.status = "auto"
     }
-    const selection = page === "check" ? selectChecks(data, state, { disabled, book }) : null
+    const selection =
+      page === "check" ? selectChecks(data, state, { disabled, book, compare: questionOrder }) : null
     if (selection && state.status === "auto") Object.assign(state, resultSelection(selection.status))
     return { rule, doc, outline, titles, book, selection }
   }
@@ -1024,7 +1065,7 @@ export function check({
           )
       }
       if (!noneActive) root.append(filters, progress(groups.get("open")?.length ?? 0, current.length))
-      const entries = groups.get(state.filter) ?? []
+      const entries = (groups.get(state.filter) ?? []).toSorted((a, b) => questionOrder(a.finding, b.finding))
       if (entries.length)
         root.append(
           table(
@@ -1040,9 +1081,10 @@ export function check({
                 draw()
               })
               choice.className = "rating"
-              const { title, questions } = ruleText(f.rule, f.term)
+              const { title, questions, topic } = ruleText(f.rule, f.term)
               const detail = node(
                 "div",
+                ...(topic ? [node("small", topic), node("br")] : []),
                 node("strong", f.rule + " · " + title),
                 questionList(node, questions),
               )
@@ -1204,7 +1246,6 @@ export function check({
         if (!requirement || !ruleText(code).byId?.has(term)) return
         const { when, text, primary } = requirement
         const approval = primary === code && context.mapping[term]
-        if (approval?.partial) box.append(node("small", "Teilabnahme · " + approval.partial))
         if (approval?.releasedRule) box.append(node("small", "Abgenommen über " + approval.releasedRule))
         if (when && when !== "always") box.append(node("small", "Anwendung · " + when))
         if (!ruleDefinitions[code].question && text && text !== requirement.question)
