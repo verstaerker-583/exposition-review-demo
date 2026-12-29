@@ -719,18 +719,23 @@ export function selectEvidence(input, chapters, related, requirement, limit = 11
   return { sources, complete }
 }
 
-// Resolve one object's search needs. Unknown conditions need evidence of their own.
+// Only a permitted reference can cover an unstated procedure. Check explicit claims independently.
 export function neededFacts({ requires }, facts = new Map()) {
   const missing = new Set()
+  const reference = "permittedProcedureReference"
+  const covered = (field) =>
+    facts.get(reference) === true &&
+    requires.some(({ anyOf }) => anyOf?.includes(reference) && anyOf.includes(field))
+  const established = (name) => facts.get(name) != null && facts.get(name) !== false
   function request(name) {
     if (facts.get(name) == null) missing.add(name)
   }
   for (const need of requires) {
     if (typeof need === "string") request(need)
     else if (need.anyOf) {
-      if (!need.anyOf.some((name) => facts.get(name) != null)) need.anyOf.forEach(request)
+      if (!need.anyOf.some(established)) need.anyOf.forEach(request)
     } else if (facts.get(need.if) === true) need.then.forEach(request)
-    else if (facts.get(need.if) !== false) missing.add(need.if)
+    else if (!covered(need.if)) request(need.if)
   }
   return missing
 }

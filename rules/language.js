@@ -1,9 +1,10 @@
+import { notApplicable } from "./evidence-tasks.js"
 import { blockLocation, cellParts, cellText, passageId, passages } from "./shared.js"
 
 export const RULES = {
   S01: {
     title: "Einheitliche Schreibweise",
-    version: 4,
+    version: 5,
     mode: "local",
     explanation:
       "Erfasst werden Varianten bei Wortverbindungen, Bindestrichen und einzelnen Buchstaben. Zitate, allgemeine Rechtschreibung und Grammatik sind ausgenommen.",
@@ -11,15 +12,15 @@ export const RULES = {
   },
   S02: {
     title: "Vorzugsbegriffe",
-    version: 2,
+    version: 3,
     mode: "local",
     explanation:
-      "Nur gelistete Varianten außerhalb von Zitaten zählen. Bei Gleichstand oder überwiegender Verwendung einer ausdrücklich unerwünschten Variante bleibt die Bewertung offen.",
+      "Nur gelistete Varianten außerhalb von Zitaten zählen. Fehlt im jeweiligen Kontext ein eindeutiger Vorzugsbegriff, bleibt die Bewertung offen.",
     question: "Entsprechen die Benennungen dem Vorzugsbegriff?",
   },
   S03: {
     title: "Erklärung von Abkürzungen",
-    version: 2,
+    version: 3,
     mode: "mixed",
     question: "Sind die im Handbuch verwendeten Kürzel aus drei bis sechs Großbuchstaben erklärt?",
   },
@@ -61,7 +62,7 @@ export function loadLanguageLists(words, groups, termGroups = catalog) {
   return {
     S01: {
       title: "Ergänzende Schreibweisen",
-      headers: ["Korrekt", "Abweichend"],
+      headers: ["Vergleichsform", "Variante"],
       rows: words.map(({ correct, variants: forms }) => [correct, forms.join(", ")]),
     },
     S02: {
@@ -161,11 +162,12 @@ const SPACED = /(?<![\p{L}\p{M}\p{N}_-])[A-Z]{2,6} \p{Lu}\p{L}{3,}(?![\p{L}\p{M}
 
 // Learn from distinct locations within one edition. Preserve word endings to avoid inflection pairs.
 function editionVocabulary(lines) {
+  const listed = new Set([...spellings.values()].map((word) => word.toLowerCase()))
   const vocabulary = new Map()
   for (const { clean, line } of lines) {
     for (const [word] of Iterator.concat(clean.matchAll(WORD), clean.matchAll(SPACED))) {
-      if (word.length < 8 || word.length > 80 || !/^[\p{L} -]+$/u.test(word)) continue
       const key = word.toLowerCase()
+      if (!listed.has(key) && (word.length < 8 || word.length > 80 || !/^[\p{L} -]+$/u.test(word))) continue
       const entry = vocabulary.getOrInsertComputed(key, () => ({
         word,
         line,
@@ -210,9 +212,8 @@ function doubledLetters(key, form, vocabulary, consider) {
   }
 }
 
-function editionVariants(lines, civilEnglish) {
+function editionVariants(vocabulary, civilEnglish) {
   const variants = new Map()
-  const vocabulary = editionVocabulary(lines)
   for (const [key, form] of vocabulary) {
     if (key.includes(" ") || spellings.has(key)) continue
     if (civilEnglish) doubledLetters(key, form, vocabulary, consider)
@@ -342,7 +343,7 @@ function preferredIndex(options, demar, terms, variants, hits) {
 
 function preferredTerms(document, lines, options) {
   const groups = options?.groups
-    ? compileTerminology(options.groups, options.basis, options.language)
+    ? compileTerminology(options.groups, options.civilEnglish ? undefined : options.basis, options.language)
     : catalog
   const tasks = new Map(),
     sections = new Map(lines.map(({ line }) => [line.section, line]))
@@ -352,14 +353,15 @@ function preferredTerms(document, lines, options) {
       const occurrences = new Map()
       for (const { line, clean } of lines) {
         const match = pattern.exec(clean.replace(/«[^»]*»/gu, (m) => "#".repeat(m.length)))
-        if (match) occurrences.set(line.location, { line, word: match[0], ending: match[1] ?? "" })
+        if (!match || (scope && !scope.some((code) => termPattern(code).test(maskQuotes(line.text)))))
+          continue
+        occurrences.set(line.location, { line, word: match[0], ending: match[1] ?? "" })
       }
       return occurrences
     })
     const winner = preferredIndex(options, demar, terms, variants, hits)
     const occurrences = variants.values().flatMap((variant) => hits[terms.indexOf(variant)].values())
     for (const { line, word, ending } of occurrences) {
-      if (scope && !scope.some((code) => termPattern(code).test(maskQuotes(line.text)))) continue
       const { section, location } = line
       const id = [document, "S02", section, location, word.toLowerCase().replace(/\s+/gu, " ")].join("/")
       const preferred = winner >= 0 && !variants.includes(terms[winner]) ? terms[winner] + ending : undefined,
@@ -428,21 +430,24 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
     sections = new Map()
   const passagesToCheck = sources.map((line) => ({
     line,
-    clean: line.text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"/gu, (m) => "#".repeat(m.length)),
+    clean: line.text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"|«[^»]*»/gu, (m) =>
+      "#".repeat(m.length),
+    ),
   }))
-  const learned = editionVariants(passagesToCheck, options?.civilEnglish)
+  const vocabulary = editionVocabulary(passagesToCheck)
+  const learned = editionVariants(vocabulary, options?.civilEnglish)
   for (const { line, clean } of passagesToCheck) {
     const { section } = line
     sections.getOrInsert(section, 0)
-    function finding(term, reason, ...evidence) {
+    function record(term, reason, evidence, status = "finding") {
       const n = sections.get(section) + 1
       sections.set(section, n)
-      finish(section, n, reason, [line, ...evidence], term)
+      finish(n, reason, evidence && evidence !== line ? [line, evidence] : [line], term, status)
     }
     for (const [, term, number] of clean.matchAll(/\(([A-Z]{3,6})\)\s*(\d+)\)/gu)) {
       const note = notes.get(section + "/" + number)
       if (note && note.term !== term && [...note.term].sort().join("") === [...term].sort().join(""))
-        finding(
+        record(
           term,
           "Im Text „" +
             term +
@@ -458,25 +463,25 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
     }
     function checkSpelling(word, key, hit) {
       if (word.includes(" ")) return
-      let preferred = spellings.get(key),
-        entry = null
-      if (preferred && /^[a-z]/u.test(preferred) && /^[A-Z]/u.test(word))
-        preferred = preferred[0].toUpperCase() + preferred.slice(1)
-      if (!preferred) {
-        // Only dotted short forms explicitly defined in this edition.
-        const [stem, ...suffix] = word.split("-")
-        entry = forms.get(stem.toLowerCase())
-        if (!entry?.form?.endsWith(".") || !/^[A-Z]/u.test(stem)) return
-        if (suffix.length && stem === entry.form.slice(0, -1)) return
-        if (word + "." === entry.form && clean[hit.index + word.length] === ".") return
-        preferred = suffix.length ? [entry.form.slice(0, -1), ...suffix].join("-") : entry.form
+      const preferred = spellings.get(key)
+      if (preferred) {
+        const sample = vocabulary.get(preferred.toLowerCase())
+        if (!sample)
+          return record(word, `Für „${word}“ fehlt eine Vergleichsschreibweise im Handbuch.`, null, "open")
+        return record(
+          word,
+          `Im Text „${word}“, im Handbuch auch „${sample.word}“ (${sample.line.location}).`,
+          sample.line,
+        )
       }
-      finding(
-        word,
-        entry
-          ? `Im Text „${word}“, nach dem Abkürzungsverzeichnis „${preferred}“ (${entry.location}).`
-          : `Im Text „${word}“, vorgesehene Schreibweise „${preferred}“.`,
-      )
+      // Only dotted short forms explicitly defined in this edition.
+      const [stem, ...suffix] = word.split("-")
+      const entry = forms.get(stem.toLowerCase())
+      if (!entry?.form?.endsWith(".") || !/^[A-Z]/u.test(stem)) return
+      if (suffix.length && stem === entry.form.slice(0, -1)) return
+      if (word + "." === entry.form && clean[hit.index + word.length] === ".") return
+      const defined = suffix.length ? [entry.form.slice(0, -1), ...suffix].join("-") : entry.form
+      record(word, `Im Text „${word}“, nach dem Abkürzungsverzeichnis „${defined}“ (${entry.location}).`)
     }
 
     for (const hit of Iterator.concat(clean.matchAll(WORD), clean.matchAll(SPACED))) {
@@ -487,7 +492,7 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
         frequent &&
         (!spellings.has(key) || spellings.get(key).toLowerCase() === frequent.word.toLowerCase())
       ) {
-        finding(
+        record(
           word,
           "Im Text „" +
             word +
@@ -507,12 +512,12 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
   }
   for (const [section, count] of sections)
     if (!count)
-      finish(section, 0, "Keine abweichende Schreibweise gefunden.", [
+      finish(0, "Keine abweichende Schreibweise gefunden.", [
         { section, location: section, text: titles.get(section) ?? section },
       ])
-  function finish(section, n, reason, evidence, term) {
+  function finish(n, reason, evidence, term, status = "clear") {
+    const { section } = evidence[0]
     const rule = "S01"
-    const status = n ? "finding" : "clear"
     const citations = evidence.map(({ section: sourceSection, location, text }) => ({
       section: sourceSection,
       location,
@@ -887,7 +892,7 @@ function abbreviationTasks(document, sources, exclusions, titles, notes) {
     const evidence = definitions.get(term)?.[0] ?? ref
     if (evidence) {
       const proof = evidence.location === use.location ? [use] : [use, evidence]
-      add(term, proof, "„" + term + "“ ist im Handbuch erläutert.")
+      add(term, proof, { reason: "„" + term + "“ ist im Handbuch erläutert." })
       continue
     }
     if (mixed.has(term)) {
@@ -938,13 +943,14 @@ function abbreviationTasks(document, sources, exclusions, titles, notes) {
       continue
     }
     const scope = explanationScope(term, occurrences, titles)
-    add(term, [scope.use ?? use], scope.reason)
+    add(term, [scope.use ?? use], scope.reason && notApplicable(scope.reason))
   }
   function add(term, proof, explanation) {
     const status = explanation ? "clear" : "finding"
-    const reason =
-      explanation ??
-      "Für „" + term + "“ wurde in den geprüften Verzeichnissen und Textstellen keine Erklärung gefunden."
+    const detail = explanation ?? {
+      reason:
+        "Für „" + term + "“ wurde in den geprüften Verzeichnissen und Textstellen keine Erklärung gefunden.",
+    }
     const { section } = proof[0]
     tasks.push({
       id: [document.id, rule, section, term].join("/"),
@@ -952,7 +958,7 @@ function abbreviationTasks(document, sources, exclusions, titles, notes) {
       rule,
       section,
       verdict: status,
-      assessment: { rule, status, reason, sources: proof },
+      assessment: { rule, status, ...detail, sources: proof },
     })
   }
   return tasks

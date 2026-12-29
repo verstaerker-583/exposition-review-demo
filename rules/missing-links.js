@@ -1,9 +1,10 @@
+import { notApplicable } from "./evidence-tasks.js"
 import { selectContext, diagramGraph, diagramCitations } from "./shared.js"
 
 export const RULES = {
   C03: {
     title: "Interne Verweisziele",
-    version: 4,
+    version: 5,
     mode: "local",
     question: "Existiert der genannte Abschnitt im Handbuch?",
   },
@@ -566,12 +567,13 @@ export function linkTasks({ document, lines, normalized, view, charts, connectio
         assessment: {
           rule: "C03",
           status: verdict,
-          reason:
+          ...notApplicable(
             "Externer Verweis auf " +
-            book +
-            " · " +
-            id +
-            ". Die Existenz des externen Ziels wurde nicht geprüft.",
+              book +
+              " · " +
+              id +
+              ". Die Existenz des externen Ziels wurde nicht geprüft.",
+          ),
           sources: [source],
         },
       }),

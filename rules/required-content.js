@@ -16,7 +16,7 @@ import {
 export const RULES = {
   V07: {
     title: "Nachweis von Pflichtinhalten",
-    version: 11,
+    version: 12,
     mode: "model",
     prompt: "Ist der geforderte Inhalt unter den genannten Voraussetzungen belegt?",
   },
@@ -245,6 +245,7 @@ function comparisonInstructions(code, statement, complete) {
         : "Beurteile die zwei Felder getrennt. Sobald die Passage den Vorgang regelt, ist applicable=yes. Nur der Ausschluss des Vorgangs selbst erlaubt no. Prüfe dann: Lässt das Handbuch etwas zu, das die Anforderung verbietet, oder hebt es eine Pflicht auf? Dann immer content=conflict, auch wenn nur ein Teilfall betroffen ist. Expliziter Verzicht, Umkehrung der zeitlichen Reihenfolge und unzulässige Ausnahme sind Widersprüche. Gib nie consistent zurück, wenn du einen Verstoß beschreibst.",
     ]
   return [
+    "Prüfe nur Handbuch und Anlagen. Ein zulässiger, eindeutiger Verweis belegt den abgedeckten Inhalt. Externe Unterlagen und die tatsächliche Durchführung bleiben ungeprüft. Eigene Aussagen im Handbuch weiterhin prüfen.",
     "Prüfe nur requirement.text. Eine beschriebene Handlungsfolge ist ein Verfahren. Bei Alternativen genügt eine. Anweisungen zur Prüfung sind keine Handbuchpflichten. Nenne in evidenceIds die IDs zum Inhalt oder zur Lücke. Die erste ID in evidenceIds soll das Verfahren selbst belegen. Überschriften, Inhaltsverzeichnisse und eine bloße Aufzählung von Rechten genügen nicht. Wenn das Verfahren mit der Festlegung des Anwendungsfalls beginnt, nenne diesen Einstieg zuerst.",
     complete
       ? "Alle Passagen des vollständigen Nachweisbereichs liegen vor. Entscheide present, wenn der Inhalt beschrieben ist, missing, wenn er fehlt oder ausdrücklich ausgeschlossen wird. Bei fehlendem Inhalt die einschlägige Passage zitieren. Nur bei mehrdeutigem Inhalt uncertain."

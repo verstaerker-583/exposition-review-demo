@@ -4,10 +4,10 @@ import { evidenceTasks } from "./evidence-tasks.js"
 export const MAINTENANCE_DECISION = {
   V39: {
     title: "Abgrenzung der Instandhaltung",
-    version: 1,
+    version: 2,
     mode: "local",
     explanation:
-      "Maßgeblich ist nur die eingebundene Fassung des Infoschreibens. Die Einstufung einzelner Arbeiten bleibt ungeprüft.",
+      "Maßgeblich ist die eingebundene Fassung des Infoschreibens. Ein Verweis auf ein mitgeltendes Handbuchverfahren genügt. Die Einstufung einzelner Arbeiten bleibt ungeprüft.",
   },
 }
 const term = "maintenanceDecision"
@@ -27,9 +27,22 @@ function reference(regulations) {
   )
     return notice.id
 }
-function decision(text) {
-  if (!/Abgrenzung unklar|classification remains unclear/i.test(text)) return
-  if (/kein Verfahren für dessen Anwendung|no procedure for its application/i.test(text)) return "finding"
+// Distinguish an incorporated CAME procedure from a citation of the notice itself.
+function decision(text, permitsReference) {
+  const applies = /Abgrenzung unklar|classification remains unclear/i.test(text)
+  const linked =
+    permitsReference &&
+    /\b(?:Entscheidungs)?rationals? nach @/i.test(text) &&
+    /(?:^|\. )Für die Anwendung des (?:Entscheidungs)?rationals(?: nach @)? gilt (?:das mitgeltende (?:CAME-)?Verfahren|die mitgeltende Verfahrensanweisung) [A-Z][\w-]*, Abschnitt \d+(?:\.\d+)*\.$/i.test(
+      text,
+    )
+  const denied = /kein Verfahren für dessen Anwendung|no procedure for its application/i.test(text)
+  if (linked)
+    return denied || /Entwurf|nicht|ungültig|aufgehoben|geplant|entfällt|widerrufen/i.test(text)
+      ? "open"
+      : "reference"
+  if (!applies) return
+  if (denied) return "finding"
   if (
     /wendet den Entscheidungsbaum an.*dokumentiert die Entscheidung.*prüft .*Instandhaltungsprogramms|applies the decision tree.*records the decision.*checks .*maintenance programme/i.test(
       text,
@@ -39,14 +52,24 @@ function decision(text) {
   return "open"
 }
 export function maintenanceDecision(input, regulations) {
-  if (!regulations.requirements[term]) return []
+  const requirement = regulations.requirements[term]
+  if (!requirement) return []
+  const permitsReference = requirement.requires.some((need) =>
+    need.anyOf?.includes("permittedProcedureReference"),
+  )
   const id = reference(regulations)
   if (!id) return []
   const facts = []
   for (const l of activeProcedure(input)) {
     if (!l.text.includes(id)) continue
-    const status = decision(l.text)
-    if (status) facts.push({ term, status, sources: [l] })
+    const status = decision(l.text.replace(id, "@"), permitsReference)
+    if (status)
+      facts.push({
+        term,
+        status: status === "reference" ? "clear" : status,
+        sources: [l],
+        linked: status === "reference",
+      })
   }
   return evidenceTasks(input.document, regulations, facts, [
     {
@@ -54,7 +77,9 @@ export function maintenanceDecision(input, regulations) {
       terms: [term],
       applies: (req) => req.requires.some((need) => need.anyOf?.includes("decisionProcedure")),
       messages: {
-        clear: id + " wird mit Dokumentation und Programmprüfung angewendet.",
+        clear: facts.some((f) => f.linked)
+          ? "Das CAME verweist für die Anwendung auf ein mitgeltendes Verfahren. Dessen Inhalt bleibt ungeprüft."
+          : "Das CAME beschreibt die Anwendung von " + id + " mit Dokumentation und Programmprüfung.",
         finding: "Das Handbuch schließt ein Verfahren trotz erklärter Anwendung aus.",
         open: "Die Schritte zur Anwendung sind unklar.",
       },

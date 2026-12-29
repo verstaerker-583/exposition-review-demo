@@ -9,7 +9,7 @@ export const CIVIL_SEARCH = {
   },
   V15: {
     title: "Verfahren und Verzeichnisse auf Deutsch und Englisch",
-    version: 5,
+    version: 6,
     mode: "model",
     base: "V07",
     bilingual: true,
@@ -21,7 +21,7 @@ export const CIVIL_SEARCH = {
     mode: "model",
     base: "K05",
   },
-  V13: { title: "Pflichtinhalte im englischen Handbuch", version: 6, mode: "model", base: "V07" },
+  V13: { title: "Pflichtinhalte im englischen Handbuch", version: 7, mode: "model", base: "V07" },
 }
 
 const roles = {

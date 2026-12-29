@@ -2,7 +2,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { activeProcedure } from "./change-evidence.js"
 
 export const SAFETY_REPORTING = {
-  K42: { title: "Internes Sicherheitsmeldesystem", version: 1, mode: "local" },
+  K42: { title: "Internes Sicherheitsmeldesystem", version: 2, mode: "local" },
 }
 const specs = {
   mandatoryCollection: /Erfassung aller nach CAMO\.A\.160/,
@@ -17,6 +17,11 @@ const specs = {
   safetyDistribution: /bei Bedarf ein Verfahren zur Weitergabe/,
 }
 export const safetyTerms = Object.keys(specs)
+// Only DEMAR CAMO.A.202(c) uses “soll”. Paragraphs (a) and (b) remain mandatory.
+const advisory = new Set(["causes", "factors", "riskTreatment", "safetyInformation", "safetyDistribution"])
+export function reportingStatus(military, term, status) {
+  return military && advisory.has(term) && status === "finding" ? "open" : status
+}
 function classify(action, object) {
   const collection = /^(?:erfasst|records?)$/i.test(action)
   const assessment = /^(?:bewertet|evaluates?|assess(?:es)?)$/i.test(action)
@@ -170,6 +175,7 @@ function linkedReports(input, active, facts) {
   }
 }
 export function safetyReporting(input, regulations) {
+  const military = regulations.regime === "DEMAR"
   const facts = []
   const active = activeProcedure(input)
   const sections = new Set(active.map((l) => l.section))
@@ -180,7 +186,9 @@ export function safetyReporting(input, regulations) {
   }
   linkedReports(input, active, facts)
   for (const line of active)
-    explicit(line.text, (term, status) => facts.push({ term, status, sources: [line] }))
+    explicit(line.text, (term, status) =>
+      facts.push({ term, status: reportingStatus(military, term, status), sources: [line] }),
+    )
   for (const section of Object.values(Object.groupBy(active, (l) => l.section)))
     process(section, input.view, facts)
   return evidenceTasks(input.document, regulations, facts, [
@@ -191,7 +199,9 @@ export function safetyReporting(input, regulations) {
       messages: {
         clear: "Die Tätigkeit ist für diesen Meldeumfang beschrieben.",
         finding: "Das Verfahren schließt diese Tätigkeit ausdrücklich aus.",
-        open: "Die Verfahrensangaben widersprechen sich.",
+        open: military
+          ? "Widersprüchliche Verfahrensangaben oder Abweichung von einer Sollvorgabe."
+          : "Die Verfahrensangaben widersprechen sich.",
       },
     },
   ])
