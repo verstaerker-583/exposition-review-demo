@@ -11,7 +11,7 @@ export const RULES = {
   },
   F02: {
     title: "Listennummerierung",
-    version: 2,
+    version: 3,
     mode: "local",
     question: "Sind Listenpunkte und Fußnoten jeweils einheitlich nummeriert?",
   },
@@ -116,13 +116,30 @@ export function formatTasks({ document }) {
   return [...contents(document, sections), ...lists(document, sections)]
 }
 
+// Some bullet lists carry a second, numbered sequence in the printed text.
+// Only use a complete sequence of labelled items. Keep the source text intact.
+function numberedList(block) {
+  if (block.style === "ordered") return block
+  if (block.items.length < 2) return
+  const items = []
+  for (const item of block.items) {
+    const match = /^(\d+[.)\]]{1,2})\s(.+)$/su.exec(item.text ?? item)
+    if (!match) return
+    items.push({ marker: match[1], text: match[2].trimStart() || match[2].slice(-1) })
+  }
+  return { items }
+}
+
 // Work from printed item labels, including compact sequences and continuations.
 function lists(document, sections) {
   const tasks = []
   for (const s of sections) {
     const runs = new Map()
-    s.blocks.forEach((b, i) => {
-      if (b.type !== "list" || b.style !== "ordered" || b.reviewStatus || b.role) return
+    s.blocks.forEach((block, i) => {
+      if (block.type !== "list" || block.reviewStatus || block.role) return
+      const b = numberedList(block)
+      if (!b) return
+      if (b !== block) runs.clear()
       // Mixed levels do not establish a pattern for subsequent lists.
       const mixed = new Set(b.items.map((item) => /[a-z]/iu.test(b.marker ?? item.marker))).size > 1
       const patterns = mixed ? new Map() : runs
