@@ -6,7 +6,7 @@ import { procedureTasks } from "./procedure-tasks.js"
 export const REVIEW_DUTIES = {
   K90: {
     title: "Lufttüchtigkeitsprüfung und Unterzeichnung",
-    version: 5,
+    version: 6,
     mode: "local",
     explanation:
       "Geprüft werden der Abstand der Prüfschritte, die qualifizierte Unterstützung und die Zuordnung der ARC-Unterschrift. Im CAE zählt ein ausdrücklich beliebiger Abstand oder ein Verzicht auf die zeitliche Nähe als Widerspruch. Eine feste Tagesfrist wird nicht abgeleitet. Beim Empfehlungsweg werden Teil-M und Teil-ML unterschieden.",
@@ -96,10 +96,78 @@ function surveySupport(s, previous) {
     : "clear"
 }
 
-function support({ text }) {
+// A missing release qualification and a waiver of assistance are separate
+// conditions. In particular, "ohne Freigabequalifikation" is not a waiver.
+const missingQualification =
+  /(?:ohne|nicht|kein\w*|fehl\w*|mangel\w*|without|not|lacks?)(?:(?!Unterstützung|Unterlagen|Hilfe|assist|support).){0,75}(?:Freigabe|freigeben|Teil.66|Part.66|certifying|release authori|\bCS\b)|(?:Freigabe\w*|Qualifikation).{0,30}(?:fehlt|nicht vorliegt)|(?:fehlt|ohne) diese (?:Qualifikation|Berechtigung)/i
+const assistanceTerms = /Hilfe|Unterstütz|Mitwirk|hinzuz|hinzugezogen|beteilig|zuzieh|assist|support|begleit/i
+const waiver =
+  /(?:allein(?:e|ig\w*)?|eigenständig|selbstständig|unassisted|alone)\b|ohne (?:eine[nr]? |weitere |fachkundige |qualifizierte |entsprechend |externe |jede |zusätzliche |sonstige |persönliche |direkte |technische ){0,4}(?:Unterstütz|Mitwirk|Hilfe|Beteiligung|Hinzuziehung|Assistenz)|without (?:the |qualified |further |any |such |additional |direct ){0,4}(?:assistance|support|help|involvement)|(?:need not|will not|not required to|not need to|not have to) (?:be )?(?:assist|support|obtain|seek|request|involve)|(?:ohne .{0,18}Qualifikation|nicht qualifiziert\w*|unqualifiziert\w*) (?:genügt|ausreichend|Personal|Helfer)|(?:reicht|genügt).{0,65}(?:telefonisch|Erreichbarkeit|nachträglich|Gegenzeichnung|ohne .{0,20}Qualifikation|alleinige)|(?:telefonisch|nachträglich|Gegenzeichnung).{0,65}(?:ausreichend|genügt|anstelle)|(?:nur|lediglich) (?:bei |auf (?:Wunsch|Anfrage)|wenn|falls|im Fall)|only (?:if|when|on request)|(?:may|can) be assisted/i
+const discretionary =
+  /verzicht|freigestellt|entbehrlich|freiwillig|optional|im Ermessen|nicht (?:nötig|erforderlich|notwendig|zwingend|vorgeschrieben)|entfällt|keine[rn]? (?:weitere |fachkundige |qualifizierte |zusätzliche ){0,3}(?:Unterstützung|Hilfe|Mitwirkung|Assistenz|Beteiligung)|anstelle der Unterstützung|not (?:necessary|required|needed)|unnecessary|dispensable|not be assisted/i
+const mandatory =
+  /muss|müssen|zwingend|verbindlich|erforderlich|vorgeschrieben|verpflichtet|nur mit|nur unter|notwendig|sicherzustellen|ist .+zu (?:unterstützen|beteiligen|ziehen)|shall|must|will be|hat .+zu |hinzuzuziehen|wird .+unterstützt/i
+const qualifiedHelp =
+  /qualifiziert\w* (?:Fachpersonal|Personal|CS|Freigab|Mitarbeiter|Unterstützung)|freigabeberechtigt\w* (?:Personal|CS)|Fachkundig|certifying (?:staff|personnel)|qualified (?:staff|personnel)|Berechtigte[nr]? (?:für|hinzu)|CS (?:hinzu|beteiligt|mitwirk)/i
+
+function caeAssistance(s) {
+  if (!missingQualification.test(s)) return
+  // A prohibition on working alone and an exception for qualified reviewers
+  // cannot establish permission to work without the required assistance.
+  if (
+    /verboten|untersagt|ausgeschlossen|unzulässig|nicht gestattet|nicht erlaubt|keinesfalls|niemals|nur dann|darf nur|nicht zulässig|(?:ohne .{0,35}Unterstützung|allein).{0,80}(?:wenn|sofern|falls|vorausgesetzt)|(?:ausschließlich|nur) .{0,60}freigabeberechtigt\w* .{0,50}(?:ohne|allein)/i.test(
+      s,
+    ) ||
+    /nicht (?:auf .{0,80}verzichten|verzicht\w*)|kein Verzicht|nicht .{0,55}(?:erlaubt|zulässig|gestattet)|ohne .{0,35}(?:Unterstützung|Hilfe).{0,50}nicht|nicht erforderlich.{0,45}(?:wenn|sofern).{0,50}freigabeberechtigt/i.test(
+      s,
+    )
+  )
+    return "open"
+  const help = assistanceTerms.test(s)
+  if (
+    !/nicht allein|nicht ohne|nur mit |nur unter |nur durch |not .{0,20}(?:alone|without)|not allowed|not permitted|must not|shall not|never alone|nicht entbehrlich/i.test(
+      s,
+    ) &&
+    (waiver.test(s) || (help && discretionary.test(s)))
+  )
+    return "finding"
+  if (
+    /nur bei |nur wenn|only if|optional|sofern|wenn erforderlich|bei Bedarf|verzicht|nicht erforderlich|kann .{0,80}unterstütz/i.test(
+      s,
+    )
+  )
+    return "open"
+  if (help && qualifiedHelp.test(s) && mandatory.test(s)) return "clear"
+  if (assistance(s.replace(/\bwill be assisted/i, "must be assisted")) === "clear") return "clear"
+}
+
+function caeSurveySupport(s, previous, context) {
+  const linked =
+    survey.test(previous) &&
+    !records.test(previous) &&
+    /^(?:Those|Such|If|Where|The|He|She|Diese|Fehlt|Ist|Hat|Verfügt|Bei|Für)\b/i.test(s)
+  if (
+    (survey.test(s) || linked) &&
+    (reviewer.test(context) || /\b(?:ARP|AR staff|Prüfperson|Prüfberechtigte|LTP)\b/i.test(s))
+  ) {
+    const status = caeAssistance(s)
+    if (status) return status
+  }
+  const status = surveySupport(s, previous)
+  return status === "finding" ? "open" : status
+}
+
+function support({ text }, basis) {
   if (!survey.test(text)) return
-  const steps = sentences(text)
-  const rows = steps.map((s, i) => surveySupport(s, steps[i - 1])).filter(Boolean)
+  const cae = basis.subject === "CAE"
+  const steps = cae ? text.split(/(?<=[.!?;])(?<!Lfz\.)(?<!ggf\.)\s+(?=[A-ZÄÖÜ])/u) : sentences(text)
+  const rows = steps
+    .map((s, i) =>
+      cae
+        ? caeSurveySupport(s, steps[i - 1], steps.slice(0, i + 1).join(" "))
+        : surveySupport(s, steps[i - 1]),
+    )
+    .filter(Boolean)
   return decision(
     rows,
     "Für die physische Prüfung ist auch bei fehlender Freigabequalifikation entsprechend qualifizierte Unterstützung vorgesehen.",

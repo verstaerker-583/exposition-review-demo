@@ -14,7 +14,7 @@ export const dutyScope = {
       "ampDeviationRecordsML",
     ],
     K89: ["maintenanceCoordination", "managementSubcontract", "modificationRepairData"],
-    K90: ["reviewTiming"],
+    K90: ["reviewSupport", "reviewTiming"],
     K91: ["reviewQualifications", "reviewQualificationSubstitution", "reviewFormalTraining"],
     K93: [
       "deApprovalLimits",
