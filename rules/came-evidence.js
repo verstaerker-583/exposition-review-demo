@@ -275,7 +275,7 @@ const topics = {
   ampList: [
     /genehmigtes? Instandhaltungsprogramm|approved (?:maintenance programmes?|programmes? listed)|\|\s*[A-Z0-9]{1,2}-[A-Z0-9]{3,5}\s*\|/i,
     /program|Flugzeug|owner.operator|as contracted|Vertrag|AMP register/i,
-    "Welche Liste ordnet genehmigte Programme den Luftfahrzeugen zu? Tabellen mit AMP und Kennzeichen berücksichtigen. Prüfe den Genehmigungsstand. Unterscheide den Einzelvertrag über die Führung vom Gruppenvertrag.",
+    "Welche Liste ordnet genehmigte Programme den Luftfahrzeugen zu? Tabellen mit AMP und Kennzeichen einschließlich der Listenüberschrift berücksichtigen. Unterscheide den Einzelvertrag über die Führung vom Gruppenvertrag.",
   ],
 }
 
