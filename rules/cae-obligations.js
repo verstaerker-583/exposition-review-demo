@@ -145,14 +145,38 @@ function recognition(s, all, add) {
   }
 }
 function incomplete(s, all, add, requirement) {
-  if (/Lufttüchtigkeitsprüfung nach Teil-ML nicht abgeschlossen werden/i.test(s)) {
-    if (/ausschließlich den Halter|verzichtet .*auf die Meldung an die Behörde/.test(s)) add("finding")
-    for (const [, timing, rest] of s.matchAll(
-      /informiert (?:der Prüfer|die CAO) die zuständige Behörde des Eintragungsmitgliedstaats (unverzüglich|so bald wie möglich)\b([^.!?;]*)/gi,
-    )) {
-      if (/^,? (?:aber )?nur auf (?:ausdrückliche )?(?:Nachfrage|Anfrage|Aufforderung)$/i.test(rest))
-        add("finding")
-      else if (rest) add("open")
+  for (const sentence of s.split(/(?<=[.!?;])\s+/)) {
+    if (
+      !/(?:Lufttüchtigkeitsprüfung|Prüfung der Lufttüchtigkeit) nach Teil-ML? nicht abgeschlossen werden,/i.test(
+        sentence,
+      ) ||
+      sentence.endsWith("?")
+    )
+      continue
+    const action = sentence.split(/nicht abgeschlossen werden,\s*/i)[1].replace(/[.!;]$/, "")
+    if (
+      /^(?:informiert (?:der Prüfer|die CAO) (?:ausschließlich|nur) den Halter|verzichtet (?:der Prüfer|die CAO) auf die Meldung an die (?:zuständige )?Behörde)$/i.test(
+        action,
+      )
+    ) {
+      add("finding")
+      continue
+    }
+    const match =
+      /^informiert (?:der Prüfer|die CAO) die zuständige Behörde des Eintragungs(?:mitglied)?staats (.+)$/i.exec(
+        action,
+      )
+    if (!match) continue
+    const timing = /^(unverzüglich|so bald wie möglich)\b/i.exec(match[1])?.[1]
+    const rest = match[1].slice(timing?.length ?? 0).trim()
+    if (
+      /^(?:,\s*)?(?:aber )?(?:(?:nur|erst) auf (?:ausdrückliche )?(?:Nachfrage|Anfrage|Aufforderung)|nur bei gefährlichen Mängeln|erst nach (?:Ablauf von )?\d+ (?:Stunden|Tagen)|nicht)$/i.test(
+        rest,
+      )
+    )
+      add("finding")
+    else if (timing) {
+      if (rest) add("open")
       else if (/unverzüglich/i.test(timing) || requirement.endsWith(timing.toLowerCase() + ".")) add("clear")
       else add("open")
     }
@@ -174,6 +198,9 @@ const records =
   /\b(?:Lufttüchtigkeits)?(?:Aufzeichnungen|Akten|Unterlagen|Nachweise|dokumentation|dossiers?)\b|\(a\)\s*\(2\)/i
 const delivery =
   /Übergabe|Herausgabe|Weitergabe|Aushändigung|Übermittlung|Übersendung|Überlassung|Zustellung|Aufzubewahren|Empfang|übergibt|übergeben|aus(?:zu|ge)?händig|übermittel|überlass|überlässt|mitgegeben|zu(?:zu)?leit|zu(?:zu)?stell|übereign|sende[nt]|schick|erhalten|erhält|bekommt|empfängt|gehen (?:.{1,55} )?an /i
+const recordStorage =
+  /\b(?:auf(?:zu)?bewahren|aufbewahrt|archivieren|archiviert|Aufbewahrung|Archivierung)\b/i
+const closureDelivery = new RegExp(delivery.source + "|" + recordStorage.source, "i")
 const withholding =
   /vorenthalt|vorenthält|zurück(?:zu)?halt|zurückbehalt|behalten .+ zurück|unzugänglich|gesperrt|vernicht|unter Verschluss|untersagt|verweig|ausschluss|entscheidet .+frei|frei\w* (?:Ermessen|entscheiden)|nach Belieben|freiwillig|ersatzlos/i
 const receive = /\b(?:bekommt|erhält|erhalten|empfängt)\b/i
@@ -238,19 +265,47 @@ function recordScope({ clause, verb, negated, denied }) {
   return "clear"
 }
 
-function handover(text, all, add, requirement, term) {
-  const change = term === "recordHandover"
-  const role = change ? successor : owner
-  if (!role.test(requirement)) return
-  const profile = {
+function closureException({ sentence, clause, negated, limited }, add) {
+  if (/Instandhaltungsaufzeichnungen|\(a\)\s*\(1\)/i.test(sentence)) {
+    if (/Lufttüchtigkeit|\(a\)\s*\(2\)/i.test(sentence)) add("open")
+    return true
+  }
+  if (/\b(?:bereits|schon)\b|noch nicht (?:vorhanden|vorlieg|besitzt|hat)/i.test(clause)) {
+    add("open")
+    return true
+  }
+  if (recordStorage.test(clause)) {
+    const replacement =
+      /(?:übergeben|auszuhändigen) oder (?:[^,;]+ )?(?:aufzubewahren|aufbewahrt|zu archivieren|archiviert)|(?:statt|anstelle) (?:der Übergabe an den Eigentümer|sie dem Eigentümer zu übergeben)/i.test(
+        clause,
+      )
+    const specific = /Lufttüchtigkeitsaufzeichnungen|\(a\)\s*\(2\) bis \(5\)/i.test(clause)
+    add(
+      specific && replacement && !negated && !limited && !/Kopien|zusätzlich/i.test(clause)
+        ? "finding"
+        : "open",
+    )
+    return true
+  }
+  return false
+}
+
+function handoverProfile(change) {
+  return {
     scope: change ? transfer : closure,
     otherScope: change ? closure : transfer,
-    role,
+    role: change ? successor : owner,
     object: records,
-    action: delivery,
+    action: change ? delivery : closureDelivery,
     deny: withholding,
   }
+}
+function handover(text, all, add, requirement, term) {
+  const change = term === "recordHandover"
+  const profile = handoverProfile(change)
+  if (!profile.role.test(requirement)) return
   for (const claim of statements(text, profile)) {
+    if (!change && closureException(claim, add)) continue
     const { clause, negated, denied, limited, party } = claim
     const substitute = clause.search(/\b(?:anstelle|statt)\b/i)
     const otherRecipient =
@@ -258,7 +313,14 @@ function handover(text, all, add, requirement, term) {
         clause,
       )
     const destination = recipient(claim)
-    if (/\b(?:oder|optional)\b/i.test(clause) || (/aufzubewahren/i.test(clause) && !denied)) add("open")
+    if (
+      change &&
+      /\b(?:bereits|schon) (?:vorhanden|vorlieg|im Besitz|im Original)|\bnoch nicht (?:vorhanden|vorlieg|besitzt|hat)/i.test(
+        clause,
+      )
+    )
+      add("open")
+    else if (/\b(?:oder|optional)\b/i.test(clause) || (/aufzubewahren/i.test(clause) && !denied)) add("open")
     else if (limited) add("open")
     else if (otherRecipient && !negated && !destination) add("finding")
     else if (substitute >= 0) add(destination && substitute < party.index ? "finding" : "open")
@@ -278,16 +340,31 @@ export function handoverGap(rule, answer, quote, source) {
 
 function backup(s, all, add) {
   for (const sentence of s.split(/(?<=[.!?])\s+/))
-    if (/Sicherungshardware für Instandhaltungsaufzeichnungen/i.test(sentence)) add(storageStatus(sentence))
+    if (
+      !sentence.endsWith("?") &&
+      /(?:Sicherungshardware für|EDV-Hardware für die Sicherung von) Instandhaltungsaufzeichnungen/i.test(
+        sentence,
+      )
+    )
+      add(storageStatus(sentence))
 }
+const sameLocation =
+  /(?:im (?:selben|gleichen) Raum|am (?:selben|gleichen) (?:Ort|Standort)) wie (?:die (?:Originale|gesicherten Unterlagen|Instandhaltungsaufzeichnungen)|der Primärserver)\b/i
 function storageStatus(s) {
   // A denial of co-location alone proves neither a separate site nor suitable conditions.
-  const storage = s.replace(/\bnicht im selben Raum wie die Originale\b/gi, "")
-  if (/\bnicht\b/i.test(storage)) return "open"
-  const same = /im selben Raum wie die Originale/i.test(storage),
+  const storage = s.replace(new RegExp("\\bnicht " + sameLocation.source, "gi"), "")
+  if (/\b(?:nicht|nie|keinesfalls|verboten|untersagt|unzulässig|ausgeschlossen|vermeiden)\b/i.test(storage))
+    return "open"
+  const same = sameLocation.test(storage),
     separate = /an einem anderen (?:Ort|Standort)\b/i.test(storage)
-  const unsafe = /ungeschützt vor (?:Hitze und )?Feuchtigkeit/i.test(storage),
-    safe = /\bgeschützt vor Hitze und Feuchtigkeit|in geeigneter Umgebung/i.test(storage)
+  const unsafe =
+      /ungeschützt vor (?:Hitze und )?Feuchtigkeit|in ungeeigneter Umgebung|unter ungeeigneten Umgebungsbedingungen/i.test(
+        storage,
+      ),
+    safe =
+      /\bgeschützt vor Hitze und Feuchtigkeit|in geeigneter Umgebung|unter geeigneten Umgebungsbedingungen/i.test(
+        storage,
+      )
   if ((same && separate) || (unsafe && safe)) return "open"
   if (same || unsafe) return "finding"
   return separate && safe ? "clear" : "open"
@@ -333,7 +410,7 @@ const checks = {
     "reviewIncomplete",
     {
       title: "Meldung bei unmöglichem Prüfabschluss",
-      version: 2,
+      version: 3,
       mode: "local",
       explanation:
         "Gefährliche Mängel sind ein eigener Meldeanlass. Eine Höchstfrist allein belegt keine schnellstmögliche Meldung.",
@@ -346,7 +423,7 @@ const checks = {
   ),
   K81: check(
     "recordHandover",
-    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 10, mode: "mixed" },
+    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 11, mode: "mixed" },
     "(a)(2) bis (5)",
     handover,
     "Die übernehmende Stelle erhält die Aufzeichnungen.",
@@ -355,16 +432,16 @@ const checks = {
   ),
   K82: check(
     "recordClosure",
-    { title: "Aktenübergabe bei Tätigkeitsende", version: 10, mode: "mixed" },
+    { title: "Aktenübergabe bei Tätigkeitsende", version: 11, mode: "mixed" },
     "(a)(2) bis (5)",
     handover,
     "Der Eigentümer erhält die Aufzeichnungen.",
-    "Die Regelung schließt die vollständige Übergabe an den Eigentümer aus oder stellt sie frei.",
+    "Das CAE erlaubt, dem Eigentümer Aufzeichnungen vorzuenthalten oder sie statt der Übergabe anderweitig aufzubewahren.",
     "Vollständigkeit und Verbleib aller einschlägigen Aufzeichnungen bleiben offen.",
   ),
   K83: check(
     "backupLocation",
-    { title: "Lagerort und Schutz der Sicherungshardware", version: 2, mode: "local" },
+    { title: "Lagerort und Schutz der Sicherungshardware", version: 3, mode: "local" },
     "anderen Ort",
     backup,
     "Lagerort und Umgebung sind geeignet.",

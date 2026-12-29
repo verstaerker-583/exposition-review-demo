@@ -23,12 +23,14 @@ const militaryArc = {
   resultHours: /innerhalb von (\p{L}+|\d+) Stunden ab dem Zeitpunkt/gu,
 }
 
+function validityPeriod(basis, id, key) {
+  const years = validityYears(basis)
+  if (!Number.isInteger(years)) throw Error("Ungültige Jahreszahl: " + id)
+  if (key === "validityDative") return years === 1 ? "einem Jahr" : years + " Jahren"
+  return years === 1 ? "ein Jahr" : years + " Jahre"
+}
 export function certificateValue(basis, id, key) {
-  if (key === "validity") {
-    const years = validityYears(basis)
-    if (!Number.isInteger(years)) throw Error("Ungültige Jahreszahl: " + id)
-    return years === 1 ? "ein Jahr" : years + " Jahre"
-  }
+  if (key === "validity" || key === "validityDative") return validityPeriod(basis, id, key)
   if (key === "certificateLaw")
     return normValue(
       basis,
@@ -107,6 +109,7 @@ export function bindValues(basis, law = basis, resolve) {
       if (certificate !== undefined) return certificate
       if (key === "carrierLaw" || key === "maintenanceLaw") return reference(basis, law, id, key)
       if (key === "levels") return levels(basis)
+      if (key === "retentionDative") return retentionValue(basis, id).raw
       if (key === "retentionStart") return retentionValue(basis, id).start
       if (key === "retention") {
         const { minimum, raw } = retentionValue(basis, id)
@@ -120,7 +123,7 @@ export function bindValues(basis, law = basis, resolve) {
       return arc[key]
     }
     row.text ??= row.question
-    for (const field of ["text", "when"])
+    for (const field of row.question === undefined ? ["text", "when"] : ["text", "when", "question"])
       row[field] = row[field].replace(/\{(\w+)\}/gu, (token, key) => {
         try {
           const result = value(key)

@@ -2,7 +2,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const REVIEW_SUBCONTRACT = {
-  K61: { title: "Untervergabe der Lufttüchtigkeitsprüfung", version: 1, mode: "local" },
+  K61: { title: "Untervergabe der Lufttüchtigkeitsprüfung", version: 2, mode: "local" },
 }
 const term = "reviewSubcontract"
 function decision(text) {
@@ -12,23 +12,20 @@ function decision(text) {
     )
   )
     return
-  if (!/untervergeben|Unterbeauftragung|Unterauftragnehmer|subcontract/i.test(text)) return
-  if (
-    /Teil-M(?!L)|Part-M(?!L)|Ausnahme|wenn|unless|except|sofern|\?|Unterstützung|assistance|Entwurf|früher/i.test(
-      text,
-    )
-  )
-    return
+  if (!/untervergeben|Untervergabe|Unterbeauftragung|Unterauftragnehmer|subcontract/i.test(text)) return
+  if (/Ausnahme|wenn|unless|except|sofern|\?|Unterstützung|assistance|Entwurf|früher/i.test(text)) return
   if (/(?:Instandhaltung|maintenance) .*(?:untervergeben|subcontracted)/i.test(text)) return
-  if (/nicht (?:ausgeschlossen|untersagt)|not prohibited/i.test(text)) return "finding"
+  const award = /\b(?:darf|dürfen|wird|werden) (nicht |niemals )?an Unterauftragnehmer vergeben\b/i.exec(text)
+  if (award) return award[1] ? "clear" : "finding"
+  if (/nicht (?:ausgeschlossen|untersagt|unzulässig)|not prohibited/i.test(text)) return "finding"
   if (
-    /(?:nicht|niemals) (?:an [^,.]+ )?untervergeben|ausgeschlossen|untersagt|nicht zulässig|must not be subcontracted|is prohibited/i.test(
+    /(?:nicht|niemals) (?:an [^,.]+ )?untervergeben|ausgeschlossen|untersagt|unzulässig|nicht (?:zulässig|erlaubt)|must not be subcontracted|is prohibited/i.test(
       text,
     )
   )
     return "clear"
   if (
-    /(?:wird|werden|darf|dürfen) (?:auch )?(?:an [^,.]+ )?untervergeben|ist .*?(?:zulässig|erlaubt)|(?:may|shall) be subcontracted|is permitted/i.test(
+    /(?:wird|werden|darf|dürfen) (?:auch )?(?:an [^,.]+ )?untervergeben|ist .*?\b(?:zulässig|erlaubt)|(?:may|shall) be subcontracted|is permitted/i.test(
       text,
     )
   )
@@ -49,7 +46,7 @@ export function reviewSubcontract({ document, lines }, regulations) {
       rule: "K61",
       terms: [term],
       applies: (r) =>
-        r.when.includes("Teil-ML") && r.text.includes("darf nicht an Unterauftragnehmer vergeben werden"),
+        /Teil-ML?\b/.test(r.when) && r.text.includes("darf nicht an Unterauftragnehmer vergeben werden"),
       messages: {
         clear: "Die Untervergabe ist ausgeschlossen.",
         finding: "Die Organisation lässt die Untervergabe der Prüfung zu.",

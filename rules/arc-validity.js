@@ -4,7 +4,7 @@ import { compareMonths, timePeriods } from "./normalize.js"
 import { validityYears } from "./norm-values.js"
 
 export const ARC_VALIDITY = {
-  K86: { title: "Erstgültigkeit der Prüfbescheinigung", version: 3, mode: "local" },
+  K86: { title: "Erstgültigkeit der Prüfbescheinigung", version: 4, mode: "local" },
 }
 
 const term = "arcInitialValidity"
@@ -39,6 +39,10 @@ function evidence(line, amount, basis, previous) {
   const text = start + raw + end
   if (
     secondary.test(text) ||
+    (basis.subject === "CAE" &&
+      /vorgezogen|vorziehen|anticipat/i.test(text) &&
+      /Tage|days/i.test(raw) &&
+      /Prüfung|review/i.test(text)) ||
     !certificate(text, basis) ||
     /verlängerung|extension|aufbewahrung|retention/i.test(line.title)
   )

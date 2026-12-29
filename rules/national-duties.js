@@ -4,7 +4,7 @@ import { compareMonths, durations, timePeriods } from "./normalize.js"
 import { dutyScope, procedureTasks } from "./procedure-tasks.js"
 
 export const NATIONAL_DUTIES = {
-  K93: { title: "Nationale Verfahren nach LuftGerPV", version: 4, mode: "local" },
+  K93: { title: "Nationale Verfahren nach LuftGerPV", version: 9, mode: "local" },
 }
 
 const unclear = { status: "open", reason: "Geltungsbereich oder Festlegung nach LuftGerPV bleibt offen." }
@@ -22,128 +22,137 @@ function domestic(line) {
   )
 }
 
+export function approvalLimitStatement(text) {
+  return (
+    /Genehmigung/i.test(text) &&
+    !/Anerkennung/i.test(text) &&
+    /Einschränkung|Beschränkung|Auflage|Befristung/i.test(text) &&
+    /beacht|einzuhalten|eingehalten|einhalten|bindend|verbindlich|ignorier|missacht|außer Acht|hinwegsetz/i.test(
+      text,
+    ) &&
+    !/(?:widerruf|widerrüf)/i.test(text.replace(/bis zum Widerruf/gi, ""))
+  )
+}
+
 function limits(text, norm) {
-  if (!/Genehmigung/i.test(text) || /Anerkennung/i.test(text)) return
-  if (!/widerruf|widerrüf/i.test(text)) {
-    if (
-      !/eingeschränkt, mit Auflagen verbunden oder befristet werden/.test(norm) ||
-      !/Einschränkungen|Auflagen|Befristungen/i.test(text)
-    )
-      return
-    const reason =
-      "Die Organisation muss bestehende Auflagen, Einschränkungen und Befristungen der Genehmigung beachten."
-    if (
-      /ignorier|missacht|unverbindlich|nicht (?:einzuhalten|zu beachten|bindend)/i.test(text) &&
-      !/nicht ignorier|nicht missacht/i.test(text)
-    )
-      return result(false, reason)
-    if (/beachten|einzuhalten|bindend|verbindlich/i.test(text) && !/nicht|kein/i.test(text))
-      return result(true, reason)
-    return unclear
-  }
-  const cause =
-    /(?:entfall|wegfall|Fortfall|entfällt).{0,55}voraussetzung|voraussetzung.{0,50}(?:entfall|entfällt|wegfall|nicht mehr)|Auflagen.{0,30}(?:nicht (?:ein|be)|missacht|verletz)|Verstoß gegen .{0,10}Auflagen|Nichteinhaltung .{0,10}Auflagen/i
   if (
-    !cause.test(text) ||
-    !/sind ganz oder teilweise zu widerrufen, wenn die Voraussetzungen.*entfallen sind oder die erteilten Auflagen nicht eingehalten werden/.test(
+    !approvalLimitStatement(text) ||
+    !/eingeschränkt, mit Auflagen verbunden oder befristet werden/.test(norm)
+  )
+    return
+  const reason =
+    "Die Organisation muss bestehende Auflagen, Einschränkungen und Befristungen der Genehmigung beachten."
+  if (
+    /(?:nicht|niemals|keinesfalls) (?:ignorier|missacht|außer Acht)|(?:darf|dürfen|kann|können) nicht .{0,120}(?:ignorier|missacht|außer Acht)|nicht (?:erlaubt|gestattet|zulässig)|nicht .{0,25}hinwegsetz|nicht unverbindlich|nicht nur|nicht als unverbindlich|keine .{0,55}(?:ignorier|missacht|außer Acht)|weder|verboten|unzulässig/i.test(
+      text,
+    )
+  )
+    return
+  if (
+    /unverbindlich|nicht (?:einzuhalten|zu beachten|bindend|verbindlich)|(?:dürfen|darf|kann|können|erlaubt|zulässig|gestattet).{0,140}(?:ignorier|missacht|außer Acht|hinwegsetz)|(?:brauchen|müssen|muss|braucht).{0,100}nicht (?:beachtet|eingehalten|beachten|einhalten)|(?:missachten|ignorieren|außer Acht zu lassen).{0,25}(?:zulässig|erlaubt)/i.test(
+      text,
+    )
+  )
+    return result(false, reason)
+  if (
+    /beachten|einzuhalten|bindend|verbindlich|müssen .{0,80}eingehalten werden/i.test(text) &&
+    !/nicht|kein/i.test(text)
+  )
+    return result(true, reason)
+}
+
+function scope(text, norm) {
+  if (
+    !/Lufttüchtigkeit/i.test(text) ||
+    !/Umfang|Grenzen/i.test(text) ||
+    !/Genehmigung|genehmigt/i.test(text) ||
+    !/Organisation|\bCAO\b|Betrieb|unsere[rnsm]? (?:Genehmigung|genehmigt)|\bwir\b/i.test(text) ||
+    !/prüf|bescheinig|sicherstell|Aufgaben|Tätigkeiten|durchführ/i.test(text)
+  )
+    return
+  if (!/gemäß dem in der Genehmigung oder Erlaubnis festgelegten Umfang durchzuführen/.test(norm))
+    return unclear
+  const reason = "Die CAO ist bei diesen Aufgaben an den Umfang ihrer nationalen Genehmigung gebunden."
+  if (
+    /nicht nur|nicht allein|nicht ausgeschlossen|sofern|es sei denn|nach Erweiterung|nach Genehmigung der Erweiterung/i.test(
+      text,
+    )
+  )
+    return
+  const outside =
+    /außerhalb (?:des |der |ihres |ihrer |unseres |unserer )?(?:(?:national |behördlich )?(?:genehmigten|festgelegten) )?(?:Genehmigungsumfang|Umfang|Grenzen|Genehmigung)|über .{0,55}(?:Umfang|Grenzen|Genehmigung).{0,25}hinaus|(?:Genehmigungsumfang|Umfang|Grenzen).{0,55}überschreiten/i.test(
+      text,
+    )
+  if (outside) {
+    if (/\b(?:nicht|keine|keinesfalls|niemals|verboten|unzulässig|untersagt)\b/i.test(text))
+      return result(true, reason)
+    if (/\b(?:auch|darf|dürfen|kann|können|zulässig|erlaubt|gestattet|eigenmächtig)\b/i.test(text))
+      return result(false, reason)
+    return
+  }
+  if (
+    /nicht (?:an|auf).{0,55}(?:Umfang|Grenzen).{0,35}(?:gebunden|beschränkt)|(?:unabhängig vom|ohne Rücksicht auf).{0,45}Umfang/i.test(
+      text,
+    )
+  )
+    return result(false, reason)
+  if (/(?:innerhalb|im|nach Maßgabe).{0,65}(?:Umfang|Grenzen)/i.test(text) && !/nicht/i.test(text))
+    return result(true, reason)
+}
+
+function certificateNames(text) {
+  return text
+    .replace(/Freigabebescheinigung(?:en)?(?: \(CRS\))?/gi, "CRS")
+    .replace(
+      /Bescheinigung(?:en)? über die Prüfung der Lufttüchtigkeit(?: \(ARC\))?|Lufttüchtigkeitsprüfbescheinigung(?:en)?/gi,
+      "ARC",
+    )
+}
+
+function certificate(text, norm) {
+  const claim = certificateNames(text).replace(/nicht[ -]gewerblich/gi, "privat")
+  if (
+    !/\bCRS\b/i.test(claim) ||
+    !/\bARC\b/i.test(claim) ||
+    /Anerkennung|Ausland|Komponente|Kopie|[|]/i.test(text)
+  )
+    return
+  if (
+    !/ordnungsgemäßen Instandhaltung \(Freigabebescheinigung\).*Bescheinigung über die Prüfung der Lufttüchtigkeit/.test(
       norm,
     )
   )
     return unclear
-  const reason =
-    "Bei Wegfall der Voraussetzungen oder Verletzung der Auflagen ist die Genehmigung ganz oder teilweise zu widerrufen."
+  const reason = "Die Freigabebescheinigung und das ARC dürfen einander nicht ersetzen."
   if (
-    /nur (?:dann|wenn).*und (?:zugleich|gleichzeitig)|nur bei gleichzeitig|nicht zwingend|nicht erforderlich|kein(?:en)? Widerruf|nicht (?:zu )?widerrufen|freiwillig|steht .*Ermessen|nach (?:freiem )?Ermessen|kann.{0,60}(?:muss|braucht) aber nicht/i.test(
-      text,
+    /nicht nur|nicht ausgeschlossen|sofern|es sei denn|anstattdessen|nicht ersetzt werden muss|ob .{0,80}ersetz/i.test(
+      claim,
     )
   )
+    return
+  const pair = claim.match(/\b(?:CRS|ARC)\b/gi)
+  if (pair.length !== 2) return
+  const exchange = /\b(?:ersetzt|ersetzen|ersetzbar|austauschbar|tritt an die Stelle|als Ersatz für)\b/i.test(
+    claim,
+  )
+  const instead =
+    /\b(?:anstelle|statt|anstatt)\b/i.test(claim) &&
+    /\b(?:darf|dürfen|kann|können|genügt|reicht|zulässig|erlaubt|wird|werden)\b/i.test(claim)
+  if (exchange || instead) {
+    if (/\b(?:nicht|niemals|keinesfalls|unzulässig|verboten|untersagt)\b/i.test(claim))
+      return result(true, reason)
     return result(false, reason)
-  if (/nicht muss|muss nicht|kann|darf|soll|oder ausgesetzt|oder eingeschränkt/i.test(text)) return unclear
-  if (/muss|müssen|zwingend|ist .{0,40}zu widerrufen|widerruft|wird .{0,40}widerrufen/i.test(text))
-    return result(true, reason)
-  return unclear
-}
-
-function scope(text, norm) {
-  if (!/Lufttüchtigkeit/i.test(text) || !/Umfang|Grenzen/i.test(text) || !/Genehmigung|Erlaubnis/i.test(text))
-    return
-  if (!/gemäß dem in der Genehmigung oder Erlaubnis festgelegten Umfang durchzuführen/.test(norm))
-    return unclear
-  const independent = /unabhängig\w* (?:Lufttüchtigkeitsprüfpersonal|Prüfer|Prüfpersonal)/i.test(text)
-  if (
-    independent
-      ? !/Erlaubnis/i.test(text)
-      : !/(?:Organisation|\bCAO\b|Betrieb|unsere[rn]? Genehmigung|\bwir\b)/i.test(text) ||
-        !/Genehmigung/i.test(text)
-  )
-    return unclear
-  const reason = independent
-    ? "Für unabhängiges Prüfpersonal gilt der Umfang seiner persönlichen Erlaubnis."
-    : "Die Organisation ist an den genehmigten Umfang gebunden."
-  if (
-    /nicht (?:über|außerhalb)|darf .{0,70}nicht überschreite|(?:nur|ausschließlich) (?:innerhalb|im) (?:des |der |genehmigten |festgelegten )*(?:Umfang|Grenzen)/i.test(
-      text,
-    )
-  )
-    return result(true, reason)
-  if (
-    /auch (?:außerhalb|über)|eigenmächtig überschreiten|dürfen .{0,85}überschreiten|hinaus(?:gehen)? (?:darf|zulässig)|nicht (?:an|auf).{0,55}(?:gebunden|beschränkt)|unabhängig vom|ohne Rücksicht auf/i.test(
-      text,
-    )
-  )
-    return result(false, reason)
-  if (
-    /(?:innerhalb|im (?:genehmigten|festgelegten)|gemäß|nach Maßgabe).{0,65}Umfang/i.test(text) &&
-    !/nicht|darf auch/i.test(text)
-  )
-    return result(true, reason)
-  return unclear
-}
-
-function certificate(text, norm) {
-  if (
-    !/Freigabebescheinigung|Nachprüfschein/i.test(text) ||
-    /Anerkennung|Ausland|Komponente|Kopie|mitzuführen|[|]/i.test(text)
-  )
-    return
-  if (!/ordnungsgemäßen Instandhaltung \(Freigabebescheinigung\).*oder eines Nachprüfscheins/.test(norm))
-    return unclear
-  const inspection = /\bNachprüfung(?:en)?\b|Jahresnachprüfung/i.test(text)
-  const maintenance = /\bInstandhaltung\b/i.test(text)
-  if (
-    inspection === maintenance ||
-    !/bestätig|bescheinigt|bescheinigen|dokumentier|nachgewiesen|Nachweis|ausgestellt|ersetzt|ausstellen|beleg/i.test(
-      text,
-    )
-  )
-    return
-  const release = /Freigabebescheinigung/i.test(text)
-  if (/\b(?:nicht|kein\w*|oder|statt)\b/i.test(text)) return unclear
-  if (release && /Nachprüfschein/i.test(text)) {
-    const swapped = inspection
-      ? /Freigabebescheinigung (?:anstelle|statt)|ersetzt die Freigabebescheinigung den Nachprüfschein/i
-      : /Nachprüfschein (?:anstelle|statt)|ersetzt der Nachprüfschein die Freigabebescheinigung/i
-    if (swapped.test(text))
-      return result(
-        false,
-        "Die Nachprüfung und die Freigabe nach Instandhaltung erfordern unterschiedliche Bescheinigungen.",
-      )
-    return unclear
   }
-  if (/ersetzt/i.test(text)) return unclear
-  return result(
-    maintenance === release,
-    inspection
-      ? "Die Nachprüfung ist durch einen Nachprüfschein zu belegen."
-      : "Die Freigabebescheinigung bestätigt die ordnungsgemäße Instandhaltung.",
-  )
+  if (/getrennt|gesondert|jeweils erforderlich|beide .{0,25}erforderlich/i.test(claim))
+    return result(true, reason)
 }
 
-function program(text, norm) {
+function programClaim(text, norm, origin) {
+  if (!/Instandhaltungsunterlagen/i.test(text) || !/Instandhaltungsprogramm|\bIHP\b/i.test(text)) return
   if (
-    !/Instandhaltungsunterlagen/i.test(text) ||
-    !/Instandhaltungsprogramm|\bIHP\b/i.test(text) ||
-    !/Musterzulassungsinhaber|Inhaber.{0,10}Musterzulassung|Einzelstückprüfung/i.test(text)
+    !/gelten .{0,220}Instandhaltungsunterlagen .{0,100}(?:nicht )?als |Instandhaltungsunterlagen.{0,150}gelten .{0,80}als |gleichgestell|Gleichstellung|ersetzen|als .{0,35}anerkannt|setzen .* gleich/i.test(
+      text,
+    )
   )
     return
   if (
@@ -152,40 +161,110 @@ function program(text, norm) {
     )
   )
     return unclear
-  if (
-    !/gelten|gilt|gleichgestell|Gleichstellung|ersetzen|anerkannt|setzen .* gleich/i.test(text) ||
-    !/gewerblich/i.test(text)
-  )
-    return unclear
   const privateUse = /nicht[ -]?gewerblich|ausschließlich privat/i.test(text)
-  // Distinguish negation of the operating context from negation of equivalence.
   const claim = text
     .replace(/keine gewerblichen (?:Lfz|Luftfahrzeuge)/gi, "")
     .replace(/nicht[ -]?gewerblich/gi, "privat")
+  const commercial = /gewerblich/i.test(claim)
+  if (!origin && !commercial && !privateUse) return
   if (
-    /Ausnahme|abweichend|sofern|es sei denn|außer bei|kein gesondertes|ohne (?:Abstimmung|Beteiligung|Einbindung|Genehmigung)|beliebig|nicht nur|nur dann|doppelt/i.test(
+    /Ausnahme|abweichend|sofern|es sei denn|außer bei|kein gesondertes|ohne (?:Abstimmung|Beteiligung|Einbindung|Genehmigung)|nicht nur|nur dann|doppelt/i.test(
       claim,
     )
   )
     return unclear
   const negatives = claim.match(/\b(?:nicht|nie|niemals|kein\w*)\b/gi) ?? []
-  if (negatives.length > 1) return unclear
   const excludes =
     /schließ(?:t|en) .{0,180}Gleichstellung.{0,160} aus\b|Gleichstellung.{0,100}ausgeschlossen/i.test(claim)
-  if (excludes && negatives.length) return unclear
-  if (privateUse && /gewerblich/i.test(claim)) return unclear
+  if (negatives.length > 1 || (excludes && negatives.length)) return unclear
   const denied = negatives.length === 1 || excludes
+  if (origin) return programOrigin(text, denied)
+  if (privateUse && (commercial || denied)) return unclear
   return result(
-    privateUse !== denied,
+    privateUse || denied,
     "Die Gleichstellung der Instandhaltungsunterlagen mit dem Programm nach § 12 Abs. 3 gilt nur außerhalb des gewerblichen Betriebs.",
   )
 }
 
-function sport(text, norm, line, input) {
-  if (!/Luftsportgerät/i.test(text) || !/Nachprüfung/i.test(text)) return
-  const mass = /Leermasse (?:von )?(?:mehr als|über|>)\s*(\d+)\s*(?:kg|Kilogramm)/i
-  const limit = mass.exec(norm)?.[1]
-  if (!limit || mass.exec(text)?.[1] !== limit || !/(?:Nr\.?|Nummer)\s*7\b/i.test(text)) return
+function programOrigin(text, denied) {
+  const allowed = /Musterzulassungsinhaber|Inhaber.{0,10}Musterzulassung|Einzelstückprüfung/i.test(text)
+  const other =
+    /beliebige[nr]? Instandhaltungsunterlagen|unabhängig von (?:ihrer |der )?Herkunft|Instandhaltungsunterlagen (?:des Halters|der Werkstatt|des Betreibers)|(?:Halter|Werkstatt|Betreiber) (?:selbst )?(?:erstellten|herausgegebenen) Instandhaltungsunterlagen/i.test(
+      text,
+    )
+  if (!allowed && !other) return
+
+  if (allowed && (other || denied)) return unclear
+  return result(
+    !other || denied,
+    "§ 12 Abs. 3 erfasst nur Instandhaltungsunterlagen des Musterzulassungsinhabers oder aus einer Einzelstückprüfung.",
+  )
+}
+
+function sport(check) {
+  return (text, norm, line, input) => {
+    if (!/Luftsportgerät/i.test(text) || !/Nachprüfung/i.test(text)) return
+    const mass = /Leermasse (?:von )?(?:mehr als|über|>)\s*(\d+)\s*(?:kg|Kilogramm)/i
+    const limit = mass.exec(norm)?.[1]
+    if (
+      !limit ||
+      mass.exec(text)?.[1] !== limit ||
+      !/§\s*1\s*Abs\.?\s*1\s*(?:Nr\.?|Nummer)\s*7\s*LuftVZO/i.test(text)
+    )
+      return
+    return check(text, norm, line, input)
+  }
+}
+
+function sportSheet(text, norm) {
+  if (!/Übereinstimmung mit den im zugehörigen Gerätekennblatt/.test(norm) || !/Gerätekennblatt/i.test(text))
+    return
+  const reason = "Bei der Nachprüfung ist die Übereinstimmung mit den Angaben im Gerätekennblatt zu prüfen."
+  if (!/Übereinstimmung|Abgleich|Vergleich|abgeglichen|verglichen/i.test(text)) return
+  if (
+    /entfällt nicht|nicht entbehrlich|nicht ausgeschlossen|nicht verzichtet|nicht ohne|nicht nur|darf nicht|nicht zulässig|nicht gestattet|nicht aus\b/i.test(
+      text,
+    )
+  )
+    return unclear
+  if (
+    /schließt .{0,110}(?:Abgleich|Vergleich|Übereinstimmung).{0,90} aus\b|ohne (?:den |einen |die )?(?:Abgleich|Vergleich|Prüfung der Übereinstimmung)|kein(?:en)? (?:Abgleich|Vergleich)|(?:Abgleich|Vergleich|Übereinstimmung).{0,95}(?:entfällt|entbehrlich|ausgeschlossen|nicht (?:erforderlich|vorgesehen|zu prüfen|geprüft|überprüft))|nicht (?:abgeglichen|verglichen)|auf (?:den |einen )?(?:Abgleich|Vergleich).{0,90}verzichtet/i.test(
+      text,
+    )
+  )
+    return result(false, reason)
+  if (/nicht|kein|ohne|oder|kann|optional/i.test(text)) return unclear
+  if (
+    /umfasst|schließt .+ ein|wird .{0,150}(?:abgeglichen|verglichen|geprüft|überprüft)|ist .{0,140}(?:zu prüfen|erforderlich)|mit (?:einem )?Abgleich/i.test(
+      text,
+    )
+  )
+    return result(true, reason)
+}
+
+function sportProof(text, norm) {
+  if (!/Nachprüfung ist in einem Nachprüfschein zu bescheinigen/i.test(norm)) return
+  const reason = "Die Nachprüfung dieses Luftsportgeräts ist im Nachprüfschein zu bescheinigen."
+  if (
+    /entfällt nicht|nicht entbehrlich|nicht ohne|nicht durch|darf nicht|nicht ersetzt|nicht zulässig|nicht gestattet|unzulässig|verboten|Kopie|Ausfertigung|mitzuführen/i.test(
+      text,
+    )
+  )
+    return
+  if (
+    /ohne (?:einen )?Nachprüfschein|kein Nachprüfschein (?:erforderlich|nötig)|Nachprüfschein.{0,25}(?:entfällt|ist nicht erforderlich|ist entbehrlich)|(?:ARC|CRS) ersetzt (?:den |einen )?Nachprüfschein/i.test(
+      text,
+    )
+  )
+    return result(false, reason)
+  if (/\b(?:nicht|kein\w*|oder)\b/i.test(text)) return
+  if (!/bescheinig|dokumentier|nachgewiesen|bestätig|beleg/i.test(text)) return
+  if (/\b(?:CRS|ARC)\b/i.test(text) && !/Nachprüfschein/i.test(text)) return result(false, reason)
+  if (/Nachprüfschein/i.test(text) && !/\b(?:CRS|ARC)\b/i.test(text)) return result(true, reason)
+}
+
+function sportInterval(text, norm, line, input) {
+  if (!durations(text).length) return
   const target = durations(norm).find((t) => /alle $/.test(t.before))
   const times = timePeriods(input.view.get(line.id))
   if (
@@ -216,8 +295,11 @@ const classifiers = {
   deApprovalLimits: limits,
   deApprovalScope: scope,
   deCertificates: certificate,
-  deMaintenanceProgram: program,
-  deSportAircraftReview: sport,
+  deMaintenanceProgram: (text, norm) => programClaim(text, norm, false),
+  deMaintenanceProgramOrigin: (text, norm) => programClaim(text, norm, true),
+  deSportAircraftReview: sport(sportInterval),
+  deSportAircraftDataSheet: sport(sportSheet),
+  deSportAircraftCertificate: sport((text, norm) => sportProof(certificateNames(text), norm)),
 }
 
 export function nationalDuties(input, basis) {
@@ -228,21 +310,18 @@ export function nationalDuties(input, basis) {
     const norm = normTexts(basis, term).flat().join(" ")
     checks[term] = [
       "K93",
-      (line, _basis, active, index) => {
-        if (!domestic(line)) {
-          if (term !== "deApprovalLimits" || !/Genehmigung.*widerruf/i.test(line.text)) return
-          const lead = active.lines
-            .slice(Math.max(0, index - 3), index)
-            .find((l) => l.section === line.section && domestic(l))
-          if (lead) return { ...unclear, sources: [lead, line] }
-          return
-        }
+      (line) => {
+        if (!domestic(line)) return
         // A modal verb in another sentence cannot establish the duty.
         const statements = line.text.split(/(?<!\bAbs|\bNr|\bArt|\bgem|\bLfz)[.!?]\s+(?=[A-ZÄÖÜ])/u)
         const rows = statements
           .filter((text) => domestic({ ...line, text }))
           .map((text) => classifiers[term](text, norm, line, input))
           .filter(Boolean)
+
+        const conflict = rows.find((row) => row.status === "finding")
+        if (conflict) return conflict
+        if (!term.startsWith("deSportAircraft")) return rows[0]
         if (rows.length === 1) return rows[0]
         if (rows.length) return unclear
         if (classifiers[term](line.text, norm, line, input)) return unclear

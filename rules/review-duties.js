@@ -6,17 +6,17 @@ import { procedureTasks } from "./procedure-tasks.js"
 export const REVIEW_DUTIES = {
   K90: {
     title: "Lufttüchtigkeitsprüfung und Unterzeichnung",
-    version: 4,
+    version: 5,
     mode: "local",
     explanation:
-      "Geprüft werden der Abstand der Prüfschritte, die qualifizierte Unterstützung und die Zuordnung der ARC-Unterschrift. Beim Empfehlungsweg werden Teil-M und Teil-ML unterschieden.",
+      "Geprüft werden der Abstand der Prüfschritte, die qualifizierte Unterstützung und die Zuordnung der ARC-Unterschrift. Im CAE zählt ein ausdrücklich beliebiger Abstand oder ein Verzicht auf die zeitliche Nähe als Widerspruch. Eine feste Tagesfrist wird nicht abgeleitet. Beim Empfehlungsweg werden Teil-M und Teil-ML unterschieden.",
   },
   K91: {
     title: "Kompetenzkontrolle und Qualifikation des Prüfpersonals",
-    version: 4,
+    version: 5,
     mode: "local",
     explanation:
-      "Geprüft werden einzelne Mindestanforderungen an das Prüfpersonal sowie Sicherheitsmanagement und menschliche Faktoren als Inhalte der Kompetenzbewertung. Behördliche Billigung und persönliche Nachweise bleiben offen.",
+      "Im CAE werden Mindesterfahrung, zusätzliche Erfahrung als Qualifikationsersatz und formale Instandhaltungsausbildung getrennt geprüft. Bei der Kompetenzbewertung im CAME geht es um Sicherheitsmanagement und menschliche Faktoren. Behördliche Billigung und persönliche Nachweise bleiben offen.",
   },
 }
 
@@ -153,6 +153,25 @@ function interval(s) {
     : "open"
 }
 
+function caeInterval(s) {
+  if (!records.test(s) || !survey.test(s)) return
+  if (
+    /nicht frei wählbar|nicht beliebig|nicht unbegrenzt|keinesfalls beliebig|beliebig kurz|nicht zulässig|unzulässig|verboten|nicht erlaubt|nicht gestattet|verschiedene Luftfahrzeuge|\?/i.test(
+      s,
+    )
+  )
+    return "open"
+  if (
+    /(?:Abstand|Zeitraum|Intervall|Zeitspanne).{0,180}(?:ist|bleibt|darf) (?:beliebig|frei wählbar|unbeschränkt)|(?:verzichtet|verzichten) (?:wir )?(?:ausdrücklich )?(?:darauf.{0,160}(?:kurz zu halten|zu minimieren)|auf die Minimierung des (?:Zeit)?Abstands)/i.test(
+      s,
+    )
+  )
+    return "finding"
+  if (!uncertain.test(s) && /(?:Abstand|Zeitraum|Intervall|Zeitspanne).{0,180}muss minimiert werden/i.test(s))
+    return "clear"
+  return interval(s)
+}
+
 function timing(line, basis, input, index) {
   const prior = input.lines[index - 1]
   if (
@@ -165,8 +184,12 @@ function timing(line, basis, input, index) {
       reason: "Die Prüfung am Luftfahrzeug folgt unmittelbar auf die Aktenprüfung.",
       sources: [prior, line],
     }
+  const cae = basis.subject === "CAE"
+  const rows = sentences(line.text)
+    .map(cae ? caeInterval : interval)
+    .filter(Boolean)
   return decision(
-    sentences(line.text).map(interval).filter(Boolean),
+    cae && rows.includes("finding") ? ["finding"] : rows,
     "Aktenprüfung und physische Prüfung sind zeitlich eng miteinander verbunden.",
     "Das Verfahren lässt einen beliebigen Abstand zu oder verzichtet auf die Minimierung des Zeitabstands.",
     "Der kürzestmögliche Abstand zwischen den beiden Prüfschritten ist nicht eindeutig geregelt.",
@@ -542,7 +565,7 @@ const years = (s) =>
     ),
   )
 
-function caeExperience(s, limits) {
+function caeExperience(s, limits, replacement) {
   if (
     !/Erfahrung|experience/i.test(s) ||
     !/mindestens|Mindest|genüg|ausreich|reichen|erforderlich|verlang|benötig|at least|minimum|sufficient|require|enough/i.test(
@@ -559,15 +582,19 @@ function caeExperience(s, limits) {
     )
   )
     return
-  const offset = extra.test(s) ? 2 : 0
-  if (!offset && (substitution.test(s) || /ausschließlicher Erfahrung/i.test(s))) return "open"
+  if (replacement && !extra.test(s) && !/insgesamt|Gesamterfahrung|in total/i.test(s)) return "open"
   if (
     sail &&
     other &&
     s.search(/ander\w* Luftfahrzeug|other aircraft/i) < s.search(/Segelflugzeug|Ballon|glider|sailplane/i)
   )
     return "open"
-  return minimum(years(s), limits.slice(offset + (sail ? 0 : 1), offset + (other ? 2 : 1)))
+  const required = replacement ? limits.slice(2, 4) : limits.slice(0, 2)
+  if (replacement && !extra.test(s)) {
+    if (limits.length !== 4) return "open"
+    for (const [i, limit] of required.entries()) required[i] = { months: limit.months + limits[i].months }
+  }
+  return minimum(years(s), required.slice(sail ? 0 : 1, other ? 2 : 1))
 }
 
 // Experience explicitly attributed to a different subject cannot inherit the
@@ -580,14 +607,68 @@ function experienceScope(s) {
   )
 }
 
-function qualification(s, cae, limits) {
+const caeChecks = {
+  reviewQualifications: [
+    "Die Mindesterfahrung entspricht der Luftfahrzeugkategorie.",
+    "Die erforderliche Mindesterfahrung wird unterschritten.",
+    "Die Mindesterfahrung bleibt unklar.",
+  ],
+  reviewQualificationSubstitution: [
+    "Die zusätzliche Erfahrung genügt als Qualifikationsersatz.",
+    "Das CAE erlaubt den Qualifikationsersatz mit zu wenig zusätzlicher Erfahrung.",
+    "Der Umfang der zusätzlichen Erfahrung ist nicht eindeutig.",
+  ],
+  reviewFormalTraining: [
+    "Die formale Instandhaltungsausbildung ist vorgeschrieben.",
+    "Das CAE erlaubt den Verzicht auf die formale Instandhaltungsausbildung.",
+    "Die Anforderung an die formale Instandhaltungsausbildung bleibt unklar.",
+  ],
+}
+
+function caeQualification(s, term, limits) {
+  if (term === "reviewFormalTraining") {
+    if (!training.test(s)) return
+    if (
+      /nicht entbehrlich|nicht (?:ersetz|entfallen|verzicht)|(?:darf|kann) nicht .{0,95}ersetzen|cannot be replaced|not (?:be )?waived|entfällt nicht/i.test(
+        s,
+      )
+    )
+      return "open"
+    if (
+      /nicht ohne|ohne .{0,80}nicht (?:eingesetzt|zugelassen)|nicht auf .{0,50}verzicht|darf nicht entfallen/i.test(
+        s,
+      )
+    )
+      return "open"
+    if (
+      licence.test(s) &&
+      exempted.test(s) &&
+      !/auch .{0,25}Ausbildung|(?:sowie|und) (?:die )?formale/i.test(s)
+    )
+      return "open"
+    if (exempted.test(s) || /ohne (?:eine )?formale .{0,55}(?:eingesetzt|zugelassen)/i.test(s))
+      return "finding"
+    if (/erforderlich|verpflichtend|muss|müssen|benötig|required|shall|must/i.test(s)) return "clear"
+    return
+  }
+  const replacement = extra.test(s) || substitution.test(s) || /ausschließlicher Erfahrung/i.test(s)
+  if (replacement !== (term === "reviewQualificationSubstitution")) return
+  if (
+    !experienceScope(s) ||
+    /nicht (?:ersetz|anrechenbar)|darf nicht|nicht ausreichend|genüg\w* nicht/i.test(s)
+  )
+    return
+  return caeExperience(s, limits, replacement)
+}
+
+function camoQualification(s, limits) {
   if (
     /nicht (?:ersetz|entfallen|verzicht)|(?:darf|kann) nicht .{1,100}ersetzen|cannot (?:be )?replac|entfällt nicht|not (?:be )?waived|nicht entbehrlich/i.test(
       s,
     )
   )
     return "open"
-  if ((training.test(s) || (!cae && position.test(s))) && exempted.test(s)) {
+  if ((training.test(s) || position.test(s)) && exempted.test(s)) {
     if (
       licence.test(s) &&
       !/auch .{0,25}(?:Ausbildung|Stellung|Position)|(?:sowie|und) (?:die )?formale|as well as|both the/i.test(
@@ -598,15 +679,7 @@ function qualification(s, cae, limits) {
     return "finding"
   }
   if (extra.test(s) && !experienceScope(s)) return "open"
-  if (cae) {
-    const status = caeExperience(s, limits)
-    if (status) return status
-    if (
-      licence.test(s) &&
-      /ausschließlich Inhaber|kein ARS-Personal ohne|^eine einschlägige Teil-66-Lizenz[.,]?$/.test(s)
-    )
-      return "clear"
-  } else if (licence.test(s) && substitution.test(s) && /Erfahrung|experience/i.test(s)) {
+  if (licence.test(s) && substitution.test(s) && /Erfahrung|experience/i.test(s)) {
     if (!extra.test(s) || /flight hours|flying experience|Flugzeit|Flugerfahrung|pilots?/i.test(s))
       return "open"
     return minimum(years(s), limits.slice(1))
@@ -630,7 +703,7 @@ function qualificationSources(line, input, index) {
   return [intro, line].filter(Boolean)
 }
 
-function qualifications(line, basis, input, index, provisions) {
+function qualifications(line, basis, input, index, { provisions, term }) {
   const { text, context = "", title } = line
   const cae = basis.subject === "CAE"
   if (
@@ -647,7 +720,7 @@ function qualifications(line, basis, input, index, provisions) {
   const limits = provisions.flatMap(durations)
   const rows = sentences(text)
     .map((s) => {
-      const result = qualification(s, cae, limits)
+      const result = cae ? caeQualification(s, term, limits) : camoQualification(s, limits)
       if (result && (uncertain.test(s) || /höchstens|at most|nicht mindestens/i.test(s))) return "open"
       return result
     })
@@ -662,14 +735,14 @@ function qualifications(line, basis, input, index, provisions) {
   )
     rows.push("clear")
   if (!rows.length) return
-  const result = decision(
-    rows,
-    cae
-      ? "Die genannten Mindestwerte oder der geforderte Qualifikationsnachweis für das Prüfpersonal entsprechen der jeweiligen Vorgabe."
-      : "Die beschriebene Ersatzqualifikation oder verantwortliche Stellung vor Benennung entspricht der Vorgabe.",
-    "Eine Mindestdauer wird unterschritten oder das Verfahren lässt den Wegfall einer weiterhin erforderlichen Voraussetzung zu.",
-    "Die Voraussetzungen für das Prüfpersonal sind nicht eindeutig, insbesondere der Umfang anrechenbarer Erfahrung.",
-  )
+  const result = cae
+    ? decision(rows.includes("finding") ? ["finding"] : rows, ...caeChecks[term])
+    : decision(
+        rows,
+        "Die beschriebene Ersatzqualifikation oder verantwortliche Stellung vor Benennung entspricht der Vorgabe.",
+        "Eine Mindestdauer wird unterschritten oder das Verfahren lässt den Wegfall einer weiterhin erforderlichen Voraussetzung zu.",
+        "Die Voraussetzungen für das Prüfpersonal sind nicht eindeutig, insbesondere der Umfang anrechenbarer Erfahrung.",
+      )
   if (context) result.sources = qualificationSources(line, input, index)
   return result
 }
@@ -703,16 +776,25 @@ const norms = {
         s,
       ),
     ),
-  reviewQualifications: (p) =>
+  reviewFormalTraining: (p) =>
     p.some((s) =>
-      /muss eine formale Ausbildung in der luftfahrttechnischen Instandhaltung erhalten haben/.test(s),
-    ) &&
-    p.some((s) => /Teil-66.+luftfahrttechnischen Abschluss/.test(s)) &&
-    (p.some((s) =>
-      /mindestens .+Segelflugzeugen und Ballonen und mindestens .+anderen Luftfahrzeugen/.test(s),
-    ) ||
-      (p.some((s) => /muss eine Position .+einschlägigen Verantwortlichkeiten innehaben/.test(s)) &&
-        p.some((s) => /Punkt \(a\)\(2\).+ersetzt werden.+zusätzlich/.test(s)))),
+      s.includes("muss eine formale Ausbildung in der luftfahrttechnischen Instandhaltung erhalten haben"),
+    ),
+  reviewQualificationSubstitution: (p) => p.some((s) => /Teil-66.+hinausgeht.+mindestens/.test(s)),
+  reviewQualifications: (p, basis) =>
+    basis.subject === "CAE"
+      ? p.some((s) =>
+          /mindestens .+Segelflugzeugen und Ballonen und mindestens .+anderen Luftfahrzeugen/.test(s),
+        )
+      : p.some((s) =>
+          /muss eine formale Ausbildung in der luftfahrttechnischen Instandhaltung erhalten haben/.test(s),
+        ) &&
+        p.some((s) => /Teil-66.+luftfahrttechnischen Abschluss/.test(s)) &&
+        (p.some((s) =>
+          /mindestens .+Segelflugzeugen und Ballonen und mindestens .+anderen Luftfahrzeugen/.test(s),
+        ) ||
+          (p.some((s) => /muss eine Position .+einschlägigen Verantwortlichkeiten innehaben/.test(s)) &&
+            p.some((s) => /Punkt \(a\)\(2\).+ersetzt werden.+zusätzlich/.test(s)))),
 }
 
 export function reviewDuties(input, basis) {
@@ -724,15 +806,17 @@ export function reviewDuties(input, basis) {
     ["arcRecommendation", "K90", recommendation],
     ["staffQualification", "K91", competence],
     ["reviewQualifications", "K91", qualifications],
+    ["reviewQualificationSubstitution", "K91", qualifications],
+    ["reviewFormalTraining", "K91", qualifications],
   ]) {
     let provisions, valid
     checks[term] = [
       rule,
       (line, regulations, active, index) => {
         provisions ??= normTexts(regulations, term).flat()
-        const row = check(line, regulations, active, index, provisions)
+        const row = check(line, regulations, active, index, { provisions, term })
         if (!row) return
-        valid ??= norms[term](provisions)
+        valid ??= norms[term](provisions, regulations)
         return valid
           ? row
           : {

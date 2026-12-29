@@ -4,17 +4,17 @@ import { procedureTasks } from "./procedure-tasks.js"
 export const PROGRAM_DUTIES = {
   K88: {
     title: "Instandhaltungsprogramm und Weitergabe",
-    version: 5,
+    version: 7,
     mode: "local",
     explanation:
-      "Geprüft werden der Empfänger der Kopie, einzelne Genehmigungs- und Nachweispflichten sowie bei Teil-CAMO die Meldung bei Uneinigkeit über eine Programmanpassung.",
+      "Für das CAE werden Kopie, Entwicklung, Genehmigung nach Teil-M und Teil-ML, Unterschrift und Aufbewahrung der Abweichungsbegründungen getrennt geprüft. Bei Teil-CAMO wird auch die Meldung bei Uneinigkeit über eine Programmanpassung geprüft.",
   },
   K89: {
     title: "Koordination, Untervergabe und Instandhaltungsunterlagen",
-    version: 4,
+    version: 7,
     mode: "local",
     explanation:
-      "Die Prüfung erfasst die beschriebenen Zuständigkeiten und ausdrücklich genannten Datenquellen. Die tatsächliche Genehmigung einzelner Arbeiten bleibt offen.",
+      "Die Regel prüft die Koordination der Instandhaltung, die Untervergabe von Führungsaufgaben und die Datenquellen für Änderungen und Reparaturen. Beim CAE führt eine ausdrücklich unzulässige Regelung auch dann zu einem Befund, wenn eine andere Stelle die allgemeine Pflicht nennt.",
   },
 }
 
@@ -44,7 +44,7 @@ function evidenceIndex(input) {
 }
 
 function copyRecipient(text, basis) {
-  if (basis.subject === "CAE") return owner.test(text)
+  if (basis.subject === "CAE") return owner.test(text) || /unter Ausschluss des Eigentümers/i.test(text)
   if (basis.regime === "DEMAR") return operator.test(text)
   return owner.test(text) || operator.test(text)
 }
@@ -55,6 +55,7 @@ function sentences(text) {
 
 function copyScope(text, basis) {
   if (/ML\.A\.302\([ef]\)/.test(text)) return false
+  if (basis.subject === "CAE" && /ML\.A\.302\s+\([ef]\)/i.test(text)) return false
   if (basis.subject === "CAE" || basis.regime === "DEMAR") return true
   const carrier = basis.requirements.ampCopy.text.match(/Nr\. (\d+\/\d+)/)?.[1]
   return (
@@ -120,6 +121,17 @@ function copy(line, basis, facts, input) {
 // to describe its replacement or a different recipient.
 function copyRestriction(text, basis) {
   if (!copyRecipient(text, basis)) return
+  if (basis.subject === "CAE" && /\bHalter(?:in)?\b/i.test(text)) {
+    if (/\b(?:nicht nur|nicht ausschließlich|nicht unter Ausschluss)\b/i.test(text)) return "open"
+    if (/unter Ausschluss des Eigentümers/i.test(text)) return "excluded"
+    if (
+      /(?:nur|ausschließlich|allein) (?:der|dem|die|an den) Halter(?:in)?\b.+(?:nicht (?:der|dem|die|an den) Eigentümer(?:in)?|auch wenn (?:Halter und Eigentümer|Eigentümer und Halter) nicht identisch sind)\b/i.test(
+        text,
+      )
+    )
+      return "excluded"
+    if (/Halter(?:in)? (?:erhält|bekommt) keine Kopie/i.test(text)) return "open"
+  }
   const replacement =
     /(?:in place of|instead of|in lieu of|rather than) (?:an? |the )?copy|\b(?:an ?stelle|statt) (?:einer |der )?(?:(?:AMP|IHP|Instandhaltungsprogramm)[ -]?)?(?:Kopie|Abschrift)/i.test(
       text,
@@ -236,63 +248,145 @@ function reliability(paragraph) {
   return result("open", "Die Bedingung für die Einbeziehung des Zuverlässigkeitsprogramms bleibt unklar.")
 }
 
-function development(line, basis, facts, input) {
-  const { text } = line
+const partM = /\b(?:(?:Teil|Part)[ -]M\b|M\.A\.302\b)/i
+const partML = /\b(?:(?:Teil|Part)[ -]ML\b|ML\.A\.302\b)/i
+const exception = /ML\.A\.302\s*\([ef]\)|LuftGerPV/i
+
+function development({ text }, basis) {
   if (basis.regime === "DEMAR") return reliability(text)
-  const record = facts.deviationJustificationRecords ?? facts.programSignatory
-  if (record && /Unterschrift der CAO|Abweichungen von den Empfehlungen/i.test(text) && /CAO/.test(text)) {
-    const scope = input.lines.find((p) =>
-      /(?:Tätigkeitsbereich|Geltungsumfang|Arbeitsumfang).{0,85}(?:beschränkt|ausschließlich|nur Luftfahrzeuge).{0,65}Teil[ -]ML\b/i.test(
-        p.text,
-      ),
-    )
-    if (scope && !denied.test(scope.text) && !denied.test(text)) {
-      if (/Unterschrift der CAO/i.test(text) && /genehmigtes AMP/i.test(line.context))
-        return result(
-          "clear",
-          "Für das genehmigte Teil-ML-Programm ist die Unterschrift der CAO vorgesehen.",
-          [scope, ...record],
-        )
-      if (/Begründung.{0,30}dokumentieren/i.test(text) && /archivierungspflichtig|aufzubewahren/i.test(text))
-        return result(
-          "clear",
-          "Die CAO dokumentiert und archiviert die Begründungen für Programmabweichungen.",
-          [scope, ...record],
-        )
-    }
-  }
-  return approvalRoute(text, facts)
+  const results = sentences(text).map((sentence) => developmentClause(sentence, text))
+  return results.find((r) => r?.status === "finding") ?? results.find(Boolean)
 }
 
-function approvalRoute(text, facts) {
-  if (/ML\.A\.302\([ef]\)|LuftGerPV|\bTeil-M\b/i.test(text)) return
-  const approval = facts.mlApprovalStatement
-  const local = /Teil[ -]ML|ML\.A\.302|Part[ -]ML/i.test(text)
+function developmentClause(text, paragraph) {
+  if (!program.test(text) || exception.test(text) || doubt.test(text)) return
   if (
-    !approval &&
-    !(local && program.test(text) && /genehmig|unterzeich|Begründung|approv|sign|justification/i.test(text))
+    !/\bCAO\b|geführte|managed aircraft|überwachte Umgebung/i.test(paragraph) &&
+    !/AMP werden .{0,80}erstellt/i.test(text)
   )
     return
-  if (!/\bCA(?:\(M\))?O\b/i.test(text)) return
   if (
-    /\bCAO (?:does not|shall not|never) (?:approve|sign)|(?:AMP|programme) (?:is|shall be) not (?:approved|signed)|(?:signing|signature|approval) (?:is )?not required|CAO .{0,55}unterschreibt .{0,25}nicht\b|(?:Unterschrift|Unterzeichnung|Genehmigung) (?:der CAO |durch die CAO )?(?:entfällt|ist nicht erforderlich)|nicht (?:von der|durch die) CAO .{0,25}(?:genehmigt|unterzeichnet)/i.test(
+    /für .{0,55}geführte.{0,45}(?:kein (?:AMP|Instandhaltungsprogramm) (?:entwickeln|erstellen)|(?:AMP|Instandhaltungsprogramm) (?:nicht erforderlich|entfällt))|CAO (?:entwickelt|erstellt) (?:für .{0,55} )?kein (?:AMP|Instandhaltungsprogramm)|CAO (?:does not|shall not) develop (?:an?|the) AMP/i.test(
       text,
     )
   )
+    return result("finding", "Die CAO schließt die Entwicklung des vorgeschriebenen AMP aus.")
+  if (
+    !denied.test(text) &&
+    /AMP werden .{0,80}erstellt|CAO (?:entwickelt|erstellt) (?:für .{0,55} )?(?:ein|das) (?:AMP|Instandhaltungsprogramm)|muss ein Instandhaltungsprogramm \(AMP\) erarbeiten|CAO (?:shall )?develops? (?:an?|the) AMP/i.test(
+      text,
+    )
+  )
+    return result("clear", "Die Entwicklung des AMP ist vorgesehen.")
+}
+
+function approvalM({ text }) {
+  if (
+    !partM.test(text) ||
+    partML.test(text) ||
+    !program.test(text) ||
+    exception.test(text) ||
+    doubt.test(text)
+  )
+    return
+  if (
+    /ohne (?:jede |jegliche )?Genehmigung (?:angewendet|verwendet) werden|(?:benötigt|bedarf) (?:das AMP )?keiner? Genehmigung|weder (?:eine )?behördliche noch (?:eine )?indirekte Genehmigung|ohne (?:behördliche oder indirekte|behördliche und ohne indirekte) Genehmigung/i.test(
+      text,
+    )
+  ) {
+    if (/\b(?:nicht|nie|unzulässig|verboten|keinesfalls)\b/i.test(text)) return
     return result(
       "finding",
-      "Das Verfahren schließt eine erforderliche Genehmigung oder Unterzeichnung des Teil-ML-Programms durch die CAO aus.",
-      approval,
+      "Das Teil-M-Verfahren lässt das AMP oder Änderungen ohne vorgeschriebene Genehmigung zu.",
     )
+  }
+  if (
+    !denied.test(text) &&
+    /(?:zuständige )?Behörde genehmigt|(?:der (?:zuständigen )?Behörde zur Genehmigung vorgelegt|von der (?:zuständigen )?Behörde genehmigt)|(?:gemäß|nach) M\.A\.302\(c\) indirekt genehmigt/i.test(
+      text,
+    )
+  )
+    return result("clear", "Das CAE nennt einen zulässigen Genehmigungsweg nach Teil-M.")
+}
+
+function mlEvidence(line, input, sources) {
+  if (partM.test(line.text) || exception.test(line.text)) return
+  if (partML.test(line.text)) return sources ?? [line]
+  const scope = input.lines.find(
+    (p) =>
+      /(?:Tätigkeitsbereich|Geltungsumfang|Arbeitsumfang).{0,85}(?:beschränkt|ausschließlich|nur Luftfahrzeuge).{0,65}Teil[ -]ML\b/i.test(
+        p.text,
+      ) && !denied.test(p.text),
+  )
+  if (scope) return [scope, ...(sources ?? [line])]
+}
+
+function signatureML(line, basis, facts, input) {
+  const { text } = line
+  if (
+    !/Unterschrift|unterzeich|unterschreib|unterschrieben|\bsign/i.test(text) ||
+    !/\bCAO\b/i.test(text) ||
+    !program.test([text, line.context].join(" "))
+  )
+    return
+  const sources = mlEvidence(line, input, facts.programSignatory)
+  if (!sources || doubt.test(text)) return
+  if (
+    /(?:CAO (?:unterzeichnet|unterschreibt)|(?:unterzeichnet|unterschreibt) die CAO) (?:das |ihr )?(?:AMP|Instandhaltungsprogramm) nicht\b(?! nur)|(?:Unterschrift|Unterzeichnung) (?:der CAO |durch die CAO )?(?:entfällt|ist nicht erforderlich)|nicht (?:von der|durch die) CAO (?:unterzeichnet|unterschrieben)|CAO (?:does not|shall not|never) sign|signature (?:is )?not required/i.test(
+      text,
+    )
+  )
+    return result("finding", "Das CAE verzichtet auf die Unterschrift der genehmigenden CAO.", sources)
+  if (
+    !denied.test(text) &&
+    /Unterschrift der CAO|(?:CAO (?:unterzeichnet|unterschreibt)|(?:unterzeichnet|unterschreibt) die CAO) (?:das |ihr )?(?:AMP|Instandhaltungsprogramm)|CAO (?:must |shall )?signs? (?:the )?(?:AMP|maintenance program)/i.test(
+      text,
+    )
+  )
+    return result("clear", "Die Unterschrift der CAO ist vorgesehen.", sources)
+}
+
+function deviationRecordsML(line, basis, facts, input) {
+  const { text } = line
+  if (
+    !/Begründung|justification/i.test(text) ||
+    !/Abweichung|deviation/i.test(text) ||
+    !/Empfehlung|recommendation/i.test(text) ||
+    !/Entwurfsgenehmigung|Musterbetreuer|Musterzulassung|design approval holder|\bDAH\b/i.test(text) ||
+    !/\bCAO\b/i.test(text) ||
+    !program.test(text)
+  )
+    return
+  const sources = mlEvidence(line, input, facts.deviationJustificationRecords)
+  if (!sources || doubt.test(text)) return
+  if (
+    /Begründung(?:en)? .{0,100}nicht (?:aufbewahrt|archiviert)|(?:CAO (?:archiviert|speichert)|(?:archiviert|speichert) die CAO) keine Begründung|CAO bewahrt keine Begründung|CAO (?:does not|shall not) retain/i.test(
+      text,
+    )
+  )
+    return result("finding", "Das CAE schließt die Aufbewahrung der Abweichungsbegründungen aus.", sources)
+  if (
+    !denied.test(text) &&
+    /archivierungspflichtig|aufzubewahren|archiviert|bewahrt .+ auf\b|CAO (?:shall )?retains?/i.test(text)
+  )
+    return result("clear", "Die CAO bewahrt die Begründungen für Programmabweichungen auf.", sources)
+}
+
+function approvalRoute({ text }, basis, facts) {
+  if (exception.test(text) || partM.test(text)) return
+  const approval = facts.mlApprovalStatement
+  if (!approval && !(partML.test(text) && program.test(text))) return
+  if (!/\bCA(?:\(M\))?O\b/i.test(text)) return
+  if (!/genehmig|approv/i.test(text)) return
   if (
     !/nicht nur|nicht allein|nicht selbständig|nicht selbstständig/i.test(text) &&
-    /CAO (?:genehmigt|unterzeichnet) .{0,40}nicht\b|(?:AMP|Programm) .{0,50}nicht (?:von der CAO )?(?:genehmigt|unterzeichnet)|Begründungen .{0,45}nicht (?:aufbewahrt|archiviert)|ohne Begründung|nicht selbst genehmigt|(?:genehmigt|unterzeichnet) die CAO .{0,30}nicht selbst/i.test(
+    /CAO (?:does not|shall not|never) approve|(?:AMP|programme) (?:is|shall be) not approved|approval (?:is )?not required|Genehmigung (?:der CAO |durch die CAO )?(?:entfällt|ist nicht erforderlich)|nicht (?:von der|durch die) CAO genehmigt|CAO genehmigt (?:das |ihr )?(?:AMP|Instandhaltungsprogramm) nicht\b|nicht selbst genehmigt|genehmigt die CAO .{0,30}nicht selbst|Eigentümererklärung ersetzt die Genehmigung der CAO/i.test(
       text,
     )
   )
     return result(
       "finding",
-      "Die beschriebene Teil-ML-Regelung schließt Genehmigung, Unterschrift oder Begründungsnachweis der führenden CAO aus.",
+      "Das CAE schließt die vorgeschriebene Genehmigung durch die führende CAO nach Teil-ML aus.",
       approval,
     )
   if (denied.test(text) || doubt.test(sentences(text).find((s) => program.test(s)) ?? text))
@@ -301,12 +395,6 @@ function approvalRoute(text, facts) {
       "Die Genehmigung des Teil-ML-Programms durch die führende CAO ist nicht eindeutig.",
       approval,
     )
-  if (
-    /CAO (?:unterzeichnet|unterschreibt) (?:das |ihr )?(?:AMP|Instandhaltungsprogramm)|CAO (?:must |shall )?signs? (?:the )?(?:AMP|maintenance program)/i.test(
-      text,
-    )
-  )
-    return result("clear", "Die führende CAO unterzeichnet das Teil-ML-Programm.", approval)
   if (
     approval ||
     /(?:CAO genehmigt|genehmigt die (?:führende )?CAO) (?:das |ihr )?(?:AMP|Instandhaltungsprogramm)|von der CAO genehmigt|CAO (?:must |shall )?approves? (?:the )?(?:AMP|maintenance program)|(?:AMP|programme) (?:is|must be|shall be) approved by (?:the )?(?:managing )?CAO/i.test(
@@ -389,9 +477,8 @@ function coordination(line, basis, facts, input, i) {
   const idx = parts.findIndex((s) => coordinate.test(s))
   let text = parts[idx]
   if (basis.subject === "CAME" && idx && otherWork.test(parts[idx - 1])) text = parts[idx - 1] + " " + text
-  if (!/Instandhaltung|maintenance/i.test(text)) return
   if (basis.subject === "CAE") {
-    const sources = facts.maintenanceCoordination ?? [line]
+    let sources = facts.maintenanceCoordination ?? [line]
     if (line.context && /Vertrag/.test(line.title)) {
       const transfer = input.lines
         .slice(0, i)
@@ -400,10 +487,12 @@ function coordination(line, basis, facts, input, i) {
             p.section === line.section &&
             /betraut das Unternehmen mit der Führung der Aufrechterhaltung der Lufttüchtigkeit/.test(p.text),
         )
-      if (transfer) return coordinationCAE(text, line, [transfer, ...sources])
+      if (transfer) sources = [transfer, ...sources]
     }
-    return coordinationCAE(text, line, sources)
+    const rows = parts.filter((s) => coordinate.test(s)).map((s) => coordinationCAE(s, line, sources))
+    return rows.find((r) => r?.status === "finding") ?? rows.find(Boolean)
   }
+  if (!/Instandhaltung|maintenance/i.test(text)) return
   return coordinationCAMO(text, line, input, i)
 }
 
@@ -413,11 +502,16 @@ function voluntary(text) {
   )
 }
 
+const coordinatedWork = [
+  /\bplanmäßige[nrs]? Instandhaltung|\b(?:scheduled|planned) maintenance/i,
+  /Lufttüchtigkeitsanweisung|\bLTAs?\b|\bADs?\b|airworthiness directives?/i,
+  /(?:Austausch|Wechsel|Ersatz) .{0,30}(?:lebensdauerbegrenzt|begrenzter Lebensdauer)|replacement of life[- ]limited (?:parts|components)|LLP replacement/i,
+  /Inspektion(?:en)? (?:der |von )?Komponenten|Komponenteninspektion|component inspections?|inspection of components/i,
+]
+
 function coordinationCAE(text, line, sources) {
-  if (
-    !/\bplanmäßige[nr]? Instandhaltung|\b(?:scheduled|planned) maintenance/i.test(text) ||
-    !/Lufttüchtigkeitsanweisung|\bLTA\b|\bADs?\b|airworthiness directives/i.test(text)
-  )
+  const count = coordinatedWork.filter((pattern) => pattern.test(text)).length
+  if (!count || /nicht (?:von (?:der |dieser )?CAO )?geführte|not managed by|unmanaged aircraft/i.test(text))
     return
   if (
     !/\b(?:CAO|wir|unsere|geführte|we|our|managed)\b/i.test(text + " " + line.context) &&
@@ -430,23 +524,21 @@ function coordinationCAE(text, line, sources) {
       "Die CAO stellt die Koordination der genannten Instandhaltungsarbeiten frei.",
       sources,
     )
-  if (!contrast.test(text) && noCoordination.test(text))
+  if (
+    !contrast.test(text) &&
+    !/nicht (?:selbst|allein|direkt|ausschließlich|anwendbar|zutreffend|fällig|betroffen)|nicht erforderlich, wenn|nicht verzichten|darf nicht entfallen|nicht auf .{0,60}Koordination/i.test(
+      text,
+    ) &&
+    (noCoordination.test(text) ||
+      /Koordination .{0,150}(?:ist nicht erforderlich|entfällt)|nicht (?:zu )?koordinieren\b/i.test(text))
+  )
     return result(
       "finding",
       "Die CAO schließt die Koordination der genannten Instandhaltungsarbeiten aus.",
       sources,
     )
-  if (
-    /(?:Austausch|Wechsel|Ersatz) .{0,30}(?:lebensdauerbegrenzt|begrenzter Lebensdauer)|life[- ]limited (?:parts|components)|LLP replacement/i.test(
-      text,
-    ) &&
-    /Inspektion(?:en)? (?:der |von )?Komponenten|Komponenteninspektion|component inspections?|inspection of components/i.test(
-      text,
-    ) &&
-    !doubt.test(text) &&
-    !denied.test(text) &&
-    !/freiwillig/i.test(text)
-  )
+  if (count < coordinatedWork.length) return
+  if (!doubt.test(text) && !denied.test(text) && !/freiwillig/i.test(text))
     return result(
       "clear",
       "Die CAO koordiniert alle vier genannten Arbeitsarten für die geführten Luftfahrzeuge.",
@@ -503,13 +595,24 @@ const management =
   /Führungsaufgaben|(?:Führung der |Aufgaben zur )(?:Aufrechterhaltung der )?Lufttüchtigkeit|continuing airworthiness (?:management )?(?:tasks|activities)/i
 const delegation = /Untervergabe|unterverg[ei]b|Unterauftrag|sub-?contract/i
 const replacedSystem =
-  /(?:ersetz|anstelle).{0,85}(?:Qualitätssicherungssystem|innerbetriebliche)|Qualitätssicherungssystem.{0,80}(?:durch|ersetz)|(?:replace|instead of).{0,55}quality (?:assurance )?system/i
+  /(?:ersetz|Ersatz des|anstelle).{0,85}(?:Qualitätssicherungssystem|innerbetriebliche)|Qualitätssicherungssystem.{0,100}ersetz|(?:replace|instead of).{0,55}quality (?:assurance )?system/i
 const noOversight =
   /ohne (?:ein |ein eigenes |eigenes |eigene )?Qualitätssicherung|ohne (?:die )?(?:Kontrolle|Überwachung|Aufsicht).{0,45}Qualitätssicherung|(?:ohne|trotz fehlender) Qualitätskontrolle|kein(?:em)? (?:eigenes )?Qualitätssicherungssystem|without .{0,38}quality (?:assurance )?system|trotz .{0,30}innerbetrieblicher Prüfungen/i
 const prohibition =
   /\b(?:verboten|ausgeschlossen|unzulässig|untersagt|prohibited|forbidden)\b|nicht (?:mehr )?(?:erlaubt|möglich|gestattet|zulässig)|(?:nicht|nie|niemals|keinesfalls) (?:.{1,95} )?(?:untervergeben|im Unterauftrag vergeben)|(?:keine|keinerlei) (?:Untervergabe|Führungsaufgaben|Aufgaben der Führung)|besteht .{0,48}nicht, da|(?:not|never|cannot) (?:be )?sub-?contract|no sub-?contracting|not (?:permitted|allowed)/i
 const permission =
   /\b(?:darf|dürfen|erlaubt|zulässig|gestattet|kann|können|may|shall|can|permitted|allowed)\b|(?:wird|werden).{0,100}untervergeben|(?:are|is) sub-?contracted/i
+
+function reviewReplacesSystem(sentence, previous) {
+  const review = /innerbetriebliche|internal (?:reviews|audits)/i
+  if (review.test(sentence) && replacedSystem.test(sentence)) return true
+  return (
+    review.test(previous) &&
+    replacedSystem.test(previous) &&
+    !denied.test(previous) &&
+    /damit|dann|in diesem Fall|in that case|therefore/i.test(sentence)
+  )
+}
 
 function subcontractStatus(sentence, previous) {
   if (!management.test(sentence) || !delegation.test(sentence)) return
@@ -528,21 +631,18 @@ function subcontractStatus(sentence, previous) {
   ) {
     if (/\b(?:nicht|keine|nie|niemals|never|not|no|unzulässig|untersagt|verboten)\b/i.test(sentence))
       return "open"
-    return /(?:lassen|lässt) .{0,160}Unterauftragnehmer.{0,150}ausführen|(?:wir|CAO) (?:untervergibt|untervergeben|subcontracts?)|(?:darf|dürfen|may) .{0,80}(?:untervergeben|subcontract)/i.test(
+    return /(?:lassen|lässt) .{0,160}Unterauftragnehmer.{0,150}ausführen|(?:wir|CAO) (?:untervergibt|untervergeben|subcontracts?)|(?:darf|dürfen|may) .{0,120}(?:untervergeben|subcontract)|Untervergabe .{0,120}(?:erlaubt|zulässig|gestattet)/i.test(
       sentence,
     )
       ? "outside"
       : "open"
   }
   if (prohibition.test(sentence)) return "excluded"
-  if (/\b(?:nicht|kein|nie|niemals|never|not|no)\b/i.test(sentence)) return "open"
-  const replaced =
-    /innerbetriebliche|internal (?:reviews|audits)/i.test(previous) &&
-    replacedSystem.test(previous) &&
-    !denied.test(previous) &&
-    /damit|dann|in diesem Fall|in that case|therefore/i.test(sentence)
+  if (/\b(?:nicht|nie|niemals|never|not|no)\b/i.test(sentence)) return "open"
+  if (/\bkein\b/i.test(sentence) && !/kein (?:eigenes )?Qualitätssicherungssystem/i.test(sentence))
+    return "open"
   if (
-    replaced ||
+    reviewReplacesSystem(sentence, previous) ||
     noOversight.test(sentence) ||
     /(?:sämtliche|alle) Führungsaufgaben|all continuing airworthiness management tasks/i.test(sentence)
   )
@@ -564,8 +664,14 @@ function subcontract({ text }, basis, facts) {
     .map((s, i, all) => subcontractStatus(s, all[i - 1] ?? ""))
     .filter(Boolean)
   if (!rows.length) return
-  if (rows.every((s) => s === "outside"))
+  if (rows.includes("outside"))
     return result("finding", "Die CAO vergibt Führungsaufgaben außerhalb ihres Genehmigungsumfangs.", sources)
+  if (rows.includes("finding"))
+    return result(
+      "finding",
+      "Die Untervergabe ist ohne eigene Qualitätssicherung oder für sämtliche Führungsaufgaben erlaubt.",
+      sources,
+    )
   if (rows.every((s) => s === "excluded"))
     return result(
       "clear",
@@ -576,12 +682,6 @@ function subcontract({ text }, basis, facts) {
     return result(
       "clear",
       "Die Untervergabe ist auf genehmigte Aufgaben unter eigener Qualitätssicherung begrenzt.",
-      sources,
-    )
-  if (rows.every((s) => s === "finding"))
-    return result(
-      "finding",
-      "Die Untervergabe ist ohne eigene Qualitätssicherung oder für sämtliche Führungsaufgaben erlaubt.",
       sources,
     )
   return result(
@@ -602,7 +702,18 @@ const noConformity =
 const dataDuty =
   /(?:gemäß|nach|Übereinstimmung mit|comply with|conform to|in accordance with|compliant with|meet|satisfy) (?:the requirements of )?(?:DEMAR )?ML?\.A\.304|ML?\.A\.304 (?:nicht )?(?:entsprechen|erfüllen|übereinstimmen)|(?:entsprechen|erfüllen) .{0,45}ML?\.A\.304/i
 
-function repairStatus(text, military) {
+function optionalRepairData(text, cae) {
+  return (
+    voluntary(text) ||
+    (cae &&
+      !denied.test(text) &&
+      /ist die (?:Verwendung|Nutzung|Anwendung) (?:von |der )?(?:Daten|Unterlagen) nach ML?\.A\.304 freiwillig\b/i.test(
+        text,
+      ))
+  )
+}
+
+function repairStatus(text, military, cae) {
   const cited = (military ? /DEMAR M\.A\.304\b/i : /\bML?\.A\.304\b/i).test(text)
   if (
     crossesRegime(text) ||
@@ -620,7 +731,7 @@ function repairStatus(text, military) {
     if (
       cited &&
       /(?:Verwendung|Nutzung|Anwendung) (?:von |der )?(?:Daten|Unterlagen)/i.test(text) &&
-      voluntary(text)
+      optionalRepairData(text, cae)
     )
       return "finding"
     if (
@@ -665,7 +776,7 @@ function repair(line, basis, facts) {
   const military = basis.regime === "DEMAR"
   if (!repairScope(text) || (!military && /\bDEMAR\b/i.test(text))) return
   const clauses = sources.length > 1 ? [text] : sentences(text).filter(repairScope)
-  const rows = clauses.map((s) => repairStatus(s, military)).filter(Boolean)
+  const rows = clauses.map((s) => repairStatus(s, military, basis.subject === "CAE")).filter(Boolean)
   if (
     !rows.length &&
     !(
@@ -676,7 +787,11 @@ function repair(line, basis, facts) {
     )
   )
     return
-  if (rows.length && rows.every((status) => status === "finding"))
+  if (
+    basis.subject === "CAE"
+      ? rows.includes("finding")
+      : rows.length && rows.every((status) => status === "finding")
+  )
     return result(
       "finding",
       "Das Verfahren erlaubt Änderungen oder Reparaturen ohne die vorgeschriebenen Unterlagen.",
@@ -715,12 +830,20 @@ function supported(basis, term) {
             law.includes(
               "muss ein Zuverlässigkeitsprogramm beinhalten, sofern nicht anderweitig durch das LufABw festgelegt",
             )
-        : requirement.includes("genehmigt die führende CAO selbst") &&
-            law.includes("verantwortlichen CAMO oder CAO genehmigt werden") &&
-            law.includes("von dieser Organisation unterzeichnet werden") &&
-            law.includes(
-              "Begründung etwaiger Abweichungen von den Empfehlungen des Inhabers der Entwurfsgenehmigung aufzubewahren hat",
-            )
+        : law.includes("Instandhaltungsprogramm für das Luftfahrzeug entwickeln")
+    case "ampApprovalM":
+      return (
+        law.includes("bedürfen der Genehmigung durch die zuständige Behörde") &&
+        law.includes("mittels eines indirekten Genehmigungsverfahrens genehmigt werden")
+      )
+    case "ampApprovalML":
+      return law.includes("verantwortlichen CAMO oder CAO genehmigt werden")
+    case "ampSignatureML":
+      return law.includes("von dieser Organisation unterzeichnet werden")
+    case "ampDeviationRecordsML":
+      return law.includes(
+        "Begründung etwaiger Abweichungen von den Empfehlungen des Inhabers der Entwurfsgenehmigung aufzubewahren hat",
+      )
     case "ampMonitoring":
       return (
         requirement.includes("Bei Uneinigkeit") &&
@@ -789,6 +912,10 @@ export function programDuties(input, basis) {
   const checks = {
     ampCopy: ["K88", copy],
     ampDevelopment: ["K88", development],
+    ampApprovalM: ["K88", approvalM],
+    ampApprovalML: ["K88", approvalRoute],
+    ampSignatureML: ["K88", signatureML],
+    ampDeviationRecordsML: ["K88", deviationRecordsML],
     ampMonitoring: ["K88", monitoring],
     maintenanceCoordination: ["K89", coordination],
     managementSubcontract: ["K89", subcontract],

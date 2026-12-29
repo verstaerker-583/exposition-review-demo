@@ -5,7 +5,7 @@ import { regime } from "./arc-extension.js"
 export const RULES = {
   K04: {
     title: "Fristen für ARC-Prüfung, Verlängerung und Versand",
-    version: 3,
+    version: 4,
     mode: "local",
     explanation:
       "Für Teil-ML im deutschsprachigen CAE bleiben unklare Bezugsdaten und mehrere mögliche Versandfristen offen.",
@@ -70,9 +70,14 @@ function advance(text, max) {
 function copy(text, max) {
   // A second time span may qualify or replace the first deadline.
   if ((text.match(/\b[\wäöü]+ (?:tagen?|wochen?|stunden?)\b/gi) ?? []).length !== 1) return "open"
-  const m = text.match(
-    /(?:innerhalb von|binnen|spätestens) ([\wäöü]+) (tagen?|wochen?|stunden?) nach (?:der )?(?:ausstellung|verlängerung)\b/i,
-  )
+  // The same ARC is issued and dispatched in one clause. A competing trigger stays open.
+  const m =
+    text.match(
+      /(?:innerhalb von|binnen|spätestens) ([\wäöü]+) (tagen?|wochen?|stunden?) nach (?:der )?(?:ausstellung|verlängerung)\b/i,
+    ) ??
+    text.match(
+      /^(?:das )?ARC wird (?:von der \w+ )?(?:auf (?:einem |dem )?(?:EASA[- ])?Form(?:blatt)? \d+[a-z]?(?: \([\w.]+\))? )?ausgestellt und muss (?:dem LBA|der (?:zuständigen )?Behörde) (?:innerhalb von|binnen) ([\wäöü]+) (tagen?|wochen?|stunden?) (?:zugesandt|gesandt|versandt|übermittelt) werden(?:\.|$)/i,
+    )
   if (
     !m ||
     /\b(?:nicht|kein|ohne)\b|prüfbericht|empfehlung/i.test(text) ||

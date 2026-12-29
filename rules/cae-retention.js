@@ -5,7 +5,7 @@ import { retentionValue } from "./norm-values.js"
 import { compareRetention } from "./retention.js"
 
 export const CAE_RETENTION = {
-  K85: { title: "Aufbewahrung von Prüfpersonalakten und Überwachungsnachweisen", version: 3, mode: "local" },
+  K85: { title: "Aufbewahrung von Prüfpersonalakten und Überwachungsnachweisen", version: 5, mode: "local" },
 }
 
 const staff = "reviewStaffRetention",
@@ -46,6 +46,22 @@ function personnel(line, view) {
   }
 }
 
+function periodStatus(line, spec, amounts) {
+  const { text } = line
+  if (amounts.length !== 1 || /\b(?:nie|weder|früher als|später als)\b/i.test(text)) return "open"
+  let [amount] = amounts
+  if (spec.id === staff && /vor Ablauf von\s*$/i.test(amount.before)) {
+    if (
+      !/\b(?:vernichtet|gelöscht|vernichten|löschen)\b/i.test(text) ||
+      /\b(?:verboten|untersagt|unzulässig|ausgeschlossen|keinesfalls)\b/i.test(text)
+    )
+      return "open"
+    // Destruction before a deadline sets an exclusive upper bound.
+    amount = { ...amount, before: amount.before.replace(/vor Ablauf von\s*$/i, "weniger als ") }
+  }
+  return compareRetention(line, spec, amount, text, spec.id === staff ? departure : undefined)
+}
+
 function reviewPeriod(input, spec) {
   const term = spec.id
   const { view, lines } = input
@@ -66,12 +82,7 @@ function reviewPeriod(input, spec) {
     if (!amounts.length) continue
     const sources = term === staff ? personnel(line, view) : monitoringSources(line)
     if (!sources) continue
-    const trigger = term === staff ? departure : undefined
-    const status =
-      amounts.length === 1 && !/\b(?:nie|weder|früher als|später als)\b/i.test(text)
-        ? compareRetention(line, spec, amounts[0], text, trigger)
-        : "open"
-    rows.push({ status, sources })
+    rows.push({ status: periodStatus(line, spec, amounts), sources })
   }
   return assess(rows, alternative, spec)
 }
@@ -89,7 +100,9 @@ function assess(rows, alternative, spec) {
   if (alternative) sources.push(alternative)
   const reason =
     status === "open"
-      ? "Dauer, Fristbeginn oder Geltungsbereich ist unklar."
+      ? spec.id === monitoring
+        ? "Aufbewahrungsdauer oder Geltungsbereich ist unklar."
+        : "Dauer, Fristbeginn oder Geltungsbereich ist unklar."
       : "Die Mindestfrist von " +
         spec.months +
         " Monaten" +

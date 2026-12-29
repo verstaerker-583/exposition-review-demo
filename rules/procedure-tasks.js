@@ -5,15 +5,25 @@ import { obsoleteChart } from "./management.js"
 // Check the scope against the private compliance matrix in tests.
 export const dutyScope = {
   CAE: {
-    K88: ["ampCopy", "ampDevelopment"],
+    K88: [
+      "ampCopy",
+      "ampDevelopment",
+      "ampApprovalM",
+      "ampApprovalML",
+      "ampSignatureML",
+      "ampDeviationRecordsML",
+    ],
     K89: ["maintenanceCoordination", "managementSubcontract", "modificationRepairData"],
     K90: ["reviewTiming"],
-    K91: ["reviewQualifications"],
+    K91: ["reviewQualifications", "reviewQualificationSubstitution", "reviewFormalTraining"],
     K93: [
       "deApprovalLimits",
       "deApprovalScope",
       "deCertificates",
       "deMaintenanceProgram",
+      "deMaintenanceProgramOrigin",
+      "deSportAircraftCertificate",
+      "deSportAircraftDataSheet",
       "deSportAircraftReview",
     ],
   },
@@ -58,11 +68,18 @@ export function procedureTasks(input, basis, checks) {
       if (row) rows.push({ sources: [line], ...row })
     }
     if (!rows.length) continue
-    const status = consensus(rows)
+    // A general statement in another chapter cannot cancel an explicit conflict.
+    const conflict =
+      key === "CAE" &&
+      (rule === "K89" || term === "reviewTiming" || rule === "K91" || rule === "K93") &&
+      rows.find((r) => r.status === "finding")
+    const status = conflict ? "finding" : consensus(rows)
     const sources = [...new Set(rows.flatMap((r) => r.sources))]
-    const reason = rows.every((r) => r.status === status)
-      ? [...new Set(rows.map((r) => r.reason))].join(" ")
-      : "Die Angaben zur Prüffrage sind nicht eindeutig oder widersprechen sich."
+    const reason = conflict
+      ? conflict.reason
+      : rows.every((r) => r.status === status)
+        ? [...new Set(rows.map((r) => r.reason))].join(" ")
+        : "Die Angaben zur Prüffrage sind nicht eindeutig oder widersprechen sich."
     tasks.push(evidenceTask(input.document.id, term, { rule, status, reason, sources }))
   }
   return tasks

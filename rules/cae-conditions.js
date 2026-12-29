@@ -1,19 +1,21 @@
-import { evidenceTasks } from "./evidence-tasks.js"
+import { consensus, evidenceTasks } from "./evidence-tasks.js"
 
 export const CAE_CONDITIONS = {
   K37: {
     title: "Formblatt für die ARC-Ausstellung",
-    version: 1,
+    version: 2,
     mode: "local",
     explanation:
-      "Nur die ARC-Ausstellung nach Teil-ML wird geprüft. Musterformulare und Verlängerungen belegen keine Festlegung für die Ausstellung.",
+      "Die ARC-Ausstellung wird je nach Teil-M oder Teil-ML geprüft. Bei unklarer Zuordnung bleibt das Ergebnis offen. Musterformulare und Verlängerungen belegen keine Festlegung für die Ausstellung.",
   },
   K38: { title: "Finanzierungsbefugnis der Betriebsleitung", version: 1, mode: "local" },
 }
 const issuance =
-  /^(?:Nach erfolgreicher Prüfung nach Teil-ML stellt .{2,42} das ARC auf @ aus\.|.{2,42} verwendet nach zufriedenstellender Lufttüchtigkeitsprüfung gemäß Teil-ML für das ARC @\.|Bei positivem Abschluss der Prüfung nach Teil-ML ist das ARC auf @ auszustellen\.|After a satisfactory Part-ML review, .{2,42} issues the ARC using @\.|.{2,42} uses @ for the ARC following a successful Part-ML airworthiness review\.|After a successful Part-ML review the ARC must be issued on @\.|Das ARC wird von der CAO auf einem @ (?:\([^)]+\) )?ausgestellt(?: und .+)?\.|Das ARC gemäß @ (?:\([^)]+\) )?wird wie folgt ausgestellt:)$/i
+  /^(?:Nach erfolgreicher Prüfung nach Teil-ML? stellt .{2,42} das ARC auf @ aus\.|.{2,42} verwendet nach zufriedenstellender Lufttüchtigkeitsprüfung gemäß Teil-ML? für das ARC @\.|Bei positivem Abschluss der Prüfung nach Teil-ML? ist das ARC auf @ auszustellen\.|After a satisfactory Part-ML? review, .{2,42} issues the ARC using @\.|.{2,42} uses @ for the ARC following a successful Part-ML? airworthiness review\.|After a successful Part-ML? review the ARC must be issued on @\.|Das ARC wird von der CAO auf einem @ (?:\([^)]+\) )?ausgestellt(?: und .+)?\.|Das ARC gemäß @ (?:\([^)]+\) )?wird wie folgt ausgestellt:)$/i
 function form(text) {
   if (/@|\b(?:nicht|kein\w*|not|never|unless|if|wahlweise|oder|or|falls|sofern|statt|may)\b/i.test(text))
+    return
+  if (/\b(?:Behörde|LBA|authority|Empfehlung|recommendation)\b/i.test(text.split(/ ausgestellt und /i)[0]))
     return
   const forms = [...text.matchAll(/\bEASA[ -](?:Formblatt|Formular|Form) (\d+[a-z]?)\b/gi)]
   if (forms.length === 1 && issuance.test(text.replace(forms[0][0], "@"))) return forms[0][1].toLowerCase()
@@ -49,9 +51,23 @@ export function arcForm({ requirements }) {
   return /Teil-ML EASA-Formblatt (\d+[a-z]?)\b/i.exec(requirements.arcForm?.text)?.[1]?.toLowerCase()
 }
 
+function part(text) {
+  const m = /\b(?:(?:Teil|Part)[ -]M\b|M\.A\.901\b)/i.test(text)
+  const ml = /\b(?:(?:Teil|Part)[ -]ML\b|ML\.A\.901\b)/i.test(text)
+  return m && ml ? "unknown" : m ? "M" : ml ? "ML" : undefined
+}
+
 export function caeConditions({ document, lines }, regulations) {
   if (regulations.subject !== "CAE" || regulations.regime !== "EASA") return []
-  const required = arcForm(regulations)
+  const required = new Map([
+    ["ML", arcForm(regulations)],
+    [
+      "M",
+      /Teil-M EASA-Formblatt (\d+[a-z]?)\b/i.exec(regulations.requirements.arcForm?.text)?.[1]?.toLowerCase(),
+    ],
+  ])
+  const sections = Map.groupBy(lines, (line) => line.section)
+  const forms = []
   const facts = []
   for (const line of lines) {
     if (
@@ -62,20 +78,52 @@ export function caeConditions({ document, lines }, regulations) {
     )
       continue
     const number = form(line.text)
-    if (number && required)
-      facts.push({ term: "arcForm", status: number === required ? "clear" : "finding", sources: [line] })
+    if (number) {
+      // A reference to a recommendation does not define the regime of an issued ARC.
+      const scope =
+        part(line.text) ??
+        part(line.title) ??
+        part(
+          sections
+            .get(line.section)
+            .filter((l) => !/Empfehlung|recommendation/i.test(l.text) && !/:note\d+$/.test(l.id))
+            .map((l) => l.text)
+            .join(" "),
+        )
+      const expected = required.get(scope)
+      forms.push({
+        scope,
+        status: !expected ? "open" : number === expected ? "clear" : "finding",
+        source: line,
+      })
+    }
     const status = finance(line)
     if (status) facts.push({ term: "managerAuthority", status, sources: [line] })
+  }
+  // Conflicts within one regime remain open. A clear violation in the other still counts.
+  let deviation
+  if (forms.length) {
+    const groups = [...Map.groupBy(forms, (f) => f.scope).values()]
+    const violations = groups.filter((group) => consensus(group) === "finding").flat()
+    const status = violations.length ? "finding" : consensus(forms)
+    const sources = violations.length ? violations : forms
+    deviation = [...new Set(violations.map((f) => f.scope))]
+      .map(
+        (scope) =>
+          `Bei Ausstellung durch die CAO nach Teil-${scope} ist EASA-Formblatt ${required.get(scope)} vorgeschrieben.`,
+      )
+      .join(" ")
+    facts.push({ term: "arcForm", status, sources: sources.map((f) => f.source) })
   }
   return evidenceTasks(document, regulations, facts, [
     {
       rule: "K37",
       terms: ["arcForm"],
-      applies: (req) => req.when.includes("Teil-ML") && Boolean(required),
+      applies: (req) => /Teil-ML?\b/.test(req.when),
       messages: {
         clear: "Die genannte Formnummer stimmt überein.",
-        finding: "Das genannte Formblatt weicht von der vorgeschriebenen Nummer ab.",
-        open: "Die genannten Formblätter widersprechen sich.",
+        finding: deviation,
+        open: "Die Zuordnung zum Regelwerk ist unklar oder die Formblattangaben widersprechen sich.",
       },
     },
     {

@@ -2,7 +2,7 @@ import { arcForm } from "./cae-conditions.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { scopeRight } from "./cae-scope.js"
 export const EVALUATION_RIGHTS = {
-  K84: { title: "Prüfrechte als Grundlage für Prüfprogramme", version: 1, mode: "local" },
+  K84: { title: "Prüfrechte als Grundlage für Prüfprogramme", version: 2, mode: "local" },
 }
 function rights(line) {
   const review = scopeRight(line, /^(?:Prüfung der Lufttüchtigkeit(?: \(AR\))?|AR|airworthiness review)$/i)
@@ -15,14 +15,25 @@ function rights(line) {
   const maintain = scopeRight(line, /^(?:Instandhaltung|IH|Maintenance)$/i)
   if (maintain || manage) return true
 }
-function explicit(text, one, two) {
-  if (!/^(?:Die CAO besitzt|Unser Betrieb hat) /.test(text)) return
-  if (text.endsWith(" weder das Recht nach " + one + " noch das Recht nach " + two + ".")) return "finding"
-  if (
-    [one, two].some((ref) => text.endsWith(" das Recht nach " + ref + ".")) &&
-    !/weder|nicht|kein|ohne|nur bei/i.test(text)
-  )
-    return "clear"
+function explicit(active, refs, add) {
+  const denied = new Map()
+  for (const line of active) {
+    const statement = /^(?:Die CAO besitzt|Unser Betrieb hat|Die Organisation besitzt) (.+)\.$/.exec(
+      line.text,
+    )?.[1]
+    if (!statement) continue
+    for (const ref of refs) {
+      if (statement === "das Recht nach " + ref) add("clear", line)
+      if (statement === "kein Recht nach " + ref || statement === "das Recht nach " + ref + " nicht")
+        denied.set(ref, line)
+      const other = refs.find((r) => r !== ref)
+      if (statement === "weder das Recht nach " + ref + " noch das Recht nach " + other) add("finding", line)
+    }
+  }
+  if (denied.size === 2) add("finding", ...denied.values())
+}
+function ownClaim(line) {
+  return line && !/\b(?:nicht|kein\w*|weder)\b|\?/i.test(line.text)
 }
 export function evaluationRights(input, regulations) {
   const term = "evaluationRights",
@@ -30,14 +41,21 @@ export function evaluationRights(input, regulations) {
   const refs = req?.text.match(/Mindestens eines der Rechte nach (CAO\.A\.095\(c\))(\(1\)) oder (\(2\))/)
   if (regulations.subject !== "CAE" || !refs || !req.when.includes("CAO.A.095(c)(3)")) return []
   const { active, claims, partial } = input.view.evaluationEvidence()
-  const claim = claims.find((l) => l.text.includes("CAO.A.095(c)(3)")) ?? partial
+  const claim =
+    claims.find((l) => ownClaim(l) && l.text.includes("CAO.A.095(c)(3)")) ??
+    (ownClaim(partial)
+      ? partial
+      : active.find(
+          (l) =>
+            ownClaim(l) &&
+            /^(?:Die CAO|Unser Betrieb|Die Organisation) (?:entwickelt Prüfprogramme|führt Untersuchungen) nach Teil[ -]21(?: Light)?(?: durch)?\.$/i.test(
+              l.text,
+            ),
+        ))
   if (!claim) return []
   const facts = []
   const add = (status, ...sources) => facts.push({ term, status, sources: [claim, ...sources] })
-  for (const l of active) {
-    const status = explicit(l.text, refs[1] + refs[2], refs[1] + refs[3])
-    if (status) add(status, l)
-  }
+  explicit(active, [refs[1] + refs[2], refs[1] + refs[3]], add)
   const matrix = input.view.scopeTasks.find((t) => t.rule === "V01")
   if (matrix?.verdict === "clear") {
     const scope = matrix.assessment.sources
@@ -61,7 +79,8 @@ export function evaluationRights(input, regulations) {
       messages: {
         clear:
           "Ein Grundrecht ist ausgewiesen. Die Genehmigung für das einzelne Luftfahrzeug bleibt gesondert zu prüfen.",
-        finding: "Beide Zugangswege sind ausgeschlossen.",
+        finding:
+          "Das CAE beansprucht das Zusatzrecht, obwohl es beide Lufttüchtigkeitsprüfrechte ausschließt.",
         open: "Die Angaben lassen das Grundrecht nicht eindeutig erkennen.",
       },
     },
