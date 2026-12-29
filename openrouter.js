@@ -1,5 +1,7 @@
 export const MAX_TOKENS = 512
 export const defaultModel = "qwen/qwen3.5-27b"
+export const providerName = "Alibaba"
+export const providerTag = providerName.toLowerCase()
 const endpoint = "https://openrouter.ai/api/v1/"
 const options = { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" }
 
@@ -19,7 +21,7 @@ export function requestBody(model, job, format) {
     reasoning: { enabled: false },
     response_format: format,
     provider: {
-      only: ["alibaba"],
+      only: [providerTag],
       allow_fallbacks: false,
       data_collection: "deny",
       require_parameters: true,
@@ -31,7 +33,7 @@ export function requestBody(model, job, format) {
 export function supportsReview({ model_id, tag, supported_parameters: parameters = [], reasoning, pricing }) {
   return (
     model_id === defaultModel &&
-    tag === "alibaba" &&
+    tag === providerTag &&
     !reasoning?.mandatory &&
     ["structured_outputs", "response_format", "temperature", "reasoning"].every((p) =>
       parameters.includes(p),

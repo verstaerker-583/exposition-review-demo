@@ -1,7 +1,15 @@
 import { initializeInputs } from "./rules/review-inputs.js"
 import * as engine from "./review.js"
 import { resultKey, prepareModel, runModel, modelError } from "./model-client.js"
-import { fileStamp, digest, MAX_TOKENS, defaultModel, fetchEndpoints, supportsReview } from "./openrouter.js"
+import {
+  fileStamp,
+  digest,
+  MAX_TOKENS,
+  defaultModel,
+  providerName,
+  fetchEndpoints,
+  supportsReview,
+} from "./openrouter.js"
 import {
   ruleDefinitions,
   ruleText,
@@ -781,7 +789,7 @@ export function check({
       price.after(
         node(
           "p",
-          "OpenRouter übermittelt Textstellen und Prüfaufträge ausschließlich an Alibaba. Bereits gesendete Anfragen können auch bei Abbruch Kosten verursachen.",
+          `OpenRouter übermittelt Textstellen und Prüfaufträge ausschließlich an ${providerName}. Bereits gesendete Anfragen können auch bei Abbruch Kosten verursachen.`,
         ),
         node("label", "API-Schlüssel für OpenRouter", key),
       )
