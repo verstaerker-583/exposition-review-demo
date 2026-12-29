@@ -785,7 +785,7 @@ export function check({
         const p = models.find((m) => m.id === id)?.pricing
         start.disabled = !p
         try {
-          batch = p && prepareModel(jobs, id)
+          batch = p && prepareModel(jobs, id, "alibaba")
         } catch (error) {
           start.disabled = true
           price.textContent = modelError(error)
@@ -810,7 +810,7 @@ export function check({
       price.after(
         node(
           "p",
-          "OpenRouter übermittelt Textstellen und Prüfaufträge an den KI-Anbieter. Bei Abbruch können Kosten für gesendete Anfragen anfallen.",
+          "OpenRouter übermittelt Textstellen und Prüfaufträge ausschließlich an Alibaba. Bereits gesendete Anfragen können auch bei Abbruch Kosten verursachen.",
         ),
         node("label", "API-Schlüssel für OpenRouter", key),
       )

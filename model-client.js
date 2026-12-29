@@ -8,12 +8,13 @@ import {
   requestInterval,
 } from "./openrouter.js"
 
-export const bodyFor = ({ job, format, sampling }, model) => requestBody(model, job, format, sampling)
+export const bodyFor = ({ job, format, sampling }, model, provider) =>
+  requestBody(model, job, format, sampling, provider)
 export const resultKey = (item, model = defaultModel, hash = digest) =>
   hash(requestBasis(bodyFor(item, model), item.quantity, item.localTask))
 
-export function prepareModel(jobs, model) {
-  const items = jobs.map((item) => ({ ...item, body: bodyFor(item, model) }))
+export function prepareModel(jobs, model, provider) {
+  const items = jobs.map((item) => ({ ...item, body: bodyFor(item, model, provider) }))
   if (items.some((item) => !requestFits(item.body))) throw Error("Mindestens ein Prüfauftrag ist zu groß.")
   return { items, model }
 }

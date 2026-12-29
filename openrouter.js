@@ -16,7 +16,7 @@ function samplingFields({ temperature, top_p, top_k, min_p, presence_penalty, re
   return { temperature, top_p, top_k, min_p, presence_penalty, repetition_penalty }
 }
 
-export function requestBody(model, job, format, sampling = {}) {
+export function requestBody(model, job, format, sampling = {}, provider) {
   return JSON.stringify({
     model,
     ...samplingFields({ temperature: 0, ...sampling }),
@@ -24,6 +24,7 @@ export function requestBody(model, job, format, sampling = {}) {
     reasoning: { enabled: false },
     response_format: format,
     provider: {
+      ...(provider && { only: [provider], allow_fallbacks: false }),
       data_collection: "deny",
       require_parameters: true,
     },
