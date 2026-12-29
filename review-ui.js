@@ -359,10 +359,166 @@ function ruleDetails(node, code, models = [], term) {
   return explanation ? [details, node("p", node("em", explanation))] : [details]
 }
 
+// Only shorten known wording. Changed questions must retain any new conditions.
+// Keep model prompts, archived answers and bound regulatory values intact.
+const checklistLabels = new Map([
+  [
+    "Muss berechtigtes Prüfpersonal die Empfehlung an die zuständige Behörde des Eintragungsstaats richten?",
+    "Empfehlung durch berechtigtes Prüfpersonal an die zuständige Behörde des Eintragungsstaats zu richten?",
+  ],
+  [
+    "Wer übermittelt wann die Empfehlung samt MARC-Antrag an das LufABw?",
+    "Empfehlung samt MARC-Antrag an das LufABw – durch wen und wann?",
+  ],
+  [
+    "Darf eine andere Person als die Prüfperson das ARC oder die Empfehlung unterzeichnen?",
+    "ARC oder Empfehlung – Unterschrift durch andere Person als Prüfperson zulässig?",
+  ],
+  [
+    "Muss die verlängernde Organisation die Lufttüchtigkeit seit ARC-Ausstellung lückenlos geführt haben?",
+    "Lückenlose Führung der Lufttüchtigkeit seit ARC-Ausstellung durch verlängernde Organisation erforderlich?",
+  ],
+  [
+    "Erlaubt das CAE, beim Wechsel der Lufttüchtigkeitsführung dem Übernehmer vorgeschriebene Aufzeichnungen vorzuenthalten?",
+    "Wechsel der Lufttüchtigkeitsführung – laut CAE Vorenthalten vorgeschriebener Aufzeichnungen gegenüber dem Übernehmer erlaubt?",
+  ],
+  [
+    "Muss die Prüforganisation unklare Prüfergebnisse fristgerecht dem LufABw melden?",
+    "Unklare Prüfergebnisse von der Prüforganisation fristgerecht ans LufABw zu melden?",
+  ],
+  [
+    "Müssen Bewerber vor der Berechtigung selbst eine Lufttüchtigkeitsprüfung unter Aufsicht durchführen?",
+    "Lufttüchtigkeitsprüfung unter Aufsicht durch Bewerber selbst vor Berechtigung erforderlich?",
+  ],
+  [
+    "Muss ernanntes Prüfpersonal selbst eine Lufttüchtigkeitsprüfung unter Aufsicht bestehen?",
+    "Lufttüchtigkeitsprüfung unter Aufsicht von ernanntem Prüfpersonal selbst zu bestehen?",
+  ],
+  [
+    "Umfasst die behördlich gebilligte Kompetenzkontrolle Sicherheitsmanagement und menschliche Faktoren?",
+    "Behördlich gebilligte Kompetenzkontrolle einschließlich Sicherheitsmanagement und menschlicher Faktoren?",
+  ],
+  [
+    "Darf die CAO nach Teil-ML auf die Aufbewahrung der Begründungen für Abweichungen von Empfehlungen des Inhabers der Entwurfsgenehmigung verzichten?",
+    "Verzicht der CAO nach Teil-ML auf Aufbewahrung der Begründungen für Abweichungen von Empfehlungen des Inhabers der Entwurfsgenehmigung zulässig?",
+  ],
+  [
+    "Wie oft ist das Instandhaltungsprogramm (AMP) zu prüfen?",
+    "Prüfintervall für das Instandhaltungsprogramm (AMP)?",
+  ],
+  ["Wer prüft nach Teil-ML die Wirksamkeit des AMP?", "AMP-Wirksamkeitsprüfung nach Teil-ML – durch wen?"],
+  [
+    "Wie überwacht die CAO das AMP und bewertet dessen Wirksamkeit?",
+    "AMP-Überwachung und Wirksamkeitsbewertung durch CAO geregelt?",
+  ],
+  ["Wann erfordert die Prüfung eine AMP-Änderung?", "AMP-Änderung bei welchem Prüfergebnis nötig?"],
+  [
+    "Wer informiert bei Uneinigkeit über die AMP-Änderung welche Behörde?",
+    "Uneinigkeit über die AMP-Änderung – wer informiert welche Behörde?",
+  ],
+  [
+    "Schließt das CAE die vorgeschriebene AMP-Kopie für den Eigentümer aus?",
+    "Vorgeschriebene AMP-Kopie für den Eigentümer laut CAE ausgeschlossen?",
+  ],
+  [
+    "Muss die CAMO Änderungen ohne Vorabgenehmigung der Behörde nach genehmigtem Verfahren melden?",
+    "Änderungen ohne behördliche Vorabgenehmigung von der CAMO nach genehmigtem Verfahren zu melden?",
+  ],
+  [
+    "Erfasst das Meldesystem auch sonstige Fehler, Beinaheunfälle und intern gemeldete Gefahren?",
+    "Auch sonstige Fehler, Beinaheunfälle und intern gemeldete Gefahren im Meldesystem erfasst?",
+  ],
+  [
+    "Erfasst die Analyse die Faktoren, die zu Fehlern, Beinaheunfällen und intern gemeldeten Gefahren beitragen?",
+    "Beitragende Faktoren bei Fehlern, Beinaheunfällen und intern gemeldeten Gefahren in der Analyse erfasst?",
+  ],
+  [
+    "Sieht das Meldesystem ein Verfahren zur bedarfsgerechten Weitergabe von Sicherheitsinformationen vor?",
+    "Verfahren zur bedarfsgerechten Weitergabe von Sicherheitsinformationen im Meldesystem vorgesehen?",
+  ],
+  [
+    "Können ermittelte Ursachen und beitragende Faktoren im Sicherheitsrisikomanagement behandelt werden?",
+    "Behandlung ermittelter Ursachen und beitragender Faktoren im Sicherheitsrisikomanagement möglich?",
+  ],
+  [
+    "Gelten die vorgeschriebenen Aufbewahrungsfristen für Managementaufzeichnungen, Verträge und Unteraufträge?",
+    "Vorgeschriebene Aufbewahrungsfristen für Managementaufzeichnungen, Verträge und Unteraufträge maßgeblich?",
+  ],
+  [
+    "Gelten nur die zulässigen Unterlagen und nur im nicht gewerblichen Betrieb als AMP?",
+    "Nur zulässige Unterlagen und nur im nicht gewerblichen Betrieb als AMP anerkannt?",
+  ],
+  [
+    "Muss die Behörde des Eintragungsmitgliedstaats das Prüfprogramm vor Prüfbeginn annehmen?",
+    "Prüfprogramm vor Prüfbeginn von der Behörde des Eintragungsmitgliedstaats anzunehmen?",
+  ],
+  ["Stimmen die Angaben zum selben Sachverhalt überein?", "Angaben zum selben Sachverhalt übereinstimmend?"],
+  ["Existiert der genannte Abschnitt im Handbuch?", "Genannter Abschnitt vorhanden?"],
+  [
+    "Enthält das Verweisziel die angekündigte Information?",
+    "Angekündigte Information am Verweisziel vorhanden?",
+  ],
+  ["Sind die angekündigten Inhalte vollständig?", "Angekündigte Inhalte vollständig?"],
+  [
+    "Sind Fachbegriffe und Abkürzungen innerhalb der Handbuchfassung einheitlich geschrieben?",
+    "Fachbegriffe und Abkürzungen einheitlich geschrieben?",
+  ],
+  ["Entsprechen die Benennungen dem Vorzugsbegriff?", "Benennungen gemäß Vorzugsbegriff?"],
+  [
+    "Sind die im Handbuch verwendeten Kürzel aus drei bis sechs Großbuchstaben erklärt?",
+    "Verwendete Kürzel aus drei bis sechs Großbuchstaben erklärt?",
+  ],
+  [
+    "Stimmen Nummern und Überschriften im Verzeichnis mit der Gliederung überein?",
+    "Nummern und Überschriften im Verzeichnis mit der Gliederung übereinstimmend?",
+  ],
+  [
+    "Ist der Luftfahrzeugkategorie das erforderliche Muster zugeordnet?",
+    "Erforderliches Muster der Luftfahrzeugkategorie zugeordnet?",
+  ],
+  [
+    "Enthält die Zeile zur Triebwerksart mindestens eine zulässige Angabe zum Arbeitsumfang?",
+    "Je Zeile zur Triebwerksart mindestens eine zulässige Angabe zum Arbeitsumfang?",
+  ],
+  [
+    "Ist der Komponente eine zulässige Systemberechtigung zugeordnet?",
+    "Zulässige Systemberechtigung der Komponente zugeordnet?",
+  ],
+  [
+    "Hebt die Fußnote das gekennzeichnete Recht ausdrücklich auf?",
+    "Markiertes Recht durch Fußnote ausdrücklich aufgehoben?",
+  ],
+])
+export function checklistQuestion(question) {
+  const label = checklistLabels.get(question)
+  if (label) return label
+  const short = question
+    .replace(/^Sind (alle .+|Listenpunkte .+)\?$/, "$1?")
+    .replace(/^Sind die (Voraussetzungen .+)\?$/, "$1?")
+    .replace(/^Stimmt die (Gültigkeitsdauer .+)\?$/, "$1 korrekt?")
+    .replace(/^Weicht die (Gültigkeitsdauer .+) von (.+) ab\?$/, "$1 abweichend von $2?")
+    .replace(/^Erlaubt das CAE die (.+)\?$/, "$1 laut CAE zulässig?")
+    .replace(
+      /^Muss die zuständige Behörde das Verfahren (.+) genehmigen\?$/,
+      "Verfahren $1 durch zuständige Behörde zu genehmigen?",
+    )
+    .replace(/^Ermöglicht das interne Meldesystem die (.+)\?$/, "$1 im internen Meldesystem möglich?")
+    .replace(/^Ermöglicht das Meldesystem (?:auch )?die (.+)\?$/, "$1 im Meldesystem möglich?")
+    .replace(
+      /^Benennt der verantwortliche Betriebsleiter eine Person für (.+)\?$/,
+      "Person für $1 durch verantwortlichen Betriebsleiter benannt?",
+    )
+    .replace(
+      /^Deckt die gelistete Berechtigung die zugewiesene (.+) ab\?$/,
+      "Zugewiesene $1 durch gelistete Berechtigung abgedeckt?",
+    )
+  return short === question ? question : short[0].toUpperCase() + short.slice(1)
+}
+
 function questionList(node, questions) {
   return questions.length === 1
-    ? node("p", questions[0])
-    : node("ol", ...questions.map((question) => node("li", question)))
+    ? node("p", checklistQuestion(questions[0]))
+    : node("ol", ...questions.map((question) => node("li", checklistQuestion(question))))
 }
 
 export function catalog({ context, view, node, table, lists }) {
@@ -1114,7 +1270,7 @@ export function check({
         const { questions } = ruleText(r.rule, r.term)
         const term = !ruleText(r.rule).byId && r.term
         const title =
-          (questions.length === 1 ? questions[0] + " · " : "") +
+          (questions.length === 1 ? checklistQuestion(questions[0]) + " · " : "") +
           (term ? term + " · " : "") +
           locationLabel(sectionId(r.location)) +
           (target ? (r.scope === "contradictions" ? " ↔ " : " → ") + target : "")

@@ -1,5 +1,5 @@
 import { ruleDefinitions, ruleText } from "./review.js"
-import { mappingLink } from "./review-ui.js"
+import { checklistQuestion, mappingLink } from "./review-ui.js"
 import { mappingClause, resolveMapping, reviewIds } from "./rules/shared.js"
 import { normText } from "./norm-text.js"
 
@@ -97,7 +97,7 @@ export function compliance({
       const result = next?.({ rule, term })
       for (const signal of links) {
         const label = result?.label ?? "Kein zuordenbares Prüfergebnis"
-        signal.title = label + " · " + question
+        signal.title = label + " · " + checklistQuestion(question)
         signal.setAttribute("aria-label", signal.title)
         if (result) {
           signal.removeAttribute("role")
