@@ -12,6 +12,22 @@ export function fetchEndpoints(signal) {
   })
 }
 
+export const credentialLabel = "API-Schlüssel für OpenRouter"
+export const readCredential = (env) => env.OPENROUTER_API_KEY
+
+export async function estimate(jobs, signal) {
+  const response = await fetchEndpoints(signal)
+  if (!response.ok) throw Error()
+  const p = (await response.json()).data.endpoints.find(supportsReview)?.pricing
+  if (!p) throw Error()
+  const size = jobs.reduce((n, j) => n + JSON.stringify(j.job).length + JSON.stringify(j.format).length, 0)
+  return {
+    paid: Number(p.prompt) > 0 || Number(p.completion) > 0 || Number(p.request) > 0,
+    usd: (size / 3) * p.prompt + jobs.length * (MAX_TOKENS * p.completion + Number(p.request ?? 0)),
+    notice: `OpenRouter übermittelt Textstellen und Prüfaufträge ausschließlich an ${providerName}. Bereits gesendete Anfragen können auch bei Abbruch Kosten verursachen.`,
+  }
+}
+
 export function requestBody(model, job, format) {
   if (model !== defaultModel) throw Error("Unerwartetes Modell")
   return JSON.stringify({
@@ -135,26 +151,31 @@ function completionResult(response, entry) {
       version,
       ...control,
     }
-  const { id, usage, model, provider, choices } = entry.response
+  const { model } = entry.response
   if (!model && entry.response.error) {
     const code = entry.response.error.code
     throw Error(["OpenRouter-Fehler", Number.isInteger(code) && code, errorType].filter(Boolean).join(" "))
   }
-  if (model !== request.model) throw Error("Unerwartetes Antwortmodell")
-  const choice = choices?.[0]
+  return { ...control, ...decodeLog(entry), errorType }
+}
+
+// Live calls and archived logs must interpret the same wire response identically.
+export function decodeLog(entry, { verifyProvider = false } = {}) {
+  const { request, response, taskId, requestKey, requestedAt, version } = entry
+  if (request?.model !== defaultModel || response?.model !== request.model)
+    throw Error("Unerwartetes Antwortmodell")
+  if (verifyProvider && response.provider !== providerName) throw Error("Unerwarteter Anbieter")
+  const choice = response.choices?.[0]
   return {
-    ...control,
+    taskId,
     requestKey,
-    taskId: entry.taskId,
-    id,
-    usage,
-    model,
-    provider,
-    errorType,
-    finish: error ? "error" : choice?.finish_reason,
-    content: choice?.message?.content,
     requestedAt,
     version,
+    model: response.model,
+    cost: response.usage?.cost,
+    promptTokens: response.usage?.prompt_tokens,
+    finish: responseError(response) ? "error" : choice?.finish_reason,
+    content: choice?.message?.content,
   }
 }
 

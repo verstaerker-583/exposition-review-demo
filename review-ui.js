@@ -1,15 +1,16 @@
 import { initializeInputs } from "./rules/review-inputs.js"
 import * as engine from "./review.js"
-import { resultKey, prepareModel, runModel, modelError } from "./model-client.js"
 import {
+  resultKey,
+  prepareModel,
+  runModel,
+  modelError,
+  defaultModel,
+  estimate,
+  credentialLabel,
   fileStamp,
   digest,
-  MAX_TOKENS,
-  defaultModel,
-  providerName,
-  fetchEndpoints,
-  supportsReview,
-} from "./openrouter.js"
+} from "./model-client.js"
 import {
   ruleDefinitions,
   ruleText,
@@ -52,7 +53,7 @@ async function keysFor(documents, sources) {
     await Promise.all(
       records.map(async (row) => {
         const { task, plan } = tasks.get(row.id) ?? {}
-        if (task && !task.verdict)
+        if (task && !task.verdict && row.model === defaultModel)
           keys.set(resultId(row), await resultKey(modelJob(task, plan.quantities?.[row.id]), row.model))
       }),
     )
@@ -767,38 +768,20 @@ export function check({
     )
     let batch
     try {
-      const response = await fetchEndpoints(abort.signal)
-      if (!response.ok) throw Error()
-      const p = (await response.json()).data.endpoints.find(supportsReview)?.pricing
-      if (!p) throw Error()
-      const size = jobs.reduce(
-        (n, j) => n + JSON.stringify(j.job).length + JSON.stringify(j.format).length,
-        0,
-      )
-      batch = prepareModel(jobs, defaultModel)
+      batch = prepareModel(jobs)
+      const { usd, paid, notice } = await estimate(jobs, abort.signal)
+      if (!Number.isFinite(usd) || usd < 0) throw Error()
+      start.classList.toggle("paid", paid)
+      price.textContent = defaultModel + " · Geschätzt " + money(usd) + ". Kosten können abweichen."
+      if (notice) price.after(node("p", notice))
+      if (credentialLabel) dialog.insertBefore(node("label", credentialLabel, key), start)
       start.disabled = false
-      start.classList.toggle(
-        "paid",
-        Number(p.prompt) > 0 || Number(p.completion) > 0 || Number(p.request) > 0,
-      )
-      price.textContent =
-        defaultModel +
-        " · Geschätzt " +
-        money((size / 3) * p.prompt + jobs.length * (MAX_TOKENS * p.completion + Number(p.request ?? 0))) +
-        ". Kosten können abweichen."
-      price.after(
-        node(
-          "p",
-          `OpenRouter übermittelt Textstellen und Prüfaufträge ausschließlich an ${providerName}. Bereits gesendete Anfragen können auch bei Abbruch Kosten verursachen.`,
-        ),
-        node("label", "API-Schlüssel für OpenRouter", key),
-      )
     } catch (error) {
       price.textContent = error instanceof RangeError ? modelError(error) : "Modellpreise nicht verfügbar."
     }
     async function run() {
       const token = key.value.trim()
-      if (!token) {
+      if (credentialLabel && !token) {
         key.required = true
         key.value = ""
         key.reportValidity()

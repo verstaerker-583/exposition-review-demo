@@ -1,15 +1,74 @@
-import { complete, defaultModel, digest, requestBasis, requestBody, requestFits } from "./openrouter.js"
+import * as adapter from "./openrouter.js"
 
-export const bodyFor = ({ job, format }, model) => requestBody(model, job, format)
-export const resultKey = (item, model = defaultModel, hash = digest) =>
-  hash(requestBasis(bodyFor(item, model), item.quantity, item.localTask))
-
-export function prepareModel(jobs, model) {
-  const items = jobs.map((item) => ({ ...item, body: bodyFor(item, model) }))
-  if (items.some((item) => !requestFits(item.body)))
-    throw RangeError("Mindestens ein Prüfauftrag ist zu groß.")
-  return { items, model }
+// Keep transport, access and wire formats behind this binding. No runtime model selection.
+export const { fileStamp, digest } = adapter
+export function createModelClient(service) {
+  const { defaultModel, requestBasis, requestFits, estimate, credentialLabel, readCredential, decodeLog } =
+    service
+  function bodyFor({ job, format }, model = defaultModel) {
+    if (model !== defaultModel) throw Error("Unerwartetes Modell")
+    return service.requestBody(model, job, format)
+  }
+  function resultKey(item, model = defaultModel, hash = digest) {
+    return hash(requestBasis(bodyFor(item, model), item.quantity, item.localTask))
+  }
+  function prepareModel(jobs, model = defaultModel) {
+    const items = jobs.map((item) => ({ ...item, body: bodyFor(item, model) }))
+    if (items.some((item) => !requestFits(item.body)))
+      throw RangeError("Mindestens ein Prüfauftrag ist zu groß.")
+    return { items, model }
+  }
+  function runModel(engine, { items, model }, { key, log, save, signal, stats, capacity }) {
+    if (model !== defaultModel) throw Error("Unerwartetes Modell")
+    return runJobs(items, {
+      signal,
+      stats,
+      capacity,
+      send: ({ body, job }) => service.complete(body, key, signal, log, engine.ruleVersion(job.rule)),
+      async save(item, reply, stop) {
+        if (
+          reply.model !== model ||
+          reply.taskId !== item.job.id ||
+          reply.requestKey !== (await digest(requestBasis(item.body)))
+        )
+          throw Error("Antwort passt nicht zum Prüfauftrag")
+        const cost = reportedCost(reply)
+        if (cost === null) stop(Error("Kostenangabe fehlt"))
+        const evaluatedKey = item.quantity || item.localTask ? await resultKey(item, model) : reply.requestKey
+        const result = engine.acceptAnswer(item, reply, evaluatedKey)
+        save(result, reply, cost)
+        return engine.usableModelResult(result)
+      },
+    })
+  }
+  return {
+    defaultModel,
+    bodyFor,
+    resultKey,
+    requestBasis,
+    requestFits,
+    prepareModel,
+    runModel,
+    estimate,
+    credentialLabel,
+    readCredential,
+    decodeLog,
+  }
 }
+
+export const {
+  defaultModel,
+  bodyFor,
+  resultKey,
+  requestBasis,
+  requestFits,
+  prepareModel,
+  runModel,
+  estimate,
+  credentialLabel,
+  readCredential,
+  decodeLog,
+} = createModelClient(adapter)
 
 export function modelError(error) {
   if (error.name === "TimeoutError") return "Zeitüberschreitung"
@@ -19,26 +78,8 @@ export function modelError(error) {
   return error.message
 }
 
-export function reportedCost(reply) {
-  const cost = reply.usage?.cost
+export function reportedCost({ cost }) {
   return Number.isFinite(cost) && cost >= 0 ? cost : null
-}
-
-export function runModel(engine, { items, model }, { key, log, save, signal, stats, capacity }) {
-  return runJobs(items, {
-    signal,
-    stats,
-    capacity,
-    send: ({ body, job }) => complete(body, key, signal, log, engine.ruleVersion(job.rule)),
-    async save(item, reply, stop) {
-      const cost = reportedCost(reply)
-      if (cost === null) stop(Error("Kostenangabe fehlt"))
-      const evaluatedKey = item.quantity || item.localTask ? await resultKey(item, model) : reply.requestKey
-      const result = engine.acceptAnswer(item, reply, evaluatedKey)
-      save(result, reply, cost)
-      return engine.usableModelResult(result)
-    },
-  })
 }
 
 // One queue per run. A provider can defer the queue without retrying a completed task.
