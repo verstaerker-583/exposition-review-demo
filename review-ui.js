@@ -326,7 +326,7 @@ export function markFindings(manual, nodes, data, node) {
         nodes.get(sourceAnchor(doc.id, where)) ?? nodes.get(sourceAnchor(doc.id, sectionId(where)))
       if (!target || marked.has(target)) continue
       marked.add(target)
-      const link = node("a", f.rule + " · " + metrics.finding)
+      const link = node("a", ruleName(f.rule) + " · " + metrics.finding)
       link.href = findingLink(f)
       link.className = "marker"
       target.append(link)
@@ -341,12 +341,17 @@ export function mappingLink(edition, code, id) {
   return "#mapping" + (edition ? "/" + edition : "") + (params.size ? "?" + params : "")
 }
 
+// Mapped rules use their title everywhere. Other dimensions keep their short code.
+function ruleName(code) {
+  const { title, byId } = ruleText(code)
+  return byId ? title : code
+}
+
 function ruleTitle(node, code, edition) {
   const { title, byId } = ruleText(code)
-  if (!byId) return title
+  if (!byId) return code + " · " + title
   const link = node("a", title)
   link.href = mappingLink(edition, code)
-  link.ariaLabel = code + " · " + title
   return link
 }
 
@@ -544,6 +549,16 @@ function questionOrder(a, b) {
   return rank(a) - rank(b)
 }
 
+function catalogReference(node, edition, id, { question, primary }) {
+  const label = node("a", checklistQuestion(question))
+  label.href = mappingLink(edition, null, id)
+  const shared = primary && node("a", ruleName(primary))
+  if (shared) shared.href = "#catalog/" + primary
+  const entry = node("li", label, shared ? node("small", "Regel · ", shared) : node("small", "Geplant"))
+  entry.id = "catalog/" + id
+  return entry
+}
+
 export function catalog({ context, view, node, table, lists }) {
   const root = node("div")
   root.className = "checks catalog"
@@ -560,24 +575,18 @@ export function catalog({ context, view, node, table, lists }) {
     root.append(items)
     for (const { code, id, requirement } of area.items) {
       if (!code) {
-        const label = node("a", checklistQuestion(requirement.question))
-        label.href = mappingLink(edition, null, id)
-        const shared = requirement.primary && node("a", requirement.primary)
-        if (shared) shared.href = "#catalog/" + requirement.primary
-        const entry = node("li", label, shared ? node("small", "Regel ", shared) : node("small", "Geplant"))
-        entry.id = "catalog/" + id
-        items.append(entry)
+        items.append(catalogReference(node, edition, id, requirement))
         continue
       }
       const box = node("input")
       box.type = "checkbox"
       box.value = code
       box.checked = !disabled.has(code)
-      const title = ruleTitle(node, code, edition)
-      const link = node("a", code)
-      const heading = node("strong", link)
-      const target = typeof title === "string" ? link : heading
-      target.append(" · ", title)
+      const { questions, byId, title } = ruleText(code)
+      const label = ruleTitle(node, code, edition)
+      const link = node("a", byId ? node("small", "Prüfen") : label)
+      const heading = node("strong", byId ? label : link)
+      if (byId) link.ariaLabel = title + " prüfen"
       box.setAttribute("aria-label", heading.textContent)
       const url = ruleLink(code, "auto", edition)
       if (box.checked) link.href = url
@@ -598,16 +607,19 @@ export function catalog({ context, view, node, table, lists }) {
           if (!warning.isConnected) root.prepend(warning)
         }
       }
-      const item = node("li", box, heading, ...ruleDetails(node, code))
+      const item = node("li", box, heading, ...(byId ? [link] : []), ...ruleDetails(node, code))
       item.id = "catalog/" + code
       items.append(item)
       const list = lists[code]
       if (list?.rows.length) {
         item.append(
-          node("details", node("summary", list.title + " · " + code), table(list.headers, list.rows)),
+          node(
+            "details",
+            node("summary", byId ? list.title : list.title + " · " + code),
+            table(list.headers, list.rows),
+          ),
         )
       }
-      const { questions, byId } = ruleText(code)
       const terms =
         byId &&
         [...byId.keys()].filter((key) => {
@@ -768,7 +780,7 @@ export function check({
     const { rule, status, chapter } = state
     const dialog = node(
       "dialog",
-      node("h2", [doc.id, rule].filter(Boolean).join(" · ") + " prüfen"),
+      node("h2", [doc.id, rule && ruleName(rule)].filter(Boolean).join(" · ") + " prüfen"),
       node(
         "p",
         (localCount ? localCount + " lokal · " : "") +
@@ -879,12 +891,12 @@ export function check({
           if (count === null) return "–"
           const d = documents[i].id
           const link = anchor(count, ruleLink(code, status, d))
-          link.ariaLabel = [d, code, metrics[status], link.textContent].join(" · ")
+          link.ariaLabel = [d, ruleName(code), metrics[status], link.textContent].join(" · ")
           return link
         })
         const dimension = node("span", node("strong", area.group))
         if (area.label) dimension.append(" (" + area.label + ")")
-        matrix.push([dimension, node("span", code + " · ", ruleTitle(node, code, edition)), ...cells])
+        matrix.push([dimension, ruleTitle(node, code, edition), ...cells])
       }
     }
     return matrix.length
@@ -1085,7 +1097,7 @@ export function check({
               const detail = node(
                 "div",
                 ...(topic ? [node("small", topic), node("br")] : []),
-                node("strong", f.rule + " · " + title),
+                node("strong", topic ? title : f.rule + " · " + title),
                 questionList(node, questions),
               )
               if (f.reason) detail.append(node("small", f.reason))
@@ -1146,9 +1158,10 @@ export function check({
         )
         const summary = div("actions metrics")
         if (rule) {
-          const reset = button("Regel " + rule + " ×", () => change({ rule: "", focus: "" }), true)
+          const label = ruleText(rule).byId ? ruleName(rule) : "Regel " + rule
+          const reset = button(label + " ×", () => change({ rule: "", focus: "" }), true)
           reset.className = "ruleFilter"
-          reset.setAttribute("aria-label", "Regel " + rule + " – Filter entfernen")
+          reset.setAttribute("aria-label", label + " – Filter entfernen")
           reset.title = "Regelfilter entfernen"
           summary.append(reset)
         }
@@ -1232,7 +1245,10 @@ export function check({
       }
 
       function details(code, term) {
-        const box = node("details", node("summary", "Prüfdetails · " + code))
+        const box = node(
+          "details",
+          node("summary", ruleText(code).byId ? "Prüfdetails" : "Prüfdetails · " + code),
+        )
         box.className = "ruleText"
         box.append(...ruleDetails(node, code, selection.modelByRule.get(code), term))
         if (!rule) {
@@ -1246,7 +1262,8 @@ export function check({
         if (!requirement || !ruleText(code).byId?.has(term)) return
         const { when, text, primary } = requirement
         const approval = primary === code && context.mapping[term]
-        if (approval?.releasedRule) box.append(node("small", "Abgenommen über " + approval.releasedRule))
+        if (approval?.releasedRule)
+          box.append(node("small", "Abgenommen über " + ruleName(approval.releasedRule)))
         if (when && when !== "always") box.append(node("small", "Anwendung · " + when))
         if (!ruleDefinitions[code].question && text && text !== requirement.question)
           box.append(node("small", "Prüfkriterium · " + text))
@@ -1275,7 +1292,7 @@ export function check({
         boxes.set(r.id, box)
         box.ontoggle = () => {
           if (!box.open || box.children.length > 1) return
-          if (group !== "rule") box.append(node("h3", r.rule + " · ", ruleTitle(node, r.rule, edition)))
+          if (group !== "rule") box.append(node("h3", ruleTitle(node, r.rule, edition)))
           const quotes = sources(r)
           if (r.reason) box.append(node("p", r.reason))
           if (quotes.length) {
@@ -1328,7 +1345,6 @@ export function check({
             for (const item of area.rules) {
               const b = branch(
                 sub,
-                item.code + " · ",
                 ruleTitle(node, item.code, edition),
                 item.count === 1 ? " · 1 Fall" : " · " + item.count + " Fälle",
               )

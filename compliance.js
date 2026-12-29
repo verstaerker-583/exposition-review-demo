@@ -61,9 +61,7 @@ export function compliance({
   if (filter) {
     const label = node(
       "a",
-      requirement
-        ? checklistQuestion(requirement.question)
-        : selected + " · " + ruleDefinitions[selected].title,
+      requirement ? checklistQuestion(requirement.question) : ruleDefinitions[selected].title,
     )
     label.href = "#catalog/" + (requirement ? questionId : selected)
     const all = node("a", "Alle Zuordnungen")
@@ -151,7 +149,7 @@ export function compliance({
     const { status, releasedRule } = mapping[term] ?? { status: "Geplant" }
     const mark = node("span", states[status])
     mark.className = "mappingStatus"
-    mark.title = releasedRule ? status + " · Abgenommen über " + releasedRule : status
+    mark.title = releasedRule ? status + " · Abgenommen über " + ruleDefinitions[releasedRule].title : status
     mark.setAttribute("role", "img")
     mark.setAttribute("aria-label", mark.title)
     return node("td", mark)

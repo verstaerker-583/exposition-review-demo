@@ -424,6 +424,9 @@ main a[href] {
 .catalog a:not([href]) {
   color: var(--muted);
 }
+.catalog strong + a:not([href]) {
+  display: none;
+}
 .catalog p {
   margin: 4px 0;
 }
