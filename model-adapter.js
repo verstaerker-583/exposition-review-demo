@@ -20,9 +20,13 @@ export const credentialSecret = "OPENROUTER_API_KEY"
 export async function estimate(jobs, signal) {
   const response = await fetchEndpoints(signal)
   if (!response.ok) throw Error()
-  const p = (await response.json()).data.endpoints.find(supportsReview)?.pricing
+  const required = new Set(jobs.flatMap(({ sampling = "precise" }) => Object.keys(profiles[sampling])))
+  const p = (await response.json()).data.endpoints.find(
+    (candidate) =>
+      supportsReview(candidate) && [...required].every((key) => candidate.supported_parameters.includes(key)),
+  )?.pricing
   if (!p) throw Error()
-  const size = jobs.reduce((n, j) => n + JSON.stringify(j.job).length + JSON.stringify(j.format).length, 0)
+  const size = jobs.reduce((n, j) => n + requestBody(defaultModel, j.job, j.format, j).length, 0)
   return {
     paid: Number(p.prompt) > 0 || Number(p.completion) > 0 || Number(p.request) > 0,
     usd: (size / 3) * p.prompt + jobs.length * (MAX_TOKENS * p.completion + Number(p.request ?? 0)),
@@ -30,11 +34,21 @@ export async function estimate(jobs, signal) {
   }
 }
 
-export function requestBody(model, job, format) {
+const profiles = {
+  precise: { temperature: 0 },
+  general: { temperature: 0.7, top_p: 0.8, top_k: 20, presence_penalty: 1.5 },
+  extraction: { temperature: 0.7, top_p: 0.8, top_k: 20, presence_penalty: 0 },
+}
+
+export function requestBody(model, job, format, { system, sampling = "precise" } = {}) {
+  if (!Object.hasOwn(profiles, sampling)) throw Error("Unbekanntes Samplingprofil")
+  const messages = []
+  if (system) messages.push({ role: "system", content: system })
+  messages.push({ role: "user", content: JSON.stringify(job) })
   if (model !== defaultModel) throw Error("Unerwartetes Modell")
   return JSON.stringify({
     model,
-    temperature: 0,
+    ...profiles[sampling],
     max_completion_tokens: MAX_TOKENS,
     reasoning: { enabled: false },
     response_format: format,
@@ -44,7 +58,7 @@ export function requestBody(model, job, format) {
       data_collection: "deny",
       require_parameters: true,
     },
-    messages: [{ role: "user", content: JSON.stringify(job) }],
+    messages,
   })
 }
 
@@ -72,6 +86,9 @@ export function requestBasis(body, quantity, localTask) {
     messages,
     format: response_format,
     temperature: request.temperature,
+    top_p: request.top_p,
+    top_k: request.top_k,
+    presence_penalty: request.presence_penalty,
     reasoning,
     tokenLimit: max_completion_tokens,
     quantity,
@@ -184,7 +201,7 @@ export async function complete(body, key, signal, log, version) {
     requestedAt,
     version,
     requestKey,
-    taskId: JSON.parse(request.messages[0].content).id,
+    taskId: JSON.parse(request.messages.at(-1).content).id,
     request,
   }
   const start = performance.now()

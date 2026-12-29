@@ -10,9 +10,9 @@ export function createModelClient(service) {
     if (free) return cost === undefined || cost === 0 ? 0 : null
     return Number.isFinite(cost) && cost >= 0 ? cost : null
   }
-  function bodyFor({ job, format }, model = defaultModel) {
+  function bodyFor({ job, format, system, sampling }, model = defaultModel) {
     if (model !== defaultModel) throw Error("Unerwartetes Modell")
-    return service.requestBody(model, job, format)
+    return service.requestBody(model, job, format, { system, sampling })
   }
   function resultKey(item, model = defaultModel, hash = digest) {
     return hash(requestBasis(bodyFor(item, model), item.quantity, item.localTask))
