@@ -5,9 +5,9 @@ export { digest, fileStamp }
 export function createModelClient(service) {
   const { defaultModel, requestBasis, requestFits, credentialLabel, decodeLog } = service
   // Missing billing information is an error unless the adapter explicitly opts out.
-  const unmetered = service.unmetered === true
+  const free = service.unmetered === true
   const costFor = ({ cost }) => {
-    if (unmetered && cost === undefined) return 0
+    if (free) return cost === undefined || cost === 0 ? 0 : null
     return Number.isFinite(cost) && cost >= 0 ? cost : null
   }
   function bodyFor({ job, format }, model = defaultModel) {
@@ -38,6 +38,7 @@ export function createModelClient(service) {
         )
           throw Error("Antwort passt nicht zum Prüfauftrag")
         const cost = costFor(reply)
+        if (free && cost === null) throw Error("Unerwartete Kostenangabe")
         if (cost === null) stop(Error("Kostenangabe fehlt"))
         const evaluatedKey = item.quantity || item.localTask ? await resultKey(item, model) : reply.requestKey
         const result = engine.acceptAnswer(item, reply, evaluatedKey)
@@ -48,6 +49,7 @@ export function createModelClient(service) {
   }
   return {
     defaultModel,
+    unmetered: free,
     bodyFor,
     resultKey,
     requestBasis,
@@ -55,7 +57,7 @@ export function createModelClient(service) {
     prepareModel,
     runModel,
     reportedCost: costFor,
-    estimate: unmetered ? async () => ({ paid: false }) : service.estimate,
+    estimate: free ? async () => ({ paid: false }) : service.estimate,
     credentialLabel,
     readCredential: (env) => (credentialLabel ? env.MODEL_API_KEY : undefined),
     decodeLog,
@@ -64,6 +66,7 @@ export function createModelClient(service) {
 
 export const {
   defaultModel,
+  unmetered,
   bodyFor,
   resultKey,
   requestBasis,
