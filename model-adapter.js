@@ -135,6 +135,7 @@ function completionResult(response, entry) {
       taskId: entry.taskId,
       model: request.model,
       error: response.status,
+      errorMessage: ["HTTP", response.status, errorType].filter(Boolean).join(" "),
       errorType,
       requestedAt,
       version,
@@ -145,15 +146,20 @@ function completionResult(response, entry) {
     const code = entry.response.error.code
     throw Error(["OpenRouter-Fehler", Number.isInteger(code) && code, errorType].filter(Boolean).join(" "))
   }
-  return { ...control, ...decodeLog(entry), errorType }
+  return { ...control, ...decodeResponse(entry), errorType }
 }
 
 // Live calls and archived logs must interpret the same wire response identically.
-export function decodeLog(entry, { verifyProvider = false } = {}) {
+export function decodeLog(entry, policy) {
+  if (entry.error || entry.status !== 200) return null
+  return decodeResponse(entry, policy)
+}
+
+function decodeResponse(entry, { strict = false } = {}) {
   const { request, response, taskId, requestKey, requestedAt, version } = entry
   if (request?.model !== defaultModel || response?.model !== request.model)
     throw Error("Unerwartetes Antwortmodell")
-  if (verifyProvider && response.provider !== providerName) throw Error("Unerwarteter Anbieter")
+  if (strict && response.provider !== providerName) throw Error("Unerwarteter Anbieter")
   const choice = response.choices?.[0]
   return {
     taskId,

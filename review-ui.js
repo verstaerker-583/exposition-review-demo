@@ -770,9 +770,12 @@ export function check({
     try {
       batch = prepareModel(jobs)
       const { usd, paid, notice } = await estimate(jobs, abort.signal)
-      if (!Number.isFinite(usd) || usd < 0) throw Error()
+      const unpriced = paid === false && usd === undefined
+      if (!unpriced && (!Number.isFinite(usd) || usd < 0)) throw Error()
       start.classList.toggle("paid", paid)
-      price.textContent = defaultModel + " · Geschätzt " + money(usd) + ". Kosten können abweichen."
+      price.textContent = unpriced
+        ? defaultModel
+        : defaultModel + " · Geschätzt " + money(usd) + ". Kosten können abweichen."
       if (notice) price.after(node("p", notice))
       if (credentialLabel) dialog.insertBefore(node("label", credentialLabel, key), start)
       start.disabled = false

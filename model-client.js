@@ -3,7 +3,13 @@ import { digest, fileStamp } from "./model-utils.js"
 export { digest, fileStamp }
 
 export function createModelClient(service) {
-  const { defaultModel, requestBasis, requestFits, estimate, credentialLabel, decodeLog } = service
+  const { defaultModel, requestBasis, requestFits, credentialLabel, decodeLog } = service
+  // Missing billing information is an error unless the adapter explicitly opts out.
+  const unmetered = service.unmetered === true
+  const costFor = ({ cost }) => {
+    if (unmetered && cost === undefined) return 0
+    return Number.isFinite(cost) && cost >= 0 ? cost : null
+  }
   function bodyFor({ job, format }, model = defaultModel) {
     if (model !== defaultModel) throw Error("Unerwartetes Modell")
     return service.requestBody(model, job, format)
@@ -31,7 +37,7 @@ export function createModelClient(service) {
           reply.requestKey !== (await digest(requestBasis(item.body)))
         )
           throw Error("Antwort passt nicht zum Prüfauftrag")
-        const cost = reportedCost(reply)
+        const cost = costFor(reply)
         if (cost === null) stop(Error("Kostenangabe fehlt"))
         const evaluatedKey = item.quantity || item.localTask ? await resultKey(item, model) : reply.requestKey
         const result = engine.acceptAnswer(item, reply, evaluatedKey)
@@ -48,7 +54,8 @@ export function createModelClient(service) {
     requestFits,
     prepareModel,
     runModel,
-    estimate,
+    reportedCost: costFor,
+    estimate: unmetered ? async () => ({ paid: false }) : service.estimate,
     credentialLabel,
     readCredential: (env) => (credentialLabel ? env.MODEL_API_KEY : undefined),
     decodeLog,
@@ -64,6 +71,7 @@ export const {
   prepareModel,
   runModel,
   estimate,
+  reportedCost,
   credentialLabel,
   readCredential,
   decodeLog,
@@ -75,10 +83,6 @@ export function modelError(error) {
   if (error instanceof TypeError) return "Verbindungsfehler"
   if (error instanceof SyntaxError) return "Ungültige Anbieterantwort"
   return error.message
-}
-
-export function reportedCost({ cost }) {
-  return Number.isFinite(cost) && cost >= 0 ? cost : null
 }
 
 // One queue per run. A provider can defer the queue without retrying a completed task.
@@ -136,7 +140,7 @@ export async function runJobs(
       next = Math.max(next, Date.now() + delay + Math.random() * 250)
       return true
     }
-    if (reply.error) throw Error(["HTTP", reply.error, reply.errorType].filter(Boolean).join(" "))
+    if (reply.error) throw Error(reply.errorMessage ?? "Modellanfrage fehlgeschlagen")
     const usable = await save(job, reply, stop)
     if (reply.waitMs) next = reply.waitMs > MAX_WAIT_MS ? Infinity : Math.max(next, Date.now() + reply.waitMs)
     if (!usable) {
