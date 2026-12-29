@@ -2,26 +2,26 @@
 export const CIVIL_SEARCH = {
   K15: {
     title: "Vertrags-, Dokumentations- und Revisionspflichten",
-    version: 4,
+    version: 5,
     mode: "model",
     base: "K05",
     bilingual: true,
   },
   V15: {
     title: "Verfahren und Verzeichnisse auf Deutsch und Englisch",
-    version: 4,
+    version: 5,
     mode: "model",
     base: "V07",
     bilingual: true,
   },
-  K14: { title: "Funktionszuordnung im englischsprachigen Handbuch", version: 2, mode: "model", base: "K07" },
+  K14: { title: "Funktionszuordnung im englischsprachigen Handbuch", version: 3, mode: "model", base: "K07" },
   K12: {
     title: "Verfahrensbedingungen im englischsprachigen Handbuch",
-    version: 6,
+    version: 7,
     mode: "model",
     base: "K05",
   },
-  V13: { title: "Pflichtinhalte im englischen Handbuch", version: 5, mode: "model", base: "V07" },
+  V13: { title: "Pflichtinhalte im englischen Handbuch", version: 6, mode: "model", base: "V07" },
 }
 
 const roles = {
@@ -197,7 +197,7 @@ export const procedureQuestions = {
 
 export const conditionQuestions = {
   maintenanceProvider:
-    "Welche Genehmigung muss der beauftragte Betrieb für die übertragenen Arbeiten besitzen? Prüfe Gültigkeit und Umfang. Zitiere zuerst die Auswahlbedingung. Die fehlende eigene Genehmigung der CAMO belegt nur den Anlass der Vergabe.",
+    "Verlangt das Auswahlverfahren eine gültige Genehmigung für die übertragenen Arbeiten? Belege die Auswahlbedingung. Die fehlende eigene Genehmigung der CAMO belegt nur den Anlass der Vergabe.",
   priorApproval:
     "Nenne die konkrete Änderung des Genehmigungsumfangs, beispielsweise neue Luftfahrzeugmuster, und die Regel zur Umsetzung. Bei Listen beide IDs angeben. Meldung und vorherige Genehmigung unterscheiden.",
   minorNotification:

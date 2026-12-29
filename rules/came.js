@@ -253,7 +253,7 @@ function currentEvidence({ lines, view }, staffing, proofs) {
   return active
 }
 
-export function camePlan(source, { regulations, items, retention }) {
+export function camePlan(source, { regulations, items, retention }, { comparison = false } = {}) {
   const prepared = prepareCame(source, regulations)
   const { lines, charts, view } = prepared
   const organizations = view.roles.map((r) => r.line)
@@ -348,6 +348,14 @@ export function camePlan(source, { regulations, items, retention }) {
   tasks.push(...systemProcedures(input, regulations, tasks))
   const proofs = localProofs(tasks)
   const active = currentEvidence(input, staffing, proofs)
+  const forms = cameForm(input, regulations)
+  // Only an explicit comparison needs model evidence for an already decided question.
+  if (!comparison) {
+    const local = Map.groupBy([...tasks, ...forms], (t) => t.term)
+    items = items.filter(
+      ({ id }) => !local.get(id)?.every(({ verdict }) => verdict === "clear" || verdict === "finding"),
+    )
+  }
   for (const rule of new Set(items.map((item) => item.rule))) {
     const selected = CIVIL_SEARCH[rule]
       ? {
@@ -366,7 +374,7 @@ export function camePlan(source, { regulations, items, retention }) {
         : input
     tasks.push(...requirementTasks({ ...selected, proofs, active }, rule, items, CAME_RULES[rule]))
   }
-  tasks.push(...cameForm(input, regulations))
+  tasks.push(...forms)
   return {
     tasks: resolve(tasks),
     sections: prepared.sections,

@@ -724,7 +724,7 @@ function validResult(row, task) {
 
 function validateRecords(checks, records, keyFor) {
   const tasks = taskIndex(checks)
-  if (new Set(records.map(resultId)).size !== records.length) throw Error("Duplicate model result")
+  if (indexById(records).size !== records.length) throw Error("Duplicate model result")
   return records.filter((row) => {
     const { id, rule, model, resultKey, requestedAt, version } = row
     const pair = tasks.get(id)
@@ -792,24 +792,6 @@ function modelRecord(row, checks) {
     requestedAt,
     version: ruleVersion(rule),
   }
-}
-
-export function availableModels({ documents }) {
-  return new Set(documents.flatMap((d) => d.records.map((r) => r.model)))
-}
-export function selectResults({ records }, model) {
-  const selected = new Map()
-  for (const row of records) {
-    if (model && row.model !== model) continue
-    const prior = selected.get(row.id)
-    if (
-      !prior ||
-      (row.requestedAt ?? "") > (prior.requestedAt ?? "") ||
-      (row.requestedAt === prior.requestedAt && row.model < prior.model)
-    )
-      selected.set(row.id, row)
-  }
-  return selected
 }
 
 export function exportResults({ documents }, { protocol = false } = {}) {
@@ -1032,8 +1014,8 @@ export const indexById = (items) => new Map(items.map((item) => [item.id, item])
 function classified(row, task) {
   return { ...row, resultClass: row.valid ? classify(row.verdict, task) : "failed" }
 }
-export function prepareChecks(doc, includeModel = false, { disabled = new Set(), model } = {}) {
-  const saved = selectResults(doc, model)
+export function prepareChecks(doc, includeModel = false, { disabled = new Set() } = {}) {
+  const saved = indexById(doc.records)
   const local = indexById(doc.local ?? [])
   const rows = [],
     plans = doc.checks.plans
@@ -1333,8 +1315,8 @@ export function applyResults(doc, results) {
   }
   if (local.length) doc.local = [...indexById([...(doc.local ?? []), ...local]).values()]
   if (records.length) {
-    const current = new Map(doc.records.map((r) => [resultId(r), r]))
-    for (const row of records) current.set(resultId(row), row)
+    const current = indexById(doc.records)
+    for (const row of records) current.set(row.id, row)
     doc.records = [...current.values()]
     if (doc.assessments?.length) doc.assessments = currentAssessments(doc, doc.assessments)
   }
@@ -1343,14 +1325,14 @@ export function applyResults(doc, results) {
 // Human decisions change the queue, never the machine totals.
 export function selectChecks(
   review,
-  { edition, chapter, rule, status = "all", model, includeModel = true } = {},
+  { edition, chapter, rule, status = "all", includeModel = true } = {},
   { disabled, book } = {},
 ) {
   const documents = review.documents.filter((doc) => !edition || doc.id === edition)
   if (book && documents.length !== 1) throw Error("A review protocol requires one edition")
   let entries
   const scope = documents.flatMap((doc) => {
-    const { rows } = prepareChecks(doc, includeModel, { disabled, model })
+    const { rows } = prepareChecks(doc, includeModel, { disabled })
     if (book) entries = reviewEntries(doc, rows, book.records)
     return filterChecks(doc, rows, { chapter, rule })
   })
@@ -1375,11 +1357,8 @@ export function selectChecks(
       if (task.verdict) local.push({ task, plan })
       else jobs.push(modelJob(task, plan.quantities?.[task.id]))
     }
-  const modelsByRule = new Map()
-  for (const { rule: code, direct, model: sourceModel } of scope) {
-    if (direct || !sourceModel) continue
-    modelsByRule.getOrInsertComputed(code, () => new Set()).add(sourceModel)
-  }
+  const modelByRule = new Map()
+  for (const row of scope) if (!row.direct && row.model) modelByRule.set(row.rule, row.model)
   return {
     scope,
     counts: resultMetrics(scope),
@@ -1400,7 +1379,7 @@ export function selectChecks(
         checkedAt,
       }))
     },
-    modelsByRule,
+    modelByRule,
   }
 }
 

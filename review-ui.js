@@ -1,13 +1,12 @@
 import { initializeInputs } from "./rules/review-inputs.js"
 import * as engine from "./review.js"
 import { resultKey, prepareModel, runModel, modelError } from "./model-client.js"
-import { fileStamp, digest, MAX_TOKENS, defaultModel, fetchModels, supportsReview } from "./openrouter.js"
+import { fileStamp, digest, MAX_TOKENS, defaultModel, fetchEndpoints, supportsReview } from "./openrouter.js"
 import {
   ruleDefinitions,
   ruleText,
   importResults,
   applyResults,
-  availableModels,
   assessment,
   restoreAssessments,
   resultId,
@@ -97,7 +96,6 @@ function download(name, data) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 10000)
 }
-let model = defaultModel
 const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 4 }) + " USD"
 
 let storagePrefix = "exposition-review."
@@ -247,22 +245,13 @@ function saveProtocol({ documents }) {
   )
   download("review-protocol_" + fileStamp(new Date(report.exportedAt)) + ".json", report)
 }
-function modelChoices(data) {
-  const choices = availableModels(data)
-  if (!state.includeModel || !choices.has(state.model)) state.model = ""
-  return choices
-}
 function prepared(doc) {
-  return prepareChecks(doc, state.includeModel, {
-    disabled,
-    model: state.model,
-  })
+  return prepareChecks(doc, state.includeModel, { disabled })
 }
 function route(page, { edition, rule, status, includeModel, chapter, group, filter, focus }) {
   const params = new URLSearchParams()
   if (includeModel) {
     params.set("model", "1")
-    if (state.model) params.set("source", state.model)
   }
   if (page === "protocol") {
     if (filter) params.set("rating", filter)
@@ -295,7 +284,6 @@ function findingLink({ edition, id }) {
   })
 }
 export function mappingResults(doc) {
-  modelChoices({ documents: [doc] })
   const rows = rowsByRule(prepared(doc).rows)
 
   return ({ rule, term }) => {
@@ -352,9 +340,9 @@ function ruleTitle(node, code, edition) {
   return link
 }
 
-function ruleDetails(node, code, models = [], term) {
+function ruleDetails(node, code, model, term) {
   const { mode, explanation } = ruleDefinitions[code]
-  const labels = [ruleText(code, term).role, methods[mode], ...models]
+  const labels = [ruleText(code, term).role, methods[mode], model]
   const details = node("small", labels.filter(Boolean).join(" · "))
   return explanation ? [details, node("p", node("em", explanation))] : [details]
 }
@@ -614,7 +602,6 @@ export function check({
       ...resultSelection(Object.hasOwn(metrics, result) ? result : "finding"),
       edition: known(requestedEdition) ? requestedEdition : state.edition,
       includeModel: params.get("model") === "1",
-      model: params.get("source") ?? "",
       chapter: params.get("chapter") ?? "",
       rule: params.get("rule") ?? "",
       filter: Object.hasOwn(ratings, rating) ? rating : "",
@@ -710,7 +697,6 @@ export function check({
           rule: "",
           chapter: "",
           includeModel: doc.records.length > 0,
-          model: "",
         })
         draw("Prüfprotokoll geladen.", "status")
       } catch (error) {
@@ -773,40 +759,25 @@ export function check({
     )
     let batch
     try {
-      const response = await fetchModels(abort.signal)
+      const response = await fetchEndpoints(abort.signal)
       if (!response.ok) throw Error()
-      const models = (await response.json()).data.filter(supportsReview)
+      const p = (await response.json()).data.endpoints.find(supportsReview)?.pricing
+      if (!p) throw Error()
       const size = jobs.reduce(
         (n, j) => n + JSON.stringify(j.job).length + JSON.stringify(j.format).length,
         0,
       )
-      function estimate(id) {
-        model = id
-        const p = models.find((m) => m.id === id)?.pricing
-        start.disabled = !p
-        try {
-          batch = p && prepareModel(jobs, id, "alibaba")
-        } catch (error) {
-          start.disabled = true
-          price.textContent = modelError(error)
-          return
-        }
-        start.classList.toggle(
-          "paid",
-          !!p && (Number(p.prompt) > 0 || Number(p.completion) > 0 || Number(p.request) > 0),
-        )
-        price.textContent = p
-          ? "Geschätzt " +
-            money(
-              (size / 3) * p.prompt + jobs.length * (MAX_TOKENS * p.completion + Number(p.request ?? 0)),
-            ) +
-            ". Kosten können abweichen."
-          : ""
-      }
-      if (state.model) model = state.model
-      price.before(
-        select("KI-Modell", [["", "Modell auswählen"], ...models.map((m) => [m.id, m.id])], model, estimate),
+      batch = prepareModel(jobs, defaultModel)
+      start.disabled = false
+      start.classList.toggle(
+        "paid",
+        Number(p.prompt) > 0 || Number(p.completion) > 0 || Number(p.request) > 0,
       )
+      price.textContent =
+        defaultModel +
+        " · Geschätzt " +
+        money((size / 3) * p.prompt + jobs.length * (MAX_TOKENS * p.completion + Number(p.request ?? 0))) +
+        ". Kosten können abweichen."
       price.after(
         node(
           "p",
@@ -814,9 +785,8 @@ export function check({
         ),
         node("label", "API-Schlüssel für OpenRouter", key),
       )
-      estimate(model)
-    } catch {
-      price.textContent = "Modellpreise nicht verfügbar."
+    } catch (error) {
+      price.textContent = error instanceof RangeError ? modelError(error) : "Modellpreise nicht verfügbar."
     }
     async function run() {
       const token = key.value.trim()
@@ -828,8 +798,6 @@ export function check({
       }
       key.value = ""
       key.disabled = start.disabled = true
-      const picker = dialog.querySelector("select")
-      if (picker) picker.disabled = true
       stop.textContent = "Abbrechen"
       const progressText = node("p")
       dialog.append(progressText)
@@ -848,7 +816,6 @@ export function check({
           log: (line) => log.lines.push(line),
           save(result) {
             applyResults(doc, [result])
-            if (state.model) state.model = result.model
             updated = true
             done++
             showProgress()
@@ -945,17 +912,16 @@ export function check({
     const titles = new Map(outline)
     if (!titles.has(state.chapter)) state.chapter = ""
     const book = page === "comparison" ? null : bookFor(doc)
-    const sourcesAvailable = modelChoices(data)
     if (rule && params.get("result") === "auto") {
       params.delete("result")
       state.status = "auto"
     }
     const selection = page === "check" ? selectChecks(data, state, { disabled, book }) : null
     if (selection && state.status === "auto") Object.assign(state, resultSelection(selection.status))
-    return { rule, doc, outline, titles, book, sourcesAvailable, selection }
+    return { rule, doc, outline, titles, book, selection }
   }
   function draw(message = "", role = "alert") {
-    const { rule, doc, outline, titles, book, sourcesAvailable, selection } = viewSelection()
+    const { rule, doc, outline, titles, book, selection } = viewSelection()
     const { edition, includeModel, chapter, status } = state
     function locationLabel(value) {
       return locationParts(value)
@@ -971,15 +937,6 @@ export function check({
       )
       bar.append(mode)
     }
-    if (includeModel && sourcesAvailable.size > 1)
-      bar.append(
-        select(
-          "KI-Ergebnisse",
-          [["", "Jeweils neuestes"], ...[...sourcesAvailable].sort().map((m) => [m, m])],
-          state.model,
-          (m) => change({ model: m, focus: "" }),
-        ),
-      )
     const chapterPicker = () =>
       select(
         "Kapitel",
@@ -1241,8 +1198,7 @@ export function check({
       function details(code, term) {
         const box = node("details", node("summary", "Prüfdetails · " + code))
         box.className = "ruleText"
-        const models = selection.modelsByRule.get(code) ?? []
-        box.append(...ruleDetails(node, code, models, term))
+        box.append(...ruleDetails(node, code, selection.modelByRule.get(code), term))
         if (!rule) {
           const link = anchor("Nur diese Regel", ruleLink(code))
           box.append(link)

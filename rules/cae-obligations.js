@@ -423,7 +423,7 @@ const checks = {
   ),
   K81: check(
     "recordHandover",
-    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 11, mode: "mixed" },
+    { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 12, mode: "mixed" },
     "(a)(2) bis (5)",
     handover,
     "Die übernehmende Stelle erhält die Aufzeichnungen.",
@@ -432,12 +432,12 @@ const checks = {
   ),
   K82: check(
     "recordClosure",
-    { title: "Aktenübergabe bei Tätigkeitsende", version: 11, mode: "mixed" },
+    { title: "Aktenübergabe bei Tätigkeitsende", version: 12, mode: "mixed" },
     "(a)(2) bis (5)",
     handover,
     "Der Eigentümer erhält die Aufzeichnungen.",
     "Das CAE erlaubt, dem Eigentümer Aufzeichnungen vorzuenthalten oder sie statt der Übergabe anderweitig aufzubewahren.",
-    "Vollständigkeit und Verbleib aller einschlägigen Aufzeichnungen bleiben offen.",
+    "Die Regelung zur Übergabe an den Eigentümer ist nicht eindeutig.",
   ),
   K83: check(
     "backupLocation",

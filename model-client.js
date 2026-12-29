@@ -1,21 +1,13 @@
-import {
-  complete,
-  defaultModel,
-  digest,
-  requestBasis,
-  requestBody,
-  requestFits,
-  requestInterval,
-} from "./openrouter.js"
+import { complete, defaultModel, digest, requestBasis, requestBody, requestFits } from "./openrouter.js"
 
-export const bodyFor = ({ job, format, sampling }, model, provider) =>
-  requestBody(model, job, format, sampling, provider)
+export const bodyFor = ({ job, format }, model) => requestBody(model, job, format)
 export const resultKey = (item, model = defaultModel, hash = digest) =>
   hash(requestBasis(bodyFor(item, model), item.quantity, item.localTask))
 
-export function prepareModel(jobs, model, provider) {
-  const items = jobs.map((item) => ({ ...item, body: bodyFor(item, model, provider) }))
-  if (items.some((item) => !requestFits(item.body))) throw Error("Mindestens ein Prüfauftrag ist zu groß.")
+export function prepareModel(jobs, model) {
+  const items = jobs.map((item) => ({ ...item, body: bodyFor(item, model) }))
+  if (items.some((item) => !requestFits(item.body)))
+    throw RangeError("Mindestens ein Prüfauftrag ist zu groß.")
   return { items, model }
 }
 
@@ -37,7 +29,6 @@ export function runModel(engine, { items, model }, { key, log, save, signal, sta
     signal,
     stats,
     capacity,
-    interval: requestInterval(model),
     send: ({ body, job }) => complete(body, key, signal, log, engine.ruleVersion(job.rule)),
     async save(item, reply, stop) {
       const cost = reportedCost(reply)

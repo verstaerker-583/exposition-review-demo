@@ -3,28 +3,24 @@ export const defaultModel = "qwen/qwen3.5-27b"
 const endpoint = "https://openrouter.ai/api/v1/"
 const options = { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" }
 
-export const requestInterval = (model) => (model.endsWith(":free") ? 3000 : 0)
-
-export function fetchModels(signal) {
-  return fetch(endpoint + "models", {
+export function fetchEndpoints(signal) {
+  return fetch(endpoint + "models/" + defaultModel + "/endpoints", {
     ...options,
     signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
   })
 }
 
-function samplingFields({ temperature, top_p, top_k, min_p, presence_penalty, repetition_penalty }) {
-  return { temperature, top_p, top_k, min_p, presence_penalty, repetition_penalty }
-}
-
-export function requestBody(model, job, format, sampling = {}, provider) {
+export function requestBody(model, job, format) {
+  if (model !== defaultModel) throw Error("Unerwartetes Modell")
   return JSON.stringify({
     model,
-    ...samplingFields({ temperature: 0, ...sampling }),
+    temperature: 0,
     max_completion_tokens: MAX_TOKENS,
     reasoning: { enabled: false },
     response_format: format,
     provider: {
-      ...(provider && { only: [provider], allow_fallbacks: false }),
+      only: ["alibaba"],
+      allow_fallbacks: false,
       data_collection: "deny",
       require_parameters: true,
     },
@@ -32,10 +28,10 @@ export function requestBody(model, job, format, sampling = {}, provider) {
   })
 }
 
-export function supportsReview({ id, supported_parameters: parameters = [], reasoning, pricing }) {
+export function supportsReview({ model_id, tag, supported_parameters: parameters = [], reasoning, pricing }) {
   return (
-    typeof id === "string" &&
-    !id.endsWith(":batch") &&
+    model_id === defaultModel &&
+    tag === "alibaba" &&
     !reasoning?.mandatory &&
     ["structured_outputs", "response_format", "temperature", "reasoning"].every((p) =>
       parameters.includes(p),
@@ -55,7 +51,7 @@ export function requestBasis(body, quantity, localTask) {
     model,
     messages,
     format: response_format,
-    ...samplingFields(request),
+    temperature: request.temperature,
     reasoning,
     tokenLimit: max_completion_tokens,
     quantity,

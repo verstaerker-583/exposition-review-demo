@@ -6,7 +6,7 @@ export const RULES = {
     version: 2,
     mode: "local",
     explanation:
-      "Eine Lizenznummer allein belegt keine Berechtigung. Aktualität, Gültigkeit und Vollständigkeit gegenüber dem Personalbestand bleiben ungeprüft.",
+      "Bei einer gesondert geführten Personalliste genügt ein zulässiger Verweis. Eine Lizenznummer allein belegt keine Berechtigung. Aktualität, Gültigkeit und Vollständigkeit gegenüber dem Personalbestand bleiben ungeprüft.",
   },
 }
 
@@ -231,7 +231,7 @@ export function personnelTasks({ document, lines }) {
           result(
             "open",
             group.list,
-            "Kein direkt auswertbares eigenes Verzeichnis. Ein Verweis oder Beispiel belegt keine individuelle Berechtigung.",
+            "Keine direkt auswertbare Personalliste. Nur den Verweis im Handbuch beurteilen. Externe Einzelberechtigungen bleiben ungeprüft.",
             [
               prose.find((l) => /listet|beispiel|außerhalb|siehe anlage/i.test(l.text)) ??
                 prose.at(-1) ??
