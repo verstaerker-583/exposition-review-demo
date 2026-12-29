@@ -168,6 +168,7 @@ export function aircraftScopeValue(basis, id, key) {
 }
 
 const patterns = {
+  personalHours: /melden Ereignisse innerhalb von (\d+) Stunden/gu,
   legacyDate: /Verordnung zur Prüfung von Luftfahrtgerät vom (\d+\. \p{L}+ \d{4})/gu,
   legacyEdition: /in der am (\d+\. \p{L}+ \d{4}) geltenden Fassung/gu,
   recognitionEffects: /zuständigen Stelle als (eine [^.]+?) anerkannt werden/gu,

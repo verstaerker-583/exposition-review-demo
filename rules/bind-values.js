@@ -55,6 +55,20 @@ export function certificateValue(basis, id, key) {
     if (key === "extension") return n === 1 ? "ein Jahr" : n + " Jahre"
     return n
   }
+  if (key === "copy" || key === "advance") return mappedValue(basis, id, key)
+  return certificateForm(basis, id, key)
+}
+
+function certificateForm(basis, id, key) {
+  if (key === "approvalForm")
+    return normValue(basis, id, /(?:EASA-Formblatt|DEMAR-Form) (\d+)/gu, "statement", {
+      point: basis.regime === "DEMAR" ? "1" : "(1)",
+    })
+  if (key === "formM" || key === "formML" || (key === "authorityForm" && basis.regime !== "DEMAR"))
+    return normValue(basis, id, /EASA-Formblatt (\d+[a-z]?)/gu, "statement", {
+      document: key === "formML" ? "Part-ML" : "Part-M",
+      point: key === "authorityForm" ? "a)" : "(b)",
+    })
   if (key === "marcForm" || key === "authorityForm")
     return normValue(
       basis,
@@ -63,11 +77,6 @@ export function certificateValue(basis, id, key) {
         ? /Ein MARC \(DEMAR Form (\d+[a-z]?)\)/gu
         : /durch das LufABw \(DEMAR Form (\d+[a-z]?)\)/gu,
     )
-  if (key === "formM" || key === "formML")
-    return normValue(basis, id, /EASA-Formblatt (\d+[a-z]?)/gu, "statement", {
-      document: key === "formM" ? "Part-M" : "Part-ML",
-    })
-  if (key === "copy" || key === "advance") return mappedValue(basis, id, key)
 }
 
 export class UnclearNorm extends Error {}
