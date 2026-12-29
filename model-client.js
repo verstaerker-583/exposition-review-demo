@@ -1,10 +1,9 @@
-import * as adapter from "./openrouter.js"
+import * as adapter from "./model-adapter.js"
+import { digest, fileStamp } from "./model-utils.js"
+export { digest, fileStamp }
 
-// Keep transport, access and wire formats behind this binding. No runtime model selection.
-export const { fileStamp, digest } = adapter
 export function createModelClient(service) {
-  const { defaultModel, requestBasis, requestFits, estimate, credentialLabel, readCredential, decodeLog } =
-    service
+  const { defaultModel, requestBasis, requestFits, estimate, credentialLabel, decodeLog } = service
   function bodyFor({ job, format }, model = defaultModel) {
     if (model !== defaultModel) throw Error("Unerwartetes Modell")
     return service.requestBody(model, job, format)
@@ -51,7 +50,7 @@ export function createModelClient(service) {
     runModel,
     estimate,
     credentialLabel,
-    readCredential,
+    readCredential: (env) => (credentialLabel ? env.MODEL_API_KEY : undefined),
     decodeLog,
   }
 }

@@ -1,3 +1,5 @@
+import { digest } from "./model-utils.js"
+
 export const MAX_TOKENS = 512
 export const defaultModel = "qwen/qwen3.5-27b"
 export const providerName = "Alibaba"
@@ -13,7 +15,7 @@ export function fetchEndpoints(signal) {
 }
 
 export const credentialLabel = "API-Schlüssel für OpenRouter"
-export const readCredential = (env) => env.OPENROUTER_API_KEY
+export const credentialSecret = "OPENROUTER_API_KEY"
 
 export async function estimate(jobs, signal) {
   const response = await fetchEndpoints(signal)
@@ -81,14 +83,6 @@ export function requestFits(body) {
   return new TextEncoder().encode(body).length <= 16000
 }
 
-export function fileStamp(time = new Date()) {
-  return new Date(time - time.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 19)
-    .replace("T", "_")
-    .replace(/[-:]/g, "")
-}
-
 // Reset uses epoch milliseconds. Organization capacity limits use durations.
 function unitDelay(headers, waitMs) {
   for (const unit of ["requests", "tokens"]) {
@@ -123,11 +117,6 @@ function limits({ headers, status }, error) {
   }
   waitMs = unitDelay(headers, waitMs)
   return { ...(retry && { retry }), ...(waitMs !== undefined && { waitMs }) }
-}
-
-export async function digest(text) {
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
-  return new Uint8Array(hash).toHex()
 }
 
 function responseError(data) {
