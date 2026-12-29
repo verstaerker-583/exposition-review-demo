@@ -421,11 +421,6 @@ main a[href] {
   vertical-align: middle;
   margin: 0 0.5rem 0 -1.75rem;
 }
-.catalog input:not(:focus-visible) {
-  outline: 1px solid var(--control);
-  outline-offset: -1px;
-  border-radius: 3px;
-}
 .catalog a:not([href]) {
   color: var(--muted);
 }
