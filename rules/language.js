@@ -166,8 +166,14 @@ function editionVocabulary(lines) {
     for (const [word] of Iterator.concat(clean.matchAll(WORD), clean.matchAll(SPACED))) {
       if (word.length < 8 || word.length > 80 || !/^[\p{L} -]+$/u.test(word)) continue
       const key = word.toLowerCase()
-      const { locations } = vocabulary.getOrInsertComputed(key, () => ({ word, line, locations: new Set() }))
-      locations.add(line.location)
+      const entry = vocabulary.getOrInsertComputed(key, () => ({
+        word,
+        line,
+        locations: new Set(),
+        occurrences: 0,
+      }))
+      entry.locations.add(line.location)
+      entry.occurrences++
     }
   }
   return vocabulary
@@ -195,14 +201,25 @@ function internalVariants(key, form, consider) {
   }
 }
 
-function editionVariants(lines) {
+// A duplicated letter can be corroborated by repetitions within one block.
+function doubledLetters(key, form, vocabulary, consider) {
+  if (form.occurrences < 2 || key.length < 10 || !/^[a-z]+$/.test(key)) return
+  for (let j = 1; j < key.length - 2; j++) {
+    const candidate = key.slice(0, j) + key.slice(j - 1)
+    if (vocabulary.get(candidate)?.occurrences === 1) consider(candidate, true)
+  }
+}
+
+function editionVariants(lines, civilEnglish) {
   const variants = new Map()
   const vocabulary = editionVocabulary(lines)
   for (const [key, form] of vocabulary) {
-    if (form.locations.size < 3 || key.includes(" ") || spellings.has(key)) continue
-    function consider(candidate) {
+    if (key.includes(" ") || spellings.has(key)) continue
+    if (civilEnglish) doubledLetters(key, form, vocabulary, consider)
+    if (form.locations.size < 3) continue
+    function consider(candidate, doubled = false) {
       const count = vocabulary.get(candidate)?.locations.size
-      if (!count || count > 2 || form.locations.size < 2.5 * count) return
+      if (!count || count > 2 || (!doubled && form.locations.size < 2.5 * count)) return
       if (variants.has(candidate) && variants.get(candidate) !== form) variants.set(candidate, null)
       else variants.set(candidate, form)
     }
@@ -312,6 +329,17 @@ function maskQuotes(text) {
   return text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"|«[^»]*»/gu, (m) => " ".repeat(m.length))
 }
 
+// For English CAME, use a unique listed preference attested in this edition.
+function preferredIndex(options, demar, terms, variants, hits) {
+  const preferredIndices =
+    options?.civilEnglish && !demar
+      ? terms.flatMap((term, i) => (!variants.includes(term) && hits[i].size ? [i] : []))
+      : []
+  return (
+    demar?.winner ?? (preferredIndices.length === 1 ? preferredIndices[0] : majority(hits.map((h) => h.size)))
+  )
+}
+
 function preferredTerms(document, lines, options) {
   const groups = options?.groups
     ? compileTerminology(options.groups, options.basis, options.language)
@@ -328,7 +356,7 @@ function preferredTerms(document, lines, options) {
       }
       return occurrences
     })
-    const winner = demar?.winner ?? majority(hits.map((h) => h.size))
+    const winner = preferredIndex(options, demar, terms, variants, hits)
     const occurrences = variants.values().flatMap((variant) => hits[terms.indexOf(variant)].values())
     for (const { line, word, ending } of occurrences) {
       if (scope && !scope.some((code) => termPattern(code).test(maskQuotes(line.text)))) continue
@@ -402,7 +430,7 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
     line,
     clean: line.text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"/gu, (m) => "#".repeat(m.length)),
   }))
-  const learned = editionVariants(passagesToCheck)
+  const learned = editionVariants(passagesToCheck, options?.civilEnglish)
   for (const { line, clean } of passagesToCheck) {
     const { section } = line
     sections.getOrInsert(section, 0)
@@ -464,7 +492,7 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
           "Im Text „" +
             word +
             "“, an " +
-            frequent.locations.size +
+            (options?.civilEnglish ? frequent.occurrences : frequent.locations.size) +
             " Stellen „" +
             frequent.word +
             "“, etwa " +
