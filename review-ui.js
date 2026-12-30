@@ -81,7 +81,7 @@ const money = (value) => value.toLocaleString("de", { maximumSignificantDigits: 
 
 let storagePrefix = "exposition-review."
 export const ruleKey = () => storagePrefix + "ruleChoices"
-const disabled = new Set()
+let disabled = new Set()
 const unpublished = new Set()
 const ruleChoices = new Map()
 export async function loadInputs({ basis, inputs, mapping }, load) {
@@ -107,7 +107,7 @@ export async function loadInputs({ basis, inputs, mapping }, load) {
 }
 
 export function initializeRules(released = {}, mapping = {}) {
-  disabled.clear()
+  disabled = new Set()
   unpublished.clear()
   for (const code of engine.unreleasedQuestions(released, mapping)) unpublished.add(code)
   ruleChoices.clear()
@@ -226,8 +226,8 @@ function saveProtocol(review) {
   const report = exportResults(withAssessments(review), { protocol: true, disabled })
   download("review-protocol_" + fileStamp(new Date(report.exportedAt)) + ".json", report)
 }
-function prepared(doc, includeModel = state.includeModel) {
-  return prepareChecks(doc, includeModel, { disabled, catalog: true })
+function prepared(doc) {
+  return prepareChecks(doc, state.includeModel, { disabled, catalog: true })
 }
 function route(page, { edition, rule, status, includeModel, chapter, group, filter, focus }) {
   const params = new URLSearchParams()
@@ -247,40 +247,35 @@ function route(page, { edition, rule, status, includeModel, chapter, group, filt
   if (focus && page !== "comparison") params.set("case", focus.slice(edition.length + 1))
   return "#" + page + (page === "comparison" ? "" : "/" + edition) + (params.size ? "?" + params : "")
 }
-function ruleLink(rule, status = "finding", edition = state.edition) {
+function resultLink({ edition, rule, status = "finding", id, chapter, includeModel }) {
   return route("check", {
     edition,
-    chapter: state.chapter,
     rule,
+    chapter,
     ...resultSelection(status),
-    includeModel: state.includeModel,
+    focus: id,
+    includeModel,
   })
+}
+function ruleLink(rule, status = "finding", edition = state.edition) {
+  return resultLink({ edition, rule, status, chapter: state.chapter, includeModel: state.includeModel })
 }
 function findingLink({ edition, id }) {
-  return route("check", {
-    edition,
-    ...resultSelection("finding"),
-    focus: id,
-    includeModel: state.includeModel,
-  })
+  return resultLink({ edition, id, includeModel: state.includeModel })
 }
+function singleRuleLink(edition, rule, { status = "auto", id } = {}) {
+  return resultLink({ edition, rule, status, id, includeModel: catalogRules[rule].mode !== "local" })
+}
+
 export function mappingResults(doc) {
   const rows = rowsByRule(prepareChecks(doc, true, { catalog: true }).rows)
-
   return (rule) => {
-    const cases = rows.get(rule)
-    if (!cases?.length) return { label: "Kein Prüffall für diese Handbuchfassung", symbol: "–" }
-    for (const status of ["finding", "failed", "technical", "pending", "clear"]) {
-      const match = cases.find((row) => engine.matchesResult(row, status))
-      if (!match) continue
-      const href = route("check", {
-        edition: doc.id,
-        rule,
-        ...resultSelection(status),
-        focus: match.id,
-        includeModel: catalogRules[rule].mode !== "local",
-      })
-      return { status, label: metrics[status], href }
+    const result = engine.priorityResult(rows.get(rule) ?? [])
+    if (!result) return { label: "Kein Prüffall für diese Handbuchfassung", symbol: "–" }
+    return {
+      status: result.status,
+      label: metrics[result.status],
+      href: singleRuleLink(doc.id, rule, result),
     }
   }
 }
@@ -311,15 +306,6 @@ export function mappingLink(edition, code) {
 
 function ruleLabel(code) {
   return code + " · " + checklistQuestion(catalogRules[code].question)
-}
-
-function singleRuleLink(edition, rule) {
-  return route("check", {
-    edition,
-    rule,
-    ...resultSelection("auto"),
-    includeModel: catalogRules[rule].mode !== "local",
-  })
 }
 
 function ruleDetails(node, code, model) {
@@ -804,10 +790,23 @@ export function check({
     }
   }
 
+  // Only the result filter changes within a comparison of the same selection.
+  let comparisonData
   function comparison(empty) {
-    const { chapter, status, edition } = state
+    const { chapter, status, edition, includeModel } = state
     const documents = data.documents
-    const sets = documents.map((d) => rowsByRule(filterChecks(d, prepared(d).rows, { chapter })))
+    if (
+      comparisonData?.disabled !== disabled ||
+      comparisonData.chapter !== chapter ||
+      comparisonData.includeModel !== includeModel
+    ) {
+      const sets = documents.map((doc) => {
+        const { rows } = prepared(doc)
+        return rowsByRule(chapter ? filterChecks(doc, rows, { chapter }) : rows)
+      })
+      comparisonData = { disabled, chapter, includeModel, sets }
+    }
+    const { sets } = comparisonData
     const matrix = []
     let group
     for (const area of catalogSections(context)) {
@@ -901,7 +900,7 @@ export function check({
       page === "check"
         ? selectChecks(data, state, {
             catalog: true,
-            disabled: rule ? disabled.difference(new Set([rule])) : disabled,
+            disabled: rule ? undefined : disabled,
             book,
             compare: questionOrder,
           })

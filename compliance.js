@@ -68,7 +68,7 @@ export function compliance({
   }
   if (!resultFor) root.append(node("p", "Prüfergebnisse für diese Fassung nicht verfügbar."))
   if (!laws.size) root.append(node("p", "Keine Zuordnungen vorhanden."))
-  const signals = new Map()
+  const resultsByCode = new Map()
   for (const { id: name } of basis.documents) {
     const items = laws.get(name)
     if (!items) continue
@@ -82,7 +82,6 @@ export function compliance({
     root.append(law)
   }
   view.replaceChildren(root)
-  refreshResults(resultFor)
 
   // Return to the selected link after a visit to the catalog or a result.
   root.onclick = (event) => {
@@ -92,27 +91,19 @@ export function compliance({
     history.replaceState({ focus }, "")
   }
   if (history.state?.focus != null) root.querySelectorAll("a")[history.state.focus]?.focus()
-  return refreshResults
 
-  function refreshResults(next) {
-    for (const [code, links] of signals) {
-      const result = next?.(code)
-      for (const signal of links) {
-        const label = result?.label ?? "Prüfergebnis nicht verfügbar"
-        signal.textContent = result?.symbol ?? ""
-        signal.title = label
-        signal.setAttribute("aria-label", label + " · " + question(code))
-        if (result?.href) {
-          signal.removeAttribute("role")
-          signal.href = result.href
-          signal.dataset.status = result.status
-        } else {
-          signal.removeAttribute("href")
-          delete signal.dataset.status
-          signal.setAttribute("role", "img")
-        }
-      }
-    }
+  function resultSignal(code) {
+    const result = resultsByCode.getOrInsertComputed(code, () => resultFor?.(code))
+    const label = result?.label ?? "Prüfergebnis nicht verfügbar"
+    const signal = node("a", result?.symbol ?? "")
+    signal.className = "mappingSignal"
+    signal.title = label
+    signal.setAttribute("aria-label", label + " · " + question(code))
+    if (result?.href) {
+      signal.href = result.href
+      signal.dataset.status = result.status
+    } else signal.setAttribute("role", "img")
+    return signal
   }
 
   function normCell({ norm, clause, terms }) {
@@ -171,10 +162,7 @@ export function compliance({
         tr.insertCell().append(link)
         if (catalogRules[code].rule) {
           approval.append(approvalMark(mapping[term].status))
-          const signal = node("a")
-          signal.className = "mappingSignal"
-          signals.getOrInsertComputed(code, () => []).push(signal)
-          results.append(signal)
+          results.append(resultSignal(code))
         }
       }
     }

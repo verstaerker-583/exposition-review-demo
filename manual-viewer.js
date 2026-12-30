@@ -528,7 +528,7 @@ async function manual(requested) {
   }
 }
 
-let tools, saved, versions, storageKey, prefix, refreshMapping
+let tools, saved, versions, storageKey, prefix
 function reviewTools() {
   return (tools ??= Promise.all([
     import("./review-ui.js"),
@@ -543,7 +543,6 @@ function reviewTools() {
       window.addEventListener("storage", ({ key, storageArea }) => {
         if (storageArea !== localStorage || (key !== null && key !== ui.ruleKey())) return
         ui.initializeRules(versions.released, versions.mapping)
-        refreshMapping?.()
       })
       return { ui, lists, regulations }
     })
@@ -592,11 +591,10 @@ async function referenceView(page, edition, query, hash) {
           ),
     ])
     if (hash !== location.hash) return
-    const resultFor = () => review && ui.mappingResults(review)
-    const refreshResults = compliance({
+    compliance({
       basis: context.national ? null : regulations,
       mapping: versions.mapping,
-      resultFor: resultFor(),
+      resultFor: review && ui.mappingResults(review),
       edition,
       editions: editions.sort(compareManuals),
       query,
@@ -605,7 +603,6 @@ async function referenceView(page, edition, query, hash) {
       select,
       htmlBlock,
     })
-    if (review) refreshMapping = () => refreshResults(resultFor())
     return
   }
 
@@ -616,7 +613,6 @@ async function referenceView(page, edition, query, hash) {
 }
 
 async function render() {
-  refreshMapping = undefined
   const hash = location.hash
   const [path, query] = hash.slice(1).split("?")
   const [route, ...selection] = path.split("/")

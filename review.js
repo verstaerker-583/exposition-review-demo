@@ -1048,7 +1048,7 @@ export const indexById = (items) => new Map(items.map((item) => [item.id, item])
 function classified(row, task) {
   return { ...row, resultClass: row.valid ? classify(row.verdict, task) : "failed" }
 }
-export function prepareChecks(doc, includeModel = false, { disabled = new Set(), catalog = false } = {}) {
+export function prepareChecks(doc, includeModel = false, { disabled, catalog = false, rule } = {}) {
   const lookup = typeof catalog === "function" ? catalog : catalogRule
   const saved = indexById(doc.records)
   const local = indexById(doc.local ?? [])
@@ -1058,8 +1058,10 @@ export function prepareChecks(doc, includeModel = false, { disabled = new Set(),
     const tasks = plan.tasks.filter((task) => {
       const entry = catalog ? lookup(task) : ruleDefinitions[task.rule]
       if (!entry || (!includeModel && entry.mode !== "local")) return false
-      return !disabled.has(catalog ? entry.code : task.rule)
+      const code = catalog ? entry.code : task.rule
+      return (!rule || code === rule) && !disabled?.has(code)
     })
+    if (!tasks.length) continue
     const unresolved = tasks.filter((t) => t.verdict || !saved.has(t.id))
     const defaults = indexById(automaticResults({ ...plan, tasks: unresolved }))
     for (const task of tasks) {
@@ -1166,8 +1168,18 @@ export function resultMetrics(rows) {
   return counts
 }
 
+// Mapping points to a specific case. The catalog opens a result group.
+export function priorityResult(rows) {
+  for (const status of ["finding", "failed", "technical", "pending", "clear"]) {
+    const match = rows.find((row) => matchesResult(row, status))
+    if (match) return { status, id: match.id }
+  }
+}
+
 export function defaultResult(rows) {
-  const counts = resultMetrics(rows)
+  return defaultStatus(resultMetrics(rows))
+}
+function defaultStatus(counts) {
   return counts.finding ? "finding" : counts.pending ? "pending" : "all"
 }
 export function comparisonCount(rows, metric) {
@@ -1493,12 +1505,13 @@ export function selectChecks(
   if (book && documents.length !== 1) throw Error("A review protocol requires one edition")
   let entries
   const scope = documents.flatMap((doc) => {
-    const { rows } = prepareChecks(doc, includeModel, { disabled, catalog })
+    const { rows } = prepareChecks(doc, includeModel, { disabled, catalog, rule })
     if (book) entries = reviewEntries(doc, rows, book.records)
-    return filterChecks(doc, rows, { chapter, rule })
+    return chapter ? filterChecks(doc, rows, { chapter }) : rows
   })
   const { byId = new Map(), order } = entries ?? {}
-  if (status === "auto") status = defaultResult(scope)
+  const counts = resultMetrics(scope)
+  if (status === "auto") status = defaultStatus(counts)
   const matches = scope.filter((r) => matchesResult(r, status))
   if (order) matches.sort(order)
   if (compare) matches.sort(compare)
@@ -1523,7 +1536,7 @@ export function selectChecks(
   for (const row of scope) if (!row.direct && row.model) modelByRule.set(rowCode(row), row.model)
   return {
     scope,
-    counts: resultMetrics(scope),
+    counts,
     entries,
     status,
     matches,
