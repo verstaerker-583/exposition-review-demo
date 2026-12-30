@@ -440,7 +440,15 @@ function passages(sections) {
         if (part.role || part.reviewStatus) return
         if (part.type === "paragraph") emit(part.text, prefix || 1, context)
         if (part.type === "table") {
-          const rowText = (row) => row.map(cellText).join(" | ")
+          // A merged form field still occupies each blank column in the quoted row.
+          const rowText = (row) =>
+            row
+              .map((cell) =>
+                cell?.type === "formLine" && cell.colSpan
+                  ? cellText(cell) + " | ".repeat(cell.colSpan - 1)
+                  : cellText(cell),
+              )
+              .join(" | ")
 
           const heads = part.headerRows ?? []
           heads.forEach((h, i) => emit(rowText(h), prefix + "K" + (i + 1)))
