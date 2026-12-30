@@ -527,10 +527,10 @@ function reviewTools() {
       const { regulations } = await ui.loadInputs(versions, (file) => load(prefix + file))
       context.requirements = regulations.requirements
       const lists = prefix ? {} : ui.loadLanguageLists(words, phrases, versions.terminology)
-      ui.initializeRules(versions.released)
+      ui.initializeRules(versions.released, versions.mapping)
       window.addEventListener("storage", ({ key, storageArea }) => {
         if (storageArea !== localStorage || (key !== null && key !== ui.ruleKey())) return
-        ui.initializeRules(versions.released)
+        ui.initializeRules(versions.released, versions.mapping)
         refreshMapping?.()
       })
       return { ui, lists, regulations }

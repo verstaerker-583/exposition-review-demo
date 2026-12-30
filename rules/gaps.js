@@ -2,6 +2,7 @@ import { blockLocation, passageId, cellText } from "./shared.js"
 
 export const RULES = {
   H01: {
+    code: "KHL-TA",
     title: "Vollständigkeit angekündigter Inhalte",
     version: 1,
     mode: "local",
@@ -9,6 +10,7 @@ export const RULES = {
     question: "Sind die angekündigten Inhalte vollständig?",
   },
   H02: {
+    code: "KHL-S5",
     title: "Zahlen und Grenzwerte",
     version: 2,
     mode: "mixed",

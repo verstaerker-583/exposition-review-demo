@@ -3,6 +3,7 @@ import { blockLocation, cellParts, cellText, passageId, passages } from "./share
 
 export const RULES = {
   S01: {
+    code: "STS-H0",
     title: "Einheitliche Schreibweise",
     version: 5,
     mode: "local",
@@ -11,6 +12,7 @@ export const RULES = {
     question: "Sind Fachbegriffe und Abkürzungen innerhalb der Handbuchfassung einheitlich geschrieben?",
   },
   S02: {
+    code: "STS-9S",
     title: "Vorzugsbegriffe",
     version: 3,
     mode: "local",
@@ -19,6 +21,7 @@ export const RULES = {
     question: "Entsprechen die Benennungen dem Vorzugsbegriff?",
   },
   S03: {
+    code: "STS-QQ",
     title: "Erklärung von Abkürzungen",
     version: 3,
     mode: "mixed",

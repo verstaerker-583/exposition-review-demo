@@ -1,17 +1,17 @@
-import { ruleDefinitions, ruleText } from "./review.js"
+import { catalogRules } from "./review.js"
 import { checklistQuestion, mappingLink } from "./review-ui.js"
 import { mappingClause, resolveMapping, reviewIds } from "./rules/shared.js"
 import { normText } from "./norm-text.js"
 
+const question = (code) => checklistQuestion(catalogRules[code].question)
 const states = { "In Prüfung": "◐", Abgenommen: "●" }
 const numeric = new Intl.Collator("de", { numeric: true })
 
-// Each question keeps its own approval and result, even if several share a rule.
 function byLaw(basis, filter) {
   const laws = new Map()
   for (const norm of basis.mappings) {
     const ids = norm.links.flatMap((link) => reviewIds(link, basis.mappingPolicy))
-    const terms = [...new Set(ids)].filter((id) => !filter || filter.has(id))
+    const terms = [...new Set(ids)].filter((id) => !filter || filter === id)
     if (!terms.length) continue
     terms.sort((a, b) => basis.requirements[a].order - basis.requirements[b].order)
     const { section } = resolveMapping(basis, norm)
@@ -36,17 +36,12 @@ export function compliance({
   select,
   htmlBlock,
 }) {
-  const params = new URLSearchParams(query)
-  const selected = params.get("rule")
-  const questionId = params.get("question")
-  const requirement = Object.hasOwn(basis.requirements, questionId) && basis.requirements[questionId]
-  const filter = requirement
-    ? new Set([questionId])
-    : Object.hasOwn(ruleDefinitions, selected) && ruleText(selected).byId
+  const selected = new URLSearchParams(query).get("rule")
+  const filter = catalogRules[selected]?.term
   const laws = byLaw(basis, filter)
   const root = node("div")
   root.className = "checks compliance"
-  const route = (book) => mappingLink(book, !requirement && filter && selected, requirement && questionId)
+  const route = (book) => mappingLink(book, filter && selected)
   const picker = select(
     "Fassung",
     editions.map((id) => [id, id]),
@@ -59,11 +54,8 @@ export function compliance({
   bar.className = "checkFilters"
   root.append(bar)
   if (filter) {
-    const label = node(
-      "a",
-      requirement ? checklistQuestion(requirement.question) : ruleDefinitions[selected].title,
-    )
-    label.href = "#catalog/" + (requirement ? questionId : selected)
+    const label = node("a", question(selected))
+    label.href = "#catalog/" + selected
     const all = node("a", "Alle Zuordnungen")
     all.href = mappingLink(edition)
     root.append(node("p", label, " · ", all))
@@ -97,12 +89,11 @@ export function compliance({
   return refreshResults
 
   function refreshResults(next) {
-    for (const [term, links] of signals) {
-      const { primary: rule, question } = basis.requirements[term]
-      const result = next?.({ rule, term })
+    for (const [code, links] of signals) {
+      const result = next?.(code)
       for (const signal of links) {
         const label = result?.label ?? "Kein zuordenbares Prüfergebnis"
-        signal.title = label + " · " + checklistQuestion(question)
+        signal.title = label + " · " + question(code)
         signal.setAttribute("aria-label", signal.title)
         if (result) {
           signal.removeAttribute("role")
@@ -160,24 +151,22 @@ export function compliance({
       if (previous && ref.section !== previous) body.className = "sectionStart"
       previous = ref.section
       for (const term of ref.terms) {
-        const { primary: rule, question } = basis.requirements[term]
+        const { code } = basis.requirements[term]
         const tr = body.insertRow()
         tr.className = "mappingRow"
         tr.dataset.clause = ref.clause
-        tr.dataset.rule = rule ?? ""
-        tr.dataset.question = term
+        tr.dataset.rule = code
         if (tr.sectionRowIndex === 0) tr.append(normCell(ref))
         const approval = tr.insertCell()
         const results = tr.insertCell()
-        const link = node("a", checklistQuestion(question))
-        link.href = "#catalog/" + term
-        link.title = rule ? ruleDefinitions[rule].title : "Geplant"
+        const link = node("a", question(code))
+        link.href = "#catalog/" + code
         tr.insertCell().append(link)
-        if (rule) {
+        if (catalogRules[code].rule) {
           approval.append(approvalMark(mapping[term].status))
           const signal = node("a")
           signal.className = "mappingSignal"
-          signals.getOrInsertComputed(term, () => []).push(signal)
+          signals.getOrInsertComputed(code, () => []).push(signal)
           results.append(signal)
         }
       }

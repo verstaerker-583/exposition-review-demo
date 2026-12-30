@@ -2,6 +2,7 @@ import { blockLocation } from "./shared.js"
 
 export const RULES = {
   F01: {
+    code: "STF-AX",
     title: "Gliederung und Inhaltsverzeichnis",
     version: 1,
     mode: "local",
@@ -10,6 +11,7 @@ export const RULES = {
     question: "Stimmen Nummern und Überschriften im Verzeichnis mit der Gliederung überein?",
   },
   F02: {
+    code: "STF-RB",
     title: "Listennummerierung",
     version: 3,
     mode: "local",

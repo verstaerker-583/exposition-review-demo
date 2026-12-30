@@ -2,6 +2,7 @@ import { diagramGraph, classify } from "./shared.js"
 
 export const RULES = {
   H03: {
+    code: "KHS-WP",
     title: "Prozessübergänge",
     version: 1,
     mode: "local",
@@ -10,6 +11,7 @@ export const RULES = {
     question: "Sind alle Prozessschritte erreichbar und die Übergänge vollständig?",
   },
   H04: {
+    code: "KHS-7C",
     title: "Voraussetzungen für Folgeschritte",
     version: 3,
     mode: "mixed",

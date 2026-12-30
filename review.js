@@ -262,54 +262,54 @@ export function rulesFor(id) {
   return id === "compliance" ? codes.sort() : codes
 }
 
-// A rule can cover different questions or have different roles on each basis.
-const texts = new Map()
-let assignments, subjects
-function roleFor(code, link) {
-  if (link.primary === code) return "Hauptregel"
-  if (link.rule === code) return "Vergleichsregel"
-  if (link.extra?.includes(code)) return "Parallelprüfung"
+// A question has one public identity across bases. Only its assigned method supplies cases.
+export const catalogRules = Object.create(null)
+const uniqueQuestions = new Map()
+let subjects, assignments
+function isAssigned(rule, term) {
+  const link = assignments?.[term]
+  return link && (link.primary === rule || link.rule === rule || link.extra?.includes(rule))
 }
-export function loadRuleTexts(requirements, links = requirements) {
-  texts.clear()
-  assignments = links
+export function loadCatalog(requirements, { links = requirements, mapping } = {}) {
   subjects = requirements
-  const entries = Object.entries(links).sort(([a], [b]) => requirements[a].order - requirements[b].order)
-  for (const [code, { title, question, dimension }] of Object.entries(ruleDefinitions)) {
-    if (dimension !== "compliance") {
-      texts.set(code, { title, questions: [question] })
-      continue
-    }
-    const byId = new Map()
-    const roles = new Set()
-    for (const [id, link] of entries) {
-      const role = roleFor(code, link)
-      if (!role) continue
-      roles.add(role)
-      const wording = typeof question === "string" ? question : (question?.[id] ?? requirements[id].question)
-      byId.set(id, wording)
-    }
-    if (!byId.size) throw Error("Keine Prüffrage für " + code)
-    // Keep a single switch for a rule with several questions.
-    const first = [...byId.keys()].find((id) => links[id].primary === code) ?? byId.keys().next().value
-    const { topic, order } = requirements[first]
-    texts.set(code, {
-      title,
-      questions: [...new Set(byId.values())],
-      byId,
-      role: [...roles].join(" · "),
+  assignments = links
+  for (const code of Object.keys(catalogRules)) delete catalogRules[code]
+  uniqueQuestions.clear()
+  for (const [rule, definition] of Object.entries(ruleDefinitions)) {
+    if (definition.dimension !== "compliance") catalogRules[definition.code] = { ...definition, rule }
+  }
+  const terms = Object.keys(links).sort((a, b) => requirements[a].order - requirements[b].order)
+  for (const term of terms) {
+    const { code, question, topic, order } = requirements[term]
+    const rule = mapping?.[term]?.releasedRule ?? links[term].primary
+    const { mode, version, explanation } = ruleDefinitions[rule] ?? {}
+    const entry = {
+      code,
+      rule,
+      term,
+      question,
       topic,
       order,
-    })
+      dimension: "compliance",
+      aspect: "compliance",
+      mode,
+      version,
+      explanation,
+    }
+    catalogRules[code] = entry
+    if (rule) uniqueQuestions.set(rule, uniqueQuestions.has(rule) ? null : entry)
   }
 }
-export function ruleText(code, term) {
-  const text = texts.get(code)
-  const question = text.byId?.get(term)
-  if (!question) return text
-  const { topic, order } = subjects[term]
-  return { title: text.title, questions: [question], role: roleFor(code, assignments[term]), topic, order }
+
+export function catalogRule({ rule, term }) {
+  const definition = ruleDefinitions[rule]
+  if (!definition) return
+  if (definition.dimension !== "compliance") return catalogRules[definition.code]
+  if (!term) return uniqueQuestions.get(rule) ?? undefined
+  const entry = catalogRules[subjects[term]?.code]
+  if (entry?.rule === rule) return entry
 }
+
 let cameChecks
 // One active basis per page. Switching basis reloads the document and its module state.
 export async function activateCame({ regulations, items }) {
@@ -726,7 +726,7 @@ function validResult(row, task) {
       "version",
     ]) &&
     typeof valid === "boolean" &&
-    (!("term" in row) || (valid && !task.term && texts.get(row.rule)?.byId?.has(row.term))) &&
+    (!("term" in row) || (valid && !task.term && isAssigned(row.rule, row.term))) &&
     (["clear", "finding", "notice", "technical", "open"].includes(verdict) ||
       (!valid && (verdict === null || verdict === "unknown"))) &&
     (reason === undefined || typeof reason === "string")
@@ -805,18 +805,20 @@ function modelRecord(row, checks) {
   }
 }
 
-export function exportResults({ documents }, { protocol = false } = {}) {
+export function exportResults({ documents }, { protocol = false, disabled } = {}) {
+  const rules = {}
   return {
-    ...(protocol && { exportedAt: new Date().toISOString() }),
+    ...(protocol && { exportedAt: new Date().toISOString(), basis: protocolBasis(documents), rules }),
     documents: documents
       .toSorted((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }))
       .map((doc) => {
         const { id, basis, local, records } = doc
         const assessments = currentAssessments(doc, doc.assessments ?? []).map(assessment)
+        if (protocol) return protocolDocument(doc, assessments, rules, disabled)
         return {
           id,
           records,
-          ...((protocol || assessments.length || local?.length) && { basis }),
+          ...((assessments.length || local?.length) && { basis }),
           ...(assessments.length && { assessments }),
           ...(local?.length && { local }),
         }
@@ -1012,26 +1014,22 @@ function excerpts(tasks, r) {
   return list
 }
 
-export function ruleEnabled(code, includeModel, disabled) {
-  return (
-    Object.hasOwn(ruleDefinitions, code) &&
-    !disabled.has(code) &&
-    (includeModel || ruleDefinitions[code].mode === "local")
-  )
-}
-
 export const indexById = (items) => new Map(items.map((item) => [item.id, item]))
 
 function classified(row, task) {
   return { ...row, resultClass: row.valid ? classify(row.verdict, task) : "failed" }
 }
-export function prepareChecks(doc, includeModel = false, { disabled = new Set() } = {}) {
+export function prepareChecks(doc, includeModel = false, { disabled = new Set(), catalog = false } = {}) {
   const saved = indexById(doc.records)
   const local = indexById(doc.local ?? [])
   const rows = [],
     plans = doc.checks.plans
   for (const plan of plans) {
-    const tasks = plan.tasks.filter((t) => ruleEnabled(t.rule, includeModel, disabled))
+    const tasks = plan.tasks.filter((task) => {
+      const entry = catalog ? catalogRule(task) : ruleDefinitions[task.rule]
+      if (!entry || (!includeModel && entry.mode !== "local")) return false
+      return !disabled.has(catalog ? entry.code : task.rule)
+    })
     const unresolved = tasks.filter((t) => t.verdict || !saved.has(t.id))
     const defaults = indexById(automaticResults({ ...plan, tasks: unresolved }))
     for (const task of tasks) {
@@ -1045,6 +1043,7 @@ export function prepareChecks(doc, includeModel = false, { disabled = new Set() 
         ...(result?.requestedAt && { checkedAt: result.requestedAt }),
         ...(direct && result && { checkedAt: result.checkedAt }),
         ...(task.term && { term: task.term }),
+        ...(catalog && { code: catalogRule(task).code }),
         doc: doc.id,
         scope: plan.aspect,
         pending,
@@ -1069,7 +1068,7 @@ export function filterChecks(doc, rows, { chapter = "", status = "all", rule = "
   const sections = branch && new Set(flatten([branch]).map(([id]) => id))
   return rows.filter(
     (r) =>
-      (!rule || r.rule === rule) &&
+      (!rule || rowCode(r) === rule) &&
       matchesResult(r, status) &&
       (!chapter ||
         sections.has(sectionId(r.location)) ||
@@ -1081,11 +1080,12 @@ export function outline(sections) {
   return sections.map((s) => [s.id, s.title, outline(s.children ?? [])])
 }
 
-export const rowsByRule = (rows) => Map.groupBy(rows, (r) => r.rule)
+const rowCode = (row) => row.code ?? row.rule
+export const rowsByRule = (rows) => Map.groupBy(rows, rowCode)
 export const rowsBySection = (rows) => Map.groupBy(rows, (r) => sectionId(r.location))
 
 export function checkTree(doc, visible) {
-  const byRule = rowsByRule(visible)
+  const byMethod = Map.groupBy(visible, (row) => row.rule)
   function chapters(items, bySection) {
     return items.flatMap(([id, title, children]) => {
       const nested = chapters(children, bySection),
@@ -1097,13 +1097,12 @@ export function checkTree(doc, visible) {
     return { code, count: matches.length, chapters: chapters(doc.outline, rowsBySection(matches)) }
   }
   const groups = []
-  const names = [...new Set(DIMENSIONS.map((d) => d.group))]
-  for (const [i, name] of names.entries()) {
+  for (const [name, dimensions] of Map.groupBy(DIMENSIONS, (area) => area.group)) {
     const areas = []
-    for (const [j, d] of DIMENSIONS.filter((x) => x.group === name).entries()) {
+    for (const d of dimensions) {
       if (d.id === "compliance") {
         const rows = visible.filter((r) => ruleAspect(r.rule) === d.id)
-        const byTopic = Map.groupBy(rows, (r) => ruleText(r.rule, r.term).topic)
+        const byTopic = Map.groupBy(rows, (r) => subjects[r.term]?.topic ?? catalogRule(r)?.topic)
         for (const [topic, entries] of byTopic)
           areas.push({
             name: topic,
@@ -1112,18 +1111,13 @@ export function checkTree(doc, visible) {
         continue
       }
       const ruleGroups = []
-      for (const code of rulesFor(d.id)) {
-        const matches = byRule.get(code)
-        if (!matches) continue
-        ruleGroups.push(branch(code, matches))
+      for (const method of rulesFor(d.id)) {
+        const matches = byMethod.get(method)
+        if (matches) ruleGroups.push(branch(rowCode(matches[0]), matches))
       }
-      if (ruleGroups.length)
-        areas.push({
-          name: d.label && i + 1 + "." + (j + 1) + " " + d.label,
-          rules: ruleGroups,
-        })
+      if (ruleGroups.length) areas.push({ name: d.label, rules: ruleGroups })
     }
-    if (areas.length) groups.push({ name: i + 1 + " " + name, areas })
+    if (areas.length) groups.push({ name, areas })
   }
   return groups
 }
@@ -1154,12 +1148,13 @@ export function comparisonCount(rows, metric) {
 }
 
 // A technical revision or wording change leaves the evidence unchanged.
-function evidenceKey({ id, edition, date, rule, location, target, resultClass, model, sources }) {
+function evidenceKey({ id, edition, date, rule, term, location, target, resultClass, model, sources }) {
   return JSON.stringify([
     id,
     edition,
     date,
     rule,
+    ruleAspect(rule) === "compliance" ? term : null,
     location,
     target,
     resultClass,
@@ -1186,7 +1181,7 @@ export function reviewEntries(doc, rows, records = []) {
       date: doc.date,
       rule: r.rule,
       version: ruleVersion(r.rule),
-      term: r.term,
+      term: r.term ?? tasks.get(r.id).task.term,
       location: r.location,
       target: r.target ?? "",
       resultClass: r.resultClass,
@@ -1237,6 +1232,92 @@ function currentAssessments(doc, entries) {
     const current = available.get(resultId(finding))
     return (comment || rating !== "open") && current && evidenceKey(current.finding) === evidenceKey(finding)
   })
+}
+
+// A protocol names the question once. Case IDs still identify the exact evidence and model request.
+function protocolBasis(documents) {
+  const bases = new Set(documents.map((doc) => doc.checks.basis ?? reviewProfile.basis))
+  if (bases.size !== 1) throw Error("Invalid basis")
+  return [...bases][0]
+}
+
+function protocolDocument(doc, assessments, rules, disabled) {
+  const { rows } = prepareChecks(doc, true, { catalog: true, disabled })
+  const cases = new Map()
+  const local = []
+  for (const row of rows) {
+    if (row.pending) continue
+    const { code, question, version } = catalogRules[row.code]
+    rules[code] ??= { question, version }
+    cases.set(row.id, code)
+    if (row.direct)
+      local.push({
+        id: row.id,
+        rule: code,
+        verdict: row.resultClass,
+        ...(row.checkedAt && { checkedAt: row.checkedAt }),
+      })
+  }
+  const selected = (row) => cases.has(row.id)
+  const records = doc.records.filter(selected).map((row) => {
+    const result = { ...row, rule: cases.get(row.id) }
+    delete result.term
+    delete result.version
+    return result
+  })
+  const notes = assessments.filter(selected)
+  return {
+    id: doc.id,
+    basis: doc.basis,
+    records,
+    ...(local.length && { local }),
+    ...(notes.length && { assessments: notes }),
+  }
+}
+
+function protocolSource(doc, source, rules) {
+  const tasks = taskIndex(doc.checks)
+  const cases = new Set()
+  function resolve({ id, rule }, direct) {
+    const task = tasks.get(id)?.task
+    if (
+      !task ||
+      !!task.verdict !== direct ||
+      cases.has(id) ||
+      !Object.hasOwn(rules, rule) ||
+      catalogRule(task)?.code !== rule
+    )
+      throw Error("Invalid protocol case")
+    cases.add(id)
+    return task
+  }
+  if (!source || !Array.isArray(source.records) || ("local" in source && !Array.isArray(source.local)))
+    throw Error("Invalid protocol")
+  if (source.basis !== doc.basis) throw Error("Invalid basis")
+  const records = source.records.map((row) => {
+    if ("term" in row || "version" in row) throw Error("Invalid model result")
+    const task = resolve(row, false)
+    const { term, version } = catalogRules[row.rule]
+    return {
+      ...row,
+      rule: task.rule,
+      ...(term && !task.term && row.valid && { term }),
+      version,
+    }
+  })
+  const local = []
+  for (const row of source.local ?? []) {
+    const task = resolve(row, true)
+    if (
+      !only(row, ["id", "rule", "verdict", "checkedAt"]) ||
+      row.verdict !== classify(task.assessment?.status ?? task.verdict, task)
+    )
+      throw Error("Invalid local check")
+    if ("checkedAt" in row)
+      local.push({ id: row.id, version: ruleVersion(task.rule), checkedAt: row.checkedAt })
+  }
+  if (source.assessments?.some((a) => !cases.has(a.id))) throw Error("Invalid assessment")
+  return { selected: { ...source, records, local }, cases }
 }
 
 function restoreLocal(checks, local, refresh) {
@@ -1317,15 +1398,42 @@ export function restoreAssessments(doc, assessments, refresh = true) {
 }
 
 export function loadResults({ documents }, input, keyFor) {
+  const protocol = "exportedAt" in input
   if (
-    !only(input, ["documents", "exportedAt"]) ||
-    ("exportedAt" in input && !utc(input.exportedAt)) ||
+    !only(input, protocol ? ["documents", "exportedAt", "basis", "rules"] : ["documents"]) ||
     !Array.isArray(input.documents) ||
     input.documents.length !== documents.length
   )
     throw Error("Invalid results")
+  if (protocol) {
+    if (!utc(input.exportedAt) || input.basis !== protocolBasis(documents)) throw Error("Invalid basis")
+    if (!input.rules || typeof input.rules !== "object" || Array.isArray(input.rules))
+      throw Error("Invalid protocol")
+    for (const [code, rule] of Object.entries(input.rules)) {
+      const current = catalogRules[code]
+      if (
+        !Object.hasOwn(catalogRules, code) ||
+        !only(rule, ["question", "version"]) ||
+        rule.question !== current.question ||
+        rule.version !== current.version
+      )
+        throw Error("Invalid protocol rule")
+    }
+  }
   const sources = indexById(input.documents)
-  return { documents: documents.map((doc) => importResults(doc, sources.get(doc.id), keyFor)) }
+  return {
+    documents: documents.map((doc) => {
+      const source = sources.get(doc.id)
+      if (!protocol) return importResults(doc, source, keyFor)
+      const { selected, cases } = protocolSource(doc, source, input.rules)
+      const next = importResults(doc, selected, keyFor)
+      // Only cases included in the protocol replace existing evidence and decisions.
+      next.records = [...indexById([...doc.records, ...next.records]).values()]
+      next.local.push(...(doc.local ?? []).filter((row) => !cases.has(row.id)))
+      next.assessments.push(...(doc.assessments ?? []).filter((entry) => !cases.has(entry.finding.id)))
+      return next
+    }),
+  }
 }
 
 export function applyResults(doc, results) {
@@ -1349,13 +1457,13 @@ export function applyResults(doc, results) {
 export function selectChecks(
   review,
   { edition, chapter, rule, status = "all", includeModel = true } = {},
-  { disabled, book, compare } = {},
+  { disabled, book, compare, catalog } = {},
 ) {
   const documents = review.documents.filter((doc) => !edition || doc.id === edition)
   if (book && documents.length !== 1) throw Error("A review protocol requires one edition")
   let entries
   const scope = documents.flatMap((doc) => {
-    const { rows } = prepareChecks(doc, includeModel, { disabled })
+    const { rows } = prepareChecks(doc, includeModel, { disabled, catalog })
     if (book) entries = reviewEntries(doc, rows, book.records)
     return filterChecks(doc, rows, { chapter, rule })
   })
@@ -1382,7 +1490,7 @@ export function selectChecks(
       else jobs.push(modelJob(task, plan.quantities?.[task.id]))
     }
   const modelByRule = new Map()
-  for (const row of scope) if (!row.direct && row.model) modelByRule.set(row.rule, row.model)
+  for (const row of scope) if (!row.direct && row.model) modelByRule.set(rowCode(row), row.model)
   return {
     scope,
     counts: resultMetrics(scope),

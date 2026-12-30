@@ -3,12 +3,14 @@ import { selectContext, diagramGraph, diagramCitations } from "./shared.js"
 
 export const RULES = {
   C03: {
+    code: "KSV-BH",
     title: "Interne Verweisziele",
     version: 5,
     mode: "local",
     question: "Existiert der genannte Abschnitt im Handbuch?",
   },
   C04: {
+    code: "KSV-70",
     title: "Inhalt des Verweisziels",
     version: 19,
     mode: "mixed",

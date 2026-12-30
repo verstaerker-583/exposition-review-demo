@@ -1,6 +1,7 @@
 import { quantity as parseQuantity } from "./normalize.js"
 export const RULES = {
   C01: {
+    code: "KSW-DN",
     title: "Widersprüchliche Angaben",
     version: 6,
     mode: "mixed",

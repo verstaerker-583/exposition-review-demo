@@ -251,11 +251,6 @@ td {
 .progress {
   font-weight: 600;
 }
-.case h3 {
-  margin: 8px 0;
-  font-size: clamp(19px, 2vw, 23px);
-  letter-spacing: -0.02em;
-}
 .manual article .warning strong,
 .status.failed,
 [role="alert"] {
@@ -409,8 +404,11 @@ main a[href] {
   }
 }
 .catalog ul {
-  padding-inline-start: 1.75rem;
+  padding-inline-start: 0;
   list-style: none;
+}
+.catalog > ul {
+  padding-inline-start: 1.75rem;
 }
 .catalog li + li {
   margin-top: 1em;
@@ -420,9 +418,6 @@ main a[href] {
   height: 1.25rem;
   vertical-align: middle;
   margin: 0 0.5rem 0 -1.75rem;
-}
-.catalog a:not([href]) {
-  color: var(--muted);
 }
 .catalog strong + a:not([href]) {
   display: none;
