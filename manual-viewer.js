@@ -1,19 +1,9 @@
 import { markText } from "./table-marks.js"
 import { diagram, stopCharts } from "./flowcharts.js"
-const context = { confirmChange }
-function sectionLabel(id, title, short = false) {
-  if (!title || title === id) return id
-  if (/^\p{L}{2,}$/u.test(id) && title.toLowerCase().includes(id.toLowerCase())) return title
-  return short ? id : id + " " + title
-}
+import { div, editionPicker, hyperlink, node, sectionLabel, select } from "./view.js"
+const context = { confirmChange, htmlBlock }
 const view = document.querySelector("#view")
 const pageTitle = document.querySelector("h1")
-
-function node(tag, ...children) {
-  const element = document.createElement(tag)
-  element.append(...children)
-  return element
-}
 
 function confirmChange(question, description, action) {
   const cancel = node("button", "Abbrechen")
@@ -39,49 +29,6 @@ function confirmChange(question, description, action) {
   })
 }
 
-function select(label, options, value, change) {
-  const input = node("select")
-  for (const [id, text] of options) input.add(new Option(text, id))
-  input.value = value
-  input.onchange = () => change(input.value)
-  return node("label", label, input)
-}
-
-function table(headers, rows, current) {
-  const grid = node("table")
-  grid
-    .createTHead()
-    .insertRow()
-    .append(...headers.map((title) => node("th", title)))
-  let body
-  const column = current ? headers.indexOf(current) : -1
-  if (column >= 0) grid.rows[0].cells[column].className = "selectedEdition"
-  for (const values of rows) {
-    if (!Array.isArray(values)) {
-      if (!body || body.querySelector("td")) body = grid.createTBody()
-      const heading = node("th", values)
-      heading.colSpan = headers.length
-      heading.scope = "rowgroup"
-      body.insertRow().append(heading)
-      continue
-    }
-    body ??= grid.createTBody()
-    const row = body.insertRow()
-    values.forEach((value, i) => {
-      const cell = row.insertCell()
-      cell.append(value)
-      if (current) cell.dataset.label = headers[i]
-      if (i === column) cell.className = "selectedEdition"
-    })
-  }
-  const container = node("div", grid)
-  container.className = "scroll"
-  return container
-}
-
-function hyperlink(label, href) {
-  return Object.assign(node("a", label), { href })
-}
 const manualLink = (label, id) => hyperlink(label, "#" + id)
 
 function originalLink(label, source, page) {
@@ -285,7 +232,11 @@ let catalog
 async function loadCatalog() {
   if (catalog == null) {
     const files = await load(prefix + "manuals.json")
-    catalog ??= files
+    if (catalog) return
+    catalog = files
+    const available = Object.keys(catalog).filter(canReview)
+    context.latest = available[0]
+    context.editions = available.sort(compareManuals)
   }
 }
 function compareManuals(a, b) {
@@ -293,9 +244,6 @@ function compareManuals(a, b) {
 }
 function canReview(id) {
   return !!versions.basis && Object.hasOwn(catalog, id) && catalog[id].basis === versions.basis
-}
-function reviewEdition(requested) {
-  return requested || context.edition || Object.keys(catalog).find(canReview)
 }
 async function load(url) {
   const response = await fetch(url, { cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer" })
@@ -329,8 +277,7 @@ async function loadManual(id) {
 }
 
 async function manual(requested) {
-  const root = node("div")
-  root.className = "checks manual"
+  const root = div("checks manual")
   const status = node("p", "Handbuch wird geladen …")
   status.setAttribute("role", "status")
   view.replaceChildren(root)
@@ -341,17 +288,8 @@ async function manual(requested) {
     const editions = Object.keys(catalog)
     if (!status.isConnected) return
     const id = requested || context.edition || editions[0]
-    const picker = select(
-      "Fassung",
-      editions.sort(compareManuals).map((key) => [key, key]),
-      id,
-      (key) => {
-        location.hash = "manual/" + key
-      },
-    )
-    const controls = node("div", picker)
-    controls.className = "checkFilters"
-    root.prepend(controls)
+    const picker = editionPicker(editions.sort(compareManuals), id, (key) => "manual/" + key)
+    root.prepend(div("checkFilters", picker))
     if (!editions.includes(id)) {
       status.textContent = "Handbuchfassung nicht verfügbar."
       return
@@ -521,8 +459,8 @@ async function manual(requested) {
   jump()
   if (!canReview(selected.id)) return
   try {
-    const [{ markFindings }, data] = await results(selected.id)
-    if (article.isConnected) markFindings(selected, nodes, data, node)
+    const [{ markFindings }, data] = await results([selected.id])
+    if (article.isConnected) markFindings(selected, nodes, data)
   } catch {
     // The manual remains usable without results.
   }
@@ -553,39 +491,34 @@ function reviewTools() {
 }
 
 const reviews = new Map()
-async function results(requested, compare = false) {
+async function results(editions) {
   const { ui } = await reviewTools()
   if (saved == null) {
     const stored = await load("model-results.json").catch(() => null)
     saved ??= stored
   }
-  const editions = Object.keys(catalog).filter(canReview)
-  const latest = editions[0]
-  const selected = [requested, context.edition, latest].find((id) => editions.includes(id))
-  editions.sort(compareManuals)
   const documents = await Promise.all(
-    (compare ? editions : [selected]).map(async (id) => {
-      const source = saved?.documents.find((d) => d.id === id) ?? { id, records: [] }
+    editions.map(async (id) => {
       if (reviews.has(id)) return reviews.get(id)
+      const source = saved?.documents.find((d) => d.id === id) ?? { id, records: [] }
       const doc = ui.planDocument(await loadManual(id))
       const review = await ui.loadReview(doc, source, versions.bases ?? {})
       if (saved) reviews.set(id, review)
       return review
     }),
   )
-  return [ui, { documents, editions, latest }]
+  return [ui, { documents }]
 }
 
 async function referenceView(page, edition, query, hash) {
   context.edition = edition
   if (page === "mapping") {
-    const editions = Object.keys(catalog).filter(canReview)
     const [{ compliance }, { ui, regulations }, review] = await Promise.all([
       import("./compliance.js"),
       reviewTools(),
       context.national
         ? null
-        : results(edition).then(
+        : results([edition]).then(
             ([, data]) => data.documents[0],
             () => null,
           ),
@@ -596,11 +529,9 @@ async function referenceView(page, edition, query, hash) {
       mapping: versions.mapping,
       resultFor: review && ui.mappingResults(review),
       edition,
-      editions: editions.sort(compareManuals),
+      editions: context.editions,
       query,
       view,
-      node,
-      select,
       htmlBlock,
     })
     return
@@ -608,39 +539,45 @@ async function referenceView(page, edition, query, hash) {
 
   const { ui, lists } = await reviewTools()
   if (hash !== location.hash) return
-  ui.catalog({ context, view, node, table, lists })
+  ui.catalog({ context, view, lists })
   jump()
+}
+
+const PAGE_TITLES = {
+  manual: "Handbuch",
+  mapping: "Mapping",
+  catalog: "Regelkatalog",
+  check: "Prüfen",
+  comparison: "Vergleichen",
+  protocol: "Prüfprotokoll",
+}
+
+function showPage(page) {
+  stopCharts()
+  const previous = document.querySelector("nav a[aria-current]")
+  pageTitle.textContent = PAGE_TITLES[page]
+  for (const link of document.querySelectorAll("nav a"))
+    link.ariaCurrent = link.hash === "#" + page ? "page" : null
+  document.title = pageTitle.textContent + " · Exposition Review"
+  if (previous && previous.hash !== "#" + page) pageTitle.focus({ preventScroll: true })
 }
 
 async function render() {
   const hash = location.hash
   const [path, query] = hash.slice(1).split("?")
   const [route, ...selection] = path.split("/")
-  const page = ["manual", "comparison", "protocol", "mapping", "catalog"].includes(route) ? route : "check"
+  const page = Object.hasOwn(PAGE_TITLES, route) ? route : "check"
   if (page === "manual" && selection[0] && view.firstChild?.dataset?.manual === selection[0]) {
     jump()
     return
   }
-  stopCharts()
-  const previous = document.querySelector("nav a[aria-current]")
-  pageTitle.textContent = {
-    manual: "Handbuch",
-    mapping: "Mapping",
-    catalog: "Regelkatalog",
-    check: "Prüfen",
-    comparison: "Vergleichen",
-    protocol: "Prüfprotokoll",
-  }[page]
-  for (const link of document.querySelectorAll("nav a"))
-    link.ariaCurrent = link.hash === "#" + page ? "page" : null
-  document.title = pageTitle.textContent + " · Exposition Review"
-  if (previous && previous.hash !== "#" + page) pageTitle.focus({ preventScroll: true })
+  showPage(page)
   if (page === "manual") return manual(selection[0])
   view.replaceChildren("Ansicht wird geladen …")
   try {
     await loadCatalog()
     if (hash !== location.hash) return
-    const requested = reviewEdition(page !== "catalog" && selection[0])
+    const requested = (page !== "catalog" && selection[0]) || context.edition || context.latest
     if (!canReview(requested)) {
       view.replaceChildren(
         node("p", "Für diese Handbuchfassung ist keine Prüfung verfügbar."),
@@ -650,12 +587,12 @@ async function render() {
     }
     context.national = catalog[requested].authority === "LBA"
     if (["mapping", "catalog"].includes(page)) return await referenceView(page, requested, query, hash)
-    const [{ check }, data] = await results(requested, page === "comparison")
+    const [{ check }, data] = await results(page === "comparison" ? context.editions : [requested])
     if (hash !== location.hash) return
-    view.replaceChildren()
+    context.edition = requested
     check({
       allResults: async () => {
-        const [, all] = await results(null, true)
+        const [, all] = await results(context.editions)
         if (!saved) throw Error()
         return all
       },
@@ -665,15 +602,10 @@ async function render() {
         sessionStorage.setItem(storageKey, JSON.stringify(input))
       },
       context,
-      sectionLabel,
-      htmlBlock,
       data,
       view,
-      node,
-      select,
-      table,
       page,
-      selection,
+      explicit: !!selection[0],
       query,
     })
   } catch {

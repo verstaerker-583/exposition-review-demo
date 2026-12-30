@@ -1531,13 +1531,14 @@ export function selectChecks(
   }
   const selected = new Set(active.map((r) => r.id))
   const local = [],
-    jobs = []
+    modelTasks = []
   for (const doc of documents)
-    for (const { task, plan } of taskIndex(doc.checks).values()) {
-      if (!selected.has(task.id)) continue
-      if (task.verdict) local.push({ task, plan })
-      else jobs.push(modelJob(task, plan.quantities?.[task.id]))
+    for (const item of taskIndex(doc.checks).values()) {
+      if (!selected.has(item.task.id)) continue
+      if (item.task.verdict) local.push(item)
+      else modelTasks.push(item)
     }
+  let jobs
   const modelByRule = new Map()
   for (const row of scope) if (!row.direct && row.model) modelByRule.set(rowCode(row), row.model)
   return {
@@ -1550,9 +1551,11 @@ export function selectChecks(
     total: work.length,
     ids,
     next,
-    jobs,
+    get jobs() {
+      return (jobs ??= modelTasks.map(({ task, plan }) => modelJob(task, plan.quantities?.[task.id])))
+    },
     localCount: local.length,
-    count: local.length + jobs.length,
+    count: local.length + modelTasks.length,
     runLocal() {
       const checkedAt = new Date().toISOString()
       return local.map(({ task, plan }) => ({

@@ -1,3 +1,4 @@
+import { button, div, editionPicker, hyperlink as anchor, node, sectionLabel, select, table } from "./view.js"
 import { initializeInputs } from "./rules/review-inputs.js"
 import * as engine from "./review.js"
 import {
@@ -279,7 +280,7 @@ export function mappingResults(doc) {
     }
   }
 }
-export function markFindings(manual, nodes, data, node) {
+export function markFindings(manual, nodes, data) {
   const doc = data.documents.find((d) => d.id === manual.id)
   if (!doc || manual.versionDate !== doc.date) return
   if (JSON.stringify(manualOutline(manual.sections)) !== JSON.stringify(doc.outline)) return
@@ -306,12 +307,6 @@ export function mappingLink(edition, code) {
 
 function ruleLabel(code) {
   return code + " · " + checklistQuestion(catalogRules[code].question)
-}
-
-function ruleDetails(node, code, model) {
-  const { mode, explanation } = catalogRules[code]
-  const details = node("small", [methods[mode], model].filter(Boolean).join(" · "))
-  return explanation ? [details, node("p", node("em", explanation))] : [details]
 }
 
 // Only shorten known wording. Changed questions must retain any new conditions.
@@ -488,30 +483,30 @@ function questionOrder(a, b) {
   return rank(a) - rank(b)
 }
 
-export function catalog({ context, view, node, table, lists }) {
-  const root = node("div")
+export function catalog({ context, view, lists, node: create = node, table: createTable = table }) {
+  const root = create("div")
   root.className = "checks catalog"
   view.replaceChildren(root)
-  const warning = node("p", "Änderungen im Browser nicht gespeichert.")
+  const warning = create("p", "Änderungen im Browser nicht gespeichert.")
   warning.setAttribute("role", "alert")
   let group
   const edition = context.edition
-  if (context.national) root.append(node("p", edition + " · ohne Compliance-Prüfung"))
+  if (context.national) root.append(create("p", edition + " · ohne Compliance-Prüfung"))
   for (const area of catalogSections(context)) {
-    if (group !== area.group) root.append(node("h2", (group = area.group)))
-    const items = node("ul")
+    if (group !== area.group) root.append(create("h2", (group = area.group)))
+    const items = create("ul")
     items.setAttribute("role", "list")
-    if (area.label) root.append(node("h3", area.label))
+    if (area.label) root.append(create("h3", area.label))
     root.append(items)
     const planned = []
     for (const { code, rule, version, mode } of area.items) {
-      const label = node(rule ? "a" : "span", ruleLabel(code))
+      const label = create(rule ? "a" : "span", ruleLabel(code))
       if (!rule) {
         label.id = "catalog/" + code
         planned.push(label)
         continue
       }
-      const box = node("input")
+      const box = create("input")
       box.type = "checkbox"
       box.value = code
       box.checked = !disabled.has(code)
@@ -529,272 +524,262 @@ export function catalog({ context, view, node, table, lists }) {
           if (!warning.isConnected) root.prepend(warning)
         }
       }
-      const item = node("li", box, label, node("small", methods[mode]))
+      const item = create("li", box, label, create("small", methods[mode]))
       item.id = "catalog/" + code
       items.append(item)
       const list = lists[rule]
       if (list?.rows.length)
         item.append(
-          node("details", node("summary", list.title + " · " + code), table(list.headers, list.rows)),
+          create(
+            "details",
+            create("summary", list.title + " · " + code),
+            createTable(list.headers, list.rows),
+          ),
         )
     }
     if (planned.length) {
       const title = planned.length + " geplante Prüffrage" + (planned.length > 1 ? "n" : "")
-      const list = node("ul", ...planned.map((label) => node("li", label)))
+      const list = create("ul", ...planned.map((label) => create("li", label)))
       list.setAttribute("role", "list")
-      items.append(node("li", node("details", node("summary", title), list)))
+      items.append(create("li", create("details", create("summary", title), list)))
     }
   }
 }
 
-export function check({
-  allResults,
-  replace,
-  context,
-  sectionLabel,
-  htmlBlock,
-  data,
-  view,
-  node,
-  select,
-  table,
-  page,
-  selection: routeParts,
-  query,
-}) {
-  const [requestedEdition] = routeParts
+function restoreFilters(params, edition) {
+  const result = params.get("result")
+  const group = params.get("group")
+  const rating = params.get("rating")
+  Object.assign(state, {
+    ...resultSelection(Object.hasOwn(metrics, result) ? result : "finding"),
+    includeModel: params.get("model") === "1",
+    chapter: params.get("chapter") ?? "",
+    rule: params.get("rule") ?? "",
+    filter: Object.hasOwn(ratings, rating) ? rating : "",
+    focus: params.get("case") ? edition + "/" + params.get("case") : "",
+  })
+  if (["chapter", "rule", "none"].includes(group)) state.group = group === "none" ? "" : group
+}
+
+function readRoute({ page, context, explicit, query }) {
+  const { edition } = context
   const params = new URLSearchParams(query)
   if (page === "protocol" && !params.has("case")) state.focus = ""
-  const known = (id) => data.editions.includes(id)
-  if (known(requestedEdition) || query !== undefined) {
-    const result = params.get("result")
-    const group = params.get("group")
-    const rating = params.get("rating")
-    Object.assign(state, {
-      ...resultSelection(Object.hasOwn(metrics, result) ? result : "finding"),
-      edition: known(requestedEdition) ? requestedEdition : state.edition,
-      includeModel: params.get("model") === "1",
-      chapter: params.get("chapter") ?? "",
-      rule: params.get("rule") ?? "",
-      filter: Object.hasOwn(ratings, rating) ? rating : "",
-      focus: params.get("case") ? requestedEdition + "/" + params.get("case") : "",
-    })
-    if (["chapter", "rule", "none"].includes(group)) state.group = group === "none" ? "" : group
-  }
-  if (!requestedEdition && known(context.edition) && state.edition !== context.edition)
-    Object.assign(state, { edition: context.edition, chapter: "", rule: "", focus: "", filter: "" })
+  if (explicit || query !== undefined) restoreFilters(params, edition)
+
+  if (!explicit && state.edition && state.edition !== edition)
+    Object.assign(state, { chapter: "", rule: "", focus: "", filter: "" })
+  state.edition = edition
   if (!params.has("rule") && disabled.has(state.rule)) state.rule = state.focus = ""
-  state.edition ||= data.latest
-  const root = div("checks " + page)
-  view.append(root)
-  const warning = node("p", "Änderungen im Browser nicht gespeichert.")
-  warning.setAttribute("role", "alert")
-  function button(label, action, pressed) {
-    const b = node("button", label)
-    b.onclick = action
-    if (pressed !== undefined) b.setAttribute("aria-pressed", String(pressed))
-    return b
+  const item = catalogRules[state.rule]
+  if (!item?.rule || !applicable(context, item)) state.rule = ""
+  if (page === "comparison") state.rule = state.focus = ""
+  if (page === "check" && state.rule) {
+    if (item.mode !== "local") state.includeModel = true
+    if (params.get("result") === "auto") state.status = "auto"
   }
-  function change(values) {
-    Object.assign(state, values)
-    draw()
-  }
-  function div(className, ...children) {
-    const el = node("div", ...children)
-    el.className = className
-    return el
-  }
-  function anchor(label, href) {
-    const a = node("a", label)
-    a.href = href
-    return a
-  }
-  function syncRoute() {
-    const hash = route(page, state)
-    if (location.hash !== hash) history.replaceState(null, "", hash)
-  }
+}
 
-  function progress(open, total) {
-    const p = node("p", open + " von " + total + " offen")
-    p.className = "progress"
-    if (total) {
-      const meter = node("progress")
-      meter.max = total
-      meter.value = total - open
-      meter.setAttribute("aria-label", "Bearbeitete Befunde")
-      p.append(meter)
-    }
-    return p
-  }
+function syncRoute(page) {
+  const hash = route(page, state)
+  if (location.hash !== hash) history.replaceState(null, "", hash)
+}
 
-  function protocolTransfer(doc, book) {
-    const { id: edition } = doc
-    const stale = () => !file.isConnected || state.edition !== edition
-    const file = node("input")
-    file.type = "file"
-    file.accept = ".json,application/json"
-    file.hidden = true
-    file.onchange = async () => {
-      if (!file.files.length) return
-      try {
-        const selected = file.files[0]
-        file.value = ""
-        const input = JSON.parse(await selected.text())
-        if (!input.exportedAt) throw Error("Invalid protocol")
-        const all = await allResults()
-        const keys = await keysFor(all.documents, input.documents)
-        if (stale()) return
-        const { documents } = loadResults(withAssessments(all), input, keys)
-        if (
-          !(await context.confirmChange(
-            "Arbeitsstand ersetzen?",
-            "Das Laden ersetzt Ergebnisse, Bewertungen und Kommentare nur für die im Protokoll enthaltenen Fälle. Die bisherigen KI-Rohantworten im Tab gehen verloren.",
-            "Ersetzen",
-          ))
-        )
-          return
-        if (stale()) return
-        for (const [i, next] of documents.entries()) {
-          Object.assign(all.documents[i], next)
-          bookFor(all.documents[i]).replace(next.assessments)
-        }
-        logs.length = 0
-        try {
-          replace(exportResults({ documents }))
-        } catch {
-          book.blocked = true
-        }
-        Object.assign(state, {
-          ...resultSelection("finding"),
-          filter: "",
-          rule: "",
-          chapter: "",
-          includeModel: doc.records.length > 0,
-        })
-        draw("Prüfprotokoll geladen.", "status")
-      } catch (error) {
-        if (stale()) return
-        draw(
-          error.message === "Invalid basis"
-            ? "Das Protokoll beruht auf einer anderen Prüfgrundlage."
-            : "Prüfprotokoll unvollständig oder Format nicht unterstützt.",
-        )
-      }
-    }
-    return div(
-      "actions",
-      button("Laden", () => file.click()),
-      file,
-    )
+function progress(open, total) {
+  const p = node("p", open + " von " + total + " offen")
+  p.className = "progress"
+  if (total) {
+    const meter = node("progress")
+    meter.max = total
+    meter.value = total - open
+    meter.setAttribute("aria-label", "Bearbeitete Befunde")
+    p.append(meter)
   }
+  return p
+}
 
-  async function prepare(doc, { jobs, localCount }, runLocal) {
-    const { rule, status, chapter } = state
-    const dialog = node(
-      "dialog",
-      node("h2", [doc.id, rule].filter(Boolean).join(" · ") + " prüfen"),
-      node(
-        "p",
-        (localCount ? localCount + " lokal · " : "") +
-          jobs.length +
-          (jobs.length === 1 ? " KI-Anfrage" : " KI-Anfragen"),
-      ),
-    )
-    root.append(dialog)
-    dialog.showModal()
-    const abort = new AbortController()
-    const cancel = () => abort.abort()
-    for (const event of ["hashchange", "pagehide", "popstate"])
-      window.addEventListener(event, cancel, { signal: abort.signal })
-    dialog.oncancel = cancel
-    const stop = button("Schließen", () => {
-      cancel()
-      dialog.close()
-    })
-    stop.className = "neutral"
-    let updated = false
-    dialog.onclose = () => {
-      cancel()
-      dialog.remove()
-      if ((updated || dialog.returnValue) && root.isConnected) draw(dialog.returnValue)
-    }
-    const price = node("p", "Modellpreise werden geladen …")
-    const key = node("input")
-    key.type = "password"
-    key.autocomplete = "off"
-    const start = button("Prüfung starten", run)
-    start.disabled = true
-    dialog.append(
-      node("p", metrics[status] + (chapter ? " · Kapitel " + chapter : " · alle Kapitel")),
-      price,
-      start,
-      stop,
-    )
-    let batch
+function protocolTransfer({ allResults, replace, context, page }, doc, book, draw) {
+  const { id: edition } = doc
+  const stale = () => !file.isConnected || state.edition !== edition
+  const file = node("input")
+  file.type = "file"
+  file.accept = ".json,application/json"
+  file.hidden = true
+  file.onchange = async () => {
+    if (!file.files.length) return
     try {
-      batch = prepareModel(jobs)
-      const { usd, paid, notice } = await estimate(jobs, abort.signal)
-      const unpriced = paid === false && usd === undefined
-      if (!unpriced && (!Number.isFinite(usd) || usd < 0)) throw Error()
-      start.classList.toggle("paid", paid)
-      price.textContent = unpriced
-        ? defaultModel
-        : defaultModel + " · Geschätzt " + money(usd) + ". Kosten können abweichen."
-      if (notice) price.after(node("p", notice))
-      if (credentialLabel) dialog.insertBefore(node("label", credentialLabel, key), start)
-      start.disabled = false
-    } catch (error) {
-      price.textContent = error instanceof RangeError ? modelError(error) : "Modellpreise nicht verfügbar."
-    }
-    async function run() {
-      const token = key.value.trim()
-      if (credentialLabel && !token) {
-        key.required = true
-        key.value = ""
-        key.reportValidity()
+      const selected = file.files[0]
+      file.value = ""
+      const input = JSON.parse(await selected.text())
+      if (!input.exportedAt) throw Error("Invalid protocol")
+      const all = await allResults()
+      const keys = await keysFor(all.documents, input.documents)
+      if (stale()) return
+      const { documents } = loadResults(withAssessments(all), input, keys)
+      if (
+        !(await context.confirmChange(
+          "Arbeitsstand ersetzen?",
+          "Das Laden ersetzt Ergebnisse, Bewertungen und Kommentare nur für die im Protokoll enthaltenen Fälle. Die bisherigen KI-Rohantworten im Tab gehen verloren.",
+          "Ersetzen",
+        ))
+      )
         return
+      if (stale()) return
+      for (const [i, next] of documents.entries()) {
+        Object.assign(all.documents[i], next)
+        bookFor(all.documents[i]).replace(next.assessments)
       }
-      key.value = ""
-      key.disabled = start.disabled = true
-      stop.textContent = "Abbrechen"
-      const progressText = node("p")
-      dialog.append(progressText)
-      runLocal()
-      const log = { stamp: fileStamp(), lines: [] }
-      logs.push(log)
-      let done = 0
-      const showProgress = () => {
-        progressText.textContent = done + " von " + jobs.length + " Antworten verarbeitet"
-      }
-      showProgress()
+      logs.length = 0
       try {
-        await runModel(engine, batch, {
-          key: token,
-          signal: abort.signal,
-          log: (line) => log.lines.push(line),
-          save(result) {
-            applyResults(doc, [result])
-            updated = true
-            done++
-            showProgress()
-          },
-        })
-      } catch (error) {
-        if (dialog.open) {
-          dialog.close("KI-Prüfung gestoppt. " + modelError(error) + ". " + progressText.textContent + ".")
-        }
-        return
+        replace(exportResults({ documents }))
+      } catch {
+        book.blocked = true
       }
-      if (status === "pending") state.status = "all"
-      dialog.close()
+      Object.assign(state, {
+        ...resultSelection("finding"),
+        filter: "",
+        rule: "",
+        chapter: "",
+        includeModel: doc.records.length > 0,
+      })
+      draw("Prüfprotokoll geladen.", "status")
+    } catch (error) {
+      if (stale()) return
+      draw(
+        error.message === "Invalid basis"
+          ? "Das Protokoll beruht auf einer anderen Prüfgrundlage."
+          : "Prüfprotokoll unvollständig oder Format nicht unterstützt.",
+      )
     }
   }
 
+  const transfer = div(
+    "actions",
+    button("Laden", () => file.click()),
+    file,
+  )
+  if (page === "protocol")
+    transfer.append(
+      button("Speichern", async () => {
+        try {
+          saveProtocol(await allResults())
+        } catch {
+          draw("Arbeitsstand nicht vollständig verfügbar.")
+        }
+      }),
+    )
+
+  return transfer
+}
+
+async function modelDialog({ root, doc, draw }, { jobs, localCount, runLocal }) {
+  const { rule, status, chapter } = state
+  const dialog = node(
+    "dialog",
+    node("h2", [doc.id, rule].filter(Boolean).join(" · ") + " prüfen"),
+    node(
+      "p",
+      (localCount ? localCount + " lokal · " : "") +
+        jobs.length +
+        (jobs.length === 1 ? " KI-Anfrage" : " KI-Anfragen"),
+    ),
+  )
+  root.append(dialog)
+  dialog.showModal()
+  const abort = new AbortController()
+  const cancel = () => abort.abort()
+  for (const event of ["hashchange", "pagehide", "popstate"])
+    window.addEventListener(event, cancel, { signal: abort.signal })
+  dialog.oncancel = cancel
+  const stop = button("Schließen", () => {
+    cancel()
+    dialog.close()
+  })
+  stop.className = "neutral"
+  let updated = false
+  dialog.onclose = () => {
+    cancel()
+    dialog.remove()
+    if ((updated || dialog.returnValue) && root.isConnected) draw(dialog.returnValue)
+  }
+  const price = node("p", "Modellpreise werden geladen …")
+  const key = node("input")
+  key.type = "password"
+  key.autocomplete = "off"
+  const start = button("Prüfung starten", run)
+  start.disabled = true
+  dialog.append(
+    node("p", metrics[status] + (chapter ? " · Kapitel " + chapter : " · alle Kapitel")),
+    price,
+    start,
+    stop,
+  )
+  let batch
+  try {
+    batch = prepareModel(jobs)
+    const { usd, paid, notice } = await estimate(jobs, abort.signal)
+    const unpriced = paid === false && usd === undefined
+    if (!unpriced && (!Number.isFinite(usd) || usd < 0)) throw Error()
+    start.classList.toggle("paid", paid)
+    price.textContent = unpriced
+      ? defaultModel
+      : defaultModel + " · Geschätzt " + money(usd) + ". Kosten können abweichen."
+    if (notice) price.after(node("p", notice))
+    if (credentialLabel) dialog.insertBefore(node("label", credentialLabel, key), start)
+    start.disabled = false
+  } catch (error) {
+    price.textContent = error instanceof RangeError ? modelError(error) : "Modellpreise nicht verfügbar."
+  }
+  async function run() {
+    const token = key.value.trim()
+    if (credentialLabel && !token) {
+      key.required = true
+      key.value = ""
+      key.reportValidity()
+      return
+    }
+    key.value = ""
+    key.disabled = start.disabled = true
+    stop.textContent = "Abbrechen"
+    const progressText = node("p")
+    dialog.append(progressText)
+    applyResults(doc, runLocal())
+    const log = { stamp: fileStamp(), lines: [] }
+    logs.push(log)
+    let done = 0
+    const showProgress = () => {
+      progressText.textContent = done + " von " + jobs.length + " Antworten verarbeitet"
+    }
+    showProgress()
+    try {
+      await runModel(engine, batch, {
+        key: token,
+        signal: abort.signal,
+        log: (line) => log.lines.push(line),
+        save(result) {
+          applyResults(doc, [result])
+          updated = true
+          done++
+          showProgress()
+        },
+      })
+    } catch (error) {
+      if (dialog.open) {
+        dialog.close("KI-Prüfung gestoppt. " + modelError(error) + ". " + progressText.textContent + ".")
+      }
+      return
+    }
+    if (status === "pending") state.status = "all"
+    dialog.close()
+  }
+}
+
+function comparisonTable(context, documents) {
   // Only the result filter changes within a comparison of the same selection.
   let comparisonData
-  function comparison(empty) {
+  return function comparison() {
     const { chapter, status, edition, includeModel } = state
-    const documents = data.documents
+
     if (
       comparisonData?.disabled !== disabled ||
       comparisonData.chapter !== chapter ||
@@ -829,93 +814,112 @@ export function check({
         matrix.push([anchor(ruleLabel(code), "#catalog/" + code), ...cells])
       }
     }
-    return matrix.length
-      ? table(["Prüfregel", ...documents.map((d) => d.id)], matrix, edition)
-      : empty("Keine Ergebnisse für diesen Filter.")
+    return matrix.length ? table(["Prüfregel", ...documents.map((d) => d.id)], matrix, edition) : null
+  }
+}
+
+function quote(source, doc, titles, htmlBlock) {
+  const text = source.quote || source.text
+  const parts = source.incomplete === false && doc.checks.layout?.[source.section]
+  if (!parts) return node("blockquote", text)
+  const container = div("original")
+  let offset = 0,
+    last = "",
+    currentSection = "",
+    part
+  const flush = () => {
+    if (part) container.append(htmlBlock(part))
+    part = null
+  }
+  for (const [id, length, tag, key] of parts) {
+    if (last !== key + tag || currentSection !== id) flush()
+    if (currentSection !== id) {
+      currentSection = id
+      const title = titles.get(id)
+      if (title)
+        container.append(
+          node(id === source.section ? "h3" : "h4", id === source.section ? title : sectionLabel(id, title)),
+        )
+    }
+    const line = text.slice(offset, offset + length)
+    offset += length + 1
+    if (tag === "p") container.append(htmlBlock(line))
+    else if (tag === "li") {
+      part ??= { type: "list", items: [] }
+      part.items.push(line)
+    } else {
+      part ??= { type: "table", rows: [] }
+      part.rows.push(line.split(" | "))
+    }
+    last = key + tag
+  }
+  flush()
+  return container
+}
+
+function assessmentEditor(root, book, titles) {
+  const warning = node("p", "Änderungen im Browser nicht gespeichert.")
+  warning.setAttribute("role", "alert")
+  function locationLabel(value) {
+    return locationParts(value)
+      .map((id) => sectionLabel(id, titles.get(id) ?? id, true))
+      .join(" · ")
+  }
+  function edit(entry, values) {
+    Object.assign(entry, values, { clientId, updatedAt: new Date().toISOString() })
+    book.update(entry)
+    if (book.blocked) root.prepend(warning)
+  }
+  function comment(entry) {
+    const field = node("textarea")
+    field.rows = 2
+    field.value = entry.comment
+    field.placeholder = "Kommentar"
+    field.setAttribute("aria-label", "Kommentar zu " + locationLabel(entry.finding.location))
+    field.oninput = () => edit(entry, { comment: field.value })
+    return field
   }
 
-  function quote(source, doc, titles) {
-    const text = source.quote || source.text
-    const parts = source.incomplete === false && doc.checks.layout?.[source.section]
-    if (!parts) return node("blockquote", text)
-    const container = div("original")
-    let offset = 0,
-      last = "",
-      currentSection = "",
-      part
-    const flush = () => {
-      if (part) container.append(htmlBlock(part))
-      part = null
-    }
-    for (const [id, length, tag, key] of parts) {
-      if (last !== key + tag || currentSection !== id) flush()
-      if (currentSection !== id) {
-        currentSection = id
-        const title = titles.get(id)
-        if (title)
-          container.append(
-            node(
-              id === source.section ? "h3" : "h4",
-              id === source.section ? title : sectionLabel(id, title),
-            ),
-          )
-      }
-      const line = text.slice(offset, offset + length)
-      offset += length + 1
-      if (tag === "p") container.append(htmlBlock(line))
-      else if (tag === "li") {
-        part ??= { type: "list", items: [] }
-        part.items.push(line)
-      } else {
-        part ??= { type: "table", rows: [] }
-        part.rows.push(line.split(" | "))
-      }
-      last = key + tag
-    }
-    flush()
-    return container
+  return { edit, comment, locationLabel, warning }
+}
+
+function chapterPicker(outline, change) {
+  return select(
+    "Kapitel",
+    [["", "Alle"], ...outline.map(([id, title]) => [id, sectionLabel(id, title)])],
+    state.chapter,
+    (chapter) => change({ chapter, focus: "" }),
+  )
+}
+
+export function check(options) {
+  const { view, page, context, data } = options
+  readRoute(options)
+  const { edition, editions } = context
+  const doc = data.documents.find((d) => d.id === edition)
+  const outline = flatten(doc.outline)
+  const titles = new Map(outline)
+  if (!titles.has(state.chapter)) state.chapter = ""
+  const root = div("checks " + page)
+  view.replaceChildren(root)
+  const comparison = page === "comparison" && comparisonTable(context, data.documents)
+  const book = comparison ? null : bookFor(doc)
+  const editor = book && assessmentEditor(root, book, titles)
+  const controls = div("checkFilters")
+  const panel = { root, controls, context, doc, outline, titles, editor, change, draw }
+  draw()
+
+  function change(values) {
+    Object.assign(state, values)
+    draw()
   }
 
-  function enabled(item) {
-    return item?.rule && applicable(context, item) && !disabled.has(item.code)
-  }
-  function viewSelection() {
-    const item = catalogRules[state.rule]
-    if (!item?.rule || !applicable(context, item)) state.rule = ""
-    const rule = page === "check" ? state.rule : ""
-    if (rule && catalogRules[rule].mode !== "local") state.includeModel = true
-    const { edition, includeModel } = state
-    if (!rule && !includeModel && state.status === "pending") Object.assign(state, resultSelection("finding"))
-    context.edition = edition
-    const doc = data.documents.find((d) => d.id === edition)
-    const outline = flatten(doc.outline)
-    const titles = new Map(outline)
-    if (!titles.has(state.chapter)) state.chapter = ""
-    const book = page === "comparison" ? null : bookFor(doc)
-    if (rule && params.get("result") === "auto") {
-      params.delete("result")
-      state.status = "auto"
-    }
-    const selection =
-      page === "check"
-        ? selectChecks(data, state, {
-            catalog: true,
-            disabled: rule ? undefined : disabled,
-            book,
-            compare: questionOrder,
-          })
-        : null
-    if (selection && state.status === "auto") Object.assign(state, resultSelection(selection.status))
-    return { rule, doc, outline, titles, book, selection }
-  }
   function draw(message = "", role = "alert") {
-    const { rule, doc, outline, titles, book, selection } = viewSelection()
-    const { edition, includeModel, chapter, status } = state
-    function locationLabel(value) {
-      return locationParts(value)
-        .map((id) => sectionLabel(id, titles.get(id) ?? id, true))
-        .join(" · ")
-    }
+    const rule = page === "check" ? state.rule : ""
+    const { includeModel } = state
+    if (!rule && !includeModel && state.status === "pending") Object.assign(state, resultSelection("finding"))
+    const { status } = state
+    controls.replaceChildren()
     const bar = div("row")
     if (!rule) {
       const mode = div(
@@ -925,31 +929,23 @@ export function check({
       )
       bar.append(mode)
     }
-    const chapterPicker = () =>
-      select(
-        "Kapitel",
-        [["", "Alle"], ...outline.map(([id, title]) => [id, sectionLabel(id, title)])],
-        chapter,
-        (value) => change({ chapter: value, focus: "" }),
-      )
-    const controls = div("checkFilters")
     root.replaceChildren(controls, bar)
     if (message) {
       const notice = node("p", message)
       notice.setAttribute("role", role)
       root.append(notice)
     }
-    const noneActive = !rule && !Object.values(catalogRules).some(enabled)
-    function empty(text) {
-      if (!noneActive) return node("p", text)
-      const link = anchor("Regelkatalog", "#catalog")
-      return node("p", "Keine Regel aktiv. ", link)
-    }
-    if (page === "comparison") {
-      state.rule = state.focus = ""
-      syncRoute()
+
+    const active =
+      rule ||
+      Object.values(catalogRules).some(
+        (item) => item.rule && applicable(context, item) && !disabled.has(item.code),
+      )
+    const inactive = active ? null : node("p", "Keine Regel aktiv. ", anchor("Regelkatalog", "#catalog"))
+    if (comparison) {
+      syncRoute(page)
       controls.append(
-        chapterPicker(),
+        chapterPicker(outline, change),
         select(
           "Ergebnis",
           Object.entries(metrics).filter(([id]) => includeModel || id !== "pending"),
@@ -957,332 +953,313 @@ export function check({
           (value) => change(resultSelection(value)),
         ),
       )
-      root.append(comparison(empty))
+      root.append(comparison() ?? inactive ?? node("p", "Keine Ergebnisse für diesen Filter."))
       return
     }
-    const picker = select(
-      "Fassung",
-      data.editions.map((id) => [id, id]),
-      edition,
-      (v) => {
-        context.edition = v
-        location.hash = route(page, { ...state, edition: v, chapter: "", rule: "", focus: "", filter: "" })
-      },
+
+    controls.append(
+      editionPicker(editions, edition, (id) => {
+        context.edition = id
+        return route(page, { ...state, edition: id, chapter: "", rule: "", focus: "", filter: "" })
+      }),
     )
-    const { sources, current, byId } =
-      selection?.entries ?? reviewEntries(doc, prepared(doc).rows, book.records)
-
-    function edit(entry, values) {
-      Object.assign(entry, values, { clientId, updatedAt: new Date().toISOString() })
-      book.update(entry)
-      if (book.blocked) root.prepend(warning)
-    }
-    function comment(entry) {
-      const field = node("textarea")
-      field.rows = 2
-      field.value = entry.comment
-      field.placeholder = "Kommentar"
-      field.setAttribute("aria-label", "Kommentar zu " + locationLabel(entry.finding.location))
-      field.oninput = () => edit(entry, { comment: field.value })
-      return field
-    }
-    if (book.blocked) root.prepend(warning)
-
-    const transfer = protocolTransfer(doc, book)
-    bar.append(transfer)
-    if (page === "protocol") drawProtocol()
-    else drawChecks()
-    function drawProtocol() {
-      syncRoute()
-      controls.append(picker)
-      transfer.append(
-        button("Speichern", async () => {
-          try {
-            saveProtocol(await allResults())
-          } catch {
-            draw("Arbeitsstand nicht vollständig verfügbar.")
-          }
-        }),
-      )
+    if (book.blocked) root.prepend(editor.warning)
+    bar.append(protocolTransfer(options, doc, book, draw))
+    if (page === "protocol") {
+      syncRoute(page)
       bar.after(
         node(
           "small",
           "Gespeichert werden Ergebnisse, Einstufungen und Kommentare der aktiven Regeln für alle Fassungen.",
         ),
       )
-      const filters = div("actions")
-      const groups = Map.groupBy(current, (entry) => entry.rating)
-      groups.set("", current)
-      for (const [key, label] of Object.entries({ "": "Alle", ...ratings })) {
-        const n = groups.get(key)?.length ?? 0
-        if (!key || n || state.filter === key)
-          filters.append(
-            button(label + " · " + n, () => change({ filter: key, focus: "" }), state.filter === key),
-          )
-      }
-      if (!noneActive) root.append(filters, progress(groups.get("open")?.length ?? 0, current.length))
-      const entries = (groups.get(state.filter) ?? []).toSorted((a, b) => questionOrder(a.finding, b.finding))
-      if (entries.length)
-        root.append(
-          table(
-            ["Fundstelle", "Regel", "Einstufung", "Kommentar"],
-            entries.map((entry) => {
-              const f = entry.finding
-              const a = anchor(sectionId(f.location), findingLink(f))
-              a.ariaLabel = locationLabel(f.location) + (f.target ? " → " + locationLabel(f.target) : "")
-              const choice = select("Einstufung", Object.entries(ratings), entry.rating, (rating) => {
-                edit(entry, { rating })
-                draw()
-              })
-              choice.className = "rating"
-              const { code } = catalogRule(f)
-              const detail = anchor(code, "#catalog/" + code)
-              detail.ariaLabel = ruleLabel(code)
-              return [a, detail, choice, comment(entry)]
-            }),
-          ),
-        )
-      else
-        root.append(
-          empty(state.filter ? "Keine Auffälligkeiten mit dieser Einstufung." : "Keine Auffälligkeiten."),
-        )
-      if (state.focus) {
-        const index = entries.findIndex((entry) => entry.finding.id === state.focus)
-        const row = root.querySelector("tbody")?.rows[index]
-        if (row) {
-          row.tabIndex = -1
-          row.focus()
-        }
-      }
-      const exports = div("actions")
-      for (const log of logs)
-        exports.append(
-          button("KI-Log " + log.stamp, () =>
-            download("model-log_" + log.stamp + ".jsonl", log.lines.join("")),
-          ),
-        )
-      if (logs.length) root.append(exports)
-    }
-    function drawChecks() {
-      const focused = byId.get(state.focus)
-      if (focused && focused.rating !== "open" && !state.group) state.group = "chapter"
-      if (rule && disabled.has(rule) && !state.group && !selection.active.length && selection.matches.length)
-        state.group = "rule"
-      syncRoute()
-      if (noneActive) {
-        controls.append(picker)
-        root.append(empty())
-        return
-      }
-      const { group } = state
-      const { scope, counts, total, ids, count } = selection
-      const visible = group ? selection.matches : selection.active
-      drawSummary()
-      if (!visible.length) return drawEmpty()
-      drawCases(group, visible)
-      function drawSummary() {
-        controls.append(
-          picker,
-          chapterPicker(),
-          select(
-            "Gruppierung",
-            [
-              ["", "–"],
-              ["chapter", "Kapitel"],
-              ["rule", "Prüfdimensionen"],
-            ],
-            group,
-            (value) => change({ group: value, focus: "" }),
-          ),
-        )
-        const summary = div("actions metrics")
-        if (rule) {
-          const reset = button(rule + " ×", () => change({ rule: "", focus: "" }), true)
-          reset.className = "ruleFilter"
-          reset.setAttribute("aria-label", rule + " – Filter entfernen")
-          summary.append(reset)
-        }
-        for (const [key, name] of Object.entries(metrics)) {
-          if (!counts[key] && key !== status) continue
-          const label = name + " · " + counts[key]
-          const choice = button(label, () => change(resultSelection(key)), status === key)
-          choice.value = key
-          summary.append(choice)
-        }
-        if (count) {
-          const label = status === "all" ? "Alle prüfen" : status === "pending" ? "Prüfen" : "Erneut prüfen"
-          const title = label + " · " + count
-          const action = button(title, () => {
-            if (selection.jobs.length) return prepare(doc, selection, runLocal)
-            runLocal()
-            action.textContent = "Geprüft · " + selection.localCount
-            setTimeout(() => {
-              action.textContent = title
-            }, 1500)
-          })
-          action.setAttribute("aria-live", "polite")
-          action.className = "run"
-          summary.append(action)
-        }
-        root.append(summary)
-        if (total) root.append(progress(ids.length, total))
-        function runLocal() {
-          applyResults(doc, selection.runLocal())
-        }
-      }
-      function drawEmpty() {
-        if (total) {
-          const link = anchor("Prüfprotokoll →", route("protocol", { ...state, filter: "", focus: "" }))
-          root.append(node("p", "Keine offenen Auffälligkeiten für diese Auswahl. ", link))
-        } else {
-          root.append(
-            node(
-              "p",
-              !scope.length
-                ? "Keine Prüfungen für diese Auswahl."
-                : status !== "finding"
-                  ? "Keine Ergebnisse für diesen Filter."
-                  : counts.pending || counts.failed || counts.technical
-                    ? "Bisher keine Auffälligkeiten."
-                    : "Keine Auffälligkeiten.",
-            ),
-          )
-        }
-      }
-    }
-    function drawCases(group, visible) {
-      const boxes = new Map()
-      function reveal(id) {
-        const box = boxes.get(id)
-        state.focus = id
-        for (let el = box; el; el = el.parentElement) if (el.tagName === "DETAILS") el.open = true
-        box.firstChild.focus({ preventScroll: true })
-        box.scrollIntoView({ block: "start" })
-      }
-      function evaluate(r, box, item) {
-        const actions = div("actions")
-        for (const [key, label] of Object.entries({
-          confirmed: "Bestätigen",
-          dismissed: "Verwerfen",
-          ignored: "Ausblenden",
-        })) {
-          const active = key === item.rating
-          actions.append(
-            button(
-              label,
-              () => {
-                edit(item, { rating: active ? "open" : key })
-                change({ focus: active ? r.id : (selection.next(r.id) ?? (group ? r.id : "")) })
-              },
-              active,
-            ),
-          )
-        }
-        box.append(comment(item), actions)
-      }
 
-      function details(code) {
-        const box = node("details", node("summary", "Prüfdetails"))
-        box.className = "ruleText"
-        box.append(...ruleDetails(node, code, selection.modelByRule.get(code)))
-        const { term } = catalogRules[code]
-        if (term) {
-          const { when, text, question } = context.requirements[term]
-          if (when && when !== "always") box.append(node("small", "Anwendung · " + when))
-          if (text && text !== question) box.append(node("small", "Prüfkriterium · " + text))
-          box.append(anchor("Mapping", mappingLink(edition, code)))
-        }
-        if (!rule) box.append(anchor("Nur diese Regel", ruleLink(code)))
-        return box
-      }
-      function caseView(r) {
-        const badge = node("span", r.pending ? metrics.pending : metrics[r.resultClass])
-        badge.className = r.pending ? "pending" : "status " + r.resultClass
-        const target = [...new Set(locationParts(r.target))]
-          .filter((t) => titles.has(t) && t !== sectionId(r.location))
-          .map(locationLabel)
-          .join(", ")
-        const term = !catalogRules[r.code].term && r.term
-        const title =
-          (group === "rule" ? "" : ruleLabel(r.code) + " · ") +
-          (term ? term + " · " : "") +
-          locationLabel(sectionId(r.location)) +
-          (target ? (r.scope === "contradictions" ? " ↔ " : " → ") + target : "")
-        const box = node("details", node("summary", title + " · ", badge))
-        const item = byId.get(r.id)
-        const rating = item?.rating
-        if (rating && rating !== "open") box.firstChild.append(" · " + ratings[rating])
-        box.dataset.path = r.id
-        box.className = "case"
-        if (!group) box.name = "worklist"
-        boxes.set(r.id, box)
-        box.ontoggle = () => {
-          if (!box.open || box.children.length > 1) return
-          const quotes = sources(r)
-          if (r.reason) box.append(node("p", r.reason))
-          if (quotes.length) {
-            const excerpts = node("details", node("summary", "Textstellen"))
-            excerpts.open = r.resultClass === "finding"
-            for (const s of quotes) {
-              const where = s.location ?? s.section
-              const link = anchor(locationLabel(where), "#" + sourceAnchor(edition, where))
-              link.ariaLabel = link.textContent + " – Im Handbuch öffnen"
-              link.onclick = () => {
-                state.focus = r.id
-                syncRoute()
-              }
-              excerpts.append(node("small", link), quote(s, doc, titles))
-            }
-            box.append(excerpts)
-          } else box.append(node("small", locationLabel(r.location)))
-          if (group !== "rule") box.append(details(r.code))
-          if (item) evaluate(r, box, item)
-        }
-        box.firstChild.onclick = () => {
-          state.focus = r.id
-        }
-        return box
-      }
-      function branch(parent, ...title) {
-        const box = node("details", node("summary", ...title))
-        box.className = "branch"
-        parent.append(box)
-        return box
-      }
-      if (group === "rule") {
-        function nest(parent, chapters) {
-          for (const c of chapters) {
-            const b = branch(parent, sectionLabel(c.id, c.title))
-            b.append(...c.own.map(caseView))
-            nest(b, c.nested)
-          }
-        }
-        for (const d of checkTree(doc, visible)) {
-          const parent = branch(root, d.name)
-          for (const area of d.areas) {
-            const sub = area.name ? branch(parent, area.name) : parent
-            for (const item of area.rules) {
-              const b = branch(
-                sub,
-                ruleLabel(item.code),
-                item.count === 1 ? " · 1 Fall" : " · " + item.count + " Fälle",
-              )
-              b.dataset.path = item.code
-              b.append(details(item.code))
-              nest(b, item.chapters)
-            }
-          }
-        }
-      } else if (group === "chapter") {
-        const sections = rowsBySection(visible)
-        for (const [id, title] of outline) {
-          const list = sections.get(id)
-          if (list) branch(root, sectionLabel(id, title)).append(...list.map(caseView))
-        }
-      } else root.append(...visible.map(caseView))
-      if (boxes.has(state.focus)) reveal(state.focus)
-      else if (!group) boxes.get(visible[0].id).open = true
+      const { current } = reviewEntries(doc, prepared(doc).rows, book.records)
+      return drawProtocol(panel, current, inactive)
+    }
+    const selection = selectChecks(data, state, {
+      catalog: true,
+      disabled: rule ? undefined : disabled,
+      book,
+      compare: questionOrder,
+    })
+    if (state.status === "auto") Object.assign(state, resultSelection(selection.status))
+    drawChecks(panel, selection, inactive)
+  }
+}
+
+function drawProtocol({ root, editor, change, draw }, current, inactive) {
+  const { edit, comment, locationLabel } = editor
+  const filters = div("actions")
+  const groups = Map.groupBy(current, (entry) => entry.rating)
+  groups.set("", current)
+  for (const [key, label] of Object.entries({ "": "Alle", ...ratings })) {
+    const n = groups.get(key)?.length ?? 0
+    if (!key || n || state.filter === key)
+      filters.append(
+        button(label + " · " + n, () => change({ filter: key, focus: "" }), state.filter === key),
+      )
+  }
+  if (!inactive) root.append(filters, progress(groups.get("open")?.length ?? 0, current.length))
+  const entries = (groups.get(state.filter) ?? []).toSorted((a, b) => questionOrder(a.finding, b.finding))
+  if (entries.length)
+    root.append(
+      table(
+        ["Fundstelle", "Regel", "Einstufung", "Kommentar"],
+        entries.map((entry) => {
+          const f = entry.finding
+          const a = anchor(sectionId(f.location), findingLink(f))
+          a.ariaLabel = locationLabel(f.location) + (f.target ? " → " + locationLabel(f.target) : "")
+          const choice = select("Einstufung", Object.entries(ratings), entry.rating, (rating) => {
+            edit(entry, { rating })
+            draw()
+          })
+          choice.className = "rating"
+          const { code } = catalogRule(f)
+          const detail = anchor(code, "#catalog/" + code)
+          detail.ariaLabel = ruleLabel(code)
+          return [a, detail, choice, comment(entry)]
+        }),
+      ),
+    )
+  else
+    root.append(
+      inactive ??
+        node("p", state.filter ? "Keine Auffälligkeiten mit dieser Einstufung." : "Keine Auffälligkeiten."),
+    )
+  if (state.focus) {
+    const index = entries.findIndex((entry) => entry.finding.id === state.focus)
+    const row = root.querySelector("tbody")?.rows[index]
+    if (row) {
+      row.tabIndex = -1
+      row.focus()
     }
   }
-  draw()
+  const exports = div("actions")
+  for (const log of logs)
+    exports.append(
+      button("KI-Log " + log.stamp, () => download("model-log_" + log.stamp + ".jsonl", log.lines.join(""))),
+    )
+  if (logs.length) root.append(exports)
+}
+
+function drawChecks(panel, selection, inactive) {
+  const { root, controls, outline, change } = panel
+  const { rule, status } = state
+  const { counts, total, ids, count } = selection
+  const focused = selection.entries.byId.get(state.focus)
+  if (focused && focused.rating !== "open" && !state.group) state.group = "chapter"
+  if (rule && disabled.has(rule) && !state.group && !selection.active.length && selection.matches.length)
+    state.group = "rule"
+  syncRoute("check")
+  if (inactive) return root.append(inactive)
+  const { group } = state
+  const visible = group ? selection.matches : selection.active
+  controls.append(
+    chapterPicker(outline, change),
+    select(
+      "Gruppierung",
+      [
+        ["", "–"],
+        ["chapter", "Kapitel"],
+        ["rule", "Prüfdimensionen"],
+      ],
+      group,
+      (value) => change({ group: value, focus: "" }),
+    ),
+  )
+  const summary = div("actions metrics")
+  if (rule) {
+    const reset = button(rule + " ×", () => change({ rule: "", focus: "" }), true)
+    reset.className = "ruleFilter"
+    reset.setAttribute("aria-label", rule + " – Filter entfernen")
+    summary.append(reset)
+  }
+  for (const [key, name] of Object.entries(metrics)) {
+    if (!counts[key] && key !== status) continue
+    const label = name + " · " + counts[key]
+    const choice = button(label, () => change(resultSelection(key)), status === key)
+    choice.value = key
+    summary.append(choice)
+  }
+
+  if (count) summary.append(runButton(panel, selection))
+  root.append(summary)
+  if (total) root.append(progress(ids.length, total))
+  if (visible.length) drawCases(panel, selection, visible)
+  else root.append(emptySelection(selection))
+}
+
+function emptySelection({ total, scope, counts, status }) {
+  if (total) {
+    const link = anchor("Prüfprotokoll →", route("protocol", { ...state, filter: "", focus: "" }))
+    return node("p", "Keine offenen Auffälligkeiten für diese Auswahl. ", link)
+  }
+  if (!scope.length) return node("p", "Keine Prüfungen für diese Auswahl.")
+  if (status !== "finding") return node("p", "Keine Ergebnisse für diesen Filter.")
+  const pending = counts.pending || counts.failed || counts.technical
+  return node("p", pending ? "Bisher keine Auffälligkeiten." : "Keine Auffälligkeiten.")
+}
+
+function runButton(panel, selection) {
+  const { count, localCount } = selection
+  const { status } = state
+  const label = status === "all" ? "Alle prüfen" : status === "pending" ? "Prüfen" : "Erneut prüfen"
+  const title = label + " · " + count
+  const action = button(title, () => {
+    if (count > localCount) return modelDialog(panel, selection)
+    applyResults(panel.doc, selection.runLocal())
+    action.textContent = "Geprüft · " + localCount
+    setTimeout(() => {
+      action.textContent = title
+    }, 1500)
+  })
+  action.setAttribute("aria-live", "polite")
+  action.className = "run"
+  return action
+}
+
+function drawCases(panel, selection, visible) {
+  const { doc, context, titles, editor, change } = panel
+  const { edit, comment, locationLabel } = editor
+  const { sources, byId } = selection.entries
+  const { group, rule, edition } = state
+  const boxes = new Map()
+  function reveal(id) {
+    const box = boxes.get(id)
+    state.focus = id
+    for (let el = box; el; el = el.parentElement) if (el.tagName === "DETAILS") el.open = true
+    box.firstChild.focus({ preventScroll: true })
+    box.scrollIntoView({ block: "start" })
+  }
+  function evaluate(r, box, item) {
+    const actions = div("actions")
+    for (const [key, label] of Object.entries({
+      confirmed: "Bestätigen",
+      dismissed: "Verwerfen",
+      ignored: "Ausblenden",
+    })) {
+      const active = key === item.rating
+      actions.append(
+        button(
+          label,
+          () => {
+            edit(item, { rating: active ? "open" : key })
+            change({ focus: active ? r.id : (selection.next(r.id) ?? (group ? r.id : "")) })
+          },
+          active,
+        ),
+      )
+    }
+    box.append(comment(item), actions)
+  }
+
+  function details(code) {
+    const box = node("details", node("summary", "Prüfdetails"))
+    box.className = "ruleText"
+
+    const { term, mode, explanation } = catalogRules[code]
+    box.append(node("small", [methods[mode], selection.modelByRule.get(code)].filter(Boolean).join(" · ")))
+    if (explanation) box.append(node("p", node("em", explanation)))
+    if (term) {
+      const { when, text, question } = context.requirements[term]
+      if (when && when !== "always") box.append(node("small", "Anwendung · " + when))
+      if (text && text !== question) box.append(node("small", "Prüfkriterium · " + text))
+      box.append(anchor("Mapping", mappingLink(edition, code)))
+    }
+    if (!rule) box.append(anchor("Nur diese Regel", ruleLink(code)))
+    return box
+  }
+  function caseView(r) {
+    const badge = node("span", r.pending ? metrics.pending : metrics[r.resultClass])
+    badge.className = r.pending ? "pending" : "status " + r.resultClass
+    const target = [...new Set(locationParts(r.target))]
+      .filter((t) => titles.has(t) && t !== sectionId(r.location))
+      .map(locationLabel)
+      .join(", ")
+    const term = !catalogRules[r.code].term && r.term
+    const title =
+      (group === "rule" ? "" : ruleLabel(r.code) + " · ") +
+      (term ? term + " · " : "") +
+      locationLabel(sectionId(r.location)) +
+      (target ? (r.scope === "contradictions" ? " ↔ " : " → ") + target : "")
+    const box = node("details", node("summary", title + " · ", badge))
+    const item = byId.get(r.id)
+    const rating = item?.rating
+    if (rating && rating !== "open") box.firstChild.append(" · " + ratings[rating])
+    box.dataset.path = r.id
+    box.className = "case"
+    if (!group) box.name = "worklist"
+    boxes.set(r.id, box)
+    box.ontoggle = () => {
+      if (!box.open || box.children.length > 1) return
+      const quotes = sources(r)
+      if (r.reason) box.append(node("p", r.reason))
+      if (quotes.length) {
+        const excerpts = node("details", node("summary", "Textstellen"))
+        excerpts.open = r.resultClass === "finding"
+        for (const s of quotes) {
+          const where = s.location ?? s.section
+          const link = anchor(locationLabel(where), "#" + sourceAnchor(edition, where))
+          link.ariaLabel = link.textContent + " – Im Handbuch öffnen"
+          link.onclick = () => {
+            state.focus = r.id
+            syncRoute("check")
+          }
+          excerpts.append(node("small", link), quote(s, doc, titles, context.htmlBlock))
+        }
+        box.append(excerpts)
+      } else box.append(node("small", locationLabel(r.location)))
+      if (group !== "rule") box.append(details(r.code))
+      if (item) evaluate(r, box, item)
+    }
+    box.firstChild.onclick = () => {
+      state.focus = r.id
+    }
+    return box
+  }
+  appendCases(panel, visible, caseView, details)
+  if (boxes.has(state.focus)) reveal(state.focus)
+  else if (!group) boxes.get(visible[0].id).open = true
+}
+
+function appendCases({ root, doc, outline }, visible, caseView, details) {
+  const { group } = state
+  function branch(parent, ...title) {
+    const box = node("details", node("summary", ...title))
+    box.className = "branch"
+    parent.append(box)
+    return box
+  }
+  if (group === "rule") {
+    function nest(parent, chapters) {
+      for (const c of chapters) {
+        const b = branch(parent, sectionLabel(c.id, c.title))
+        b.append(...c.own.map(caseView))
+        nest(b, c.nested)
+      }
+    }
+    for (const d of checkTree(doc, visible)) {
+      const parent = branch(root, d.name)
+      for (const area of d.areas) {
+        const sub = area.name ? branch(parent, area.name) : parent
+        for (const item of area.rules) {
+          const b = branch(
+            sub,
+            ruleLabel(item.code),
+            item.count === 1 ? " · 1 Fall" : " · " + item.count + " Fälle",
+          )
+          b.dataset.path = item.code
+          b.append(details(item.code))
+          nest(b, item.chapters)
+        }
+      }
+    }
+  } else if (group === "chapter") {
+    const sections = rowsBySection(visible)
+    for (const [id, title] of outline) {
+      const list = sections.get(id)
+      if (list) branch(root, sectionLabel(id, title)).append(...list.map(caseView))
+    }
+  } else root.append(...visible.map(caseView))
 }

@@ -1,3 +1,4 @@
+import { div, editionPicker, node } from "./view.js"
 import { catalogRules } from "./review.js"
 import { checklistQuestion, mappingLink } from "./review-ui.js"
 import { mappingClause, resolveMapping, reviewIds } from "./rules/shared.js"
@@ -24,34 +25,12 @@ function byLaw(basis, filter) {
   return laws
 }
 
-export function compliance({
-  basis,
-  mapping,
-  resultFor,
-  edition,
-  editions,
-  query,
-  view,
-  node,
-  select,
-  htmlBlock,
-}) {
+export function compliance({ basis, mapping, resultFor, edition, editions, query, view, htmlBlock }) {
   const selected = new URLSearchParams(query).get("rule")
   const filter = basis && catalogRules[selected]?.term
-  const root = node("div")
-  root.className = "checks compliance"
+  const root = div("checks compliance")
   const route = (book) => mappingLink(book, filter && selected)
-  const picker = select(
-    "Fassung",
-    editions.map((id) => [id, id]),
-    edition,
-    (id) => {
-      location.hash = route(id)
-    },
-  )
-  const bar = node("div", picker)
-  bar.className = "checkFilters"
-  root.append(bar)
+  root.append(div("checkFilters", editionPicker(editions, edition, route)))
   if (location.hash !== route(edition)) history.replaceState(null, "", route(edition))
   if (!basis) {
     root.append(node("p", "Für nationale CAE ist kein Mapping hinterlegt."))
@@ -112,8 +91,7 @@ export function compliance({
     button.setAttribute("aria-haspopup", "dialog")
     button.onclick = () => {
       const close = node("button", "Schließen")
-      const head = node("div", node("h2", clause), close)
-      head.className = "row"
+      const head = div("row", node("h2", clause), close)
       const dialog = node("dialog", head, normText({ node, basis, mapping: norm, htmlBlock }))
       dialog.setAttribute("aria-label", clause)
       close.onclick = () => dialog.close()
