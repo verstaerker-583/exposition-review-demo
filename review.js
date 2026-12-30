@@ -304,7 +304,10 @@ export function loadCatalog(requirements, { links = requirements, mapping } = {}
 export function unreleasedQuestions(released, mapping) {
   const disabled = new Set()
   for (const { code, rule, version, term } of Object.values(catalogRules)) {
-    if (rule && (released[rule] !== version || (term && mapping[term]?.status !== "Abgenommen")))
+    if (
+      rule &&
+      ((released[rule] ?? released[code]) !== version || (term && mapping[term]?.status !== "Abgenommen"))
+    )
       disabled.add(code)
   }
   return disabled
