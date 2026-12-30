@@ -526,7 +526,6 @@ function reviewTools() {
     .then(async ([ui, words, phrases]) => {
       const { regulations } = await ui.loadInputs(versions, (file) => load(prefix + file))
       context.requirements = regulations.requirements
-      context.mapping = versions.mapping
       const lists = prefix ? {} : ui.loadLanguageLists(words, phrases, versions.terminology)
       ui.initializeRules(versions.released)
       window.addEventListener("storage", ({ key, storageArea }) => {

@@ -67,11 +67,6 @@ export function compliance({
     const all = node("a", "Alle Zuordnungen")
     all.href = mappingLink(edition)
     root.append(node("p", label, " · ", all))
-    if (
-      !requirement &&
-      Array.from(filter.keys()).some((term) => basis.requirements[term].primary !== selected)
-    )
-      root.append(node("p", "Abnahme und Ergebnis gelten für die jeweilige Hauptregel."))
   }
   if (!resultFor) root.append(node("p", "Prüfergebnisse für diese Fassung nicht verfügbar."))
   if (!laws.size) root.append(node("p", "Keine Zuordnungen vorhanden."))
@@ -146,12 +141,12 @@ export function compliance({
   }
 
   function approvalCell(term) {
-    const { status, releasedRule } = mapping[term] ?? { status: "Geplant" }
+    const status = mapping[term]?.status ?? "Geplant"
     const mark = node("span", states[status])
     mark.className = "mappingStatus"
-    mark.title = releasedRule ? status + " · Abgenommen über " + ruleDefinitions[releasedRule].title : status
+    mark.title = status
     mark.setAttribute("role", "img")
-    mark.setAttribute("aria-label", mark.title)
+    mark.setAttribute("aria-label", status)
     return node("td", mark)
   }
 

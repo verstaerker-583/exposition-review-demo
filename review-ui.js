@@ -355,10 +355,9 @@ function ruleTitle(node, code, edition) {
   return link
 }
 
-function ruleDetails(node, code, model, term) {
+function ruleDetails(node, code, model) {
   const { mode, explanation } = ruleDefinitions[code]
-  const labels = [ruleText(code, term).role, methods[mode], model]
-  const details = node("small", labels.filter(Boolean).join(" · "))
+  const details = node("small", [methods[mode], model].filter(Boolean).join(" · "))
   return explanation ? [details, node("p", node("em", explanation))] : [details]
 }
 
@@ -1244,13 +1243,13 @@ export function check({
         box.append(comment(item), actions)
       }
 
-      function details(code, term) {
+      function details(code) {
         const box = node(
           "details",
           node("summary", ruleText(code).byId ? "Prüfdetails" : "Prüfdetails · " + code),
         )
         box.className = "ruleText"
-        box.append(...ruleDetails(node, code, selection.modelByRule.get(code), term))
+        box.append(...ruleDetails(node, code, selection.modelByRule.get(code)))
         if (!rule) {
           const link = anchor("Nur diese Regel", ruleLink(code))
           box.append(link)
@@ -1260,10 +1259,7 @@ export function check({
       function criteria(box, { rule: code, term }) {
         const requirement = context.requirements[term]
         if (!requirement || !ruleText(code).byId?.has(term)) return
-        const { when, text, primary } = requirement
-        const approval = primary === code && context.mapping[term]
-        if (approval?.releasedRule)
-          box.append(node("small", "Abgenommen über " + ruleName(approval.releasedRule)))
+        const { when, text } = requirement
         if (when && when !== "always") box.append(node("small", "Anwendung · " + when))
         if (!ruleDefinitions[code].question && text && text !== requirement.question)
           box.append(node("small", "Prüfkriterium · " + text))
@@ -1312,7 +1308,7 @@ export function check({
           } else box.append(node("small", locationLabel(r.location)))
           if (group === "rule") criteria(box, r)
           else {
-            const info = details(r.rule, r.term)
+            const info = details(r.rule)
             criteria(info, r)
             box.append(info)
           }
