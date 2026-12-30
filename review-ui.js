@@ -581,13 +581,11 @@ export function catalog({ context, view, node, table, lists }) {
           node("details", node("summary", list.title + " · " + code), table(list.headers, list.rows)),
         )
     }
-    if (planned.length === 1) items.append(node("li", "1 geplante Prüffrage", node("p", planned[0])))
-    if (planned.length > 1) {
+    if (planned.length) {
+      const title = planned.length + " geplante Prüffrage" + (planned.length > 1 ? "n" : "")
       const list = node("ul", ...planned.map((label) => node("li", label)))
       list.setAttribute("role", "list")
-      items.append(
-        node("li", node("details", node("summary", planned.length + " geplante Prüffragen"), list)),
-      )
+      items.append(node("li", node("details", node("summary", title), list)))
     }
   }
 }
