@@ -3,7 +3,7 @@ import { checklistQuestion, mappingLink } from "./review-ui.js"
 import { mappingClause, resolveMapping, reviewIds } from "./rules/shared.js"
 import { normText } from "./norm-text.js"
 
-const states = { Geplant: "○", "In Prüfung": "◐", Abgenommen: "●" }
+const states = { "In Prüfung": "◐", Abgenommen: "●" }
 const numeric = new Intl.Collator("de", { numeric: true })
 
 // Each question keeps its own approval and result, even if several share a rule.
@@ -74,15 +74,12 @@ export function compliance({
   for (const { id: name } of basis.documents) {
     const items = laws.get(name)
     if (!items) continue
-    const law = group("h2", name, items)
+    const size = items.reduce((sum, item) => sum + item.terms.length, 0)
+    const count = node("span", String(size))
+    count.className = "mappingCount"
+    count.title = size === 1 ? "Zuordnung" : "Zuordnungen"
+    const law = node("section", node("h2", count, name), table(items, name))
     law.className = "mappingGroup"
-    for (const [section, part] of Map.groupBy(items, (ref) => ref.section)) {
-      const label = [section.id, section.title].filter(Boolean).join(" · ")
-      const box = group("h3", label, part)
-      box.className = "mappingSection"
-      box.append(table(part, label))
-      law.append(box)
-    }
     root.append(law)
   }
   if (location.hash !== route(edition)) history.replaceState(null, "", route(edition))
@@ -140,14 +137,13 @@ export function compliance({
     return cell
   }
 
-  function approvalCell(term) {
-    const status = mapping[term]?.status ?? "Geplant"
+  function approvalMark(status) {
     const mark = node("span", states[status])
     mark.className = "mappingStatus"
     mark.title = status
     mark.setAttribute("role", "img")
     mark.setAttribute("aria-label", status)
-    return node("td", mark)
+    return mark
   }
 
   function table(items, label) {
@@ -158,8 +154,11 @@ export function compliance({
       .createTHead()
       .insertRow()
       .append(...fields.map((name) => node("th", name)))
+    let previous
     for (const ref of items) {
       const body = grid.createTBody()
+      if (previous && ref.section !== previous) body.className = "sectionStart"
+      previous = ref.section
       for (const term of ref.terms) {
         const { primary: rule, question } = basis.requirements[term]
         const tr = body.insertRow()
@@ -168,13 +167,14 @@ export function compliance({
         tr.dataset.rule = rule ?? ""
         tr.dataset.question = term
         if (tr.sectionRowIndex === 0) tr.append(normCell(ref))
-        tr.append(approvalCell(term))
+        const approval = tr.insertCell()
         const results = tr.insertCell()
         const link = node("a", checklistQuestion(question))
         link.href = "#catalog/" + term
         link.title = rule ? ruleDefinitions[rule].title : "Geplant"
         tr.insertCell().append(link)
         if (rule) {
+          approval.append(approvalMark(mapping[term].status))
           const signal = node("a")
           signal.className = "mappingSignal"
           signals.getOrInsertComputed(term, () => []).push(signal)
@@ -183,13 +183,5 @@ export function compliance({
       }
     }
     return grid
-  }
-
-  function group(tag, label, items) {
-    const size = items.reduce((sum, item) => sum + item.terms.length, 0)
-    const count = node("span", String(size))
-    count.className = "mappingCount"
-    count.title = size === 1 ? "Zuordnung" : "Zuordnungen"
-    return node("section", node(tag, count, label))
   }
 }

@@ -517,13 +517,17 @@ export function checklistQuestion(question) {
   return short === question ? question : short[0].toUpperCase() + short.slice(1)
 }
 
-function questionList(node, questions, ids = []) {
-  const items = questions.map((question, index) => {
-    const item = node(questions.length === 1 ? "p" : "li", checklistQuestion(question))
-    if (ids[index]) item.id = "catalog/" + ids[index]
-    return item
-  })
-  return items.length === 1 ? items[0] : node("ol", ...items)
+function questionList(node, questions) {
+  const labels = questions.map((q) => (typeof q === "string" ? checklistQuestion(q) : q))
+  if (labels.length === 1) return node("p", labels[0])
+  return node("ol", ...labels.map((label) => node("li", label)))
+}
+
+function catalogQuestions(node, questions, planned = false) {
+  const list = questionList(node, questions)
+  if (questions.length === 1) return planned ? node("div", "1 geplante Prüffrage", list) : list
+  const label = questions.length + (planned ? " geplante Prüffragen" : " Prüffragen")
+  return node("details", node("summary", label), list)
 }
 
 function topics(items, label) {
@@ -548,16 +552,6 @@ function questionOrder(a, b) {
   return rank(a) - rank(b)
 }
 
-function catalogReference(node, edition, id, { question, primary }) {
-  const label = node("a", checklistQuestion(question))
-  label.href = mappingLink(edition, null, id)
-  const shared = primary && node("a", ruleName(primary))
-  if (shared) shared.href = "#catalog/" + primary
-  const entry = node("li", label, shared ? node("small", "Regel · ", shared) : node("small", "Geplant"))
-  entry.id = "catalog/" + id
-  return entry
-}
-
 export function catalog({ context, view, node, table, lists }) {
   const root = node("div")
   root.className = "checks catalog"
@@ -566,15 +560,29 @@ export function catalog({ context, view, node, table, lists }) {
   warning.setAttribute("role", "alert")
   let group
   const edition = context.edition || state.edition
+  function questionLink(id, text, target = true) {
+    const link = node("a", checklistQuestion(text))
+    link.href = mappingLink(edition, null, id)
+    if (target) link.id = "catalog/" + id
+    return link
+  }
+
   for (const area of catalogSections(context.requirements)) {
     if (group !== area.group) root.append(node("h2", (group = area.group)))
     const items = node("ul")
     items.setAttribute("role", "list")
     if (area.label) root.append(node("h3", area.label))
     root.append(items)
+    const planned = []
     for (const { code, id, requirement } of area.items) {
       if (!code) {
-        items.append(catalogReference(node, edition, id, requirement))
+        const label = questionLink(id, requirement.question)
+        if (!requirement.primary) planned.push(label)
+        else {
+          const shared = node("a", ruleName(requirement.primary))
+          shared.href = "#catalog/" + requirement.primary
+          items.append(node("li", label, node("small", "Regel · ", shared)))
+        }
         continue
       }
       const box = node("input")
@@ -619,19 +627,18 @@ export function catalog({ context, view, node, table, lists }) {
           ),
         )
       }
-      const terms =
-        byId &&
-        [...byId.keys()].filter((key) => {
-          const req = context.requirements[key]
-          return req.primary !== code || req.topic === area.label
-        })
-      const ids = terms?.map((key) => context.requirements[key].primary === code && key)
-      const labels = terms ? terms.map((key) => byId.get(key)) : questions
-      const block = questionList(node, labels, ids)
-      item.append(
-        labels.length === 1 ? block : node("details", node("summary", labels.length + " Prüffragen"), block),
-      )
+      // Only the entry in the question's own topic is the return target.
+      const labels = byId
+        ? [...byId].flatMap(([key, text]) => {
+            const req = context.requirements[key]
+            const primary = req.primary === code
+            if (primary && req.topic !== area.label) return []
+            return questionLink(key, text, primary)
+          })
+        : questions
+      item.append(catalogQuestions(node, labels))
     }
+    if (planned.length) items.append(node("li", catalogQuestions(node, planned, true)))
   }
 }
 

@@ -713,11 +713,9 @@ main a[href] {
 .compliance .checkFilters {
   margin-bottom: 18px;
 }
-.mappingGroup :is(h2, h3) {
+.mappingGroup > h2 {
   margin: 0;
   padding-block: 10px;
-}
-.mappingGroup > h2 {
   font-size: 18px;
   color: var(--accent);
   border-top: 1px solid var(--line);
@@ -731,11 +729,8 @@ main a[href] {
   font-variant-numeric: tabular-nums;
   margin-inline-start: 6px;
 }
-.mappingSection {
-  padding-inline-start: 20px;
-}
-.mappingSection > h3 {
-  font-size: inherit;
+.mappingGroup .sectionStart {
+  border-top: 1px solid var(--line);
 }
 .mappingGroup table {
   table-layout: fixed;
@@ -747,6 +742,7 @@ main a[href] {
   font-weight: 500;
 }
 .mappingGroup td {
+  border: 0;
   padding: 9px 10px;
   vertical-align: top;
 }
@@ -834,10 +830,7 @@ main a[href] {
   margin-top: 8px;
 }
 @media (max-width: 760px) {
-  .mappingSection {
-    padding-inline-start: 8px;
-  }
-  .mappingGroup :is(table, tbody) {
+  .mappingGroup table {
     display: block;
   }
   .mappingGroup thead {
@@ -845,10 +838,9 @@ main a[href] {
   }
   .mappingGroup tbody {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: 16px minmax(0, 1fr) 24px;
     gap: 6px 8px;
     padding: 10px 0;
-    border-bottom: 1px solid var(--line);
   }
   .mappingRow {
     display: grid;
@@ -857,7 +849,6 @@ main a[href] {
     row-gap: 6px;
   }
   .mappingGroup td {
-    border: 0;
     padding: 0;
     min-width: 0;
   }
