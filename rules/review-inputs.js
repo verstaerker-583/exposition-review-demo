@@ -86,8 +86,21 @@ export function prepareRequirements(catalog) {
   return rows
     .filter(
       (r) =>
-        (r.key === "CAE" && ["V14", "V25", "V26", "V45", "K70"].includes(r.rule)) ||
-        ["V07", "V09", "K05", "K07", "K09"].includes(r.rule),
+        (r.key === "CAE" &&
+          [
+            "checkOrgChart",
+            "requireCommitment",
+            "verifySignature",
+            "classifyScope",
+            "checkSinglePlannerLimits",
+          ].includes(r.rule)) ||
+        [
+          "findRequiredContent",
+          "matchRequiredItems",
+          "assessConditions",
+          "assessAuthority",
+          "defineTerms",
+        ].includes(r.rule),
     )
     .map((row) => {
       const { key, rule, id, text, when, anchors, chapters, dependsOn, requires, use, supplement } = row

@@ -1,7 +1,7 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const SAFETY_CHANNEL = {
-  V24: {
+  routeSafetyReports: {
     title: "Interner Meldeweg für Sicherheitsereignisse",
     version: 3,
     mode: "local",
@@ -48,7 +48,7 @@ export function safetyChannel(input, regulations) {
   }
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "V24",
+      rule: "routeSafetyReports",
       terms: [term],
       applies: (req) =>
         req.requires.includes("internalReportingChannel") &&

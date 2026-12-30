@@ -2,14 +2,14 @@ import { certificateValue } from "./bind-values.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 export const OUTCOME = {
-  K72: {
+  requireCorrectiveAction: {
     title: "Abhilfe vor der ARC-Ausstellung oder Empfehlung",
     version: 3,
     mode: "local",
     explanation:
       "Geprüft werden die ARC-Ausstellung nach Teil-M und Teil-ML sowie die Empfehlung nach Teil-M. Zulässig zurückgestellte Mängel zählen gesondert.",
   },
-  K73: { title: "Inhalt des Lufttüchtigkeitsprüfberichts", version: 3, mode: "local" },
+  verifyReviewReport: { title: "Inhalt des Lufttüchtigkeitsprüfberichts", version: 3, mode: "local" },
 }
 function closure(lines, add) {
   const find = (re) => lines.find((l) => re.test(l.text))
@@ -140,7 +140,7 @@ function reportStatement(lines, add) {
 }
 export function reviewOutcome(input, regulations, rule) {
   if (regulations.subject !== "CAE") return []
-  const arc = rule === "K72",
+  const arc = rule === "requireCorrectiveAction",
     term = arc ? "arcClosure" : "reviewRecord",
     facts = []
   const add = (status, ...sources) => facts.push({ term, status, sources })

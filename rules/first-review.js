@@ -1,7 +1,7 @@
 import { reviewSupervisor } from "./review-supervisor.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const FIRST_REVIEW = {
-  K67: { title: "Eigene Prüfung vor der Erstberechtigung", version: 2, mode: "local" },
+  verifyFirstReview: { title: "Eigene Prüfung vor der Erstberechtigung", version: 2, mode: "local" },
 }
 export function supervisedAttempt(sentence) {
   const attempt =
@@ -56,7 +56,7 @@ export function firstReview(input, regulations) {
   }
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "K67",
+      rule: "verifyFirstReview",
       terms: [term],
       applies: (r) => /Vor der Erteilung .*selbst .*unter Aufsicht durchführen/.test(r.text),
       messages: {

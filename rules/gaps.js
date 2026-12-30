@@ -1,7 +1,7 @@
 import { blockLocation, passageId, cellText } from "./shared.js"
 
 export const RULES = {
-  H01: {
+  checkAnnouncements: {
     code: "KHL-TA",
     title: "Vollständigkeit angekündigter Inhalte",
     version: 1,
@@ -9,7 +9,7 @@ export const RULES = {
     explanation: "Der erwartete Umfang muss aus dem Handbuch hervorgehen. „N/Z“ zählt als Eintrag.",
     question: "Sind die angekündigten Inhalte vollständig?",
   },
-  H02: {
+  checkThresholds: {
     code: "KHL-S5",
     title: "Zahlen und Grenzwerte",
     version: 2,
@@ -48,7 +48,7 @@ function ambiguousDiagrams(connections, units) {
   return false
 }
 
-// H01 checks a bounded, explicitly announced unit. It never infers a norm.
+// checkAnnouncements checks a bounded, explicitly announced unit. It never infers a norm.
 function announcedUnits({ document, lines, connections }) {
   const tasks = []
   const numbers = [
@@ -98,13 +98,24 @@ function announcedUnits({ document, lines, connections }) {
       return
     const rest = cells.slice(i + 1),
       next = rest[0]?.block
-    const task = { id: [document.id, "H01", source.id].join("/"), rule: "H01", section: s.id, source }
+    const task = {
+      id: [document.id, "checkAnnouncements", source.id].join("/"),
+      rule: "checkAnnouncements",
+      section: s.id,
+      source,
+    }
     const refs = [cite(s.id, source.location, source.text)]
     function finish(status, reason) {
       tasks.push({
         ...task,
         verdict: status === "technical" || status === "notice" ? "open" : status,
-        assessment: { rule: "H01", status, title: s.id + " · " + s.title, reason, sources: refs },
+        assessment: {
+          rule: "checkAnnouncements",
+          status,
+          title: s.id + " · " + s.title,
+          reason,
+          sources: refs,
+        },
       })
     }
     if (images && /nachfolgend\w* .*?(?:Beispiel|Formblätter)/i.test(text)) {
@@ -277,12 +288,12 @@ function announcedUnits({ document, lines, connections }) {
   return tasks
 }
 
-// H02: compare only explicit limits. Absence needs complete evidence.
+// checkThresholds: compare only explicit limits. Absence needs complete evidence.
 function quantitativeRow(task, status, reason, proof) {
   const sources = [task.source, proof]
     .filter(Boolean)
     .map(({ section, location, text }) => ({ section, location, quote: text }))
-  return { rule: "H02", status, title: task.section + " · " + task.source.title, reason, sources }
+  return { rule: "checkThresholds", status, title: task.section + " · " + task.source.title, reason, sources }
 }
 
 function quantitativeTasks({ document, lines, inaccessible, normalized }) {
@@ -293,8 +304,8 @@ function quantitativeTasks({ document, lines, inaccessible, normalized }) {
     const text = source.text
     if (/(?:\?|z\.\s?B\.|beispielsweise|Beispiel:|siehe Abschnitt|gemäß Kapitel)/i.test(text)) continue
     const task = {
-      id: [document.id, "H02", source.id].join("/"),
-      rule: "H02",
+      id: [document.id, "checkThresholds", source.id].join("/"),
+      rule: "checkThresholds",
       section: source.section,
       source,
     }
@@ -429,7 +440,7 @@ export function gapTasks(input) {
 export function quantitativeResult(task, response) {
   const n = response.proof
   if (Object.keys(response).length !== 2 || !Number.isInteger(n) || n < -1 || n > task.parts.length)
-    throw Error("Ungültige H02-Belegnummer")
+    throw Error("Ungültige Belegnummer für KHL-S5")
   const proof = task.parts[n - 1]
   const plausible =
     proof &&

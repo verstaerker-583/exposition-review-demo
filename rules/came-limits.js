@@ -3,7 +3,7 @@ import { excludedArc } from "./extension-scope.js"
 import { count } from "./normalize.js"
 
 export const CAME_LIMITS = {
-  K08: {
+  countArcExtensions: {
     title: "Anzahl und Laufzeit der ARC-Verlängerungen",
     version: 4,
     mode: "local",
@@ -116,13 +116,13 @@ export function cameLimits({ document, lines }, regulations, scope) {
         open: "Vorschrift oder Zeitangabe nicht eindeutig zuordenbar.",
       }[status]
       tasks.push({
-        id: [document.id, "K08", term, line.id].join("/"),
-        rule: "K08",
+        id: [document.id, "countArcExtensions", term, line.id].join("/"),
+        rule: "countArcExtensions",
         section,
         term,
         verdict: status,
         assessment: {
-          rule: "K08",
+          rule: "countArcExtensions",
           status,
           reason,
           sources: basis && line !== basis ? [line, basis] : [line],
@@ -132,5 +132,8 @@ export function cameLimits({ document, lines }, regulations, scope) {
   }
   return tasks.length
     ? tasks
-    : (excludedArc(document, regulations, scope, "K08", ["arcExtensionLimit", "extensionStart"]) ?? tasks)
+    : (excludedArc(document, regulations, scope, "countArcExtensions", [
+        "arcExtensionLimit",
+        "extensionStart",
+      ]) ?? tasks)
 }

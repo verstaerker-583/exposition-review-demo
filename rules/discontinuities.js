@@ -1,7 +1,7 @@
 import { diagramGraph, classify } from "./shared.js"
 
 export const RULES = {
-  H03: {
+  traceTransitions: {
     code: "KHS-WP",
     title: "Prozessübergänge",
     version: 1,
@@ -10,7 +10,7 @@ export const RULES = {
       "Nur kurze, verifizierte Flussdiagramme sind auswertbar. Eine fehlende Pfadbedingung allein belegt keinen übersprungenen Schritt.",
     question: "Sind alle Prozessschritte erreichbar und die Übergänge vollständig?",
   },
-  H04: {
+  checkPrerequisites: {
     code: "KHS-7C",
     title: "Voraussetzungen für Folgeschritte",
     version: 3,
@@ -22,7 +22,7 @@ export const RULES = {
   },
 }
 
-// H03: retain chart-local identities, including both ends of a repeated step.
+// traceTransitions: retain chart-local identities, including both ends of a repeated step.
 function processPaths({ document, lines: context, charts, connections }, tasks) {
   const shortcuts = []
   const processes = charts.filter((c) => c.kind === "process")
@@ -183,17 +183,17 @@ function processPaths({ document, lines: context, charts, connections }, tasks) 
   }
   for (const sectionId of new Set(processes.map((c) => c.section)).union(unavailable)) {
     const parts = processes.filter((c) => c.section === sectionId)
-    const id = document.id + "/H03/" + sectionId
+    const id = document.id + "/traceTransitions/" + sectionId
     const { nodes: all, broken } = diagramGraph(document, parts, connections)
     function record(status, reason, refs) {
       const sources = refs.map(({ section, location, text }) => ({ section, location, quote: text }))
       tasks.push({
         id,
-        rule: "H03",
+        rule: "traceTransitions",
         section: sectionId,
         verdict: status === "technical" ? "open" : status,
         assessment: {
-          rule: "H03",
+          rule: "traceTransitions",
           status,
           title: sectionId + " · " + (parts[0]?.title ?? "Prozessdiagramm"),
           reason,
@@ -238,8 +238,8 @@ function processPaths({ document, lines: context, charts, connections }, tasks) 
   return shortcuts
 }
 
-// H04: select explicit transitions. Never infer a duty from an external standard.
-// H04: finite verb before the time marker, particle in the same clause.
+// checkPrerequisites: select explicit transitions. Never infer a duty from an external standard.
+// checkPrerequisites: finite verb before the time marker, particle in the same clause.
 function splitExecution(text) {
   const match =
     /^(?:\d+[.)]?\s*\|\s*)?(?:die|der|das) [\p{L}-]+ (führt|führen|nimmt|nehmen) (?:anschließend|anschliessend|danach|daraufhin|dann|nun|hierauf) (?:die|den|das) ([\p{L}-]+) (aus|durch|auf)\.?$/iu.exec(
@@ -281,8 +281,8 @@ function transitionTasks(input) {
     }
     parts.sort((a, b) => a.index - b.index).forEach((p, i) => (p.number = i + 1))
     const task = {
-      id: document.id + "/H04/" + id,
-      rule: "H04",
+      id: document.id + "/checkPrerequisites/" + id,
+      rule: "checkPrerequisites",
       section,
       source,
       via,
@@ -329,13 +329,13 @@ function transitionTasks(input) {
     ) {
       const { id, section, location, text } = source
       tasks.push({
-        id: document.id + "/H04/" + id,
-        rule: "H04",
+        id: document.id + "/checkPrerequisites/" + id,
+        rule: "checkPrerequisites",
         section,
         source,
         verdict: "clear",
         assessment: {
-          rule: "H04",
+          rule: "checkPrerequisites",
           status: "clear",
           title: section + " · " + match[0],
           reason: "Die zeitliche Voraussetzung für den Übergang ist angegeben.",
@@ -352,7 +352,7 @@ function transitionTasks(input) {
   return tasks
 }
 
-// H04: separate a mandatory approval, an application and the decision.
+// checkPrerequisites: separate a mandatory approval, an application and the decision.
 // A passage number from the model is a candidate, never proof by itself.
 function explicitApproval(task, local, end) {
   const targetText = task.source.text
@@ -726,7 +726,7 @@ function approvalChain(task) {
 function transitionRow(task, { status, reason, refs }) {
   const sources = refs.map(({ section, location, text }) => ({ section, location, quote: text }))
   return {
-    rule: "H04",
+    rule: "checkPrerequisites",
     status,
     resultClass: classify(status, task),
     title: task.section + " · " + task.focus,
@@ -797,7 +797,7 @@ function transitionAnswer({ parts }, response) {
     proof > parts.length ||
     (implicit && (proof !== 0 || requirement !== 0))
   )
-    throw Error("Ungültige H04-Zuordnung")
+    throw Error("Ungültige Zuordnung für KHS-7C")
   return response
 }
 

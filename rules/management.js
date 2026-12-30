@@ -1,7 +1,7 @@
 import { diagramGraph, diagramCitations } from "./shared.js"
 
 export const RULES = {
-  V03: {
+  describeManagement: {
     title: "Leitungspersonal und Aufgaben",
     version: 2,
     mode: "local",
@@ -248,12 +248,12 @@ export function managementTasks({ document, lines, view }) {
     if (role !== "am" && chart.root.length === 1) sources.push(chart.root[0].source)
     function answer(status, term, reason) {
       return {
-        id: [document.id, "V03", line.id].join("/"),
-        rule: "V03",
+        id: [document.id, "describeManagement", line.id].join("/"),
+        rule: "describeManagement",
         term,
         section: line.section,
         verdict: status,
-        assessment: { rule: "V03", status, reason: line.location + " · " + reason, sources },
+        assessment: { rule: "describeManagement", status, reason: line.location + " · " + reason, sources },
       }
     }
     const open = (why) => answer("open", "orgLinks", why)

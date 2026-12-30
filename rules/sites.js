@@ -3,7 +3,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const SITES = {
-  V29: { title: "Standort und Beschreibung der Einrichtungen", version: 1, mode: "local" },
+  locateFacilities: { title: "Standort und Beschreibung der Einrichtungen", version: 1, mode: "local" },
 }
 export const siteTerms = ["facilities", "location"]
 function prose(line, add) {
@@ -39,7 +39,7 @@ export function sites(input, regulations, prior = facilityTasks(input, regulatio
   for (const line of active) if (!line.context) prose(line, add)
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "V29",
+      rule: "locateFacilities",
       terms: siteTerms,
       applies: (r, t) => r.requires.includes(t === "facilities" ? "facilityDescription" : "facilityLocation"),
       messages: {

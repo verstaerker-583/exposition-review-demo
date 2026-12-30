@@ -1,6 +1,6 @@
 import { evidenceTask } from "./evidence-tasks.js"
 export const ROLE_NAMES = {
-  K16: { title: "Namentliche Besetzung der Leitungsfunktionen", version: 3, mode: "local" },
+  identifyManagers: { title: "Namentliche Besetzung der Leitungsfunktionen", version: 3, mode: "local" },
 }
 
 export const nameRequirements = {
@@ -38,7 +38,7 @@ export function nameChecks(view, regulations) {
         : unique([...text, ...profiles, ...chart])
           ? "clear"
           : "finding"
-    const rule = "K16"
+    const rule = "identifyManagers"
     const reason = {
       clear: "Die verglichenen Stellen nennen für dieselbe Funktion denselben Namen.",
       finding: "Die verglichenen Stellen nennen für dieselbe Funktion unterschiedliche Namen.",

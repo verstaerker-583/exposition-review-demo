@@ -3,9 +3,9 @@ import { changes } from "./log-changes.js"
 import { obsoleteChart } from "./management.js"
 import { evidenceTasks, notApplicable } from "./evidence-tasks.js"
 export const CAE_PROGRAM = {
-  V44: { title: "Indirekte Programmgenehmigung durch die CAO", version: 1, mode: "local" },
-  K68: { title: "Indirekte Programmgenehmigung der CAO", version: 2, mode: "local" },
-  K69: {
+  describeCaoApproval: { title: "Indirekte Programmgenehmigung durch die CAO", version: 1, mode: "local" },
+  approveCaoProgram: { title: "Indirekte Programmgenehmigung der CAO", version: 2, mode: "local" },
+  reviseCaoLog: {
     title: "Änderung des CAO-Bordbuchsystems",
     version: 1,
     mode: "local",
@@ -72,10 +72,10 @@ export function caeProgram(input, regulations, procedure) {
     regulations,
     facts,
     procedure
-      ? [{ rule: "V44", terms: ["indirectAmp"], applies, messages }]
+      ? [{ rule: "describeCaoApproval", terms: ["indirectAmp"], applies, messages }]
       : [
-          { rule: "K68", terms: programTerms, applies, messages },
-          { rule: "K69", terms: ["logChanges"], applies, messages },
+          { rule: "approveCaoProgram", terms: programTerms, applies, messages },
+          { rule: "reviseCaoLog", terms: ["logChanges"], applies, messages },
         ],
   )
 }

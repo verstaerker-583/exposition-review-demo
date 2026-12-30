@@ -1,12 +1,12 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 export const EMPLOYMENT = {
-  K60: { title: "Gemeinsame Betriebsleitung", version: 1, mode: "local" },
-  K59: { title: "Benennung und Beschäftigung bei Auftragnehmern", version: 1, mode: "local" },
+  verifySharedManagement: { title: "Gemeinsame Betriebsleitung", version: 1, mode: "local" },
+  checkContractStaff: { title: "Benennung und Beschäftigung bei Auftragnehmern", version: 1, mode: "local" },
 }
 export const employmentTerms = {
-  K60: ["accountableManagerIdentity"],
-  K59: ["responsibleIndividual", "groupIndependence", "independence"],
+  verifySharedManagement: ["accountableManagerIdentity"],
+  checkContractStaff: ["responsibleIndividual", "groupIndependence", "independence"],
 }
 function appointment(text, term) {
   if (term === "accountableManagerIdentity") {

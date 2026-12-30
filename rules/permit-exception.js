@@ -2,7 +2,7 @@ import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const PERMIT_EXCEPTION = {
-  K50: { title: "Fluggenehmigungen im Zusatzfall", version: 1, mode: "local" },
+  checkPermitExceptions: { title: "Fluggenehmigungen im Zusatzfall", version: 1, mode: "local" },
 }
 const exceptionTerms = ["permitAdditionalCase", "permitSeat"]
 const [extra, seat] = exceptionTerms
@@ -75,7 +75,7 @@ export function permitException({ document, view, lines }, regulations) {
       facts.push({ term, status: excluded ? "clear" : "open", sources: [...denied, ...claims] })
   const tasks = evidenceTasks(document, regulations, facts, [
     {
-      rule: "K50",
+      rule: "checkPermitExceptions",
       terms: exceptionTerms,
       applies: (r, t) =>
         t === extra ||

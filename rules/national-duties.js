@@ -4,7 +4,7 @@ import { compareMonths, durations, timePeriods } from "./normalize.js"
 import { dutyScope, procedureTasks } from "./procedure-tasks.js"
 
 export const NATIONAL_DUTIES = {
-  K93: { title: "Nationale Verfahren nach LuftGerPV", version: 9, mode: "local" },
+  checkNationalProcedures: { title: "Nationale Verfahren nach LuftGerPV", version: 9, mode: "local" },
 }
 
 const unclear = { status: "open", reason: "Geltungsbereich oder Festlegung nach LuftGerPV bleibt offen." }
@@ -305,11 +305,11 @@ const classifiers = {
 export function nationalDuties(input, basis) {
   if (basis.subject !== "CAE" || !input.lines.some(domestic)) return []
   const checks = {}
-  for (const term of dutyScope.CAE.K93) {
+  for (const term of dutyScope.CAE.checkNationalProcedures) {
     if (!basis.requirements[term]) continue
     const norm = normTexts(basis, term).flat().join(" ")
     checks[term] = [
-      "K93",
+      "checkNationalProcedures",
       (line) => {
         if (!domestic(line)) return
         // A modal verb in another sentence cannot establish the duty.

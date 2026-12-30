@@ -1,7 +1,7 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 export const LOG_CHANGES = {
-  K51: {
+  reviseCamoLog: {
     title: "Änderung des CAMO-Bordbuchsystems",
     version: 1,
     mode: "local",
@@ -51,7 +51,7 @@ export function logChanges(input, regulations) {
   if (ml) facts.push({ term, status: excluded ? "clear" : "open", sources: [ml] })
   const tasks = evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "K51",
+      rule: "reviseCamoLog",
       terms: [term],
       applies: () => true,
       messages: {

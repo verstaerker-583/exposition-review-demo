@@ -3,7 +3,7 @@ import { obsoleteChart } from "./management.js"
 import { hasInaccessibleContent } from "./shared.js"
 
 export const CAME_CHART = {
-  V14: {
+  checkOrgChart: {
     title: "Organigramm",
     version: 3,
     mode: "local",
@@ -56,7 +56,7 @@ export function relevantCharts(charts, cao = false) {
 
 export function organizationTasks({ source, view }, regulations) {
   const term = "orgChart",
-    rule = "V14"
+    rule = "checkOrgChart"
   const requirement = regulations.requirements[term]
   if (requirement?.when !== "always") return []
   const cao = regulations.subject === "CAE"

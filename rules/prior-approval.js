@@ -2,7 +2,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const PRIOR_APPROVAL = {
-  K30: { title: "Genehmigung vor Organisationsänderungen", version: 1, mode: "local" },
+  approveChanges: { title: "Genehmigung vor Organisationsänderungen", version: 1, mode: "local" },
 }
 export const priorTerms = [
   "priorApproval",
@@ -135,7 +135,7 @@ export function priorApproval({ document, lines, view }, regulations) {
   )
   return evidenceTasks(document, regulations, facts, [
     {
-      rule: "K30",
+      rule: "approveChanges",
       terms: priorTerms,
       applies: (req) => req.text.includes("der vorherigen Genehmigung"),
       messages: {

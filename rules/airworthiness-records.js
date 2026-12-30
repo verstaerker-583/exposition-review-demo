@@ -1,7 +1,7 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const AIRWORTHINESS_RECORDS = {
-  K63: { title: "Umfang der Lufttüchtigkeitsakten", version: 1, mode: "local" },
+  checkRecordScope: { title: "Umfang der Lufttüchtigkeitsakten", version: 1, mode: "local" },
 }
 const term = "airworthinessRecords"
 function scope(lines, logs, military) {
@@ -83,7 +83,7 @@ export function airworthinessRecords(input, regulations, logs) {
   }
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "K63",
+      rule: "checkRecordScope",
       terms: [term],
       applies: (req) =>
         req.text.includes(basis.law) &&

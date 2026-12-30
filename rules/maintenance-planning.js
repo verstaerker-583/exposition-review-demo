@@ -2,14 +2,14 @@ import { plannerLimit, plannerCount } from "./operating-limits.js"
 import { evidenceTasks, notApplicable } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 export const PLANNING = {
-  K71: {
+  checkSinglePlannerAircraft: {
     title: "Antriebsart bei Einzelplanung",
     version: 1,
     mode: "local",
     explanation:
       "Die Prüfung betrifft die alleinige Planung aller Aufgaben. Gemeinsame Planung und fallweise Vertretung fallen aus dem Vergleich.",
   },
-  V47: { title: "Erweiterung des Arbeitsumfangs", version: 1, mode: "local" },
+  extendWorkScope: { title: "Erweiterung des Arbeitsumfangs", version: 1, mode: "local" },
 }
 function allocation(lines, add, max) {
   const sole = lines.find(
@@ -59,7 +59,7 @@ function control(lines, add) {
 }
 export function maintenancePlanning(input, regulations, rule) {
   if (regulations.subject !== "CAE") return []
-  const solo = rule === "K71",
+  const solo = rule === "checkSinglePlannerAircraft",
     term = solo ? "singlePlannerAircraft" : "scopeControl",
     facts = []
   const active = input.lines.filter((l) => !obsoleteChart(l.title) && !/:note\d+$/.test(l.id))

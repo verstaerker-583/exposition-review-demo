@@ -3,7 +3,11 @@ import { compareRetention } from "./retention.js"
 import { obsoleteChart } from "./management.js"
 
 export const MANAGEMENT_RETENTION = {
-  K19: { title: "Mindestfristen für Managementunterlagen und Verträge", version: 1, mode: "local" },
+  retainManagementFiles: {
+    title: "Mindestfristen für Managementunterlagen und Verträge",
+    version: 1,
+    mode: "local",
+  },
 }
 const records =
   /^(?:Managementsystem(?:aufzeichnungen|unterlagen)|Aufzeichnungen zum Managementsystem|Management system (?:records|documentation)|Records of the management system)\b/i
@@ -43,7 +47,7 @@ function periods(line, normalized, spec) {
 }
 export function managementRetention({ document, lines, normalized }, basis) {
   const term = "managementRetention",
-    rule = "K19"
+    rule = "retainManagementFiles"
   const spec = basis.find((s) => s.id === term)
   if (!spec?.minimum) return []
   const entries = lines.flatMap((line) => periods(line, normalized, spec))

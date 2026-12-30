@@ -2,7 +2,11 @@ import { consensus, evidenceTask } from "./evidence-tasks.js"
 import { durations } from "./normalize.js"
 import { passageIndex } from "./shared.js"
 export const CAME_REVIEW_STAFF = {
-  K11: { title: "Qualifikation und Erstberechtigung des Prüfpersonals", version: 4, mode: "local" },
+  qualifyReviewers: {
+    title: "Qualifikation und Erstberechtigung des Prüfpersonals",
+    version: 4,
+    mode: "local",
+  },
 }
 const later =
   /\b(?:Wiedererlangung|Verlängerung|restor\w*|regain\w*|renew\w*|reactivat\w*|reinstat\w*|recency|recent experience|revalidation|reassessment|re-assessment|requalification|re-qualification|recurrent|revoke\w*|expired|lapsed)\b/i
@@ -165,7 +169,7 @@ export function cameReviewStaff({ document, lines, index = passageIndex(lines) }
   const failure = !legacy && checks.find((d) => d.status === "finding")
   if (!decisions.length && !failure) return []
   const term = "reviewStaff",
-    rule = "K11"
+    rule = "qualifyReviewers"
   const unclear = legacy || checks.some((d) => d.status === "open")
   const status = failure ? "finding" : unclear ? "open" : consensus(decisions)
   const reason = {

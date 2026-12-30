@@ -1,14 +1,14 @@
 import { evidenceTasks, requiresOnly } from "./evidence-tasks.js"
 
 export const CAE_PROCEDURES = {
-  V18: {
+  checkFabrication: {
     title: "Teilefertigung für den Eigenbedarf",
     version: 1,
     mode: "local",
     explanation:
       "Die Vergabe einzelner Fertigungsschritte und die tatsächliche Herstellung bleiben ungeprüft.",
   },
-  V19: { title: "Instandhaltung außerhalb genehmigter Standorte", version: 1, mode: "local" },
+  checkOffsiteWork: { title: "Instandhaltung außerhalb genehmigter Standorte", version: 1, mode: "local" },
 }
 const fab = "fabrication",
   away = "awayMaintenance"
@@ -91,7 +91,7 @@ export function caeProcedures({ document, lines }, regulations) {
   }
   return evidenceTasks(document, regulations, facts, [
     {
-      rule: "V18",
+      rule: "checkFabrication",
       terms: [fab],
       applies: (req) =>
         req.when?.includes("CAO.A.020(c)") &&
@@ -103,7 +103,7 @@ export function caeProcedures({ document, lines }, regulations) {
       },
     },
     {
-      rule: "V19",
+      rule: "checkOffsiteWork",
       terms: [away],
       applies: (req) =>
         req.when?.includes("Recht nach CAO.A.095(a)(3)") &&

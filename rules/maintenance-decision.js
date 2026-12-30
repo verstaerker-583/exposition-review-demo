@@ -2,7 +2,7 @@ import { provisionsFor } from "./shared.js"
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const MAINTENANCE_DECISION = {
-  V39: {
+  defineMaintenanceLimits: {
     title: "Abgrenzung der Instandhaltung",
     version: 2,
     mode: "local",
@@ -73,7 +73,7 @@ export function maintenanceDecision(input, regulations) {
   }
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "V39",
+      rule: "defineMaintenanceLimits",
       terms: [term],
       applies: (req) => req.requires.some((need) => need.anyOf?.includes("decisionProcedure")),
       messages: {

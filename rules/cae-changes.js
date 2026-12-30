@@ -2,8 +2,8 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const CAE_CHANGES = {
-  K62: { title: "Vorabmitteilung von Änderungen", version: 3, mode: "local" },
-  V36: { title: "Interne Prüfung und Freigabe von Änderungen", version: 2, mode: "local" },
+  notifyBeforeChange: { title: "Vorabmitteilung von Änderungen", version: 3, mode: "local" },
+  verifyChangeControl: { title: "Interne Prüfung und Freigabe von Änderungen", version: 2, mode: "local" },
 }
 function notice(text, title, clause) {
   const explicit = text.replaceAll(" ", "").includes(clause)
@@ -68,7 +68,7 @@ function control(lines, view, clause, add) {
   }
 }
 export function caeChanges(input, regulations, rule) {
-  const prior = rule === "K62",
+  const prior = rule === "notifyBeforeChange",
     term = prior ? "priorNotice" : "changeControl"
   const req = regulations.requirements[term]
   const clause = req?.text.match(/CAO\.A\.\d+\([ab]\)/)?.[0]

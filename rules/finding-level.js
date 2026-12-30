@@ -2,7 +2,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const FINDING_LEVEL = {
-  K48: {
+  classifyFindings: {
     title: "Behördliche Beanstandungsstufen",
     version: 1,
     mode: "local",
@@ -109,7 +109,7 @@ function assess(input, regulations, rows, lines, spec) {
       : []
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "K48",
+      rule: "classifyFindings",
       terms: [term],
       applies: () => true,
       messages: {

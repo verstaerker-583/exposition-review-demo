@@ -1,6 +1,6 @@
 import { consensus, evidenceTask } from "./evidence-tasks.js"
 export const STAFF_ADEQUACY = {
-  K22: { title: "Personalbedarf und Qualifikationsplanung", version: 1, mode: "local" },
+  planStaffing: { title: "Personalbedarf und Qualifikationsplanung", version: 1, mode: "local" },
 }
 export const staffTerms = ["staffNumbers", "staffPlanningMatch"]
 const explicit = [
@@ -49,7 +49,7 @@ export function staffAdequacy({ document }, regulations, staffing) {
         finding: " wird ausdrücklich außer Acht gelassen.",
         open: " wird widersprüchlich behandelt.",
       }[status]
-    const rule = "K22"
+    const rule = "planStaffing"
     tasks.push(evidenceTask(document.id, term, { rule, status, reason, sources }))
   }
   return tasks

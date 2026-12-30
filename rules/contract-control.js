@@ -2,14 +2,14 @@ import { obsoleteChart } from "./management.js"
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const CONTRACT_CONTROL = {
-  V34: {
+  describeProgramControl: {
     title: "Instandhaltungsprogramme und Vertragskontrolle",
     version: 4,
     mode: "local",
     explanation:
       "Der Programmabgleich berücksichtigt Vertrag und Luftfahrzeug. Nur eine eindeutig zugeordnete Ausnahme nach ML.A.302(e) hebt die Listenpflicht für das Luftfahrzeug auf.",
   },
-  K58: {
+  monitorContractWork: {
     title: "Kontrolle vergebener Instandhaltung",
     version: 3,
     mode: "local",
@@ -17,11 +17,11 @@ export const CONTRACT_CONTROL = {
   },
 }
 export const contractTerms = {
-  V34: ["ampList", "contractList", "contractProcedure"],
-  K58: ["contractConformity", "contractRisk", "maintenanceTasks"],
+  describeProgramControl: ["ampList", "contractList", "contractProcedure"],
+  monitorContractWork: ["contractConformity", "contractRisk", "maintenanceTasks"],
 }
-const [amp, contract, procedure] = contractTerms.V34
-const [conformity, risk, tasks] = contractTerms.K58
+const [amp, contract, procedure] = contractTerms.describeProgramControl
+const [conformity, risk, tasks] = contractTerms.monitorContractWork
 function mandate(line, mil) {
   const de =
     /Vertrag (\S+) nach (.+?) überträgt .*?die gesamte Führung der Lufttüchtigkeit von (\S+) an/.exec(

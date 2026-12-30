@@ -1,14 +1,14 @@
 import { consensus, evidenceTasks } from "./evidence-tasks.js"
 
 export const CAE_CONDITIONS = {
-  K37: {
+  checkArcForm: {
     title: "Formblatt für die ARC-Ausstellung",
     version: 2,
     mode: "local",
     explanation:
       "Die ARC-Ausstellung wird je nach Teil-M oder Teil-ML geprüft. Bei unklarer Zuordnung bleibt das Ergebnis offen. Musterformulare und Verlängerungen belegen keine Festlegung für die Ausstellung.",
   },
-  K38: { title: "Finanzierungsbefugnis der Betriebsleitung", version: 1, mode: "local" },
+  verifyFunding: { title: "Finanzierungsbefugnis der Betriebsleitung", version: 1, mode: "local" },
 }
 const issuance =
   /^(?:Nach erfolgreicher Prüfung nach Teil-ML? stellt .{2,42} das ARC auf @ aus\.|.{2,42} verwendet nach zufriedenstellender Lufttüchtigkeitsprüfung gemäß Teil-ML? für das ARC @\.|Bei positivem Abschluss der Prüfung nach Teil-ML? ist das ARC auf @ auszustellen\.|After a satisfactory Part-ML? review, .{2,42} issues the ARC using @\.|.{2,42} uses @ for the ARC following a successful Part-ML? airworthiness review\.|After a successful Part-ML? review the ARC must be issued on @\.|Das ARC wird von der CAO auf einem @ (?:\([^)]+\) )?ausgestellt(?: und .+)?\.|Das ARC gemäß @ (?:\([^)]+\) )?wird wie folgt ausgestellt:)$/i
@@ -117,7 +117,7 @@ export function caeConditions({ document, lines }, regulations) {
   }
   return evidenceTasks(document, regulations, facts, [
     {
-      rule: "K37",
+      rule: "checkArcForm",
       terms: ["arcForm"],
       applies: (req) => /Teil-ML?\b/.test(req.when),
       messages: {
@@ -127,7 +127,7 @@ export function caeConditions({ document, lines }, regulations) {
       },
     },
     {
-      rule: "K38",
+      rule: "verifyFunding",
       terms: ["managerAuthority"],
       applies: (req) =>
         req.text.startsWith(

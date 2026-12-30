@@ -1,6 +1,6 @@
 import { quantity as parseQuantity } from "./normalize.js"
 export const RULES = {
-  C01: {
+  compareClaims: {
     code: "KSW-DN",
     title: "Widersprüchliche Angaben",
     version: 6,
@@ -318,12 +318,12 @@ function compareScope(document, a, b, tasks) {
   function check(facet, different, reason) {
     const status = !skip && different ? "finding" : "clear"
     tasks.push({
-      id: [document.id, "C01", a.source.id, b.source.id, facet].join("/"),
-      rule: "C01",
+      id: [document.id, "compareClaims", a.source.id, b.source.id, facet].join("/"),
+      rule: "compareClaims",
       sources,
       facet,
       verdict: status,
-      assessment: { rule: "C01", status, reason: skip ?? reason, sources },
+      assessment: { rule: "compareClaims", status, reason: skip ?? reason, sources },
     })
   }
   check(
@@ -430,8 +430,8 @@ function comparisons({ document, lines, normalized }, quantities) {
       if (a.limit && b.limit && compareScope(document, a, b, tasks)) continue
       if (!shouldCompare(a, b)) continue
       const task = {
-        id: [document.id, "C01", a.source.id, b.source.id].join("/"),
-        rule: "C01",
+        id: [document.id, "compareClaims", a.source.id, b.source.id].join("/"),
+        rule: "compareClaims",
         sources: [a.source, b.source],
         prompt: undefined,
       }

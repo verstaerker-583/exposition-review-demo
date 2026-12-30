@@ -3,11 +3,11 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const AUTHORIZATION = {
-  V50: { title: "Alternative Werkzeuge für Routinearbeiten", version: 1, mode: "local" },
-  V51: { title: "Rechte aus früheren Genehmigungen", version: 1, mode: "local" },
-  K74: { title: "Erstgenehmigung des Handbuchs", version: 2, mode: "local" },
-  K75: { title: "Genehmigte Instandhaltungskategorien", version: 3, mode: "local" },
-  K76: {
+  allowAlternativeTools: { title: "Alternative Werkzeuge für Routinearbeiten", version: 1, mode: "local" },
+  retainPriorRights: { title: "Rechte aus früheren Genehmigungen", version: 1, mode: "local" },
+  requireInitialApproval: { title: "Erstgenehmigung des Handbuchs", version: 2, mode: "local" },
+  verifyMaintenanceRatings: { title: "Genehmigte Instandhaltungskategorien", version: 3, mode: "local" },
+  recordCompetence: {
     title: "Nachweis der Personalqualifikation",
     version: 2,
     mode: "local",
@@ -97,7 +97,7 @@ function namedScope(lines, add) {
   }
 }
 function matrixScope(input, active, add) {
-  const matrix = input.view?.scopeTasks?.find((t) => t.rule === "V01")
+  const matrix = input.view?.scopeTasks?.find((t) => t.rule === "checkAircraftRights")
   const scope = matrix?.assessment.sources
   if (!scope) return
   const rows = scope.map(maintenanceCategory).filter(Boolean)
@@ -159,35 +159,35 @@ function qualifications(lines, add) {
   if (list && check) add("open", list, check)
 }
 const controls = {
-  V50: [
+  allowAlternativeTools: [
     "alternativeTools",
     tools,
     "Alternative Ausrüstung",
     "Die Alternative ist identifiziert.",
     "Die Benennung entfällt ausdrücklich.",
   ],
-  V51: [
+  retainPriorRights: [
     "legacyScope",
     inherited,
     "Übernommene Rechte",
     "Die übernommenen Rechte sind abgegrenzt.",
     "Die Abgrenzung wird ausdrücklich ausgeschlossen.",
   ],
-  K74: [
+  requireInitialApproval: [
     "initialApproval",
     initial,
     "Genehmigung der zuständigen Behörde",
     "Die Behörde genehmigt die Erstausgabe.",
     "Die Erstgenehmigung wird allein intern erteilt.",
   ],
-  K75: [
+  verifyMaintenanceRatings: [
     "scopeConsistency",
     namedScope,
     "Klassen und Kategorien",
     "Die genannte Instandhaltung entspricht den ausgewiesenen Kategorien.",
     "Die genannte Kategorie liegt außerhalb der angegebenen Genehmigung.",
   ],
-  K76: [
+  recordCompetence: [
     "staffQualification",
     qualifications,
     "des gesamten Personals",
@@ -203,8 +203,8 @@ export function caeAuthorization(input, regulations, rule) {
   if (!req?.text.includes(expected)) return []
   const active = input.lines.filter((l) => !obsoleteChart(l.title) && !/:note\d+$/.test(l.id))
   const add = (status, ...sources) => facts.push({ term, status, sources })
-  if (rule === "K75") matrixScope(input, active, add)
-  if (rule === "K76") inspect(active, add)
+  if (rule === "verifyMaintenanceRatings") matrixScope(input, active, add)
+  if (rule === "recordCompetence") inspect(active, add)
   else for (const lines of Object.values(Object.groupBy(active, (l) => l.section))) inspect(lines, add, req)
   return evidenceTasks(input.document, regulations, facts, [
     {

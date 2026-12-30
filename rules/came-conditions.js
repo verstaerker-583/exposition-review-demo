@@ -5,7 +5,7 @@ import { passageIndex } from "./shared.js"
 import { extensionBasis } from "./came-limits.js"
 
 export const CAME_CONDITIONS = {
-  K10: {
+  checkControlledEnvironment: {
     title: "Kontrollierte Umgebung bei ARC-Verlängerung",
     version: 3,
     mode: "local",
@@ -96,13 +96,13 @@ export function cameConditions({ document, lines, index = passageIndex(lines) },
           open: "Der Geltungsbereich oder die Bedingung bleibt offen.",
         }[status]
         tasks.push({
-          id: [document.id, "K10", term, source.id].join("/"),
-          rule: "K10",
+          id: [document.id, "checkControlledEnvironment", term, source.id].join("/"),
+          rule: "checkControlledEnvironment",
           term,
           section: line.section,
           verdict: status,
           assessment: {
-            rule: "K10",
+            rule: "checkControlledEnvironment",
             status,
             reason,
             sources: [...new Set([source, line, basis].filter(Boolean))],
@@ -113,5 +113,8 @@ export function cameConditions({ document, lines, index = passageIndex(lines) },
   }
   return tasks.length
     ? tasks
-    : (excludedArc(document, regulations, scope, "K10", ["arcControlPeriod", "arcMaintenance"]) ?? tasks)
+    : (excludedArc(document, regulations, scope, "checkControlledEnvironment", [
+        "arcControlPeriod",
+        "arcMaintenance",
+      ]) ?? tasks)
 }

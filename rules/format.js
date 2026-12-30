@@ -1,7 +1,7 @@
 import { blockLocation } from "./shared.js"
 
 export const RULES = {
-  F01: {
+  compareOutline: {
     code: "STF-AX",
     title: "Gliederung und Inhaltsverzeichnis",
     version: 1,
@@ -10,7 +10,7 @@ export const RULES = {
       "Fehlende Einträge zählen nur auf nahezu vollständig verzeichneten Ebenen. Seitenzahlen bleiben ungeprüft.",
     question: "Stimmen Nummern und Überschriften im Verzeichnis mit der Gliederung überein?",
   },
-  F02: {
+  checkNumbering: {
     code: "STF-RB",
     title: "Listennummerierung",
     version: 3,
@@ -82,7 +82,7 @@ function contents(document, sections) {
       const listed = peers.filter((k) => index.has(k))
       if (listed.length < 0.9 * peers.length) continue
       tasks.push(
-        result(document, "F01", [id], {
+        result(document, "compareOutline", [id], {
           reason: `Für „${id} ${title}“ fehlt der Eintrag. Auf dieser Ebene stehen ${listed.length} von ${peers.length} Abschnitten im Inhaltsverzeichnis.`,
           sources: [heading, index.get(listed[0])[0].source],
         }),
@@ -97,7 +97,7 @@ function contents(document, sections) {
       else if (!titleMatches(label, s))
         reason = `Im Verzeichnis steht bei ${id} „${label}“, als Überschrift „${title}“.`
       tasks.push(
-        result(document, "F01", entries.length === 1 ? [id] : [id, source.location], {
+        result(document, "compareOutline", entries.length === 1 ? [id] : [id, source.location], {
           reason,
           sources: [heading, source],
         }),
@@ -203,7 +203,7 @@ function lists(document, sections) {
         run.last = value
         prior = { kind, value, source, marker, jump }
         tasks.push(
-          result(document, "F02", [s.id, String(i + 1), String(j + 1)], {
+          result(document, "checkNumbering", [s.id, String(i + 1), String(j + 1)], {
             term: marker,
             reason,
             sources: evidence,

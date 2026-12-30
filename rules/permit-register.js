@@ -2,14 +2,18 @@ import { evidenceTasks, excludeTask, requiresOnly } from "./evidence-tasks.js"
 import { validName } from "./management.js"
 
 export const PERMIT_REGISTER = {
-  V21: {
+  listPermitIssuers: {
     title: "Ausstellerverzeichnis für Fluggenehmigungen",
     version: 2,
     mode: "local",
     explanation:
       "Ein fehlender Listeneintrag allein belegt keine fehlende Berechtigung. Die persönliche Berechtigung wird gesondert geprüft.",
   },
-  K41: { title: "Persönliche Berechtigung für Fluggenehmigungen", version: 2, mode: "local" },
+  authorizePermitStaff: {
+    title: "Persönliche Berechtigung für Fluggenehmigungen",
+    version: 2,
+    mode: "local",
+  },
 }
 function assigned(line) {
   const de = /^(.+?) stellt im Jahr (\d{4}) (?:militärische )?Fluggenehmigungen für ([^.]+) aus\.$/i.exec(
@@ -84,7 +88,7 @@ export function permitRegister({ view, document }, regulations, rule) {
     ),
   )
   const list = regulations.subject === "CAE" ? "permitList" : "permitPersonnel"
-  const term = rule === "K41" ? "permitAssignment" : list
+  const term = rule === "authorizePermitStaff" ? "permitAssignment" : list
   const facts = registerFacts(people, rows, list, missing, statements)
   const excluded = denied.length && !claims.length && !people.length
   if (denied.length)
@@ -99,13 +103,13 @@ export function permitRegister({ view, document }, regulations, rule) {
       terms: [term],
       applies: (req) =>
         (term === "permitList" || req.when?.includes("CAMO.A.125(f)")) &&
-        (rule === "K41"
+        (rule === "authorizePermitStaff"
           ? /Fluggenehmigungen/.test(req.text)
           : requiresOnly(req, "personName", "permitAuthorization")),
       messages: {
         clear: "Die Liste enthält die zugeordnete Person mit Zeitraum und Muster.",
         finding:
-          rule === "K41"
+          rule === "authorizePermitStaff"
             ? "Für dieselbe Person, dasselbe Muster und Jahr schließt die Liste die Ausstellung aus."
             : "Das Verzeichnis oder ein erforderlicher Eintrag fehlt ausdrücklich.",
         open: "Die Angaben lassen keine eindeutige Zuordnung zu.",

@@ -2,7 +2,11 @@ import { evidenceTask, notApplicable } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const EXTENSION_STAFF = {
-  K17: { title: "Benennungspflicht für ARC- und MARC-Verlängerungen", version: 1, mode: "local" },
+  requireExtensionStaff: {
+    title: "Benennungspflicht für ARC- und MARC-Verlängerungen",
+    version: 1,
+    mode: "local",
+  },
 }
 
 // Preserve issuer scope. An organization's own certificates alone cannot establish DEMAR applicability.
@@ -51,7 +55,7 @@ function statements(scope) {
 
 export function extensionStaff(view, extension, regulations) {
   const term = "extensionStaff",
-    rule = "K17"
+    rule = "requireExtensionStaff"
   const scope = extension.get(term)
   if (!scope || !regulations.requirements[term].requires.includes("authorizedPersonnel")) return []
   const rows = statements(scope)

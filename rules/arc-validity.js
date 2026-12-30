@@ -4,7 +4,7 @@ import { compareMonths, timePeriods } from "./normalize.js"
 import { validityYears } from "./norm-values.js"
 
 export const ARC_VALIDITY = {
-  K86: { title: "Erstgültigkeit der Prüfbescheinigung", version: 4, mode: "local" },
+  checkInitialValidity: { title: "Erstgültigkeit der Prüfbescheinigung", version: 4, mode: "local" },
 }
 
 const term = "arcInitialValidity"
@@ -88,5 +88,5 @@ export function arcValidity({ document, lines, view }, basis) {
       : status === "clear"
         ? "Die Erstgültigkeit entspricht der Vorgabe von " + months + " Monaten."
         : "Die Erstgültigkeit weicht von den vorgeschriebenen " + months + " Monaten ab."
-  return [evidenceTask(document.id, term, { rule: "K86", status, sources, reason })]
+  return [evidenceTask(document.id, term, { rule: "checkInitialValidity", status, sources, reason })]
 }

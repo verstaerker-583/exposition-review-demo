@@ -3,8 +3,8 @@ import { evidenceTasks, excludeTask, requiresOnly } from "./evidence-tasks.js"
 import { commitment } from "./commitment.js"
 
 export const SIGNATURES = {
-  V26: { title: "Unterschrift der verantwortlichen Betriebsleitung", version: 1, mode: "local" },
-  V27: { title: "Gegenzeichnung der Verpflichtungserklärung", version: 1, mode: "local" },
+  verifySignature: { title: "Unterschrift der verantwortlichen Betriebsleitung", version: 1, mode: "local" },
+  verifyCountersignature: { title: "Gegenzeichnung der Verpflichtungserklärung", version: 1, mode: "local" },
 }
 function role(text, military) {
   if (
@@ -79,7 +79,7 @@ function signed(input, regulations, statement) {
   }
   const tasks = evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "V26",
+      rule: "verifySignature",
       terms: ["signature"],
       applies: (req) =>
         req.dependsOn === "declaration" &&
@@ -89,7 +89,7 @@ function signed(input, regulations, statement) {
       messages,
     },
     {
-      rule: "V27",
+      rule: "verifyCountersignature",
       terms: ["countersignature"],
       applies: (req) =>
         req.dependsOn === "declaration" &&
@@ -100,7 +100,7 @@ function signed(input, regulations, statement) {
   ])
   if (union)
     for (const t of tasks)
-      if (t.rule === "V27")
+      if (t.rule === "verifyCountersignature")
         excludeTask(t, "Dieselbe Person ist für den Betrieb verantwortlich und führt allein die Geschäfte.")
   return tasks
 }

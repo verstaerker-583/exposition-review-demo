@@ -3,7 +3,7 @@ import { neededFacts } from "./shared.js"
 import { count, quantity } from "./normalize.js"
 
 export const RULES = {
-  K06: { title: "Meldefrist für sonstige Änderungen", version: 3, mode: "local" },
+  checkNoticePeriod: { title: "Meldefrist für sonstige Änderungen", version: 3, mode: "local" },
 }
 let bounds
 export function loadOperatingLimits(values) {
@@ -123,12 +123,12 @@ export function operatingChecks({ document, lines, view }, basis = bounds) {
       }[status]
       const reason = `CAO.A.105(b) · ${basis.days} Tage ab ${basis.start} · ${message}`
       notices.push({
-        id: [document.id, "K06", term, line.id].join("/"),
-        rule: "K06",
+        id: [document.id, "checkNoticePeriod", term, line.id].join("/"),
+        rule: "checkNoticePeriod",
         section,
         term,
         verdict: status,
-        assessment: { rule: "K06", status, reason, sources },
+        assessment: { rule: "checkNoticePeriod", status, reason, sources },
       })
     }
     if (!/berechtig|genehmigt|dürfen|recht zur/i.test(text) || !/instandhalt|warten/i.test(text)) continue

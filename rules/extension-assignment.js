@@ -1,7 +1,7 @@
 import { evidenceTask, notApplicable } from "./evidence-tasks.js"
 import { relevantCharts } from "./came-chart.js"
 export const EXTENSION_ASSIGNMENT = {
-  K20: {
+  compareExtensionRoles: {
     title: "Verlängerungszuständigkeit in Verfahren und Organigramm",
     version: 1,
     mode: "local",
@@ -63,7 +63,7 @@ export function extensionAssignment(view, extension) {
           )
     const result = compare(claims, scope, others)
     if (!result) continue
-    tasks.push(evidenceTask(view.documentId, term, { rule: "K20", ...result }))
+    tasks.push(evidenceTask(view.documentId, term, { rule: "compareExtensionRoles", ...result }))
   }
   return tasks
 }

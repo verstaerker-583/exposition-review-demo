@@ -2,7 +2,7 @@ import { arcForm } from "./cae-conditions.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { scopeRight } from "./cae-scope.js"
 export const EVALUATION_RIGHTS = {
-  K84: { title: "Prüfrechte als Grundlage für Prüfprogramme", version: 2, mode: "local" },
+  verifyEvaluationRights: { title: "Prüfrechte als Grundlage für Prüfprogramme", version: 2, mode: "local" },
 }
 function rights(line) {
   const review = scopeRight(line, /^(?:Prüfung der Lufttüchtigkeit(?: \(AR\))?|AR|airworthiness review)$/i)
@@ -56,7 +56,7 @@ export function evaluationRights(input, regulations) {
   const facts = []
   const add = (status, ...sources) => facts.push({ term, status, sources: [claim, ...sources] })
   explicit(active, [refs[1] + refs[2], refs[1] + refs[3]], add)
-  const matrix = input.view.scopeTasks.find((t) => t.rule === "V01")
+  const matrix = input.view.scopeTasks.find((t) => t.rule === "checkAircraftRights")
   if (matrix?.verdict === "clear") {
     const scope = matrix.assessment.sources
     const options = scope.filter((l) => l.context).map(rights)
@@ -73,7 +73,7 @@ export function evaluationRights(input, regulations) {
   if (!facts.length) add("open")
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "K84",
+      rule: "verifyEvaluationRights",
       terms: [term],
       applies: () => true,
       messages: {

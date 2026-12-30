@@ -1,7 +1,7 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const REVIEW_PROCEDURE = {
-  V35: {
+  describeReviewProcess: {
     title: "Ablauf der Lufttüchtigkeitsprüfung",
     version: 1,
     mode: "local",
@@ -88,7 +88,7 @@ export function reviewProcedure(input, regulations, approvals) {
   }
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "V35",
+      rule: "describeReviewProcess",
       terms: procedureTerms,
       applies: (r) => /Verfahren zur Prüfung der Lufttüchtigkeit/.test(r.text),
       messages: {

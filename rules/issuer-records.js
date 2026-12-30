@@ -1,8 +1,8 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 export const ISSUER_RECORDS = {
-  K54: { title: "Aufbewahrungsfristen für Aussteller", version: 1, mode: "local" },
-  K55: { title: "Kopien militärischer Fluggenehmigungen", version: 1, mode: "local" },
+  retainIssuerFiles: { title: "Aufbewahrungsfristen für Aussteller", version: 1, mode: "local" },
+  distributeMilitaryPermits: { title: "Kopien militärischer Fluggenehmigungen", version: 1, mode: "local" },
 }
 export const issuerRecordTerms = ["permitRetention", "issuerRetention"]
 const [permit, issuer] = issuerRecordTerms
@@ -51,7 +51,7 @@ export function issuerRecords(input, regulations, records) {
   if (own) exclude(issuer, [own], false, "Die ausstellende CAMO führt die Lufttüchtigkeit selbst.")
   const tasks = evidenceTasks(input.document, regulations, facts, [
     {
-      rule: mil ? "K55" : "K54",
+      rule: mil ? "distributeMilitaryPermits" : "retainIssuerFiles",
       terms: mil ? [permit] : issuerRecordTerms,
       applies: (r, t) =>
         mil

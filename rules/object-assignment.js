@@ -3,7 +3,7 @@ import { quantity } from "./normalize.js"
 import { hasInaccessibleContent } from "./shared.js"
 
 export const RULES = {
-  V08: {
+  readScopeTables: {
     title: "Zuordnungen in Tabellen zum Arbeitsumfang",
     version: 1,
     mode: "local",
@@ -154,12 +154,12 @@ export function assignmentTasks({ document, lines }) {
             const result = closed ? assess(term, columns, targets, row) : undefined
             const detail = decision(result, targets, columns)
             tasks.push({
-              id: [document.id, "V08", term, row.id].join("/"),
-              rule: "V08",
+              id: [document.id, "readScopeTables", term, row.id].join("/"),
+              rule: "readScopeTables",
               term,
               section: section.id,
               verdict: detail.status,
-              assessment: { rule: "V08", ...detail, sources: [row, lead] },
+              assessment: { rule: "readScopeTables", ...detail, sources: [row, lead] },
             })
           }
         }

@@ -4,14 +4,14 @@ import { normTexts } from "./norm-values.js"
 import { procedureTasks } from "./procedure-tasks.js"
 
 export const REVIEW_DUTIES = {
-  K90: {
+  checkReviewProcedure: {
     title: "Lufttüchtigkeitsprüfung und Unterzeichnung",
     version: 6,
     mode: "local",
     explanation:
       "Geprüft werden der Abstand der Prüfschritte, die qualifizierte Unterstützung und die Zuordnung der ARC-Unterschrift. Im CAE zählt ein ausdrücklich beliebiger Abstand oder ein Verzicht auf die zeitliche Nähe als Widerspruch. Eine feste Tagesfrist wird nicht abgeleitet. Beim Empfehlungsweg werden Teil-M und Teil-ML unterschieden.",
   },
-  K91: {
+  checkReviewQualifications: {
     title: "Kompetenzkontrolle und Qualifikation des Prüfpersonals",
     version: 5,
     mode: "local",
@@ -868,14 +868,14 @@ const norms = {
 export function reviewDuties(input, basis) {
   const checks = {}
   for (const [term, rule, check] of [
-    ["reviewSupport", "K90", support],
-    ["reviewTiming", "K90", timing],
-    ["arcSigner", "K90", signer],
-    ["arcRecommendation", "K90", recommendation],
-    ["staffQualification", "K91", competence],
-    ["reviewQualifications", "K91", qualifications],
-    ["reviewQualificationSubstitution", "K91", qualifications],
-    ["reviewFormalTraining", "K91", qualifications],
+    ["reviewSupport", "checkReviewProcedure", support],
+    ["reviewTiming", "checkReviewProcedure", timing],
+    ["arcSigner", "checkReviewProcedure", signer],
+    ["arcRecommendation", "checkReviewProcedure", recommendation],
+    ["staffQualification", "checkReviewQualifications", competence],
+    ["reviewQualifications", "checkReviewQualifications", qualifications],
+    ["reviewQualificationSubstitution", "checkReviewQualifications", qualifications],
+    ["reviewFormalTraining", "checkReviewQualifications", qualifications],
   ]) {
     let provisions, valid
     checks[term] = [

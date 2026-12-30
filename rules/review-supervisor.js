@@ -1,6 +1,10 @@
 import { consensus, evidenceTask } from "./evidence-tasks.js"
 export const REVIEW_SUPERVISOR = {
-  K24: { title: "Aufsichtsperson bei der ersten Lufttüchtigkeitsprüfung", version: 1, mode: "local" },
+  identifySupervisor: {
+    title: "Aufsichtsperson bei der ersten Lufttüchtigkeitsprüfung",
+    version: 1,
+    mode: "local",
+  },
 }
 const later =
   /\b(?:Erneuerung|Wiedererlangung|Entwurf|Beispiel|Verlängerung|recency|restore|regain|renewal|example|draft|superseded|previously|requalification)\b/i
@@ -86,7 +90,7 @@ function assess(line, lines, org, military) {
 }
 export function reviewSupervisor({ document, lines }, regulations) {
   const term = "reviewSupervisor",
-    rule = "K24",
+    rule = "identifySupervisor",
     military = regulations?.regime === "DEMAR"
   const req = regulations?.requirements?.[term]
   if (

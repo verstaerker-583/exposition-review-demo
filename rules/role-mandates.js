@@ -2,7 +2,7 @@ import { mandatory } from "./role-coverage.js"
 import { roleNumber, nameRequirements } from "./role-names.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const ROLE_MANDATES = {
-  V40: { title: "Pflichten und Befugnisse je Funktion", version: 2, mode: "local" },
+  describeRoleAuthority: { title: "Pflichten und Befugnisse je Funktion", version: 2, mode: "local" },
 }
 export const mandateTerms = ["duties", "responsibilities", "accountability", "authority"]
 function column(value) {
@@ -109,7 +109,7 @@ export function roleMandates(input, regulations, tasks) {
   profiles(input, regulations, tasks, facts)
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "V40",
+      rule: "describeRoleAuthority",
       terms: mandateTerms,
       applies: (req) => req.text.includes("je einschlägiger Rolle"),
       messages: {

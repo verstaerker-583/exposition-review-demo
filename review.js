@@ -121,40 +121,40 @@ function complianceTasks(input, plan, terminology, regulations) {
   )
   const tasks = [
     ...(input.view?.scopeTasks ?? caeScopeTasks(input)),
-    ...caeChanges(input, basis, "V36"),
+    ...caeChanges(input, basis, "verifyChangeControl"),
     ...maintenanceExceptions(input, basis),
     ...caeProgram(input, basis, true),
     ...evaluation(input, basis),
     ...statements(input, basis),
-    ...permitRegister(input, basis, "V21"),
-    ...permits(input, basis, "V20"),
+    ...permitRegister(input, basis, "listPermitIssuers"),
+    ...permits(input, basis, "issuePermits"),
     ...caeProcedures(input, basis),
     ...personnelTasks(input),
     ...managementTasks(input),
     ...organizationTasks(input, basis),
     ...facilityTasks(input),
-    ...semanticTasks(input, "V05"),
-    ...semanticTasks(input, "V06"),
+    ...semanticTasks(input, "assessDeclaration"),
+    ...semanticTasks(input, "assessAmendments"),
     ...Object.keys(AUTHORIZATION).flatMap((rule) => caeAuthorization(input, basis, rule)),
     ...Object.keys(OBLIGATIONS).flatMap((rule) => caeObligations(input, basis, rule, ask)),
     ...assigned,
     ...aircraftAccess(input, basis),
     ...caeCoverage(input, basis),
-    ...maintenancePlanning(input, basis, "V47"),
+    ...maintenancePlanning(input, basis, "extendWorkScope"),
     ...scopeRights(input, basis, { assigned }),
     ...arcTasks(input, basis),
     ...arcIssuer(input, basis),
-    ...caeChanges(input, basis, "K62"),
+    ...caeChanges(input, basis, "notifyBeforeChange"),
     ...firstReview(input, basis),
     ...caeProgram(input, basis, false),
-    ...maintenancePlanning(input, basis, "K71"),
-    ...reviewOutcome(input, basis, "K72"),
-    ...reviewOutcome(input, basis, "K73"),
+    ...maintenancePlanning(input, basis, "checkSinglePlannerAircraft"),
+    ...reviewOutcome(input, basis, "requireCorrectiveAction"),
+    ...reviewOutcome(input, basis, "verifyReviewReport"),
     ...evaluationRights(input, basis),
     ...reviewSubcontract(input, basis),
     ...permitException(input, basis),
     ...findingLevel(input, basis),
-    ...permits(input, basis, "K40"),
+    ...permits(input, basis, "checkPermitRights"),
     ...caeConditions(input, basis),
     ...scopeRights(input, basis, { plannerFacts }),
     ...retentionTasks(input, regulations ? compileRetention(regulations) : undefined),
@@ -188,9 +188,9 @@ const modules = {
       ...NOTE_RULES,
       ...CAE_PROCEDURES,
       ...PERMITS,
-      V21: PERMIT_REGISTER.V21,
+      listPermitIssuers: PERMIT_REGISTER.listPermitIssuers,
       ...COMMITMENT,
-      V26: SIGNATURES.V26,
+      verifySignature: SIGNATURES.verifySignature,
       ...EVALUATION,
       ...CAE_CHANGES,
       ...MAINTENANCE_EXCEPTIONS,
@@ -301,6 +301,15 @@ export function loadCatalog(requirements, { links = requirements, mapping } = {}
   }
 }
 
+export function unreleasedQuestions(released, mapping) {
+  const disabled = new Set()
+  for (const { code, rule, version, term } of Object.values(catalogRules)) {
+    if (rule && (released[rule] !== version || (term && mapping[term]?.status !== "Abgenommen")))
+      disabled.add(code)
+  }
+  return disabled
+}
+
 export function catalogRule({ rule, term }) {
   const definition = ruleDefinitions[rule]
   if (!definition) return
@@ -372,7 +381,8 @@ function mappedTerminology(basis) {
   return { ...basis, documents }
 }
 
-const outcomes = (task) => (["H01", "H02"].includes(task.rule) ? GAP_CONCLUSIONS : CONCLUSIONS)
+const outcomes = (task) =>
+  ["checkAnnouncements", "checkThresholds"].includes(task.rule) ? GAP_CONCLUSIONS : CONCLUSIONS
 
 export function responseFormat(task) {
   const verdict = { type: "string", enum: ["clear", "open", "finding"] }
@@ -383,20 +393,20 @@ export function responseFormat(task) {
     properties: {
       reason: { type: "string" },
       conclusion: { type: "string", enum: Object.keys(outcomes(task)) },
-      quotes: { type: "array", items: { type: task.rule === "C04" ? "integer" : "string" } },
+      quotes: { type: "array", items: { type: task.rule === "checkLinkContent" ? "integer" : "string" } },
     },
   }
   const fields = task.graph
     ? claimFields(task)
-    : task.rule === "H04"
+    : task.rule === "checkPrerequisites"
       ? {
           requirement: { type: "integer", enum: [0, ...task.parts.map((p) => p.number)] },
           proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] },
           implicit: { type: "boolean" },
         }
-      : task.rule === "S02"
+      : task.rule === "checkTerminology"
         ? termFields(task)
-        : ["H02", "S03"].includes(task.rule) && task.parts
+        : ["checkThresholds", "explainAbbreviations"].includes(task.rule) && task.parts
           ? {
               proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] },
             }
@@ -407,7 +417,7 @@ export function responseFormat(task) {
   if (reason)
     reason.description =
       "Begründe das Ergebnis auf Deutsch in ein bis zwei vollständigen Sätzen mit insgesamt höchstens 300 Zeichen. Nur Klartext mit Satzschluss, ohne interne Kennungen, Wiederholungen oder Empfehlungen. " +
-      (task.rule === "C04"
+      (task.rule === "checkLinkContent"
         ? LINK_REASON
         : "Nenne Sachverhalt, entscheidende Belege und relevante Einschränkungen.")
   return {
@@ -529,20 +539,24 @@ export function evaluateResponses({ plan, responses }) {
     const { taskId, verdict } = response
     const task = pending.get(taskId)
     if (!pending.delete(taskId)) throw new Error("Unbekannte, doppelte oder ungültige Antwort")
-    if (task.graph || task.rule === "H04" || (["H02", "S02", "S03"].includes(task.rule) && task.parts)) {
+    if (
+      task.graph ||
+      task.rule === "checkPrerequisites" ||
+      (["checkThresholds", "checkTerminology", "explainAbbreviations"].includes(task.rule) && task.parts)
+    ) {
       const evaluate = {
-        C04: evaluateClaim,
-        H04: transitionResult,
-        H02: quantitativeResult,
-        S02: termResult,
-        S03: abbreviationResult,
+        checkLinkContent: evaluateClaim,
+        checkPrerequisites: transitionResult,
+        checkThresholds: quantitativeResult,
+        checkTerminology: termResult,
+        explainAbbreviations: abbreviationResult,
       }[task.rule]
       const row = evaluate(task, response)
       gapDetails.push({ ...row, resultClass: classify(row.status, task) })
       if (
         row.status === "clear" ||
         row.status === "finding" ||
-        (task.rule === "H04" && row.status !== "technical")
+        (task.rule === "checkPrerequisites" && row.status !== "technical")
       )
         checked.add(taskId)
       if (row.status === "finding") findings.push(row)
@@ -562,7 +576,7 @@ export function evaluateResponses({ plan, responses }) {
 }
 function validatedEvidence(task, response, aspect) {
   const { verdict } = response
-  const evidence = task.rule === "C04" ? linkEvidence(task, response) : response.evidence
+  const evidence = task.rule === "checkLinkContent" ? linkEvidence(task, response) : response.evidence
   if (task.sources && (aspect === "gaps" || verdict === "finding" || evidence !== undefined)) {
     if (
       typeof evidence?.conclusion !== "string" ||
@@ -655,10 +669,10 @@ function completed(row, task, failure) {
   if (failure === "request") reason = "Die Modellanfrage ist fehlgeschlagen."
   else if (failure === "invalid") reason = "Die Modellantwort war ungültig oder unvollständig."
   else if (resultClass === "failed") reason ??= "Kein eindeutiges Prüfergebnis."
-  else if (row.status === "open" && task.rule === "C03") reason = missingTarget(task.target)
+  else if (row.status === "open" && task.rule === "resolveLinks") reason = missingTarget(task.target)
   else if (resultClass === "technical")
     reason ??=
-      task.rule === "C04"
+      task.rule === "checkLinkContent"
         ? unavailableTarget(task.sources[1])
         : "Prüfgrundlage unvollständig oder nicht lesbar."
   return { ...row, resultClass, ...(reason && { reason }) }
@@ -688,14 +702,14 @@ function matchesEvidence(task, base, row) {
     return matchesTargets(locations, row.target, true)
   }
   if (row.pending || task.verdict || !task.parts || typeof row.target !== "string") return false
-  if (task.rule === "H04") {
+  if (task.rule === "checkPrerequisites") {
     const locations = new Set([task.source, ...task.parts, ...(task.via ?? [])].map((p) => p.location))
     if (row.location !== (task.fork && task.via.length ? task.via[0] : task.source).location) return false
     locations.delete(row.location)
     return matchesTargets(locations, row.target, false)
   }
   return (
-    ["H02", "S03"].includes(task.rule) &&
+    ["checkThresholds", "explainAbbreviations"].includes(task.rule) &&
     row.location === base.location &&
     task.parts.some((p) => p.location === row.target)
   )
@@ -764,7 +778,8 @@ function validateRecords(checks, records, keyFor) {
 export function modelJob(job, quantity) {
   if (job.semantic) return { ...job.semantic, localTask: job }
   if (job.graph) return { job: claimJob(job), format: responseFormat(job), localTask: job }
-  if (job.rule === "C04") return { job: linkJob(job), format: responseFormat(job), localTask: job }
+  if (job.rule === "checkLinkContent")
+    return { job: linkJob(job), format: responseFormat(job), localTask: job }
   return { job, format: responseFormat(job), ...(quantity && { quantity }) }
 }
 
@@ -837,13 +852,13 @@ function readAnswer(task, reply) {
 export function modelResult(plan, task, reply) {
   if (task.semantic && !reply.error) {
     const detail =
-      task.rule === "V10"
+      task.rule === "checkScopeNotes"
         ? noteResult(task, reply)
-        : task.rule === "V04"
+        : task.rule === "describeFacilities"
           ? facilityResult(task, reply)
-          : task.rule === "K02"
+          : task.rule === "checkReportingLines"
             ? reportingResult(task, reply)
-            : task.rule === "K03"
+            : task.rule === "verifyArcEligibility"
               ? arcResult(task, reply)
               : task.semantic.job.requirement && task.semantic.job.basis
                 ? requirementResult(task, reply)
@@ -915,7 +930,7 @@ export function automaticResults(plan, responses = [], failure = null) {
         id,
         rule,
         location,
-        target: rule === "C04" ? sources[1]?.section : target,
+        target: rule === "checkLinkContent" ? sources[1]?.section : target,
         status: status ?? null,
         direct: !!task.verdict,
         ...(proof?.reason && { reason: proof.reason }),
@@ -957,8 +972,9 @@ export function reviewBasis(checks) {
   return JSON.stringify(checks, (key, value) => {
     // The local verdict and its evidence identify the case. Its explanation can be reworded.
     if (key === "assessment") return { ...value, reason: undefined, applicable: undefined }
-    if (value?.rule === "S01" && value.term) return { ...value, term: undefined }
-    if (value?.rule === "V01" && value.term === "workScope") return { ...value, term: "Arbeitsumfang" }
+    if (value?.rule === "checkSpelling" && value.term) return { ...value, term: undefined }
+    if (value?.rule === "checkAircraftRights" && value.term === "workScope")
+      return { ...value, term: "Arbeitsumfang" }
     return value
   })
 }
@@ -989,7 +1005,8 @@ function excerpts(tasks, r) {
     )
     return selected
   }
-  const related = task.rule === "C03" ? tasks.get(r.id.replace("/C03/", "/C04/")) : null
+  const related =
+    task.rule === "resolveLinks" ? tasks.get(r.id.replace("/resolveLinks/", "/checkLinkContent/")) : null
   const sources = related?.task.sources ??
     plan.quantities?.[r.id]?.sources ??
     task.sources ??
@@ -1007,7 +1024,11 @@ function excerpts(tasks, r) {
         : s,
     )
     .filter((s) => s && (s.text || s.quote))
-  if (["H02", "S03"].includes(r.rule) && r.target && !list.some((s) => s.location === r.target)) {
+  if (
+    ["checkThresholds", "explainAbbreviations"].includes(r.rule) &&
+    r.target &&
+    !list.some((s) => s.location === r.target)
+  ) {
     const proof = task.parts?.find((p) => p.location === r.target)
     if (proof) list.push(proof)
   }

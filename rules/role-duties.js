@@ -3,7 +3,7 @@ import { roleNumber } from "./role-names.js"
 import { obsoleteChart } from "./management.js"
 
 export const ROLE_DUTIES = {
-  K34: { title: "Aufgaben der benannten Funktionen im Verfahren", version: 1, mode: "local" },
+  assignDuties: { title: "Aufgaben der benannten Funktionen im Verfahren", version: 1, mode: "local" },
 }
 const terms = {
   pca: "roleDutiesMatchManagement",
@@ -101,7 +101,7 @@ export function roleDuties({ document, lines, view }, regulations) {
   }
   return evidenceTasks(document, regulations, facts, [
     {
-      rule: "K34",
+      rule: "assignDuties",
       terms: dutyTerms,
       applies: (req, term) =>
         requiresOnly(req, "roleHolder", "assignedResponsibilities", "comparisonEntry") &&

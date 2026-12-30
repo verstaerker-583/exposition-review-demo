@@ -2,20 +2,24 @@ import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 import { quantity } from "./normalize.js"
 const scopeTerms = {
-  V45: ["aircraftType", "engineScope", "componentRating"],
-  V46: ["engineControl", "componentControl"],
-  K70: ["singlePlannerEngine", "singlePlannerHelicopter"],
+  classifyScope: ["aircraftType", "engineScope", "componentRating"],
+  checkInstalledWork: ["engineControl", "componentControl"],
+  checkSinglePlannerLimits: ["singlePlannerEngine", "singlePlannerHelicopter"],
 }
 export const SCOPE_RIGHTS = {
-  V45: {
+  classifyScope: {
     title: "Muster und Berechtigungen im Arbeitsumfang",
     version: 1,
     mode: "local",
     explanation:
       "Reine Luftfahrzeugrechte belegen keine gesonderten Triebwerks- oder Komponentenrechte. Die Genehmigungsurkunde bleibt ungeprüft.",
   },
-  V46: { title: "Arbeiten an eingebauten Triebwerken und Komponenten", version: 2, mode: "local" },
-  K70: {
+  checkInstalledWork: {
+    title: "Arbeiten an eingebauten Triebwerken und Komponenten",
+    version: 2,
+    mode: "local",
+  },
+  checkSinglePlannerLimits: {
     title: "Motorenzahl und Leistung bei Einzelplanung",
     version: 1,
     mode: "local",
@@ -68,7 +72,7 @@ function simpleAircraft(rows, req) {
   })
 }
 export function scopeFacts(input, regulations, active, terms) {
-  const tasks = input.view?.scopeTasks?.filter((t) => t.rule === "V01")
+  const tasks = input.view?.scopeTasks?.filter((t) => t.rule === "checkAircraftRights")
   if (tasks?.length !== 1 || tasks[0].verdict !== "clear") return []
   const [lead, ...rows] = tasks[0].assessment.sources
   const ml = active.find((l) =>
@@ -96,7 +100,7 @@ export function scopeFacts(input, regulations, active, terms) {
 }
 export function scopeRights(input, regulations, { assigned = [], plannerFacts } = {}) {
   if (regulations.subject !== "CAE") return []
-  const groups = plannerFacts ? ["K70"] : ["V45", "V46"]
+  const groups = plannerFacts ? ["checkSinglePlannerLimits"] : ["classifyScope", "checkInstalledWork"]
   const active = input.lines.filter((l) => !obsoleteChart(l.title) && !/:note\d+$/.test(l.id))
   const terms = groups.flatMap((k) => scopeTerms[k])
   const facts =

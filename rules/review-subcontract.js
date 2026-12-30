@@ -2,7 +2,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const REVIEW_SUBCONTRACT = {
-  K61: { title: "Untervergabe der Lufttüchtigkeitsprüfung", version: 2, mode: "local" },
+  subcontractReviews: { title: "Untervergabe der Lufttüchtigkeitsprüfung", version: 2, mode: "local" },
 }
 const term = "reviewSubcontract"
 function decision(text) {
@@ -43,7 +43,7 @@ export function reviewSubcontract({ document, lines }, regulations) {
   }
   return evidenceTasks(document, regulations, facts, [
     {
-      rule: "K61",
+      rule: "subcontractReviews",
       terms: [term],
       applies: (r) =>
         /Teil-ML?\b/.test(r.when) && r.text.includes("darf nicht an Unterauftragnehmer vergeben werden"),

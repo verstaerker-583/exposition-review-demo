@@ -2,14 +2,14 @@ import { normTexts } from "./norm-values.js"
 import { procedureTasks } from "./procedure-tasks.js"
 
 export const PROGRAM_DUTIES = {
-  K88: {
+  checkProgramDuties: {
     title: "Instandhaltungsprogramm und Weitergabe",
     version: 7,
     mode: "local",
     explanation:
       "Für das CAE werden Kopie, Entwicklung, Genehmigung nach Teil-M und Teil-ML, Unterschrift und Aufbewahrung der Abweichungsbegründungen getrennt geprüft. Bei Teil-CAMO wird auch die Meldung bei Uneinigkeit über eine Programmanpassung geprüft.",
   },
-  K89: {
+  coordinateMaintenance: {
     title: "Koordination, Untervergabe und Instandhaltungsunterlagen",
     version: 7,
     mode: "local",
@@ -911,17 +911,17 @@ export function programDuties(input, basis) {
     ]
   }
   const checks = {
-    ampCopy: ["K88", copy],
-    ampDevelopment: ["K88", development],
-    ampReliabilityM: ["K88", reliability],
-    ampApprovalM: ["K88", approvalM],
-    ampApprovalML: ["K88", approvalRoute],
-    ampSignatureML: ["K88", signatureML],
-    ampDeviationRecordsML: ["K88", deviationRecordsML],
-    ampMonitoring: ["K88", monitoring],
-    maintenanceCoordination: ["K89", coordination],
-    managementSubcontract: ["K89", subcontract],
-    modificationRepairData: ["K89", repair],
+    ampCopy: ["checkProgramDuties", copy],
+    ampDevelopment: ["checkProgramDuties", development],
+    ampReliabilityM: ["checkProgramDuties", reliability],
+    ampApprovalM: ["checkProgramDuties", approvalM],
+    ampApprovalML: ["checkProgramDuties", approvalRoute],
+    ampSignatureML: ["checkProgramDuties", signatureML],
+    ampDeviationRecordsML: ["checkProgramDuties", deviationRecordsML],
+    ampMonitoring: ["checkProgramDuties", monitoring],
+    maintenanceCoordination: ["coordinateMaintenance", coordination],
+    managementSubcontract: ["coordinateMaintenance", subcontract],
+    modificationRepairData: ["coordinateMaintenance", repair],
   }
   for (const [term, spec] of Object.entries(checks)) checks[term] = check(term, spec)
   return procedureTasks(input, basis, checks)

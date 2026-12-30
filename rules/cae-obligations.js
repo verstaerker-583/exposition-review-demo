@@ -65,10 +65,10 @@ function changeList(lines, req, add) {
 function changes(input, reg, active, add) {
   const req = reg.requirements.changeCategories
   for (const lines of Object.values(Object.groupBy(active, (l) => l.section))) changeList(lines, req, add)
-  const [prior] = caeChanges(input, reg, "K62")
+  const [prior] = caeChanges(input, reg, "notifyBeforeChange")
   if (prior?.verdict === "open") return add("open", ...prior.assessment.sources)
   if (prior?.verdict !== "clear") return
-  const control = caeChanges(input, reg, "V36").find((t) => t.verdict === "clear")
+  const control = caeChanges(input, reg, "verifyChangeControl").find((t) => t.verdict === "clear")
   const scope = scopeFacts(input, reg, active, ["aircraftType", "engineScope"])
   const before = prior.assessment.sources[0]
   const group = active.filter((l) => l.section === before.section)
@@ -370,7 +370,7 @@ function storageStatus(s) {
   return separate && safe ? "clear" : "open"
 }
 const checks = {
-  V52: check(
+  checkNdtScope: check(
     "ndt",
     { title: "Zerstörungsfreie Prüfungen im eigenen Betrieb", version: 1, mode: "local" },
     "selbst instand gehaltenen",
@@ -379,7 +379,7 @@ const checks = {
     "Auf ein Verfahren wird ausdrücklich verzichtet.",
     "Die Ausnahme belegt kein eigenes Verfahren.",
   ),
-  K77: check(
+  routeChangeNotices: check(
     "changeCategories",
     { title: "Meldeweg je Änderungsart", version: 3, mode: "local" },
     "CAO.A.105(b)",
@@ -388,7 +388,7 @@ const checks = {
     "Eine vorab zu meldende Änderung wird nur intern oder nachträglich behandelt.",
     "Die Zuordnung aller Genehmigungsbedingungen und einschlägigen Arbeitsumfangsänderungen ist nicht eindeutig.",
   ),
-  K78: check(
+  approveReviewProcedure: check(
     "reviewProcedureApproval",
     { title: "Genehmigung des Prüfverfahrens", version: 2, mode: "local" },
     "genehmigten Verfahren",
@@ -397,7 +397,7 @@ const checks = {
     "Die behördliche Verfahrensgenehmigung wird ausgeschlossen.",
     "Die Aufsicht belegt die Verfahrensgenehmigung nicht.",
   ),
-  K79: check(
+  recognizeReviewStaff: check(
     "reviewFormalRecognition",
     { title: "Förmliche Anerkennung als Prüfpersonal", version: 4, mode: "mixed" },
     "förmlich",
@@ -406,7 +406,7 @@ const checks = {
     "Die förmliche Anerkennung durch die Behörde ist ausgeschlossen.",
     "Die Prüfung der Voraussetzungen allein belegt keine förmliche Anerkennung.",
   ),
-  K80: check(
+  reportIncompleteReview: check(
     "reviewIncomplete",
     {
       title: "Meldung bei unmöglichem Prüfabschluss",
@@ -421,7 +421,7 @@ const checks = {
     "Die Behördenmeldung ist ausgeschlossen oder an eine zusätzliche Bedingung geknüpft.",
     "Anlass, Adressat oder frühestmöglicher Zeitpunkt bleiben unklar.",
   ),
-  K81: check(
+  handoverContinuingRecords: check(
     "recordHandover",
     { title: "Aktenübergabe bei Wechsel der Lufttüchtigkeitsführung", version: 12, mode: "mixed" },
     "(a)(2) bis (5)",
@@ -430,7 +430,7 @@ const checks = {
     "Die Regelung schließt die vollständige Übergabe an die übernehmende Stelle aus oder stellt sie frei.",
     "Empfänger oder Umfang der Übergabe bleiben unklar.",
   ),
-  K82: check(
+  closeContinuingRecords: check(
     "recordClosure",
     { title: "Aktenübergabe bei Tätigkeitsende", version: 12, mode: "mixed" },
     "(a)(2) bis (5)",
@@ -439,7 +439,7 @@ const checks = {
     "Das CAE erlaubt, dem Eigentümer Aufzeichnungen vorzuenthalten oder sie statt der Übergabe anderweitig aufzubewahren.",
     "Die Regelung zur Übergabe an den Eigentümer ist nicht eindeutig.",
   ),
-  K83: check(
+  protectBackups: check(
     "backupLocation",
     { title: "Lagerort und Schutz der Sicherungshardware", version: 3, mode: "local" },
     "anderen Ort",
@@ -456,7 +456,7 @@ export function caeObligations(input, regulations, rule, ask) {
   if (regulations.subject !== "CAE" || !regulations.requirements[term]?.text.includes(guard)) return []
   const lines = inspect === handover ? input.view.evidence(regulations.requirements[term]) : input.lines
   const active = lines.filter((l) => !obsoleteChart(l.title) && !/:note\d+$/.test(l.id))
-  if (rule === "K77")
+  if (rule === "routeChangeNotices")
     changes(input, regulations, active, (status, ...sources) => facts.push({ term, status, sources }))
   else
     for (const l of active)

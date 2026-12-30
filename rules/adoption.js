@@ -2,7 +2,7 @@ import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 import { hasInaccessibleContent } from "./shared.js"
 export const ADOPTION = {
-  V30: { title: "Übernahme aus dem EASA-Handbuch", version: 1, mode: "local" },
+  adoptExposition: { title: "Übernahme aus dem EASA-Handbuch", version: 1, mode: "local" },
 }
 export const adoptionTerms = ["adoptionMarker", "adoptionReference"]
 const [marker, reference] = adoptionTerms
@@ -86,7 +86,7 @@ export function adoption(input, regulations) {
   )
   const tasks = evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "V30",
+      rule: "adoptExposition",
       terms: adoptionTerms,
       applies: (r, t) =>
         r.when.includes("CAMO.A.300(d)") &&

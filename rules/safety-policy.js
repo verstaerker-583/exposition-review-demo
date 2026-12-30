@@ -2,9 +2,13 @@ import { statements } from "./statements.js"
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const SAFETY_POLICY = {
-  K45: { title: "Sicherheitsverantwortung der Betriebsleitung", version: 11, mode: "mixed" },
-  V28: { title: "Sicherheitsrichtlinie", version: 1, mode: "local" },
-  K46: {
+  assignSafetyAccountability: {
+    title: "Sicherheitsverantwortung der Betriebsleitung",
+    version: 11,
+    mode: "mixed",
+  },
+  verifySafetyPolicy: { title: "Sicherheitsrichtlinie", version: 1, mode: "local" },
+  implementSafetyPolicy: {
     title: "Umsetzung der Sicherheitsgrundsätze",
     version: 2,
     mode: "local",
@@ -36,7 +40,7 @@ const directive =
   /\b(?:vorgeschrieben|schreib|verlang|forder|gemäß|nach|muss|müssen|soll|vorgabe|verpflicht|zwingend|weise?n?\b|ausdrücklich|bestimm|untersag|verbiet|legen|ordne|laut)/i
 
 export function safetyGap(rule, answer, quote) {
-  if (rule === "K45" && answer === "yes" && !responsibility.object.test(quote))
+  if (rule === "assignSafetyAccountability" && answer === "yes" && !responsibility.object.test(quote))
     return "Das Zitat belegt keine Verantwortung für die Sicherheit."
 }
 
@@ -191,7 +195,7 @@ export function safetyPolicy(input, regulations, ask) {
   provisions(lines, add)
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "K45",
+      rule: "assignSafetyAccountability",
       ask: ask && ((rule, term) => ask(rule, term, advisory)),
       terms: [account],
       applies: (req) => /unmittelbare Sicherheits(?:rechenschaftspflicht|verantwortung)/i.test(req.text),
@@ -206,7 +210,7 @@ export function safetyPolicy(input, regulations, ask) {
       },
     },
     {
-      rule: "V28",
+      rule: "verifySafetyPolicy",
       terms: [policy],
       applies: (req) => /Sicherheitsrichtlinien der Organisation angeben/.test(req.text),
       messages: {
@@ -216,7 +220,7 @@ export function safetyPolicy(input, regulations, ask) {
       },
     },
     {
-      rule: "K46",
+      rule: "implementSafetyPolicy",
       terms: [consistency],
       applies: (req) => /Grundsätzen der Organisation zur Sicherheit abgleichen/.test(req.text),
       messages: {

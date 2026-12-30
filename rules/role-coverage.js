@@ -5,7 +5,7 @@ import { nameRequirements, roleNumber } from "./role-names.js"
 
 export const coreTerms = ["roleTitle", "roleName", "orgLinks"]
 export const ROLE_COVERAGE = {
-  V16: {
+  requireManagementRoles: {
     title: "Ständig erforderliche Leitungsfunktionen",
     version: 4,
     mode: "local",
@@ -111,7 +111,7 @@ export function roleCoverage({ view, source }, { requirements }) {
         : !entries.length && selfContainedText(source, view)
           ? "finding"
           : "open"
-    const rule = "V16"
+    const rule = "requireManagementRoles"
     const focus = { roleName: "Namen", roleTitle: "Funktionstitel", orgLinks: "Verbindungen zur Leitung" }
     const reason = isolated.length
       ? "Im vollständigen Organigramm fehlt die Verbindung zur Leitung für " +
@@ -151,6 +151,6 @@ function registerCheck(view, requirements, roles, term) {
     ? "Im vollständigen Register fehlt die Angabe für " + gaps.map((r) => r.subject).join(", ") + "."
     : "Das vollständige Register ordnet jeder aufgeführten Position die geforderte Angabe zu."
   const sources = [...gaps.map((r) => r.line), header, ...rows.filter((r) => !r.vacant).map((r) => r.line)]
-  const rule = "V16"
+  const rule = "requireManagementRoles"
   return evidenceTask(view.documentId, term, { rule, status, reason, sources }, header.section)
 }

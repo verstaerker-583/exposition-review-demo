@@ -1,7 +1,7 @@
 import { evidenceTasks } from "./evidence-tasks.js"
 
 export const MAINTENANCE = {
-  K35: {
+  selectMaintenanceProvider: {
     title: "Instandhaltungsvertrag und Auswahl des Betriebs",
     version: 2,
     mode: "local",
@@ -129,7 +129,7 @@ export function maintenance({ document, lines, view }, regulations) {
   }
   return evidenceTasks(document, regulations, facts, [
     {
-      rule: "K35",
+      rule: "selectMaintenanceProvider",
       terms: maintenanceTerms,
       applies: (req, term) =>
         req.when?.includes(

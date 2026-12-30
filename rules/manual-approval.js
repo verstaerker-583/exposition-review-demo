@@ -2,7 +2,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { activeProcedure, changeText } from "./change-evidence.js"
 
 export const MANUAL_APPROVAL = {
-  K32: { title: "Genehmigung und Aktualisierung des Handbuchs", version: 1, mode: "local" },
+  reviseExposition: { title: "Genehmigung und Aktualisierung des Handbuchs", version: 1, mode: "local" },
 }
 export const manualTerms = ["manualCurrency", "initialApproval", "manualApproval"]
 const [currency, initial, amendment] = manualTerms
@@ -87,7 +87,7 @@ export function manualApproval(input, regulations) {
   }
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "K32",
+      rule: "reviseExposition",
       terms: manualTerms,
       applies: (req, term) =>
         term === currency

@@ -462,7 +462,7 @@ function classify(status, task, { failure } = {}) {
     return "finding"
   }
   if (status === "open") {
-    if (task.rule === "C03") return "finding"
+    if (task.rule === "resolveLinks") return "finding"
     return task.verdict ? "technical" : "failed"
   }
   if (["finding", "clear", "technical"].includes(status)) return status

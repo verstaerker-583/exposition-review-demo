@@ -4,8 +4,8 @@ import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 const procedure = "subcontractProcedure"
 export const subcontractTerms = ["subcontractControl", "authorityAccess", "reportingAccess"]
 export const SUBCONTRACTING = {
-  V22: { title: "Überwachung von Unteraufträgen", version: 3, mode: "local" },
-  K43: { title: "Unteraufträge und Zugangsrechte", version: 3, mode: "local" },
+  monitorSubcontracts: { title: "Überwachung von Unteraufträgen", version: 3, mode: "local" },
+  verifyContractAccess: { title: "Unteraufträge und Zugangsrechte", version: 3, mode: "local" },
 }
 
 const patterns = [
@@ -155,8 +155,8 @@ export function subcontracting(input, regulations) {
   }
   const applies = (req, term) => specs[term].test(req.text)
   const tasks = evidenceTasks(input.document, regulations, facts, [
-    { rule: "K43", terms: subcontractTerms, applies, messages },
-    { rule: "V22", terms: [procedure], applies, messages },
+    { rule: "verifyContractAccess", terms: subcontractTerms, applies, messages },
+    { rule: "monitorSubcontracts", terms: [procedure], applies, messages },
   ])
   if (excluded.length && !conflict) {
     for (const task of tasks) {

@@ -95,13 +95,13 @@ export function declarationTasks({ document, lines }, basis) {
   const norm = came ? basis.regime + " CAMO.A.300(a)(1)" : "CAO.A.025(a)(1)"
   function add(term, line, status, detail, support = []) {
     tasks.push({
-      id: [document.id, "V05", line.id, term].join("/"),
-      rule: "V05",
+      id: [document.id, "assessDeclaration", line.id, term].join("/"),
+      rule: "assessDeclaration",
       term,
       section: line.section,
       verdict: status,
       assessment: {
-        rule: "V05",
+        rule: "assessDeclaration",
         status,
         reason: norm + " · " + termLabels[term] + " · " + detail,
         sources: [line, ...support],

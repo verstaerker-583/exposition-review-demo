@@ -2,7 +2,7 @@ import { count } from "./normalize.js"
 import { passageIndex, hasInaccessibleContent } from "./shared.js"
 
 export const CAME_STAFFING = {
-  V12: {
+  verifyStaffing: {
     title: "Personalbestand und Bedarfsplanung",
     version: 3,
     mode: "local",
@@ -196,12 +196,12 @@ export function cameStaffing(input, regulations, staffing = staffingEvidence(inp
       open: "Der Umfang der fehlenden Angaben bleibt offen.",
     }[status]
     tasks.push({
-      id: [document.id, "V12", term].join("/"),
-      rule: "V12",
+      id: [document.id, "verifyStaffing", term].join("/"),
+      rule: "verifyStaffing",
       term,
       section: sources[0].section,
       verdict: status,
-      assessment: { rule: "V12", status, reason, sources },
+      assessment: { rule: "verifyStaffing", status, reason, sources },
     })
   }
   return tasks

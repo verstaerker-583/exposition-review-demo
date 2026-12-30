@@ -1,8 +1,8 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 export const PROGRAM_APPROVAL = {
-  V31: { title: "Indirekte Programmgenehmigung durch die CAMO", version: 1, mode: "local" },
-  K49: { title: "Indirekte Programmgenehmigung der CAMO", version: 2, mode: "local" },
+  describeCamoApproval: { title: "Indirekte Programmgenehmigung durch die CAMO", version: 1, mode: "local" },
+  approveCamoProgram: { title: "Indirekte Programmgenehmigung der CAMO", version: 2, mode: "local" },
 }
 export const programTerms = ["indirectAmpAuthority", "indirectAmpScope", "ampOversight"]
 const procedure = "indirectAmp"
@@ -134,8 +134,8 @@ export function programApproval(input, regulations) {
   }
   const applies = (r, t) => criteria[t].test(r.text)
   const tasks = evidenceTasks(input.document, regulations, facts, [
-    { rule: "V31", terms: [procedure], applies, messages },
-    { rule: "K49", terms: programTerms, applies, messages },
+    { rule: "describeCamoApproval", terms: [procedure], applies, messages },
+    { rule: "approveCamoProgram", terms: programTerms, applies, messages },
   ])
   if (excluded && own && !use.length)
     for (const t of tasks)

@@ -1,8 +1,8 @@
 import { hasInaccessibleContent } from "./shared.js"
 
-// This local CAME check is distinct from the semantic CAE rule V06.
+// This local CAME check is distinct from the semantic CAE rule assessAmendments.
 export const CAME_AMENDMENTS = {
-  V11: {
+  routeAmendments: {
     title: "Genehmigungsweg für Handbuchänderungen",
     version: 2,
     mode: "local",
@@ -204,7 +204,7 @@ export function amendmentTasks({ document, lines }, basis = {}, manual = []) {
   const norm = came ? basis.regime + " CAMO.A.300(a)(11)(v)" : "CAO.A.025(a)(11)"
   function result(status, sources, reason) {
     const line = sources[0]
-    const rule = came ? "V11" : "V06"
+    const rule = came ? "routeAmendments" : "assessAmendments"
     return [
       {
         id: [document.id, rule, line.id, "amendments"].join("/"),

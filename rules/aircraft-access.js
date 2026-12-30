@@ -1,7 +1,7 @@
 import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 export const ACCESS_CONTROL = {
-  V49: { title: "Vorübergehender Ausbau von Komponenten", version: 2, mode: "local" },
+  removeComponents: { title: "Vorübergehender Ausbau von Komponenten", version: 2, mode: "local" },
 }
 function access(lines, add, generalOrder) {
   const find = (re) => lines.find((l) => re.test(l.text))
@@ -64,7 +64,7 @@ export function aircraftAccess(input, regulations) {
     access(lines, (status, ...sources) => facts.push({ term, status, sources }), generalOrder)
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "V49",
+      rule: "removeComponents",
       terms: [term],
       applies: (r) =>
         r.text.includes("Kontrollverfahren") && r.text.includes("außerhalb von Anlage I(b) ausschließen"),

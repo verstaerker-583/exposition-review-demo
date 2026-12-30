@@ -3,7 +3,7 @@ import { quantity, count } from "./normalize.js"
 import { regime } from "./arc-extension.js"
 
 export const RULES = {
-  K04: {
+  checkArcDeadlines: {
     title: "Fristen für ARC-Prüfung, Verlängerung und Versand",
     version: 4,
     mode: "local",
@@ -182,12 +182,12 @@ export function deadlineTasks({ document, lines, view }, regulations) {
           finding: "Die genannte Regelung widerspricht dieser Vorgabe.",
         }[status]
       tasks.push({
-        id: [document.id, "K04", line.id, term].join("/"),
-        rule: "K04",
+        id: [document.id, "checkArcDeadlines", line.id, term].join("/"),
+        rule: "checkArcDeadlines",
         section,
         term,
         verdict: status,
-        assessment: { rule: "K04", status, reason, sources: row ? [line, row] : [line] },
+        assessment: { rule: "checkArcDeadlines", status, reason, sources: row ? [line, row] : [line] },
       })
     }
     if (

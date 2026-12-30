@@ -1,7 +1,7 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const MANAGEMENT_PROCEDURES = {
-  V37: { title: "Unterweisung und Dokumentenlenkung", version: 2, mode: "local" },
+  controlDocuments: { title: "Unterweisung und Dokumentenlenkung", version: 2, mode: "local" },
 }
 export const managementTerms = ["processOwnership", "processChanges", "amendments"]
 function instruction(text) {
@@ -74,7 +74,7 @@ export function managementProcedures(input, regulations, approvals) {
   }
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "V37",
+      rule: "controlDocuments",
       terms: managementTerms,
       applies: (req) =>
         /Personal seine Verantwortlichkeiten|Änderung der Managementdokumentation|Änderung des CAME/.test(

@@ -4,7 +4,11 @@ import { relevantCharts } from "./came-chart.js"
 import { nameRequirements } from "./role-names.js"
 
 export const MANAGER_ACCESS = {
-  K33: { title: "Direkter Zugang und Rechenschaft gegenüber der Betriebsleitung", version: 3, mode: "local" },
+  verifyDirectAccess: {
+    title: "Direkter Zugang und Rechenschaft gegenüber der Betriebsleitung",
+    version: 3,
+    mode: "local",
+  },
 }
 export const accessTerms = ["directAccess", "reportingLines"]
 const [access, report] = accessTerms
@@ -90,7 +94,7 @@ function statements({ view, lines }) {
 export function managerAccess(input, regulations) {
   return evidenceTasks(input.document, regulations, statements(input), [
     {
-      rule: "K33",
+      rule: "verifyDirectAccess",
       terms: accessTerms,
       applies: (req, term) => (term === access ? /^Direkten Zugang/ : /^Klare /).test(req.text),
       messages: {

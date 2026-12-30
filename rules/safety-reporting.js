@@ -2,7 +2,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { activeProcedure } from "./change-evidence.js"
 
 export const SAFETY_REPORTING = {
-  K42: { title: "Internes Sicherheitsmeldesystem", version: 2, mode: "local" },
+  checkSafetyReporting: { title: "Internes Sicherheitsmeldesystem", version: 2, mode: "local" },
 }
 const specs = {
   mandatoryCollection: /Erfassung aller nach CAMO\.A\.160/,
@@ -193,7 +193,7 @@ export function safetyReporting(input, regulations) {
     process(section, input.view, facts)
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "K42",
+      rule: "checkSafetyReporting",
       terms: safetyTerms,
       applies: (req, term) => specs[term].test(req.text),
       messages: {

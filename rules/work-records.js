@@ -2,7 +2,7 @@ import { consensus, evidenceTask, requiresOnly } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const WORK_RECORDS = {
-  K25: { title: "Dokumentation der ausgeführten Arbeiten", version: 1, mode: "local" },
+  logMaintenance: { title: "Dokumentation der ausgeführten Arbeiten", version: 1, mode: "local" },
 }
 
 const direct =
@@ -30,7 +30,7 @@ function detail(sentence) {
 
 export function workRecords({ document, lines }, regulations) {
   const term = "workRecords",
-    rule = "K25"
+    rule = "logMaintenance"
   const req = regulations.requirements[term]
   if (!requiresOnly(req, "workPerformed", "workDetails", "recordingRequirement")) return []
   if (

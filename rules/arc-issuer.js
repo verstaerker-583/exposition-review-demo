@@ -2,7 +2,7 @@ import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const ARC_ISSUER = {
-  K52: { title: "Berechtigung für ARC und Empfehlungen", version: 2, mode: "local" },
+  authorizeReviewScope: { title: "Berechtigung für ARC und Empfehlungen", version: 2, mode: "local" },
 }
 const issuerTerms = ["arcIssuer", "arcRecommendation"]
 const [issue, recommend] = issuerTerms
@@ -49,7 +49,7 @@ export function arcIssuer({ document, lines }, regulations) {
   if (no.length) facts.push({ term: recommend, status: excluded ? "clear" : "open", sources: no })
   const tasks = evidenceTasks(document, regulations, facts, [
     {
-      rule: "K52",
+      rule: "authorizeReviewScope",
       terms: issuerTerms,
       applies: (r) =>
         r.text.includes("für das Luftfahrzeug berechtigtes Lufttüchtigkeitsprüfpersonal") &&

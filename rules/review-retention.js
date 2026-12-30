@@ -2,7 +2,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { activeProcedure } from "./change-evidence.js"
 
 export const REVIEW_RETENTION = {
-  K36: { title: "Unterlagen zur Lufttüchtigkeitsprüfung", version: 1, mode: "local" },
+  listReviewRecords: { title: "Unterlagen zur Lufttüchtigkeitsprüfung", version: 1, mode: "local" },
 }
 const term = "reviewRetention"
 function retentionScope({ requires, text, when }, military) {
@@ -120,7 +120,7 @@ export function reviewRetention(input, regulations) {
     }
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "K36",
+      rule: "listReviewRecords",
       terms: [term],
       applies: (req) => retentionScope(req, military),
       messages: {

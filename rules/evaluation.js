@@ -2,18 +2,18 @@ import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 import { validName, obsoleteChart } from "./management.js"
 
 export const EVALUATION = {
-  V33: { title: "Prüfprogramme nach Teil 21 und Teil 21 Leicht", version: 1, mode: "local" },
-  K56: { title: "Voraussetzungen für Prüfprogramme", version: 1, mode: "local" },
-  K57: { title: "Genehmigung für das Prüfluftfahrzeug", version: 1, mode: "local" },
+  describeTestPrograms: { title: "Prüfprogramme nach Teil 21 und Teil 21 Leicht", version: 1, mode: "local" },
+  qualifyTestProgram: { title: "Voraussetzungen für Prüfprogramme", version: 1, mode: "local" },
+  approveTestAircraft: { title: "Genehmigung für das Prüfluftfahrzeug", version: 1, mode: "local" },
 }
 export const evaluationTerms = {
-  V33: ["evaluationList", "program", "investigation", "report"],
-  K56: ["evaluationRights", "evaluationPersonnel", "programRetention"],
-  K57: ["evaluationAircraft"],
+  describeTestPrograms: ["evaluationList", "program", "investigation", "report"],
+  qualifyTestProgram: ["evaluationRights", "evaluationPersonnel", "programRetention"],
+  approveTestAircraft: ["evaluationAircraft"],
 }
-const [list, program, investigation, report] = evaluationTerms.V33
-const [rights, personnel, retention] = evaluationTerms.K56
-const [aircraft] = evaluationTerms.K57
+const [list, program, investigation, report] = evaluationTerms.describeTestPrograms
+const [rights, personnel, retention] = evaluationTerms.qualifyTestProgram
+const [aircraft] = evaluationTerms.approveTestAircraft
 const spec = {
   [list]: /Personal für Prüfprogramme und Untersuchungen auflisten/,
   [program]: /Entwicklung des Prüfprogramms/,

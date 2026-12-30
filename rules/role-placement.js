@@ -4,7 +4,7 @@ import { relevantCharts } from "./came-chart.js"
 import { obsoleteChart } from "./management.js"
 
 export const ROLE_PLACEMENT = {
-  K39: {
+  alignRoleTitles: {
     title: "Funktionstitel und Einordnung im Organigramm",
     version: 1,
     mode: "local",
@@ -85,7 +85,7 @@ export function rolePlacement({ document, view, lines }, regulations) {
   }
   return evidenceTasks(document, regulations, facts, [
     {
-      rule: "K39",
+      rule: "alignRoleTitles",
       terms: placementTerms,
       applies: (req, term) => {
         const { role, kind } = checks.find((c) => c.term === term)

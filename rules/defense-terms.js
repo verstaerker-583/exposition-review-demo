@@ -2,7 +2,7 @@ import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks, requiresOnly } from "./evidence-tasks.js"
 
 export const DEFENSE_TERMS = {
-  K47: {
+  defineMilitaryTerms: {
     title: "Fachbegriffe der DEMAR",
     version: 1,
     mode: "local",
@@ -108,7 +108,7 @@ export function defenseDefinitions(input, regulations) {
   }
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "K47",
+      rule: "defineMilitaryTerms",
       terms: defenseTerms,
       applies: (req, term) =>
         /Regelungsraum DEMAR/.test(req.when) && requiresOnly(req, ...compare[term].slice(1)),

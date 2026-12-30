@@ -2,7 +2,7 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 import { quantity } from "./normalize.js"
 export const CAE_COVERAGE = {
-  V48: {
+  checkCombinedScope: {
     title: "Verfahren bei kombiniertem Arbeitsumfang",
     version: 2,
     mode: "local",
@@ -61,8 +61,8 @@ export function caeCoverage(input, regulations) {
       l.text,
     ),
   )
-  const scope = input.view?.scopeTasks?.find((t) => t.rule === "V01" && t.verdict === "clear")?.assessment
-    .sources
+  const scope = input.view?.scopeTasks?.find((t) => t.rule === "checkAircraftRights" && t.verdict === "clear")
+    ?.assessment.sources
   const combined = scope?.find(
     (l) =>
       /Instandhaltung .*Führung .*Prüfung der Lufttüchtigkeit/.test(l.context) &&
@@ -97,7 +97,7 @@ export function caeCoverage(input, regulations) {
       facts.push({ term, status: "finding", sources: [l] })
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "V48",
+      rule: "checkCombinedScope",
       terms: [term],
       applies: (r) => r.text.includes("Einhaltung von Teil-CAO"),
       messages: {

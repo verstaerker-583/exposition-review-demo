@@ -3,7 +3,11 @@ import { normalizationProtocol } from "./normalize.js"
 import { compareRetention } from "./retention.js"
 
 export const CAME_RETENTION = {
-  K13: { title: "Aufbewahrung von Personalakten nach dem Ausscheiden", version: 2, mode: "local" },
+  retainPersonnelFiles: {
+    title: "Aufbewahrung von Personalakten nach dem Ausscheiden",
+    version: 2,
+    mode: "local",
+  },
 }
 const file = /\b(?:personnel|staff|employee|personal) (?:files?|records?)\b/i
 const staff = /\b(?:airworthiness review staff|ARS)\b/i
@@ -48,7 +52,7 @@ export function cameRetention(
 ) {
   if (!["EASA", "DEMAR"].includes(regulations.regime) || regulations.subject !== "CAME") return []
   const term = "personnelRetention",
-    rule = "K13"
+    rule = "retainPersonnelFiles"
   const spec = basis.find((s) => s.id === term)
   if (!spec) return []
   const tasks = []

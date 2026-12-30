@@ -2,14 +2,14 @@ import { activeProcedure } from "./change-evidence.js"
 import { consensus, evidenceTasks } from "./evidence-tasks.js"
 import { quantity } from "./normalize.js"
 export const SYSTEM_PROCEDURES = {
-  V41: {
+  describeManagementSystem: {
     title: "Managementsystem und Führung der Lufttüchtigkeit",
     version: 3,
     mode: "local",
     explanation:
       "Fristen der Erstmeldung sind nur bei passendem Beginn vergleichbar. Je nach Prüfgrundlage zählt die Kenntnis oder die Feststellung des Ereignisses.",
   },
-  K66: {
+  reviseManagementProcedures: {
     title: "Revisionsstand der Managementverfahren",
     version: 1,
     mode: "local",
@@ -167,7 +167,7 @@ export function systemProcedures(input, regulations, tasks) {
     [...integrated(input, lines, regulations, tasks), ...revisions(lines)],
     [
       {
-        rule: "V41",
+        rule: "describeManagementSystem",
         terms: systemTerms,
         applies: (r) => /Einhaltung von|Schlüsselprozesse|Management der Aufrechterhaltung/.test(r.text),
         messages: {
@@ -177,7 +177,7 @@ export function systemProcedures(input, regulations, tasks) {
         },
       },
       {
-        rule: "K66",
+        rule: "reviseManagementProcedures",
         terms: ["processDocumentation"],
         applies: (r) => r.text.includes("Dokumentation aller Schlüsselverfahren"),
         messages: {

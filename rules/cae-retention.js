@@ -5,7 +5,11 @@ import { retentionValue } from "./norm-values.js"
 import { compareRetention } from "./retention.js"
 
 export const CAE_RETENTION = {
-  K85: { title: "Aufbewahrung von Prüfpersonalakten und Überwachungsnachweisen", version: 5, mode: "local" },
+  retainReviewFiles: {
+    title: "Aufbewahrung von Prüfpersonalakten und Überwachungsnachweisen",
+    version: 5,
+    mode: "local",
+  },
 }
 
 const staff = "reviewStaffRetention",
@@ -128,7 +132,7 @@ export function caeRetention(input, regulations) {
   for (const term of [staff, monitoring]) {
     const spec = retentionValue(regulations, term)
     const result = reviewPeriod(input, { ...spec, id: term })
-    if (result) tasks.push(evidenceTask(input.document.id, term, { rule: "K85", ...result }))
+    if (result) tasks.push(evidenceTask(input.document.id, term, { rule: "retainReviewFiles", ...result }))
   }
   return tasks
 }

@@ -2,7 +2,7 @@ import { notApplicable } from "./evidence-tasks.js"
 import { blockLocation, cellParts, cellText, passageId, passages } from "./shared.js"
 
 export const RULES = {
-  S01: {
+  checkSpelling: {
     code: "STS-H0",
     title: "Einheitliche Schreibweise",
     version: 5,
@@ -11,7 +11,7 @@ export const RULES = {
       "Erfasst werden Varianten bei Wortverbindungen, Bindestrichen und einzelnen Buchstaben. Zitate, allgemeine Rechtschreibung und Grammatik sind ausgenommen.",
     question: "Sind Fachbegriffe und Abkürzungen innerhalb der Handbuchfassung einheitlich geschrieben?",
   },
-  S02: {
+  checkTerminology: {
     code: "STS-9S",
     title: "Vorzugsbegriffe",
     version: 3,
@@ -20,7 +20,7 @@ export const RULES = {
       "Nur gelistete Varianten außerhalb von Zitaten zählen. Fehlt im jeweiligen Kontext ein eindeutiger Vorzugsbegriff, bleibt die Bewertung offen.",
     question: "Entsprechen die Benennungen dem Vorzugsbegriff?",
   },
-  S03: {
+  explainAbbreviations: {
     code: "STS-QQ",
     title: "Erklärung von Abkürzungen",
     version: 3,
@@ -63,12 +63,12 @@ export function loadLanguageLists(words, groups, termGroups = catalog) {
   spellings = variants
   exceptions = groups
   return {
-    S01: {
+    checkSpelling: {
       title: "Ergänzende Schreibweisen",
       headers: ["Vergleichsform", "Variante"],
       rows: words.map(({ correct, variants: forms }) => [correct, forms.join(", ")]),
     },
-    S02: {
+    checkTerminology: {
       title: "Negativliste",
       headers: ["Variante", "Vorzugsbegriff", "Geltungsbereich"],
       rows: catalog.flatMap((g) =>
@@ -83,7 +83,7 @@ export function loadLanguageLists(words, groups, termGroups = catalog) {
         ]),
       ),
     },
-    S03: {
+    explainAbbreviations: {
       title: "Ausnahmen",
       headers: ["Abkürzung", "Wortverbindungen"],
       rows: groups.map(({ term, phrases }) => [term, phrases.join(", ")]),
@@ -261,7 +261,7 @@ function numberedDefinitions(sources) {
 }
 
 function termPattern(term, genitiveS = false) {
-  if (!/^[\p{L}\d]+(?:[ -][\p{L}\d]+)*$/u.test(term)) throw Error("Ungültige S02-Benennung")
+  if (!/^[\p{L}\d]+(?:[ -][\p{L}\d]+)*$/u.test(term)) throw Error("Ungültige Benennung für STS-9S")
   return new RegExp(
     "(?<![\\p{L}\\d-])" + term.replaceAll(" ", "\\s+") + (genitiveS ? "(s)?" : "") + "(?![\\p{L}\\d-])",
     "iu",
@@ -284,7 +284,7 @@ export function compileTerminology(groups, basis, language) {
         !variants.every((v) => terms.includes(v)) ||
         new Set(terms.map((t) => t.toLowerCase())).size !== terms.length
       )
-        throw Error("Ungültige S02-Begriffsgruppe")
+        throw Error("Ungültige Begriffsgruppe für STS-9S")
       return {
         terms,
         variants,
@@ -366,7 +366,13 @@ function preferredTerms(document, lines, options) {
     const occurrences = variants.values().flatMap((variant) => hits[terms.indexOf(variant)].values())
     for (const { line, word, ending } of occurrences) {
       const { section, location } = line
-      const id = [document, "S02", section, location, word.toLowerCase().replace(/\s+/gu, " ")].join("/")
+      const id = [
+        document,
+        "checkTerminology",
+        section,
+        location,
+        word.toLowerCase().replace(/\s+/gu, " "),
+      ].join("/")
       const preferred = winner >= 0 && !variants.includes(terms[winner]) ? terms[winner] + ending : undefined,
         origin = demar ? "DEMAR" : "Handbuch"
       const status = preferred ? "finding" : "open"
@@ -389,14 +395,14 @@ function preferredTerms(document, lines, options) {
       sections.delete(section)
       tasks.set(id, {
         id,
-        rule: "S02",
+        rule: "checkTerminology",
         section,
         term: word,
         preferred,
         origin,
         verdict: status,
         assessment: {
-          rule: "S02",
+          rule: "checkTerminology",
           status,
           reason,
           sources: sources.map(({ section: sourceSection, location: sourceLocation, text }) => ({
@@ -409,14 +415,14 @@ function preferredTerms(document, lines, options) {
     }
   }
   for (const [section, line] of sections) {
-    const id = [document, "S02", section, 0].join("/")
+    const id = [document, "checkTerminology", section, 0].join("/")
     tasks.set(id, {
       id,
       section,
-      rule: "S02",
+      rule: "checkTerminology",
       verdict: "clear",
       assessment: {
-        rule: "S02",
+        rule: "checkTerminology",
         status: "clear",
         reason: "Keine gelistete Terminologieabweichung gefunden.",
         sources: [{ section, location: section, text: line.title ?? section }],
@@ -520,7 +526,7 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
       ])
   function finish(n, reason, evidence, term, status = "clear") {
     const { section } = evidence[0]
-    const rule = "S01"
+    const rule = "checkSpelling"
     const citations = evidence.map(({ section: sourceSection, location, text }) => ({
       section: sourceSection,
       location,
@@ -771,7 +777,7 @@ function explanationScope(term, occurrences, titles) {
 }
 
 // Bind a transposition to its explicit footnote only at the cited use.
-// Spelling is assessed independently by S01.
+// Spelling is assessed independently by checkSpelling.
 function footnoteExplanation(term, uses, notes) {
   if (uses.length === 1) {
     const { use, left, right } = uses[0]
@@ -867,7 +873,12 @@ function abbreviationUses(organization, sources, references, exclusions) {
           company,
         )
         if (reason && !ref) {
-          skipped.getOrInsertComputed(term, () => ({ rule: "S03", term, reason, sources: [use] }))
+          skipped.getOrInsertComputed(term, () => ({
+            rule: "explainAbbreviations",
+            term,
+            reason,
+            sources: [use],
+          }))
           continue
         }
 
@@ -887,7 +898,7 @@ function abbreviationTasks(document, sources, exclusions, titles, notes) {
     references,
     exclusions,
   )
-  const rule = "S03",
+  const rule = "explainAbbreviations",
     tasks = []
   for (const [term, occurrences] of uses) {
     // Prefer the first independent use, otherwise the last reference.
@@ -1007,8 +1018,8 @@ function contextTask(id, term, use, candidates, { titles, sources }) {
   }
   if (!parts.size) return null
   return {
-    id: [id, "S03", use.section, term].join("/"),
-    rule: "S03",
+    id: [id, "explainAbbreviations", use.section, term].join("/"),
+    rule: "explainAbbreviations",
     section: use.section,
     term,
     sources: [excerpt(use)],
@@ -1022,7 +1033,7 @@ function contextTask(id, term, use, candidates, { titles, sources }) {
 export function abbreviationResult(task, response) {
   const n = response.proof
   if (Object.keys(response).length !== 2 || !Number.isInteger(n) || n < -1 || n > task.parts.length)
-    throw Error("Ungültige S03-Belegnummer")
+    throw Error("Ungültige Belegnummer für STS-QQ")
   const proof = task.parts[n - 1]
   const status = proof ? "clear" : n === 0 && !task.incomplete ? "finding" : "open"
   const reason = {
@@ -1109,7 +1120,7 @@ function contextTerms(language) {
 
 export function termTasks({ source, document, lines }, { basis, language }) {
   if (!["de", "en"].includes(language) || !Array.isArray(basis?.documents))
-    throw TypeError("S02 benötigt eine Sprache und Prüfgrundlage.")
+    throw TypeError("STS-9S benötigt eine Sprache und Prüfgrundlage.")
   const context = contextTerms(language)
   const refs = new Map(),
     families = new Map(),
@@ -1173,7 +1184,7 @@ export function termTasks({ source, document, lines }, { basis, language }) {
     visit(d.sections, d.id)
   }
   if (!basis.documents.some((d) => (d.language ?? basis.language) === language))
-    throw TypeError("Keine sprachlich passende S02-Prüfgrundlage.")
+    throw TypeError("Keine sprachlich passende Prüfgrundlage für STS-9S.")
   const { sources } = collect(document, lines)
   const { definitions } = terminology(source, sources)
   const stems = (text) =>
@@ -1235,7 +1246,7 @@ export function termTasks({ source, document, lines }, { basis, language }) {
     const relevant = matches || termSamples(family, text, aliases, label)
 
     if (!relevant.length) continue
-    const id = [source.id, "S02", line.section, line.location, key].join("/")
+    const id = [source.id, "checkTerminology", line.section, line.location, key].join("/")
     if (seen.has(id)) continue
     seen.add(id)
     function selectTerms() {
@@ -1276,7 +1287,7 @@ export function termTasks({ source, document, lines }, { basis, language }) {
       : aliases.filter((a) => parts.some((p) => !stems(a.text).isDisjointFrom(stems(p.text)))).slice(0, 3)
     tasks.push({
       id,
-      rule: "S02",
+      rule: "checkTerminology",
       term,
       section: line.section,
       sources: [{ section: line.section, location: line.location, text }],
@@ -1318,9 +1329,9 @@ export function termResult(task, response) {
     Object.keys(response).length !== Object.keys(fields).length + 1 ||
     !Object.entries(fields).every(([key, field]) => field.enum.includes(response[key]))
   )
-    throw Error("Ungültige S02-Antwort")
+    throw Error("Ungültige Antwort für STS-9S")
   const { proof: n = 1, meaning } = response
-  if (n <= 0 !== (meaning === "skip")) throw Error("Ungültiger S02-Bedeutungsvergleich")
+  if (n <= 0 !== (meaning === "skip")) throw Error("Ungültiger Bedeutungsvergleich für STS-9S")
   const ref = meaning === "same" ? task.parts[n - 1] : undefined
   const status = ref ? "finding" : n === -1 || meaning === "uncertain" ? "open" : "clear"
   const reason = ref
@@ -1334,5 +1345,5 @@ export function termResult(task, response) {
     : status === "clear"
       ? "Für „" + task.term + "“ ist keine terminologische Abweichung belegt."
       : "Die Bedeutung von „" + task.term + "“ bleibt im Vergleich unklar."
-  return { rule: "S02", status, reason, sources: ref ? [...task.sources, ref] : task.sources }
+  return { rule: "checkTerminology", status, reason, sources: ref ? [...task.sources, ref] : task.sources }
 }

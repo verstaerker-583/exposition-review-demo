@@ -2,7 +2,7 @@ import { consensus, evidenceTask } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const RECORD_CLOSURE = {
-  K28: { title: "Aktenübergabe bei Betriebseinstellung", version: 1, mode: "local" },
+  transferOnClosure: { title: "Aktenübergabe bei Betriebseinstellung", version: 1, mode: "local" },
 }
 
 const german =
@@ -52,7 +52,7 @@ function destination(text, military) {
 
 export function recordClosure({ document, lines }, regulations) {
   const term = "recordClosure",
-    rule = "K28",
+    rule = "transferOnClosure",
     req = regulations.requirements[term]
   if (!req?.when.includes("bei Tätigkeitsende")) return []
   const military = regulations.regime === "DEMAR"

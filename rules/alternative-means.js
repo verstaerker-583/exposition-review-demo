@@ -4,8 +4,8 @@ import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 
 export const alternativeTerms = ["alternativeApproval", "alternativeNotification"]
 export const ALTERNATIVE_MEANS = {
-  V23: { title: "Verzeichnis alternativer Nachweisverfahren", version: 3, mode: "local" },
-  K44: { title: "Einsatz alternativer Nachweisverfahren", version: 2, mode: "local" },
+  listAlternatives: { title: "Verzeichnis alternativer Nachweisverfahren", version: 3, mode: "local" },
+  checkAlternatives: { title: "Einsatz alternativer Nachweisverfahren", version: 2, mode: "local" },
 }
 const alternative = /\b(?:AltMoCs?|alternative[rns]? Nachweisverfahren|alternative means)\b/i
 const register = "alternativeMeans"
@@ -132,7 +132,7 @@ export function alternativeMeans(input, regulations) {
   }
   const tasks = evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "V23",
+      rule: "listAlternatives",
       terms: [register],
       applies,
       messages: {
@@ -141,7 +141,7 @@ export function alternativeMeans(input, regulations) {
         open: "Zulassungsstand oder Verzeichnis sind nicht eindeutig.",
       },
     },
-    { rule: "K44", terms: alternativeTerms, applies, messages },
+    { rule: "checkAlternatives", terms: alternativeTerms, applies, messages },
   ])
   if (excluded)
     for (const t of tasks)

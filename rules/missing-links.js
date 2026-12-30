@@ -2,14 +2,14 @@ import { notApplicable } from "./evidence-tasks.js"
 import { selectContext, diagramGraph, diagramCitations } from "./shared.js"
 
 export const RULES = {
-  C03: {
+  resolveLinks: {
     code: "KSV-BH",
     title: "Interne Verweisziele",
     version: 5,
     mode: "local",
     question: "Existiert der genannte Abschnitt im Handbuch?",
   },
-  C04: {
+  checkLinkContent: {
     code: "KSV-70",
     title: "Inhalt des Verweisziels",
     version: 19,
@@ -324,7 +324,7 @@ function excludedProcedure(source, dest) {
   )
     return
   return {
-    rule: "C04",
+    rule: "checkLinkContent",
     status: "finding",
     sources: [source, dest],
     reason:
@@ -551,15 +551,15 @@ export function linkTasks({ document, lines, normalized, view, charts, connectio
     const form = !book && !section && indirect && forms.get(id)
     const verdict = form || book || section ? "clear" : uncertain ? "open" : "finding"
     tasks.push({
-      id: key + "C03" + suffix,
-      rule: "C03",
+      id: key + "resolveLinks" + suffix,
+      rule: "resolveLinks",
       section: source.section,
       source,
       target: id,
       verdict,
       ...(form && {
         assessment: {
-          rule: "C03",
+          rule: "resolveLinks",
           status: verdict,
           reason: "Die mitgenannte Nummer " + id + " ist im Formularverzeichnis erfasst.",
           sources: [source, form],
@@ -567,7 +567,7 @@ export function linkTasks({ document, lines, normalized, view, charts, connectio
       }),
       ...(book && {
         assessment: {
-          rule: "C03",
+          rule: "resolveLinks",
           status: verdict,
           ...notApplicable(
             "Externer Verweis auf " +
@@ -618,8 +618,8 @@ export function linkTasks({ document, lines, normalized, view, charts, connectio
     const original = target(id)
     const dest = selectContext(original, 6000)
     const task = {
-      id: key + "C04" + suffix,
-      rule: "C04",
+      id: key + "checkLinkContent" + suffix,
+      rule: "checkLinkContent",
       section: source.section,
       sources: [source, dest],
       ...(dest.diagrams ? { graph: graphs.get(id) } : { prompt: "" }),

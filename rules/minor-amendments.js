@@ -2,8 +2,8 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { activeProcedure, changeText } from "./change-evidence.js"
 
 export const MINOR_AMENDMENTS = {
-  V17: { title: "Änderungen ohne Vorabgenehmigung", version: 1, mode: "local" },
-  K31: { title: "Änderungen ohne vorherige Einzelgenehmigung", version: 1, mode: "local" },
+  describeMinorChanges: { title: "Änderungen ohne Vorabgenehmigung", version: 1, mode: "local" },
+  allowMinorChanges: { title: "Änderungen ohne vorherige Einzelgenehmigung", version: 1, mode: "local" },
 }
 export const minorTerms = ["minorScope", "minorProcedure", "minorReporting"]
 export const handlingTerms = ["minorHandling", "minorNotification"]
@@ -136,9 +136,9 @@ export function minorAmendments(input, regulations) {
     open: "Die Angaben widersprechen sich.",
   }
   return evidenceTasks(input.document, regulations, facts, [
-    { rule: "V17", terms: minorTerms, applies: (req) => req.when === "always", messages },
+    { rule: "describeMinorChanges", terms: minorTerms, applies: (req) => req.when === "always", messages },
     {
-      rule: "K31",
+      rule: "allowMinorChanges",
       terms: handlingTerms,
       applies: (req) => req.when.includes("ohne vorherige Genehmigung"),
       messages,

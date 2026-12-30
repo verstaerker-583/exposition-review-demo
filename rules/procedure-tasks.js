@@ -5,7 +5,7 @@ import { obsoleteChart } from "./management.js"
 // Check the scope against the private compliance matrix in tests.
 export const dutyScope = {
   CAE: {
-    K88: [
+    checkProgramDuties: [
       "ampCopy",
       "ampDevelopment",
       "ampApprovalM",
@@ -13,10 +13,14 @@ export const dutyScope = {
       "ampSignatureML",
       "ampDeviationRecordsML",
     ],
-    K89: ["maintenanceCoordination", "managementSubcontract", "modificationRepairData"],
-    K90: ["reviewSupport", "reviewTiming"],
-    K91: ["reviewQualifications", "reviewQualificationSubstitution", "reviewFormalTraining"],
-    K93: [
+    coordinateMaintenance: ["maintenanceCoordination", "managementSubcontract", "modificationRepairData"],
+    checkReviewProcedure: ["reviewSupport", "reviewTiming"],
+    checkReviewQualifications: [
+      "reviewQualifications",
+      "reviewQualificationSubstitution",
+      "reviewFormalTraining",
+    ],
+    checkNationalProcedures: [
       "deApprovalLimits",
       "deApprovalScope",
       "deCertificates",
@@ -28,17 +32,17 @@ export const dutyScope = {
     ],
   },
   "CAME-EASA": {
-    K88: ["ampCopy", "ampMonitoring"],
-    K89: ["maintenanceCoordination", "modificationRepairData"],
-    K90: ["arcRecommendation", "arcSigner", "reviewSupport", "reviewTiming"],
-    K91: ["reviewQualifications", "staffQualification"],
-    K92: ["alternativeSubmission", "changeImplementation", "occurrenceFollowUp"],
+    checkProgramDuties: ["ampCopy", "ampMonitoring"],
+    coordinateMaintenance: ["maintenanceCoordination", "modificationRepairData"],
+    checkReviewProcedure: ["arcRecommendation", "arcSigner", "reviewSupport", "reviewTiming"],
+    checkReviewQualifications: ["reviewQualifications", "staffQualification"],
+    checkSubmissionDuties: ["alternativeSubmission", "changeImplementation", "occurrenceFollowUp"],
   },
   "CAME-DEMAR": {
-    K88: ["ampCopy", "ampReliabilityM"],
-    K89: ["modificationRepairData"],
-    K91: ["staffQualification"],
-    K92: ["alternativeSubmission", "changeImplementation"],
+    checkProgramDuties: ["ampCopy", "ampReliabilityM"],
+    coordinateMaintenance: ["modificationRepairData"],
+    checkReviewQualifications: ["staffQualification"],
+    checkSubmissionDuties: ["alternativeSubmission", "changeImplementation"],
   },
 }
 
@@ -71,7 +75,10 @@ export function procedureTasks(input, basis, checks) {
     // A general statement in another chapter cannot cancel an explicit conflict.
     const conflict =
       key === "CAE" &&
-      (rule === "K89" || term === "reviewTiming" || rule === "K91" || rule === "K93") &&
+      (rule === "coordinateMaintenance" ||
+        term === "reviewTiming" ||
+        rule === "checkReviewQualifications" ||
+        rule === "checkNationalProcedures") &&
       rows.find((r) => r.status === "finding")
     const status = conflict ? "finding" : consensus(rows)
     const sources = [...new Set(rows.flatMap((r) => r.sources))]

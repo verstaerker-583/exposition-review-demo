@@ -1,14 +1,14 @@
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 export const CAME_SCOPE = {
-  V38: {
+  listManagedTypes: {
     title: "Luftfahrzeugmuster in eigener Betreuung",
     version: 1,
     mode: "local",
     explanation:
       "Eine Flottenliste allein belegt keine eigene Zuständigkeit. Bei widersprüchlichen Angaben zur Geltung von Teil-T bleibt dieser Teil offen.",
   },
-  K64: { title: "Hauptgeschäftssitz bei eigenen Prüfrechten", version: 2, mode: "local" },
+  verifyBusinessLocation: { title: "Hauptgeschäftssitz bei eigenen Prüfrechten", version: 2, mode: "local" },
 }
 export const scopeTerms = ["workScope", "partTProcedures"]
 function activity(text) {
@@ -99,7 +99,7 @@ export function cameScope(input, regulations, scope) {
   if (excluded && active) for (const f of facts) if (f.term === "partTProcedures") f.status = "open"
   const tasks = evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "V38",
+      rule: "listManagedTypes",
       terms: scopeTerms,
       applies: (r) => /Arbeitsumfang der Organisation|Einhaltung von Teil-T/.test(r.text),
       messages: {
@@ -109,7 +109,7 @@ export function cameScope(input, regulations, scope) {
       },
     },
     {
-      rule: "K64",
+      rule: "verifyBusinessLocation",
       terms: ["reviewSeat"],
       applies: (r) => /CAMO\.A\.125\(e\).*Hauptgeschäftssitz in einem Mitgliedstaat/.test(r.text),
       messages: {

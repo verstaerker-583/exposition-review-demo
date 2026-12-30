@@ -3,7 +3,7 @@ import { retentionValue } from "./norm-values.js"
 import { compareMonths, normalizationProtocol } from "./normalize.js"
 
 export const RULES = {
-  K01: { title: "Aufbewahrungsfristen für Unterlagen", version: 4, mode: "local" },
+  checkRetention: { title: "Aufbewahrungsfristen für Unterlagen", version: 4, mode: "local" },
 }
 
 const issueDate =
@@ -196,12 +196,12 @@ export function retentionTasks({ document, lines, normalized = normalizationProt
             spec.months +
             " Monate.")
       tasks.push({
-        id: [document.id, "K01", line.id, spec.id].join("/"),
-        rule: "K01",
+        id: [document.id, "checkRetention", line.id, spec.id].join("/"),
+        rule: "checkRetention",
         term: spec.id,
         section: line.section,
         verdict: status,
-        assessment: { rule: "K01", status, reason, sources: [line] },
+        assessment: { rule: "checkRetention", status, reason, sources: [line] },
       })
     }
   }

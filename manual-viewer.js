@@ -557,7 +557,7 @@ async function results(requested, compare = false) {
       const source = saved?.documents.find((d) => d.id === id) ?? { id, records: [] }
       if (reviews.has(id)) return reviews.get(id)
       const doc = ui.planDocument(await loadManual(id))
-      const review = await ui.loadReview(doc, source, versions.bases ?? {}, versions.coverage)
+      const review = await ui.loadReview(doc, source, versions.bases ?? {})
       if (saved) reviews.set(id, review)
       return review
     }),

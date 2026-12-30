@@ -3,7 +3,11 @@ import { compareRetention, transferApplies } from "./retention.js"
 import { obsoleteChart } from "./management.js"
 
 export const TRANSFER_RETENTION = {
-  K29: { title: "Kopien bei Übertragung der Lufttüchtigkeitsführung", version: 1, mode: "local" },
+  transferOnChange: {
+    title: "Kopien bei Übertragung der Lufttüchtigkeitsführung",
+    version: 1,
+    mode: "local",
+  },
 }
 const from = /^(?:ab|nach) (?:der )?Übertragung(?: auf)?$|^(?:from|after) (?:the )?transfer$/i
 function evaluate(text, spec, normalized, reference) {
@@ -25,7 +29,7 @@ function evaluate(text, spec, normalized, reference) {
 }
 export function transferRetention({ document, lines, normalized }, basis, regulations) {
   const term = "transferRetention",
-    rule = "K29"
+    rule = "transferOnChange"
   const spec = basis.find((s) => s.id === term)
   const reference = regulations.requirements[term]?.text.match(
     /(?:DEMAR )?CAMO\.A\.\d+\([a-z]\)\(\d+\) bis \(\d+\)/,

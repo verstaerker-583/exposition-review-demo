@@ -3,14 +3,14 @@ import { validName, obsoleteChart } from "./management.js"
 import { registerFacts } from "./permit-register.js"
 
 export const REVIEW_REGISTER = {
-  V32: {
+  listReviewers: {
     title: "Verzeichnis des Lufttüchtigkeitsprüfpersonals",
     version: 2,
     mode: "local",
     explanation:
       "Verlängerungen allein lösen diese Prüfung nicht aus. Ein fehlender Eintrag belegt keine Sperre.",
   },
-  K53: { title: "Persönliche Berechtigung je Prüfauftrag", version: 2, mode: "local" },
+  authorizeReviewTask: { title: "Persönliche Berechtigung je Prüfauftrag", version: 2, mode: "local" },
 }
 export const reviewAssignments = ["reviewAssignment", "recommendationAssignment"]
 const [issue, recommend] = reviewAssignments,
@@ -69,7 +69,7 @@ export function reviewRegister(input, regulations) {
   if (denial) facts.push({ term: recommend, status: excluded ? "clear" : "open", sources: [denial] })
   const tasks = evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "V32",
+      rule: "listReviewers",
       terms: [list],
       applies: (r) => r.text.includes("CAMO.A.305(e) auflisten"),
       messages: {
@@ -79,7 +79,7 @@ export function reviewRegister(input, regulations) {
       },
     },
     {
-      rule: "K53",
+      rule: "authorizeReviewTask",
       terms: reviewAssignments,
       applies: (r, t) =>
         r.text.includes("CAMO.A.300(a)(8)") &&

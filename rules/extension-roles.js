@@ -2,7 +2,11 @@ import { evidenceTask, notApplicable } from "./evidence-tasks.js"
 import { chartRole, validName } from "./management.js"
 
 export const EXTENSION_ROLES = {
-  K18: { title: "Allein benannte Person für ARC- und MARC-Verlängerungen", version: 1, mode: "local" },
+  checkSoleReviewer: {
+    title: "Allein benannte Person für ARC- und MARC-Verlängerungen",
+    version: 1,
+    mode: "local",
+  },
 }
 export const extensionTerms = ["roleNameMatchExtension", "roleTitleMatchExtension"]
 
@@ -61,7 +65,7 @@ export function extensionRoles(view, extension) {
             open: "Der Ausschluss widerspricht der Einzelbenennung.",
           }[status],
         }
-    const rule = "K18"
+    const rule = "checkSoleReviewer"
     tasks.push(evidenceTask(view.documentId, term, { rule, status, ...detail, sources }))
   }
   return tasks

@@ -2,14 +2,14 @@ import { evidenceTasks } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const MAINTENANCE_EXCEPTIONS = {
-  V42: {
+  limitPilotRelease: {
     title: "Begrenzte Freigabeberechtigung für Piloten",
     version: 2,
     mode: "local",
     explanation:
       "Die Ausnahmen zählen nur im jeweils zugehörigen Verfahren. Piloten-/Eigentümerarbeiten werden gesondert geprüft.",
   },
-  V43: { title: "Vergabe spezieller Instandhaltungsleistungen", version: 2, mode: "local" },
+  contractSpecialWork: { title: "Vergabe spezieller Instandhaltungsleistungen", version: 2, mode: "local" },
 }
 const pilotTerms = ["pilotPreflight", "pilotRemote"]
 function authorization(s, pre) {
@@ -139,7 +139,7 @@ export function maintenanceExceptions(input, regulations) {
   }
   return evidenceTasks(input.document, regulations, facts, [
     {
-      rule: "V42",
+      rule: "limitPilotRelease",
       terms: pilotTerms,
       applies: (r) => r.text.includes("begrenzte Freigabeberechtigung"),
       messages: {
@@ -149,7 +149,7 @@ export function maintenanceExceptions(input, regulations) {
       },
     },
     {
-      rule: "V43",
+      rule: "contractSpecialWork",
       terms: ["specialServices"],
       applies: (r) => r.text.includes("qualifizierte Organisationen unter Kontrolle"),
       messages: {

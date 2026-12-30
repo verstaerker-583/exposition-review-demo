@@ -3,7 +3,7 @@ import { mappedValue, normTexts } from "./norm-values.js"
 import { count, timePeriods } from "./normalize.js"
 
 export const SUBMISSION_DUTIES = {
-  K92: {
+  checkSubmissionDuties: {
     title: "Änderungsanträge, alternative Nachweisverfahren und Folgemeldungen",
     version: 3,
     mode: "local",
@@ -338,8 +338,8 @@ function occurrenceFollowUp(line, basis, input) {
 
 export function submissionDuties(input, basis) {
   return procedureTasks(input, basis, {
-    changeImplementation: ["K92", changeImplementation],
-    alternativeSubmission: ["K92", alternativeSubmission],
-    occurrenceFollowUp: ["K92", occurrenceFollowUp],
+    changeImplementation: ["checkSubmissionDuties", changeImplementation],
+    alternativeSubmission: ["checkSubmissionDuties", alternativeSubmission],
+    occurrenceFollowUp: ["checkSubmissionDuties", occurrenceFollowUp],
   })
 }

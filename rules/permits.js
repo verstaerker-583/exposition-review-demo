@@ -1,11 +1,11 @@
 import { evidenceTasks, excludeTask } from "./evidence-tasks.js"
 export const permitTerms = {
-  V20: ["permitProcedure", "flightConditions"],
-  K40: ["permitRights", "permitAircraft"],
+  issuePermits: ["permitProcedure", "flightConditions"],
+  checkPermitRights: ["permitRights", "permitAircraft"],
 }
 export const PERMITS = {
-  V20: { title: "Ausstellung von Fluggenehmigungen", version: 1, mode: "local" },
-  K40: {
+  issuePermits: { title: "Ausstellung von Fluggenehmigungen", version: 1, mode: "local" },
+  checkPermitRights: {
     title: "Rechte für Fluggenehmigungen",
     version: 2,
     mode: "local",
@@ -13,8 +13,8 @@ export const PERMITS = {
       "Im CAE bleibt die Bewertung bei nur einem Recht nach CAO.A.095(c) wegen abweichender Sprachfassungen offen. Zusatzfälle und persönliche Berechtigungen zählen gesondert.",
   },
 }
-const [procedure, conditions] = permitTerms.V20
-const [rights, aircraft] = permitTerms.K40
+const [procedure, conditions] = permitTerms.issuePermits
+const [rights, aircraft] = permitTerms.checkPermitRights
 const inactive =
   /\b(?:draft|former|historical|example|sample|obsolete|superseded|entwurf|beispiel|früher|historisch|veraltet|glossar)\b/i
 function excludes(text) {

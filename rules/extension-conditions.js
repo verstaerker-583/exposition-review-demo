@@ -2,8 +2,12 @@ import { evidenceTask, notApplicable } from "./evidence-tasks.js"
 import { obsoleteChart } from "./management.js"
 
 export const EXTENSION_CONDITIONS = {
-  K26: { title: "Lufttüchtigkeit als Voraussetzung der ARC-Verlängerung", version: 1, mode: "local" },
-  K27: {
+  checkArcAirworthiness: {
+    title: "Lufttüchtigkeit als Voraussetzung der ARC-Verlängerung",
+    version: 1,
+    mode: "local",
+  },
+  distributeMarc: {
     title: "Kopien verlängerter MARC",
     version: 1,
     mode: "local",
@@ -66,8 +70,8 @@ function statements(lines, check) {
 export function extensionConditions({ document, lines, view }, scope, regulations) {
   const military = regulations.regime === "DEMAR"
   const [rule, term, check] = military
-    ? ["K27", "extensionRetention", retention]
-    : ["K26", "arcAirworthiness", airworthiness]
+    ? ["distributeMarc", "extensionRetention", retention]
+    : ["checkArcAirworthiness", "arcAirworthiness", airworthiness]
   const req = regulations.requirements[term]
   if (!applicable(req, military)) return []
   const claims = scope.get("extensionStaff")

@@ -1,7 +1,7 @@
 import { hasInaccessibleContent } from "./shared.js"
 
 export const RULES = {
-  V02: {
+  listAuthorizations: {
     title: "Personal und Berechtigungsumfang",
     version: 3,
     mode: "local",
@@ -325,12 +325,12 @@ export function personnelTasks({ document, lines }) {
       for (const [i, c] of checks.entries()) {
         const sources = c.sources.length ? c.sources : [local[0]]
         tasks.push({
-          id: [document.id, "V02", section.id, i + 1].join("/"),
-          rule: "V02",
+          id: [document.id, "listAuthorizations", section.id, i + 1].join("/"),
+          rule: "listAuthorizations",
           section: section.id,
           term: c.term,
           verdict: c.status,
-          assessment: { rule: "V02", status: c.status, reason: c.reason, sources },
+          assessment: { rule: "listAuthorizations", status: c.status, reason: c.reason, sources },
         })
       }
     }

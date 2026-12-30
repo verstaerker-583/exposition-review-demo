@@ -79,7 +79,7 @@ import { ARC_VALIDITY, arcValidity } from "./arc-validity.js"
 import { CAME_FORM, cameForm } from "./came-form.js"
 import { cameLimits, CAME_LIMITS } from "./came-limits.js"
 
-export const SHARED_CAME_RULES = ["V07", "K05", "K07"]
+export const SHARED_CAME_RULES = ["findRequiredContent", "assessConditions", "assessAuthority"]
 
 // CAME releases and inputs are separate from CAE.
 export const CAME_RULES = {
@@ -147,7 +147,7 @@ export const CAME_RULES = {
   ...CAME_STAFFING,
   ...CAME_CONDITIONS,
   ...CAME_AMENDMENTS,
-  V09: {
+  matchRequiredItems: {
     title: "Zuordnung einzelner Pflichtangaben",
     version: 5,
     mode: "model",
@@ -156,7 +156,7 @@ export const CAME_RULES = {
     explanation:
       "Bezeichnung und Wert müssen im selben Satz stehen. Eine Lücke setzt eine vollständig erfasste und ausgewertete Objektmenge voraus.",
   },
-  K09: {
+  defineTerms: {
     title: "Bedeutung und Verwendung von Fachbegriffen",
     version: 4,
     mode: "model",
@@ -211,7 +211,12 @@ export function prepareCameBasis(regulations, items) {
 }
 
 export function cameDefinitions({ regulations, items }, shared) {
-  const codes = new Set(["V04", "V05", "K01", ...items.map((item) => item.rule)])
+  const codes = new Set([
+    "describeFacilities",
+    "assessDeclaration",
+    "checkRetention",
+    ...items.map((item) => item.rule),
+  ])
   for (const { primary } of Object.values(regulations.requirements)) if (primary) codes.add(primary)
   return Object.fromEntries(
     [...codes].map((code) => {
@@ -318,10 +323,10 @@ export function camePlan(source, { regulations, items, retention }, { comparison
     ...safetyChannel(input, regulations),
     ...alternativeMeans(input, regulations),
     ...rolePlacement(input, regulations),
-    ...permitRegister(input, regulations, "V21"),
-    ...permitRegister(input, regulations, "K41"),
-    ...permits(input, regulations, "V20"),
-    ...permits(input, regulations, "K40"),
+    ...permitRegister(input, regulations, "listPermitIssuers"),
+    ...permitRegister(input, regulations, "authorizePermitStaff"),
+    ...permits(input, regulations, "issuePermits"),
+    ...permits(input, regulations, "checkPermitRights"),
     ...permitException(input, regulations),
     ...reviewRetention(input, regulations),
     ...contracts,
@@ -359,17 +364,21 @@ export function camePlan(source, { regulations, items, retention }, { comparison
   for (const rule of new Set(items.map((item) => item.rule))) {
     const selected = CIVIL_SEARCH[rule]
       ? {
-          ...(CIVIL_SEARCH[rule].base === "K07" ? roles : input),
+          ...(CIVIL_SEARCH[rule].base === "assessAuthority" ? roles : input),
           ...(CIVIL_SEARCH[rule].bilingual
             ? bilingualEvidence
             : {
                 search: civilSearch,
                 focus: civilFocus,
                 questions:
-                  rule === "V13" ? procedureQuestions : rule === "K12" ? conditionQuestions : undefined,
+                  rule === "findCivilContent"
+                    ? procedureQuestions
+                    : rule === "assessCivilProcedures"
+                      ? conditionQuestions
+                      : undefined,
               }),
         }
-      : rule === "V09" || rule === "K07"
+      : rule === "matchRequiredItems" || rule === "assessAuthority"
         ? structured
         : input
     tasks.push(...requirementTasks({ ...selected, proofs, active }, rule, items, CAME_RULES[rule]))

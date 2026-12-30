@@ -2,7 +2,11 @@ import { certificateValue } from "./bind-values.js"
 import { evidenceTask } from "./evidence-tasks.js"
 
 export const CAME_FORM = {
-  K87: { title: "Formblatt für die Ausstellung von ARC und MARC", version: 1, mode: "local" },
+  checkCertificateForm: {
+    title: "Formblatt für die Ausstellung von ARC und MARC",
+    version: 1,
+    mode: "local",
+  },
 }
 
 const term = "arcForm"
@@ -141,5 +145,5 @@ export function cameForm({ document, lines, view }, basis) {
       : status === "open"
         ? "Die Zuordnung von Formblatt, Aussteller und Prüfgrundlage bleibt offen."
         : "Das verwendete Formblatt entspricht der Vorgabe für die Ausstellung."
-  return [evidenceTask(document.id, term, { rule: "K87", sources, status, reason })]
+  return [evidenceTask(document.id, term, { rule: "checkCertificateForm", sources, status, reason })]
 }

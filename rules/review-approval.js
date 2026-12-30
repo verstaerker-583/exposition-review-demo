@@ -1,7 +1,7 @@
 import { consensus, evidenceTask } from "./evidence-tasks.js"
 import { supervisedAttempt } from "./first-review.js"
 export const REVIEW_APPROVAL = {
-  K23: { title: "Beaufsichtigte Prüfung vor der Erstberechtigung", version: 1, mode: "local" },
+  verifySupervision: { title: "Beaufsichtigte Prüfung vor der Erstberechtigung", version: 1, mode: "local" },
 }
 export const approvalTerms = ["reviewSupervisedCheck", "reviewFormalRecognition", "reviewProcedureApproval"]
 const [check, recognition, procedure] = approvalTerms
@@ -125,7 +125,7 @@ export function reviewApproval({ document, lines }, regulations) {
     if (!found.length) continue
     const sources = [...new Set(found.flatMap((f) => f.sources))]
     const status = consensus(found)
-    const rule = "K23"
+    const rule = "verifySupervision"
     const condition =
       term === check
         ? "die Prüfung unter Aufsicht"
