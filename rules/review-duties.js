@@ -1,7 +1,7 @@
-import { consensus } from "./evidence-tasks.js"
+import { consensus, evidenceTask } from "./evidence-tasks.js"
 import { durations } from "./normalize.js"
 import { normTexts } from "./norm-values.js"
-import { procedureTasks } from "./procedure-tasks.js"
+import { procedureLines, procedureTasks } from "./procedure-tasks.js"
 
 export const REVIEW_DUTIES = {
   checkReviewProcedure: {
@@ -115,12 +115,15 @@ function caeAssistance(s) {
   // A prohibition on working alone and an exception for qualified reviewers
   // cannot establish permission to work without the required assistance.
   if (
-    /verboten|untersagt|ausgeschlossen|unzulässig|nicht gestattet|nicht erlaubt|keinesfalls|niemals|nur dann|darf nur|nicht zulässig|(?:ohne .{0,35}Unterstützung|allein).{0,80}(?:wenn|sofern|falls|vorausgesetzt)|(?:ausschließlich|nur) .{0,60}freigabeberechtigt\w* .{0,50}(?:ohne|allein)/i.test(
+    /verboten|untersagt|ausgeschlossen|unzulässig|nicht gestattet|nicht erlaubt|keinesfalls|niemals|nur dann|darf nur|nicht zulässig/i.test(
       s,
     ) ||
-    /nicht (?:auf .{0,80}verzichten|verzicht\w*)|kein Verzicht|nicht .{0,55}(?:erlaubt|zulässig|gestattet)|ohne .{0,35}(?:Unterstützung|Hilfe).{0,50}nicht|nicht erforderlich.{0,45}(?:wenn|sofern).{0,50}freigabeberechtigt/i.test(
-      s,
-    )
+    /(?:ohne .{0,35}Unterstützung|allein).{0,80}(?:wenn|sofern|falls|vorausgesetzt)/i.test(s) ||
+    /(?:ausschließlich|nur) .{0,60}freigabeberechtigt\w* .{0,50}(?:ohne|allein)/i.test(s) ||
+    /nicht (?:auf .{0,80}verzichten|verzicht\w*)|kein Verzicht/i.test(s) ||
+    /nicht .{0,55}(?:erlaubt|zulässig|gestattet)/i.test(s) ||
+    /ohne .{0,35}(?:Unterstützung|Hilfe).{0,50}nicht/i.test(s) ||
+    /nicht erforderlich.{0,45}(?:wenn|sofern).{0,50}freigabeberechtigt/i.test(s)
   )
     return "open"
   const help = assistanceTerms.test(s)
@@ -174,6 +177,238 @@ function support({ text }, basis) {
     "Für die physische Prüfung lässt das Verfahren bei fehlender Freigabequalifikation eine Durchführung ohne fachkundige Unterstützung zu.",
     "Pflicht oder Qualifikation der Unterstützung bei fehlender Freigabequalifikation ist unklar.",
   )
+}
+
+// Keep the reviewer's credentials distinct from the assistant's. A qualified
+// reviewer may act alone. Otherwise the support must itself be qualified.
+const qualifiedSupport =
+  /\bqualified (?:(?:certifying )?(?:staff|personnel|engineer|mechanic)|assistance|support)|(?:by|from|with) (?:the )?certifying staff|certifying (?:staff|personnel) qualified|personnel (?:holding|with) (?:that|the same) qualification|(?:person(?:nel)?|staff|engineer|mechanic) qualified to (?:certify|release)|(?:assistance|support) .{0,55}(?:if|provided) qualified as certifying staff|\bqualifiziert\w* (?:(?:Werft|Freigabe|Fach)?personal|Unterstützung|Mitarbeiter|Person|Fachkr|Techniker)|(?:von|durch) freigabeberechtigt\w* (?:Werft|Fach)?personal|freigabeberechtigt\w* (?:Werft|Fach)?personal.{0,60}(?:unterstütz|zur Hilfe)|fachkundig\w* (?:Unterstützung|Personal)/i
+const prohibitedAlone =
+  /(?:(?:must|shall|may|can|will) not|cannot|not (?:allowed|permitted) to) .{0,85}(?:alone|unassisted|unaided|without .{0,30}(?:assistance|support))|never .{0,60}(?:alone|without assistance)|nicht (?:allein|ohne .{0,30}Unterstützung|auf .{0,30}Unterstützung verzichten)|(?:allein|ohne .{0,30}Unterstützung).{0,50}(?:unzulässig|untersagt|verboten|nicht (?:gestattet|zulässig|erlaubt))/i
+const insufficient =
+  /\bunqualified (?!as\b)|(?:staff|personnel) without .{0,20}qualifications?|assisted by (?:any (?:person|employee)|a trainee)|(?:in training|trainee).{0,40}(?:sufficient|enough)|\bunqualifiziert\w* (?:Hilfs|Fach)?personal|keine .{0,30}Qualifikation erforderlich|telephone .{0,30}(?:sufficient|enough)|nur (?:telefonisch|auf (?:Anforderung|Wunsch)|im Bedarfsfall)|only (?:upon|on) request|(?:if|when) available|at .{0,30}discretion/i
+const alternative =
+  /^(?:otherwise|in (?:all )?other cases|sonst|andernfalls|ansonsten|in (?:allen )?anderen Fällen)\b/i
+const ownQualification =
+  /qualified (?:to (?:certify|release)|as certifying staff)|certifying staff qualification|(?:appropriate|corresponding) .{0,15}qualification|freigabeberechtigt|(?:passend|entsprechend)\w* .{0,55}(?:Qualifikation|qualifiziert)|Qualifikation nach (?:Teil|DEMAR)[ -]66/i
+
+function lacksRating(s, military) {
+  return (
+    missingQualification.test(s) ||
+    /not (?:appropriately )?(?:qualified|authori[sz]ed) to (?:certify|release)|cannot certify (?:the|that) aircraft|\bunqualified as certifying|(?:without|does not hold|lacks?) .{0,22}certification authori|lack(?:s|ing)? (?:that|this|the required) qualification/i.test(
+      s,
+    ) ||
+    (military &&
+      /(?:ohne|nicht|kein\w*|fehl\w*|without|not|lacks?)(?:(?!Unterstütz|Hilfe|assist|support).){1,65}DEMAR[ -]?66|DEMAR[ -]?66.{0,30}(?:fehlt|nicht vorliegt|nicht qualifiziert)/i.test(
+        s,
+      ))
+  )
+}
+
+// Follow the survey within one paragraph. A records check may be a condition
+// for a waiver, but a permission to check the records alone is immaterial.
+function concernsSurvey(s, previous, prior) {
+  if (records.test(s)) {
+    if (!survey.test(s) && !/\bthe survey\b/i.test(s)) return false
+    if (
+      /(?:perform|conduct|carry out|during|for) (?:the )?records review|(?:bei|für|nach) (?:der|die) Aktenprüfung allein/i.test(
+        s,
+      )
+    )
+      return false
+  }
+  if (survey.test(s)) return true
+  if (records.test(previous)) return false
+  if (
+    !survey.test(previous) &&
+    !(survey.test(prior) && (alternative.test(s) || /survey|qualification|licen[cs]e/i.test(previous)))
+  )
+    return false
+  return (
+    reviewer.test(s) ||
+    alternative.test(s) ||
+    /^(?:For this (?:survey|review)|Bei dieser Prüfung|If|Where|Those|Such|Fehlt|Ist|Hat|Verfügt)\b/i.test(s)
+  )
+}
+
+function directAssignment(s, previous, help) {
+  if (uncertain.test(s)) return
+  // Assignment may preclude the condition entirely, or supply qualified
+  // assistance for every survey without stating the condition separately.
+  if (
+    reviewer.test(s) &&
+    ownQualification.test(s) &&
+    (/(?:only|nur|ausschließlich)\b.{1,160}(?:assigned|eingesetzt|\bein\b|may (?:perform|conduct)|dürfen)|assigned only to/i.test(
+      s,
+    ) ||
+      /nur mit .{0,55}qualifizierte\w* (?:ARS|Prüfpersonal)/i.test(s)) &&
+    !/alone|ohne|allein|unassisted|another (?:type|aircraft)/i.test(s)
+  )
+    return "clear"
+  if (
+    help &&
+    qualifiedSupport.test(s) &&
+    !/\b(?:if|when|may|can|only|not|optional|nur|kann|bei Bedarf|wenn|falls|nicht)\b/i.test(s) &&
+    /(?:arranges?|provides?|stellt|plant).{0,155}(?:assist|support|unterstütz)|(?:shall|must|muss|müssen).{0,100}(?:every|each|jede\w*) .{0,20}(?:survey|inspection|Prüfung)/i.test(
+      s,
+    )
+  )
+    return "clear"
+  return surveySupport(s, previous)
+}
+
+function supportDuty(steps, i, military) {
+  const s = steps[i]
+  const previous = steps[i - 1]
+  if (!concernsSurvey(s, previous, steps[i - 2])) return
+  if (military ? /(?:Part|Teil)[ -]66/i.test(s) : /DEMAR[ -]?66/i.test(s)) return
+  const help = assistanceTerms.test(s) || /helf|works? with/i.test(s)
+  const continuation =
+    alternative.test(s) ||
+    /^(?:If (?:it|(?:the|that|this) qualification) is (?:missing|absent)|Fehlt (?:sie|diese Qualifikation))\b/i.test(
+      s,
+    )
+  const other =
+    continuation &&
+    reviewer.test(previous) &&
+    ownQualification.test(previous) &&
+    !lacksRating(previous, military)
+  if (!other && !lacksRating(s, military)) return directAssignment(s, previous, help)
+  // Read an immediate explicit waiver together with the duty it qualifies.
+  const next = steps[i + 1]
+  if (qualifiesDuty(s, next, military)) return requiredSupport(s + " " + next, true, military)
+  return requiredSupport(s, help, military)
+}
+
+function qualifiesDuty(s, next, military) {
+  if (!next || ownQualification.test(next) || (records.test(next) && !/survey|physisch/i.test(next)))
+    return false
+  if (
+    /^(?:(?:this|such|the) (?:qualified )?|(?:diese|die) )?(?:assistance|support|Unterstützung)\b/i.test(next)
+  )
+    return true
+  if (
+    !/(?:alone|unassisted|unaided|without (?:qualified )?(?:assistance|help|support)|allein|ohne (?:qualifizierte )?(?:Hilfe|Unterstützung))/i.test(
+      next,
+    )
+  )
+    return false
+  if (!alternative.test(next)) return /(?:may|can|können|dürfen|darf|erlaubt|zulässig)/i.test(next)
+  // "Otherwise" can refer to an appropriately qualified reviewer. Only
+  // carry it over if there is another condition on receiving assistance.
+  return [...s.matchAll(/\b(?:if|when|where|wenn|sofern|falls) ([^.,;]+)/gi)].some(
+    ([, clause]) => !lacksRating(clause, military),
+  )
+}
+
+// An explicit recommendation does not require assistance. Distinguish a
+// restriction to unqualified reviewers from a second condition on the duty.
+function limitedSupport(s, military) {
+  if (/(?:not (?:merely|only)|nicht (?:nur|lediglich)) (?:recommended|empfohlen)/i.test(s)) return false
+  if (
+    /(?:assistance|support)[^.;]*(?:is|remains) (?:only |merely )?(?:recommended|advisable)|(?:Unterstützung|Hilfe)[^.;]+\bempfohlen\b|(?:nur|lediglich) (?:eine )?Empfehlung/i.test(
+      s,
+    )
+  )
+    return true
+  const restriction = s.match(
+    /\b(?:only (?:(?:required|provided) )?(?:if|when)|(?:nur|lediglich) (?:(?:dann|erforderlich|verpflichtend|vorgeschrieben)\b[^.;]{1,70}?)?(?:wenn|falls|sofern|bei))\b([^.,;]*)/i,
+  )
+  if (!restriction) return waiver.test(s)
+  if (!lacksRating(restriction[1], military) || /\b(?:and|und)\b/i.test(restriction[1])) return true
+  return waiver.test(s.replace(restriction[0], restriction[1]))
+}
+
+function dispensed(s, help, military) {
+  if (/\b(?:unaided|Alleinarbeit)\b/i.test(s) || limitedSupport(s, military)) return true
+  if (
+    /(?:rely|relies) (?:solely|exclusively) on .{0,95}(?:unqualified|(?:no|without) .{0,25}qualification)/i.test(
+      s,
+    )
+  )
+    return true
+  return (
+    help &&
+    (discretionary.test(s) ||
+      insufficient.test(s) ||
+      /do(?:es)? not (?:need|require)|need not|(?:may|can) (?:dispense|waive)|may be (?:omitted|waived)|only be assisted if|darf .{0,55}verzicht|nur bei Bedarf/i.test(
+        s,
+      ))
+  )
+}
+
+function requiredSupport(s, help, military) {
+  const qualified = help && qualifiedSupport.test(s)
+  if (/(?:postpone|defer|cancel|verschieb|absag).{0,165}(?:no |kein\w* )/i.test(s))
+    return mandatory.test(s) && qualified ? "clear" : "open"
+  if (
+    prohibitedAlone.test(s) ||
+    /only (?:with|if) (?:assisted|supported)|only with (?:a )?qualified|only if qualified (?:to certify|as certifying)|nur mit (?:entsprechend )?qualifiziert/i.test(
+      s,
+    )
+  )
+    return qualified ? "clear" : "open"
+  if (/nicht entbehrlich|nicht auf .+ verzichten|must not waive|cannot waive/i.test(s)) return "open"
+  if (dispensed(s, help, military)) return "finding"
+  if (/\b(?:unless|except|außer|es sei denn|usually|normally|should|sollte)\b/i.test(s)) return "open"
+  if (
+    qualified &&
+    (mandatory.test(s) ||
+      /(?:is|are) (?:required|to be)|\bmandatory\b|required (?:support|assistance)|ensures? .{0,120}(?:assist|support)|\bPflicht\b|verpflichtend|erst mit|werden .{0,115}unterstützt|zieht .{0,120}hinzu|unterstützt .{0,60}(?:ARS|Prüfpersonal)|erhalten .{0,70}Unterstützung|(?:stellt|lässt|ordnet) .{0,115}unterstütz/i.test(
+        s,
+      ))
+  )
+    return "clear"
+  if (help) return "open"
+}
+
+export function surveySupportTasks(input, basis) {
+  const term = "reviewSupport"
+  const needs = basis.requirements[term]?.requires
+  if (
+    basis.subject !== "CAME" ||
+    !needs?.includes("reviewerQualification") ||
+    !needs.includes("supportRequirement") ||
+    !needs.some((r) => r.if === "supportStatement" && r.then.includes("supportQualification"))
+  )
+    return []
+  const military = basis.regime === "DEMAR"
+  const rows = []
+  for (const line of procedureLines(input)) {
+    if (!survey.test(line.text)) continue
+    const steps = sentences(line.text)
+    for (const i of steps.keys()) {
+      const status = supportDuty(steps, i, military)
+      if (status) rows.push({ status, line })
+    }
+  }
+  if (!rows.length) return []
+  const provisions = normTexts(basis, term).flat()
+  const valid = military
+    ? provisions.every((s) =>
+        /physische Prüfung.+muss Personal .+nicht entsprechend DEMAR 66 qualifiziert ist, von qualifiziertem Personal unterstützt werden/.test(
+          s,
+        ),
+      )
+    : norms.reviewSupport(provisions)
+  const status = valid ? consensus(rows) : "open"
+  const reason = !valid
+    ? "Der Wortlaut der maßgeblichen Vorschrift erfordert eine gesonderte Prüfung."
+    : {
+        clear:
+          "Die physische Prüfung setzt eigene Qualifikation oder entsprechend qualifizierte Unterstützung voraus.",
+        finding:
+          "Das Verfahren erlaubt die physische Prüfung trotz fehlender eigener Qualifikation ohne qualifizierte Unterstützung.",
+        open: "Pflicht oder Qualifikation der Unterstützung bei der physischen Prüfung bleibt unklar.",
+      }[status]
+  return [
+    evidenceTask(input.document.id, term, {
+      rule: "checkSurveySupport",
+      status,
+      reason,
+      sources: [...new Set(rows.map((r) => r.line))],
+    }),
+  ]
 }
 
 // Distinguish an unrestricted gap from a numerical cap and from advancing
@@ -865,7 +1100,7 @@ const norms = {
             p.some((s) => /Punkt \(a\)\(2\).+ersetzt werden.+zusätzlich/.test(s)))),
 }
 
-export function reviewDuties(input, basis) {
+export function reviewDuties(input, basis, { includeSupport = true } = {}) {
   const checks = {}
   for (const [term, rule, check] of [
     ["reviewSupport", "checkReviewProcedure", support],
@@ -877,6 +1112,8 @@ export function reviewDuties(input, basis) {
     ["reviewQualificationSubstitution", "checkReviewQualifications", qualifications],
     ["reviewFormalTraining", "checkReviewQualifications", qualifications],
   ]) {
+    // Keep the earlier CAME method available for comparison with its pinned series.
+    if (term === "reviewSupport" && !includeSupport) continue
     let provisions, valid
     checks[term] = [
       rule,

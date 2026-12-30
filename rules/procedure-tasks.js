@@ -49,11 +49,9 @@ export const dutyScope = {
 const historical =
   /\b(?:Änderungshistorie|Glossar|Entwurf|früher|vormals|Beispiel|example|historical(?! (?:[A-Z]+ )?approval route)|previously|formerly|draft|superseded|obsolete(?! copies)|glossary)\b/i
 
-export function procedureTasks(input, basis, checks) {
-  const key = basis.subject === "CAME" ? "CAME-" + basis.regime : basis.subject
-  const scope = dutyScope[key]
+export function procedureLines(input) {
   const superseded = input.view?.superseded
-  const lines = input.lines.filter(
+  return input.lines.filter(
     (line) =>
       !/:note\d+$/.test(line.id) &&
       !obsoleteChart(line.title) &&
@@ -62,6 +60,12 @@ export function procedureTasks(input, basis, checks) {
       !superseded?.procedures.has(line.section) &&
       !superseded?.staffing.has(line.section),
   )
+}
+
+export function procedureTasks(input, basis, checks) {
+  const key = basis.subject === "CAME" ? "CAME-" + basis.regime : basis.subject
+  const scope = dutyScope[key]
+  const lines = procedureLines(input)
   const active = { ...input, lines }
   const tasks = []
   for (const [term, [rule, classify]] of Object.entries(checks)) {

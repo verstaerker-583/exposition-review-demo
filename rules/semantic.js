@@ -1,4 +1,6 @@
 import { decodeReply, expandDocument, passages, hasInaccessibleContent } from "./shared.js"
+import { amendmentTasks } from "./amendments.js"
+import { requiresOnly } from "./evidence-tasks.js"
 
 const questions = {
   assessDeclaration: {
@@ -220,7 +222,7 @@ export const RULES = {
   assessDeclaration: { title: "Verpflichtungserklärung und Zeichnungsvermerke", version: 5, mode: "model" },
   assessAmendments: {
     title: "Ablauf von Handbuchänderungen",
-    version: 12,
+    version: 13,
     mode: "model",
     explanation:
       "Eine Freigabe zur Verteilung belegt nur die interne Zuständigkeit. Die rechtliche Zulässigkeit des Genehmigungswegs bleibt offen.",
@@ -228,8 +230,17 @@ export const RULES = {
 }
 
 // Keep the unfiltered document for short jobs. A bounded selection can only prove presence.
-export function semanticTasks({ document, lines }, rule) {
+export function semanticTasks({ document, lines }, rule, basis) {
   if (!lines.length) return []
+  // The comparison pilot omits the basis to keep the separate model baseline.
+  if (
+    rule === "assessAmendments" &&
+    basis?.subject === "CAE" &&
+    requiresOnly(basis.requirements?.amendments, "amendmentSteps", "responsibleRole", "approvalRoute")
+  ) {
+    const [proof] = amendmentTasks({ document, lines }, basis)
+    if (proof?.verdict === "clear") return [{ ...proof, id: document.id + "/" + rule }]
+  }
   const root = rule === "assessDeclaration" ? "A.1" : "A.5"
   const within = (p) => p.section === root || p.section.startsWith(root + ".")
   const encoder = new TextEncoder()

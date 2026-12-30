@@ -7,9 +7,19 @@ function fold(text) {
   return text.toLowerCase().normalize("NFD").replaceAll(/\p{M}/gu, "").replaceAll("ß", "ss")
 }
 
+// Search also for the terms used in English manuals. Keep them attached to
+// the relevant facts so a generic reference to support does not suffice.
+const aliases = {
+  reviewerQualification: "ARS physical survey inspection certifying",
+  supportQualification: "qualified assist unassisted alone",
+}
+
 function keywords({ question, text, when, requires = [] }) {
   // Fact names supply English search terms, including alternatives and conditions.
-  const facts = [...searchFacts(requires)].join(" ").replaceAll(/([a-z])([A-Z])/g, "$1 $2")
+  const facts = [...searchFacts(requires)]
+    .map((key) => key + " " + (aliases[key] ?? ""))
+    .join(" ")
+    .replaceAll(/([a-z])([A-Z])/g, "$1 $2")
   const query = [question, text, when, facts].join(" ")
   const terms = new Set()
   for (const word of query.match(/\b[A-Z]+\.A\.\d+|\p{L}+/gu) ?? []) {

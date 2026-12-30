@@ -53,18 +53,26 @@ function table(headers, rows, current) {
     .createTHead()
     .insertRow()
     .append(...headers.map((title) => node("th", title)))
-  const body = grid.createTBody()
+  let body
+  const column = current ? headers.indexOf(current) : -1
+  if (column >= 0) grid.rows[0].cells[column].className = "selectedEdition"
   for (const values of rows) {
+    if (!Array.isArray(values)) {
+      if (!body || body.querySelector("td")) body = grid.createTBody()
+      const heading = node("th", values)
+      heading.colSpan = headers.length
+      heading.scope = "rowgroup"
+      body.insertRow().append(heading)
+      continue
+    }
+    body ??= grid.createTBody()
     const row = body.insertRow()
     values.forEach((value, i) => {
       const cell = row.insertCell()
       cell.append(value)
       if (current) cell.dataset.label = headers[i]
+      if (i === column) cell.className = "selectedEdition"
     })
-  }
-  if (current) {
-    const column = headers.indexOf(current)
-    for (const row of grid.rows) row.cells[column].className = "selectedEdition"
   }
   const container = node("div", grid)
   container.className = "scroll"
@@ -80,7 +88,7 @@ function originalLink(label, source, page) {
   if (typeof source !== "string" || !/^https?:\/\//i.test(source)) return label
   const link = hyperlink(label, page == null ? source : source.split("#")[0] + "#page=" + page)
   link.rel = "noreferrer"
-  link.title = "Original öffnen"
+  link.setAttribute("aria-label", link.textContent + " – Original öffnen")
   if (page != null) link.target = "_blank"
   return link
 }
@@ -206,8 +214,9 @@ function htmlTable(b, linked, block) {
   if (b.caption) grid.append(node("caption", b.caption))
   function cell(c, i, r) {
     if (typeof c === "boolean") {
-      const mark = node("abbr", markText(c, b.uppercaseMarks, r + 1, i + 1))
-      mark.title = c ? "Ja" : "Nein"
+      const mark = node("span", markText(c, b.uppercaseMarks, r + 1, i + 1))
+      mark.setAttribute("role", "img")
+      mark.setAttribute("aria-label", c ? "Ja" : "Nein")
       return [mark]
     }
     if (c?.type === "formLine") return [block(c)]
@@ -301,6 +310,7 @@ function jump() {
   if (key.startsWith("catalog/")) {
     const group = target.closest("details")
     if (group) group.open = true
+    target.setAttribute("aria-current", "location")
     target.scrollIntoView({ block: "center" })
     return
   }
@@ -568,6 +578,7 @@ async function results(requested, compare = false) {
 }
 
 async function referenceView(page, edition, query, hash) {
+  context.edition = edition
   if (page === "mapping") {
     const editions = Object.keys(catalog).filter(canReview)
     const [{ compliance }, { ui, regulations }, review] = await Promise.all([
@@ -581,7 +592,6 @@ async function referenceView(page, edition, query, hash) {
           ),
     ])
     if (hash !== location.hash) return
-    context.edition = edition
     const resultFor = () => review && ui.mappingResults(review)
     const refreshResults = compliance({
       basis: context.national ? null : regulations,

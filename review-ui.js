@@ -265,16 +265,15 @@ function findingLink({ edition, id }) {
   })
 }
 export function mappingResults(doc) {
-  const rows = rowsByRule(prepared(doc, true).rows)
+  const rows = rowsByRule(prepareChecks(doc, true, { catalog: true }).rows)
 
   return (rule) => {
-    if (disabled.has(rule)) return { label: "Prüffrage nicht aktiviert" }
     const cases = rows.get(rule)
     if (!cases?.length) return { label: "Kein Prüffall für diese Handbuchfassung", symbol: "–" }
     for (const status of ["finding", "failed", "technical", "pending", "clear"]) {
       const match = cases.find((row) => engine.matchesResult(row, status))
       if (!match) continue
-      const href = route(status === "finding" ? "protocol" : "check", {
+      const href = route("check", {
         edition: doc.id,
         rule,
         ...resultSelection(status),
@@ -314,12 +313,13 @@ function ruleLabel(code) {
   return code + " · " + checklistQuestion(catalogRules[code].question)
 }
 
-function ruleTitle(node, code, edition) {
-  const title = ruleLabel(code)
-  if (!catalogRules[code].term) return title
-  const link = node("a", title)
-  link.href = mappingLink(edition, code)
-  return link
+function singleRuleLink(edition, rule) {
+  return route("check", {
+    edition,
+    rule,
+    ...resultSelection("auto"),
+    includeModel: catalogRules[rule].mode !== "local",
+  })
 }
 
 function ruleDetails(node, code, model) {
@@ -509,7 +509,7 @@ export function catalog({ context, view, node, table, lists }) {
   const warning = node("p", "Änderungen im Browser nicht gespeichert.")
   warning.setAttribute("role", "alert")
   let group
-  const edition = context.edition || state.edition
+  const edition = context.edition
   if (context.national) root.append(node("p", edition + " · ohne Compliance-Prüfung"))
   for (const area of catalogSections(context)) {
     if (group !== area.group) root.append(node("h2", (group = area.group)))
@@ -519,7 +519,7 @@ export function catalog({ context, view, node, table, lists }) {
     root.append(items)
     const planned = []
     for (const { code, rule, version, mode } of area.items) {
-      const label = ruleTitle(node, code, edition)
+      const label = node(rule ? "a" : "span", ruleLabel(code))
       if (!rule) {
         label.id = "catalog/" + code
         planned.push(label)
@@ -529,20 +529,11 @@ export function catalog({ context, view, node, table, lists }) {
       box.type = "checkbox"
       box.value = code
       box.checked = !disabled.has(code)
-      const heading = node("strong", label)
-      const link = node("a", node("small", "Prüfen"))
-      link.ariaLabel = heading.textContent + " prüfen"
-      box.setAttribute("aria-label", heading.textContent)
-      const url = ruleLink(code, "auto", edition)
-      if (box.checked) link.href = url
+      label.href = singleRuleLink(edition, code)
+      box.setAttribute("aria-label", label.textContent)
       box.onchange = () => {
-        if (box.checked) {
-          disabled.delete(code)
-          link.href = url
-        } else {
-          disabled.add(code)
-          link.removeAttribute("href")
-        }
+        if (box.checked) disabled.delete(code)
+        else disabled.add(code)
         try {
           if (!box.checked) ruleChoices.set(code, false)
           else if (unpublished.has(code)) ruleChoices.set(code, version)
@@ -552,7 +543,7 @@ export function catalog({ context, view, node, table, lists }) {
           if (!warning.isConnected) root.prepend(warning)
         }
       }
-      const item = node("li", box, heading, link, node("small", methods[mode]))
+      const item = node("li", box, label, node("small", methods[mode]))
       item.id = "catalog/" + code
       items.append(item)
       const list = lists[rule]
@@ -606,6 +597,7 @@ export function check({
   }
   if (!requestedEdition && known(context.edition) && state.edition !== context.edition)
     Object.assign(state, { edition: context.edition, chapter: "", rule: "", focus: "", filter: "" })
+  if (!params.has("rule") && disabled.has(state.rule)) state.rule = state.focus = ""
   state.edition ||= data.latest
   const root = div("checks " + page)
   view.append(root)
@@ -817,7 +809,9 @@ export function check({
     const documents = data.documents
     const sets = documents.map((d) => rowsByRule(filterChecks(d, prepared(d).rows, { chapter })))
     const matrix = []
+    let group
     for (const area of catalogSections(context)) {
+      let first = true
       for (const { code } of area.items) {
         const counts = sets.map((byRule) => comparisonCount(byRule.get(code) ?? [], status))
         if (!counts.some((count) => count > 0)) continue
@@ -828,13 +822,16 @@ export function check({
           link.ariaLabel = [d, code, metrics[status], link.textContent].join(" · ")
           return link
         })
-        const dimension = node("span", node("strong", area.group))
-        if (area.label) dimension.append(" (" + area.label + ")")
-        matrix.push([dimension, ruleTitle(node, code, edition), ...cells])
+        if (first) {
+          if (group !== area.group) matrix.push(node("h2", (group = area.group)))
+          if (area.label) matrix.push(node("h3", area.label))
+          first = false
+        }
+        matrix.push([anchor(ruleLabel(code), "#catalog/" + code), ...cells])
       }
     }
     return matrix.length
-      ? table(["Prüfdimension", "Prüfregel", ...documents.map((d) => d.id)], matrix, edition)
+      ? table(["Prüfregel", ...documents.map((d) => d.id)], matrix, edition)
       : empty("Keine Ergebnisse für diesen Filter.")
   }
 
@@ -884,7 +881,8 @@ export function check({
     return item?.rule && applicable(context, item) && !disabled.has(item.code)
   }
   function viewSelection() {
-    if (!enabled(catalogRules[state.rule])) state.rule = ""
+    const item = catalogRules[state.rule]
+    if (!item?.rule || !applicable(context, item)) state.rule = ""
     const rule = page === "check" ? state.rule : ""
     if (rule && catalogRules[rule].mode !== "local") state.includeModel = true
     const { edition, includeModel } = state
@@ -901,7 +899,12 @@ export function check({
     }
     const selection =
       page === "check"
-        ? selectChecks(data, state, { catalog: true, disabled, book, compare: questionOrder })
+        ? selectChecks(data, state, {
+            catalog: true,
+            disabled: rule ? disabled.difference(new Set([rule])) : disabled,
+            book,
+            compare: questionOrder,
+          })
         : null
     if (selection && state.status === "auto") Object.assign(state, resultSelection(selection.status))
     return { rule, doc, outline, titles, book, selection }
@@ -937,7 +940,7 @@ export function check({
       notice.setAttribute("role", role)
       root.append(notice)
     }
-    const noneActive = !Object.values(catalogRules).some(enabled)
+    const noneActive = !rule && !Object.values(catalogRules).some(enabled)
     function empty(text) {
       if (!noneActive) return node("p", text)
       const link = anchor("Regelkatalog", "#catalog")
@@ -1026,22 +1029,16 @@ export function check({
             ["Fundstelle", "Regel", "Einstufung", "Kommentar"],
             entries.map((entry) => {
               const f = entry.finding
-              const a = anchor(
-                locationLabel(f.location) + (f.target ? " → " + locationLabel(f.target) : ""),
-                findingLink(f),
-              )
+              const a = anchor(sectionId(f.location), findingLink(f))
+              a.ariaLabel = locationLabel(f.location) + (f.target ? " → " + locationLabel(f.target) : "")
               const choice = select("Einstufung", Object.entries(ratings), entry.rating, (rating) => {
                 edit(entry, { rating })
                 draw()
               })
               choice.className = "rating"
-              const { code, topic } = catalogRule(f)
-              const detail = node(
-                "div",
-                ...(topic ? [node("small", topic), node("br")] : []),
-                node("strong", ruleLabel(code)),
-              )
-              if (f.reason) detail.append(node("small", f.reason))
+              const { code } = catalogRule(f)
+              const detail = anchor(code, "#catalog/" + code)
+              detail.ariaLabel = ruleLabel(code)
               return [a, detail, choice, comment(entry)]
             }),
           ),
@@ -1070,6 +1067,8 @@ export function check({
     function drawChecks() {
       const focused = byId.get(state.focus)
       if (focused && focused.rating !== "open" && !state.group) state.group = "chapter"
+      if (rule && disabled.has(rule) && !state.group && !selection.active.length && selection.matches.length)
+        state.group = "rule"
       syncRoute()
       if (noneActive) {
         controls.append(picker)
@@ -1102,7 +1101,6 @@ export function check({
           const reset = button(rule + " ×", () => change({ rule: "", focus: "" }), true)
           reset.className = "ruleFilter"
           reset.setAttribute("aria-label", rule + " – Filter entfernen")
-          reset.title = "Regelfilter entfernen"
           summary.append(reset)
         }
         for (const [key, name] of Object.entries(metrics)) {
@@ -1229,7 +1227,7 @@ export function check({
             for (const s of quotes) {
               const where = s.location ?? s.section
               const link = anchor(locationLabel(where), "#" + sourceAnchor(edition, where))
-              link.title = "Im Handbuch öffnen"
+              link.ariaLabel = link.textContent + " – Im Handbuch öffnen"
               link.onclick = () => {
                 state.focus = r.id
                 syncRoute()

@@ -1,3 +1,4 @@
+import { marcIssue } from "./marc-issue.js"
 import { REVIEW_SUPERVISOR, reviewSupervisor } from "./review-supervisor.js"
 import { WORK_RECORDS, workRecords } from "./work-records.js"
 import { RECORD_CLOSURE, recordClosure } from "./record-closure.js"
@@ -73,7 +74,7 @@ import { amendmentTasks, CAME_AMENDMENTS } from "./amendments.js"
 import { workScope } from "./completeness.js"
 import { compileRetention, retentionTasks } from "./retention.js"
 import { PROGRAM_DUTIES, programDuties } from "./program-duties.js"
-import { REVIEW_DUTIES, reviewDuties } from "./review-duties.js"
+import { REVIEW_DUTIES, reviewDuties, surveySupportTasks } from "./review-duties.js"
 import { SUBMISSION_DUTIES, submissionDuties } from "./submission-duties.js"
 import { ARC_VALIDITY, arcValidity } from "./arc-validity.js"
 import { CAME_FORM, cameForm } from "./came-form.js"
@@ -83,6 +84,12 @@ export const SHARED_CAME_RULES = ["findRequiredContent", "assessConditions", "as
 
 // CAME releases and inputs are separate from CAE.
 export const CAME_RULES = {
+  checkMarcIssue: { title: "Voraussetzungen der MARC-Ausstellung", version: 3, mode: "local" },
+  checkSurveySupport: {
+    title: "Qualifizierte Unterstützung bei der physischen Prüfung",
+    version: 3,
+    mode: "local",
+  },
   ...PROGRAM_DUTIES,
   ...REVIEW_DUTIES,
   ...SUBMISSION_DUTIES,
@@ -344,7 +351,9 @@ export function camePlan(source, { regulations, items, retention }, { comparison
     ...cameStaffing(input, regulations, staffing),
     ...staffAdequacy(input, regulations, staffing),
     ...programDuties(input, regulations),
-    ...reviewDuties(input, regulations),
+    ...reviewDuties(input, regulations, { includeSupport: comparison }),
+    ...surveySupportTasks(input, regulations),
+    ...marcIssue(input, regulations),
     ...submissionDuties(input, regulations),
     ...arcValidity(input, regulations),
     ...cameConditions(input, regulations, extension),

@@ -134,7 +134,7 @@ function complianceTasks(input, plan, terminology, regulations) {
     ...organizationTasks(input, basis),
     ...facilityTasks(input),
     ...semanticTasks(input, "assessDeclaration"),
-    ...semanticTasks(input, "assessAmendments"),
+    ...semanticTasks(input, "assessAmendments", basis),
     ...Object.keys(AUTHORIZATION).flatMap((rule) => caeAuthorization(input, basis, rule)),
     ...Object.keys(OBLIGATIONS).flatMap((rule) => caeObligations(input, basis, rule, ask)),
     ...assigned,

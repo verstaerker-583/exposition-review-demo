@@ -419,9 +419,6 @@ main a[href] {
   vertical-align: middle;
   margin: 0 0.5rem 0 -1.75rem;
 }
-.catalog strong + a:not([href]) {
-  display: none;
-}
 .catalog p {
   margin: 4px 0;
 }
@@ -429,9 +426,12 @@ main a[href] {
   display: inline;
   margin-left: 8px;
 }
-.catalog :target {
+.catalog [aria-current="location"] {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
+}
+.comparison tbody th > :is(h2, h3) {
+  margin: 0;
 }
 .comparison .selectedEdition {
   color: var(--ink);
@@ -455,24 +455,25 @@ main a[href] {
     padding: 0;
     border: 0;
   }
-  :is(.protocol, .comparison) td:first-child {
+  .protocol td:first-child {
     font-size: 14px;
     color: var(--muted);
   }
-  .comparison td:nth-child(2) {
-    font-weight: 650;
+  .comparison tbody th {
+    padding: 0;
+    border: 0;
   }
   .protocol td {
     grid-column: 1/-1;
   }
-  .comparison td:nth-child(n + 3) {
+  .comparison td:nth-child(n + 2) {
     display: flex;
     justify-content: space-between;
   }
-  .comparison td:nth-child(n + 3)::before {
+  .comparison td:nth-child(n + 2)::before {
     content: attr(data-label);
   }
-  .comparison td a {
+  .comparison td:not(:first-child) a {
     flex: 1;
     text-align: right;
     padding-inline: 8px;
@@ -695,12 +696,6 @@ main a[href] {
   padding: 0;
 }
 
-.protocol td:nth-child(2) {
-  max-width: 55ch;
-}
-.protocol td:nth-child(2) p {
-  margin: 4px 0;
-}
 .protocol tr:focus {
   outline: 2px solid var(--accent);
   outline-offset: -2px;

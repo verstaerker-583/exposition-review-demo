@@ -75,7 +75,8 @@ export function compliance({
     const size = items.reduce((sum, item) => sum + item.terms.length, 0)
     const count = node("span", String(size))
     count.className = "mappingCount"
-    count.title = size === 1 ? "Zuordnung" : "Zuordnungen"
+    count.setAttribute("role", "img")
+    count.setAttribute("aria-label", size + (size === 1 ? " Zuordnung" : " Zuordnungen"))
     const law = node("section", node("h2", count, name), table(items, name))
     law.className = "mappingGroup"
     root.append(law)
@@ -99,8 +100,8 @@ export function compliance({
       for (const signal of links) {
         const label = result?.label ?? "Prüfergebnis nicht verfügbar"
         signal.textContent = result?.symbol ?? ""
-        signal.title = label + " · " + question(code)
-        signal.setAttribute("aria-label", signal.title)
+        signal.title = label
+        signal.setAttribute("aria-label", label + " · " + question(code))
         if (result?.href) {
           signal.removeAttribute("role")
           signal.href = result.href

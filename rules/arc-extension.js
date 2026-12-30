@@ -3,7 +3,7 @@ import { quotedFormat, quotedAnswer } from "./shared.js"
 export const RULES = {
   verifyArcEligibility: {
     title: "Voraussetzungen der ARC-Verlängerung",
-    version: 8,
+    version: 9,
     mode: "model",
     explanation:
       "Teil-ML im deutschsprachigen CAE. Die Vertragsdauer allein belegt keine lückenlose Betreuung. Der Umfang von „Instandsetzung“ bleibt offen.",
@@ -12,7 +12,8 @@ export const RULES = {
 
 const ml = /\b(?:ML\.A\.90[12]|Teil[ -]ML)\b/i
 const partM = /\b(?:M\.A\.90[12]|Teil[ -]M)\b/i
-const employee = /unabhängige[msn]? freigabeberechtigte[msn]? personal/i
+const employee =
+  /\bunabhängige[msn]? freigabeberechtigte[msn]? personal\b|\bunabhängige[rn]? freigabeberechtigte[rn]?\b(?! (?:Betrieb|Organisation|Stelle|Unternehmen))/i
 const extension = /verlängerung (?:des |der )?ARC\b|ARC[- ]Verlängerung/i
 
 // Resolve the applicable regime from the nearest section with a legal reference.
@@ -36,15 +37,13 @@ export function regime(lines, includeReview = false) {
   }
 }
 
-// Preserve v3 only for a single explicit subject and a closed predicate.
-// Exceptions, compound sentences and qualified contexts go to the model.
-function directMaintenance({ title, context = "", text }) {
-  if (
-    /beispiel|entwurf|früher|historisch|aufgehoben|sofern|falls|\?|ausgenommen|wenn |ehemalig|entfällt|veraltet|nicht |kein|unzulässig|verboten|nur für|ausschließlich|beschränkt/i.test(
-      [title, context].join(" "),
-    )
-  )
-    return
+const allWork =
+  /^(?:(?:jede|jegliche|die gesamte) (?:instandsetzung|instandhaltung)|(?:alle|sämtliche) (?:instandhaltungsarbeiten|instandsetzungen|reparaturen))$/i
+const pilotWork =
+  /^(?:die )?pilot(?:en)?\/(?:halter|eigentümer)[- ]instandhaltung$|^(?:die )?(?:instandhaltung|instandhaltungsarbeiten) durch den pilot(?:en)?\/(?:halter|eigentümer)$/i
+
+// The provider applies to the subject of its own predicate.
+function maintenanceSentence(text) {
   const subject = text.split(/\s+(?:muss|müssen|kann|können|darf|dürfen)\s+/i)
   if (subject.length !== 2) return
   const [work, predicate] = subject
@@ -54,19 +53,70 @@ function directMaintenance({ title, context = "", text }) {
     )
   )
     return
+  if (pilotWork.test(work) && /^(?:auch )?durch /i.test(predicate)) return "clear"
+  if (allWork.test(work)) return "finding"
+}
+
+// An explicit limit must apply to the work, not the licence, provider or signatory.
+function exceptionScope(text) {
+  const direct = maintenanceSentence(text)
+  if (direct) return direct
+  if (!employee.test(text) || !/\bPilot(?:en)?[-/]/i.test(text)) return
   if (
-    /^(?:die )?pilot(?:en)?\/(?:halter|eigentümer)[- ]instandhaltung$|^(?:die )?(?:instandhaltung|instandhaltungsarbeiten) durch den pilot(?:en)?\/(?:halter|eigentümer)$/i.test(
-      work,
-    ) &&
-    /^(?:auch )?durch /i.test(predicate)
-  )
-    return "clear"
-  if (
-    /^(?:(?:jede|jegliche|die gesamte) (?:instandsetzung|instandhaltung)|(?:alle|sämtliche) (?:instandhaltungsarbeiten|instandsetzungen|reparaturen))$/i.test(
-      work,
+    /\?|Entwurf|früher|beispiel|\b(?:nie|niemals|keinesfalls|weder|kein(?:e[nrms]?)?)\b|\bnicht (?!zur Pilot)|unzulässig|verboten|ausgeschlossen/i.test(
+      text,
     )
   )
-    return "finding"
+    return
+  const otherWork =
+    /außerhalb (?:der|des) (?:zulässigen )?Pilot|andere (?:Arbeiten )?als Pilot|nicht zur Pilot.*(?:gehören|zählen)|über (?:die|den) Pilot.+hinaus/i
+  if (otherWork.test(text)) {
+    if (/\b(?:nur|ausschließlich)\b/i.test(text)) return
+    if (/\b(?:darf|dürfen|genügt|zulässig|anerkannt|akzeptiert)\b/i.test(text)) return "finding"
+    return
+  }
+  if (
+    /\bnicht\b|darüber hinaus|sowie|ausgenommen|außer|zusätzlich|auch andere|weitere|Ausnahme gilt nicht|es sei denn|oder|sofern|wenn/i.test(
+      text,
+    )
+  )
+    return
+  if (
+    /\b(?:nur|ausschließlich) (?:die |um |im Rahmen der )?(?:zulässige[nr]? )?Pilot|\bnur Arbeiten im (?:zulässigen )?Umfang der Pilot|auf (?:die )?(?:zulässige[nr]? )?Pilot.+beschränkt/i.test(
+      text,
+    )
+  )
+    return "clear"
+}
+
+// A carve-out for pilot-owner work leaves all other work under the main predicate.
+function directMaintenance({ title, context = "", text }) {
+  if (
+    /beispiel|entwurf|früher|historisch|aufgehoben|sofern|falls|\?|ausgenommen|wenn |ehemalig|entfällt|veraltet|nicht |kein|unzulässig|verboten|nur für|ausschließlich|beschränkt/i.test(
+      [title, context].join(" "),
+    )
+  )
+    return
+  const sentences = text.split(/(?<=[.!?;])\s+(?=\p{Lu})/u)
+  if (sentences.length > 2) return
+  const [main, exception] = sentences
+  const parts = /^([^,]+), (?:außer|ausgenommen|mit Ausnahme) ([^,]+), (.+)$/i.exec(main)
+  if (!parts) return exception ? undefined : maintenanceSentence(main)
+  const [, work, excluded, predicate] = parts
+  const scope = excluded.replace(
+    /^(?:der|die|den) (?:durch das (?:Instandhaltungsprogramm|IHP|AMP) festgelegten? )?/i,
+    "",
+  )
+  if (!allWork.test(work) || !pilotWork.test(scope)) return
+  if (!exception) return maintenanceSentence(work + " " + predicate)
+  if (
+    !/^(?:muss|müssen) (?:in|durch) .+genehmigt.+(?:Instandhaltungsbetrieb|Teil-145|CAO) .*(?:durchgeführt|erfolgt)(?: und freigegeben)? (?:werden|worden sein)[.;]$/i.test(
+      predicate,
+    ) ||
+    /unabhängig|\bnicht\b|\bkein|sofern|falls|wenn|\?/i.test(predicate)
+  )
+    return
+  return exceptionScope(exception)
 }
 
 const control =
