@@ -283,8 +283,10 @@ function compareManuals(a, b) {
   return (catalog[a].group ?? a).localeCompare(catalog[b].group ?? b, "de")
 }
 function canReview(id) {
-  if (id == null) return Object.keys(catalog).some(canReview)
   return !!versions.basis && Object.hasOwn(catalog, id) && catalog[id].basis === versions.basis
+}
+function reviewEdition(requested) {
+  return requested || context.edition || Object.keys(catalog).find(canReview)
 }
 async function load(url) {
   const response = await fetch(url, { cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer" })
@@ -565,23 +567,24 @@ async function results(requested, compare = false) {
   return [ui, { documents, editions, latest }]
 }
 
-async function referenceView(page, requested, query, hash) {
+async function referenceView(page, edition, query, hash) {
   if (page === "mapping") {
     const editions = Object.keys(catalog).filter(canReview)
-    const edition = requested || editions[0]
     const [{ compliance }, { ui, regulations }, review] = await Promise.all([
       import("./compliance.js"),
       reviewTools(),
-      results(edition).then(
-        ([, data]) => data.documents[0],
-        () => null,
-      ),
+      context.national
+        ? null
+        : results(edition).then(
+            ([, data]) => data.documents[0],
+            () => null,
+          ),
     ])
     if (hash !== location.hash) return
     context.edition = edition
     const resultFor = () => review && ui.mappingResults(review)
     const refreshResults = compliance({
-      basis: regulations,
+      basis: context.national ? null : regulations,
       mapping: versions.mapping,
       resultFor: resultFor(),
       edition,
@@ -631,7 +634,7 @@ async function render() {
   try {
     await loadCatalog()
     if (hash !== location.hash) return
-    const requested = (page !== "catalog" && selection[0]) || context.edition
+    const requested = reviewEdition(page !== "catalog" && selection[0])
     if (!canReview(requested)) {
       view.replaceChildren(
         node("p", "Für diese Handbuchfassung ist keine Prüfung verfügbar."),
@@ -639,6 +642,7 @@ async function render() {
       )
       return
     }
+    context.national = catalog[requested].authority === "LBA"
     if (["mapping", "catalog"].includes(page)) return await referenceView(page, requested, query, hash)
     const [{ check }, data] = await results(requested, page === "comparison")
     if (hash !== location.hash) return

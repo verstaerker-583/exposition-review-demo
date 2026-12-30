@@ -775,27 +775,22 @@ main a[href] {
   place-items: center;
   width: 24px;
   height: 24px;
+  color: var(--muted);
+  font-weight: 600;
   text-decoration: none;
   vertical-align: top;
 }
-.mappingSignal::before {
-  content: "";
-  border: 1.5px solid var(--control);
+.mappingSignal[href]::before {
+  content: "!";
   border-radius: 50%;
-  width: 11px;
-  height: 11px;
+  width: 16px;
+  height: 16px;
   text-align: center;
   font:
     bold 12px/16px system-ui,
     sans-serif;
-}
-.mappingSignal[href]::before {
-  content: "!";
   color: #242014;
   background: #e6b329;
-  border: none;
-  width: 16px;
-  height: 16px;
 }
 .mappingSignal[data-status="clear"]::before {
   content: "✓";

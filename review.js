@@ -944,7 +944,12 @@ export function automaticResults(plan, responses = [], failure = null) {
 
 export function browserPlans(document) {
   const input = prepareDocument(document)
-  const plans = DIMENSIONS.filter((s) => modules[s.id])
+  const plans = DIMENSIONS.filter(
+    ({ id }) =>
+      modules[id] &&
+      (id !== "compliance" || (document.authority ?? "EASA") === "EASA") &&
+      (id !== "language" || (document.language ?? "de") === "de"),
+  )
     .map((scope) => planFor(input, scope, {}))
     .filter((p) => p.tasks.length)
   const layout = {}
@@ -1041,13 +1046,14 @@ function classified(row, task) {
   return { ...row, resultClass: row.valid ? classify(row.verdict, task) : "failed" }
 }
 export function prepareChecks(doc, includeModel = false, { disabled = new Set(), catalog = false } = {}) {
+  const lookup = typeof catalog === "function" ? catalog : catalogRule
   const saved = indexById(doc.records)
   const local = indexById(doc.local ?? [])
   const rows = [],
     plans = doc.checks.plans
   for (const plan of plans) {
     const tasks = plan.tasks.filter((task) => {
-      const entry = catalog ? catalogRule(task) : ruleDefinitions[task.rule]
+      const entry = catalog ? lookup(task) : ruleDefinitions[task.rule]
       if (!entry || (!includeModel && entry.mode !== "local")) return false
       return !disabled.has(catalog ? entry.code : task.rule)
     })
@@ -1064,7 +1070,7 @@ export function prepareChecks(doc, includeModel = false, { disabled = new Set(),
         ...(result?.requestedAt && { checkedAt: result.requestedAt }),
         ...(direct && result && { checkedAt: result.checkedAt }),
         ...(task.term && { term: task.term }),
-        ...(catalog && { code: catalogRule(task).code }),
+        ...(catalog && { code: lookup(task).code }),
         doc: doc.id,
         scope: plan.aspect,
         pending,

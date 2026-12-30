@@ -37,8 +37,7 @@ export function compliance({
   htmlBlock,
 }) {
   const selected = new URLSearchParams(query).get("rule")
-  const filter = catalogRules[selected]?.term
-  const laws = byLaw(basis, filter)
+  const filter = basis && catalogRules[selected]?.term
   const root = node("div")
   root.className = "checks compliance"
   const route = (book) => mappingLink(book, filter && selected)
@@ -53,6 +52,13 @@ export function compliance({
   const bar = node("div", picker)
   bar.className = "checkFilters"
   root.append(bar)
+  if (location.hash !== route(edition)) history.replaceState(null, "", route(edition))
+  if (!basis) {
+    root.append(node("p", "Für nationale CAE ist kein Mapping hinterlegt."))
+    view.replaceChildren(root)
+    return
+  }
+  const laws = byLaw(basis, filter)
   if (filter) {
     const label = node("a", question(selected))
     label.href = "#catalog/" + selected
@@ -74,7 +80,6 @@ export function compliance({
     law.className = "mappingGroup"
     root.append(law)
   }
-  if (location.hash !== route(edition)) history.replaceState(null, "", route(edition))
   view.replaceChildren(root)
   refreshResults(resultFor)
 
@@ -92,10 +97,11 @@ export function compliance({
     for (const [code, links] of signals) {
       const result = next?.(code)
       for (const signal of links) {
-        const label = result?.label ?? "Kein zuordenbares Prüfergebnis"
+        const label = result?.label ?? "Prüfergebnis nicht verfügbar"
+        signal.textContent = result?.symbol ?? ""
         signal.title = label + " · " + question(code)
         signal.setAttribute("aria-label", signal.title)
-        if (result) {
+        if (result?.href) {
           signal.removeAttribute("role")
           signal.href = result.href
           signal.dataset.status = result.status

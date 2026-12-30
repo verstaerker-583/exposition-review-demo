@@ -226,8 +226,8 @@ function saveProtocol(review) {
   const report = exportResults(withAssessments(review), { protocol: true, disabled })
   download("review-protocol_" + fileStamp(new Date(report.exportedAt)) + ".json", report)
 }
-function prepared(doc) {
-  return prepareChecks(doc, state.includeModel, { disabled, catalog: true })
+function prepared(doc, includeModel = state.includeModel) {
+  return prepareChecks(doc, includeModel, { disabled, catalog: true })
 }
 function route(page, { edition, rule, status, includeModel, chapter, group, filter, focus }) {
   const params = new URLSearchParams()
@@ -265,11 +265,12 @@ function findingLink({ edition, id }) {
   })
 }
 export function mappingResults(doc) {
-  const rows = rowsByRule(prepared(doc).rows)
+  const rows = rowsByRule(prepared(doc, true).rows)
 
   return (rule) => {
+    if (disabled.has(rule)) return { label: "Prüffrage nicht aktiviert" }
     const cases = rows.get(rule)
-    if (!cases?.length) return
+    if (!cases?.length) return { label: "Kein Prüffall für diese Handbuchfassung", symbol: "–" }
     for (const status of ["finding", "failed", "technical", "pending", "clear"]) {
       const match = cases.find((row) => engine.matchesResult(row, status))
       if (!match) continue
@@ -278,7 +279,7 @@ export function mappingResults(doc) {
         rule,
         ...resultSelection(status),
         focus: match.id,
-        includeModel: state.includeModel,
+        includeModel: catalogRules[rule].mode !== "local",
       })
       return { status, label: metrics[status], href }
     }
@@ -483,9 +484,14 @@ export function checklistQuestion(question) {
   return short === question ? question : short[0].toUpperCase() + short.slice(1)
 }
 
-function* catalogSections() {
+function applicable({ national }, item) {
+  return !national || item.dimension !== "compliance"
+}
+
+function* catalogSections(context) {
   const areas = Map.groupBy(Object.values(catalogRules), (entry) => entry.aspect)
   for (const area of dimensions) {
+    if (!applicable(context, area)) continue
     const topics = Map.groupBy(areas.get(area.id) ?? [], (entry) => entry.topic ?? area.label)
     for (const [label, items] of topics) yield { group: area.group, label, items }
   }
@@ -504,7 +510,8 @@ export function catalog({ context, view, node, table, lists }) {
   warning.setAttribute("role", "alert")
   let group
   const edition = context.edition || state.edition
-  for (const area of catalogSections()) {
+  if (context.national) root.append(node("p", edition + " · ohne Compliance-Prüfung"))
+  for (const area of catalogSections(context)) {
     if (group !== area.group) root.append(node("h2", (group = area.group)))
     const items = node("ul")
     items.setAttribute("role", "list")
@@ -810,7 +817,7 @@ export function check({
     const documents = data.documents
     const sets = documents.map((d) => rowsByRule(filterChecks(d, prepared(d).rows, { chapter })))
     const matrix = []
-    for (const area of catalogSections()) {
+    for (const area of catalogSections(context)) {
       for (const { code } of area.items) {
         const counts = sets.map((byRule) => comparisonCount(byRule.get(code) ?? [], status))
         if (!counts.some((count) => count > 0)) continue
@@ -873,8 +880,11 @@ export function check({
     return container
   }
 
+  function enabled(item) {
+    return item?.rule && applicable(context, item) && !disabled.has(item.code)
+  }
   function viewSelection() {
-    if (!catalogRules[state.rule]?.rule || disabled.has(state.rule)) state.rule = ""
+    if (!enabled(catalogRules[state.rule])) state.rule = ""
     const rule = page === "check" ? state.rule : ""
     if (rule && catalogRules[rule].mode !== "local") state.includeModel = true
     const { edition, includeModel } = state
@@ -927,7 +937,7 @@ export function check({
       notice.setAttribute("role", role)
       root.append(notice)
     }
-    const noneActive = Object.values(catalogRules).every((item) => !item.rule || disabled.has(item.code))
+    const noneActive = !Object.values(catalogRules).some(enabled)
     function empty(text) {
       if (!noneActive) return node("p", text)
       const link = anchor("Regelkatalog", "#catalog")
