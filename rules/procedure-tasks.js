@@ -46,15 +46,15 @@ export const dutyScope = {
   },
 }
 
-const historical =
+export const historical =
   /\b(?:Änderungshistorie|Glossar|Entwurf|früher|vormals|Beispiel|example|historical(?! (?:[A-Z]+ )?approval route)|previously|formerly|draft|superseded|obsolete(?! copies)|glossary)\b/i
 
-export function procedureLines(input) {
+export function procedureLines(input, excludeTitle = obsoleteChart) {
   const superseded = input.view?.superseded
   return input.lines.filter(
     (line) =>
       !/:note\d+$/.test(line.id) &&
-      !obsoleteChart(line.title) &&
+      !excludeTitle(line.title) &&
       !historical.test(line.title + " " + line.text) &&
       !/Änderungsverzeichnis|Revision history/i.test(line.title) &&
       !superseded?.procedures.has(line.section) &&

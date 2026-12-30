@@ -1,17 +1,18 @@
+import { procedureEvidence } from "./procedure-evidence.js"
 import { obsoleteChart } from "./management.js"
 import { activeProcedure } from "./change-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 export const CONTRACT_CONTROL = {
   describeProgramControl: {
     title: "Instandhaltungsprogramme und Vertragskontrolle",
-    version: 4,
+    version: 5,
     mode: "local",
     explanation:
       "Der Programmabgleich berücksichtigt Vertrag und Luftfahrzeug. Nur eine eindeutig zugeordnete Ausnahme nach ML.A.302(e) hebt die Listenpflicht für das Luftfahrzeug auf.",
   },
   monitorContractWork: {
     title: "Kontrolle vergebener Instandhaltung",
-    version: 3,
+    version: 4,
     mode: "local",
     explanation: "Nur eindeutig verknüpfte Angaben zählen. Die Ausführung der Arbeiten bleibt ungeprüft.",
   },
@@ -83,6 +84,7 @@ function programEntry(active, line, { ac, id }) {
 }
 
 function programs(active, mil, add) {
+  const mandates = []
   const sources = []
   const gaps = []
   const missing = []
@@ -95,6 +97,7 @@ function programs(active, mil, add) {
       exemptions.push(source, ...exception.mentions)
       continue
     }
+    if (!exception) mandates.push(link)
     const entries = active.flatMap((line) => programEntry(active, line, link) ?? [])
     const omission = active.find(
       (l) =>
@@ -122,6 +125,7 @@ function programs(active, mil, add) {
       sources.concat(gaps, unresolved, exemptions),
       gaps.length || unresolved.length ? "open" : "clear",
     )
+  return mandates
 }
 function award(line, law, verified) {
   const text = line.text
@@ -176,8 +180,8 @@ function linked(line, { source, id, law, req }, add) {
     if (no.test(text)) add(term, sources, "finding")
     else if (yes.test(text)) add(term, sources)
   }
-  const ref = req?.text.match(/DEMAR M\.A\.301\(b\), \(c\), \(f\) und \(g\)|ML\.A\.301/)?.[0]
-  if (!ref || !text.replace(" and (g)", " und (g)").includes(ref)) return
+  const refs = req?.text.match(/(?:DEMAR )?M\.A\.301\(b\), \(c\), \(f\) und \(g\)|ML\.A\.301/g)
+  if (!refs?.some((ref) => text.replace(" and (g)", " und (g)").includes(ref))) return
   if (
     (text.includes(id + " weist der Werft alle planmäßigen und außerplanmäßigen Arbeiten") &&
       /Mängelbehebung, Anweisungen, Änderungen, Reparaturen/.test(text)) ||
@@ -197,7 +201,7 @@ function linked(line, { source, id, law, req }, add) {
 function work(input, active, verified, regulations, add) {
   const req = regulations.requirements.maintenanceTasks
   const law = req?.when.match(/Vertragspflicht nach ((?:DEMAR M\.A\.201\(g\)\(3\)|CAMO\.A\.315\(c\)))/)?.[1]
-  if (!law) return
+  if (!law) return new Map()
   const awards = new Map()
   const coverage = new Map()
   for (const source of active) {
@@ -227,7 +231,172 @@ function work(input, active, verified, regulations, add) {
   for (const [term, ids] of coverage) {
     for (const [id, source] of awards) if (!ids.has(id)) add(term, [source], "open")
   }
+  return awards
 }
+const contracts =
+  /maintenance (?:contract|agreement)|contracted maintenance|contract for .*maintenance|Instandhaltungs(?:vertra|verträ|vereinbarung)/i
+const programsTopic =
+  /(?:maintenance |approved (?:replacement )?)program|\bAMPs?\b|(?:Wartungs|Instandhaltungs)programm/i
+const contractTopic =
+  /contract|agreement|maintenance program|work[ -]?package|\bAMPs?\b|Vertr[aä]g|Vereinbarung|Werft|Auftr[aä]g|programm|Vergabe/i
+const listGap =
+  /\b(?:omit\w*|not (?:be )?(?:list|includ|enter|shown|record|identif)\w*|unlisted|missing from|left (?:out|off)|absent from|exclud\w* from|yet to be (?:enter|list)\w*|fehlt|fehlen|ausgespart|nicht (?:in .*?auf|aufgeführt|enthalten|erfasst|benannt|gelistet|aufgenommen))\b/i
+const exception = /CAMO\.A\.315\s*\(d\)|(?:one[ -]off|individual) (?:work orders?|WOs?)|Einzelarbeitsauftrag/i
+
+// A dated management contract and a program for the same aircraft must be
+// in the same row. The approval may follow from the referring list.
+function tables(candidates, view, add) {
+  const fleet = [],
+    providers = []
+  for (const { line } of candidates) {
+    if (!line.context?.includes("|")) continue
+    const headers = line.context.split(" | ")
+    const cells = line.text.split(" | ")
+    const field = (header) => cells[headers.findIndex((h) => header.test(h))]?.trim()
+    if (
+      /list of maintenance contracts/i.test(line.title) &&
+      headers.some((h) => /^(?:facility|provider|organisation)$/i.test(h))
+    ) {
+      const covered =
+        !!field(/^(?:facility|provider|organisation)$/i) &&
+        headers.some((h, i) => /^(line|base)$/i.test(h) && /^(x|yes)$/i.test(cells[i]))
+      providers.push({ line, covered })
+    }
+    if (
+      !field(/(?:owner|operator).+\bM\.A\.201\b(?!\(i\))/i) ||
+      !/\d/.test(field(/contract date/i) ?? "") ||
+      !/[A-Z0-9]{1,2}-[A-Z0-9]{3,5}\b/.test(field(/(?:AC|aircraft) managed|registration/i) ?? "")
+    )
+      continue
+    const entry = field(/maintenance program(?:me)?|^AMP$/i)
+    fleet.push({ line, covered: /^AMP[-/ ]\w/i.test(entry ?? "") })
+  }
+  if (providers.length)
+    add(
+      contract,
+      providers.map((p) => p.line),
+      providers.every((p) => p.covered) ? "clear" : "open",
+    )
+  if (!fleet.length) return []
+  const heading = candidates.find(
+    ({ line }) =>
+      /list of approved maintenance program/i.test(line.title) &&
+      fleet.every(
+        (p) =>
+          p.line.section === line.section ||
+          view.get(line.id).references.get(p.line.section)?.target === p.line.section,
+      ),
+  )
+  if (heading)
+    add(amp, [...fleet.map((p) => p.line), heading.line], fleet.every((p) => p.covered) ? "clear" : "open")
+  return fleet
+}
+
+function listOmission(line, clause, mandates, fleet) {
+  if (/ML\.A\.302\s*\(e\)|(?:tasks?|items?) (?:are )?not included in/i.test(clause)) return
+  const program =
+    programsTopic.test(line.context) ||
+    (programsTopic.test(clause) &&
+      /list|table|exposition|CAME|Verzeichnis|Handbuch|Aufstellung|under contract/i.test(clause))
+  if (!program) return
+  const registrations = clause.match(/\b[A-Z0-9]{1,2}-[A-Z0-9]{3,5}\b/g)
+  const applies = (ac) => registrations?.includes(ac)
+  const explicit = mandates.find((m) =>
+    registrations ? applies(m.ac) : m.line.section === line.section || clause.includes(m.id),
+  )
+  const row = fleet.find((p) => !registrations || p.line.text.split(/[ |]/).some(applies))
+  return explicit?.line ?? row?.line
+}
+
+function checkWorkClause(clause, direct, subcontract, assigned, fail) {
+  if (
+    /safety hazards?|safety risks?|Flugsicherheitsgefahren|Gefahren|Auftragsrisiken/i.test(clause) &&
+    /exclud\w*|outside (?:the |our |\S+[’']s )?(?:safety|management|SMS)|ignor\w*|disregard\w*|except (?:when|where|for)|only the contractor|not (?:be )?(?:assess|consider|includ)\w*|außer Betracht|unberücksichtigt|nicht (?:bewertet|berücksichtigt|einbezogen)|nur Gefahren aus eigenen/i.test(
+      clause,
+    )
+  )
+    fail(risk)
+  if (
+    /compliance|comply|applicable requirements|geltende\w* Anforderungen|verbindliche\w* Vorgaben|regelwidrig|vorschriftswidrig/i.test(
+      clause,
+    ) &&
+    /only the (?:sub)?contractor|solely|need not ensure|does not prevent .*accept|allein .*Werft|ausschließlich .*Werft|(?:darf|akzeptiert).*?(?:regelwidrig|vorschriftswidrig)/i.test(
+      clause,
+    )
+  )
+    fail(conformity)
+  if (!direct || (subcontract && !/\bcontract(?:ed)?\b/i.test(clause))) return
+  if (
+    /\b(?:no|without|omit\w*|excluded from) (?:[\w’']+ ){0,3}(?:check|oversight|control|monitor|supervis)|keine (?:weitere )?(?:Kontrolle|Überwachung)|verzichtet auf .*?(?:Kontrolle|Überwachung)/i.test(
+      clause,
+    ) &&
+    /work|contract|performance|Auftrag|Arbeit|Werft/i.test(clause)
+  )
+    fail(procedure)
+  if (
+    /(?:task|defect|rectification|repair|maintenance|airworthiness directive|Aufgaben|Mängel|Reparatur|Anweisung)/i.test(
+      clause,
+    ) &&
+    /(?:need not|need never|does not) (?:be )?(?:state|specif|allocat|defin|assign)|(?:undefined|unspecified|unassigned)|leave\w* .* open|(?:bleibt|lässt).*offen|ungeregelt|ohne Festlegung/i.test(
+      clause,
+    ) &&
+    (assigned || /contract|agreement|CAMO\.A\.315\(c\)/i.test(clause))
+  )
+    fail(tasks)
+}
+
+// A paragraph may address several obligations. Attach a restriction only to
+// its own subject, keeping the decisive passage ahead of the contract context.
+function restrictions(candidates, awards, mandates, fleet) {
+  const provider = candidates.find(
+    ({ line }) =>
+      contracts.test(line.text) &&
+      !exception.test(line.text) &&
+      !/does not contract|no maintenance contract|without a contract/i.test(line.text) &&
+      /contracted maintenance organi[sz]ations? for|each .*maintenance contract|contract (?:for|with) .*maintenance|CAMO\.A\.315\(c\)/i.test(
+        line.text,
+      ),
+  )
+  const findings = []
+  for (const { line, via } of candidates) {
+    const { text, context, title } = line
+    const scope = [title, context, text].join(" ")
+    const assigned = [...awards].find(([id]) => contractMatches(line, id))
+    const source = awards.size ? assigned?.[1] : contractMatches(line) ? provider?.line : undefined
+    const direct =
+      source &&
+      (source.section === line.section ||
+        via === source ||
+        contracts.test(scope) ||
+        /\bcontractor|\bcontracted work|Auftrag|Werft|Vertragserfüllung/i.test(scope))
+    const fail = (term, proof) =>
+      findings.push({ term, status: "finding", sources: proof ? [line, proof] : [line] })
+    for (const clause of text.split(/(?<=[.!?;])\s+(?=[A-ZÄÖÜ])/u)) {
+      if (exception.test(clause)) continue
+      const subcontract = /sub-?contract|Unterauftrag|Untervergabe/i.test(clause)
+      if (listGap.test(clause)) {
+        const program = listOmission(line, clause, mandates, fleet)
+        if (program) fail(amp, program)
+        else if (direct && !subcontract && omittedContract(clause)) fail(contract, source)
+      }
+      if (direct || subcontract)
+        checkWorkClause(clause, direct, subcontract, assigned, (term) =>
+          fail(term, subcontract ? undefined : source),
+        )
+    }
+  }
+  return findings
+}
+
+function omittedContract(clause) {
+  return (
+    /\b(?:contracts?|agreements?)\b|Vertr[aä]g|Vereinbarung/i.test(clause) &&
+    /list|register|table|exposition|CAME|Verzeichnis|Aufstellung|Handbuch/i.test(clause) &&
+    !/does not have a contract|without a contract|no contract in place|in lieu of a contract/i.test(clause) &&
+    !programsTopic.test(clause)
+  )
+}
+
 export function contractControl(input, regulations, prior) {
   const verified = new Set(
     prior
@@ -237,7 +406,7 @@ export function contractControl(input, regulations, prior) {
   const active = activeProcedure(input),
     facts = []
   const add = (term, sources, status = "clear") => facts.push({ term, status, sources })
-  programs(
+  const mandates = programs(
     [
       ...active,
       ...input.lines.filter(
@@ -251,7 +420,12 @@ export function contractControl(input, regulations, prior) {
     regulations.regime === "DEMAR",
     add,
   )
-  work(input, active, verified, regulations, add)
+  const awards = work(input, active, verified, regulations, add)
+  const candidates = procedureEvidence(input, regulations, Object.values(contractTerms).flat(), contractTopic)
+  const fleet = regulations.regime === "DEMAR" ? [] : tables(candidates, input.view, add)
+  const findings = restrictions(candidates, awards, mandates, fleet)
+  // Listing one provider or aircraft cannot make up for another missing entry.
+  const omissions = new Set(findings.filter((f) => f.term === amp || f.term === contract).map((f) => f.term))
   const required = {
     ampList: /Genehmigte Instandhaltungsprogramme/,
     contractList: /Instandhaltungsverträge/,
@@ -263,7 +437,7 @@ export function contractControl(input, regulations, prior) {
   return evidenceTasks(
     input.document,
     regulations,
-    facts,
+    [...findings, ...facts.filter((f) => !omissions.has(f.term))],
     Object.entries(contractTerms).map(([rule, terms]) => ({
       rule,
       terms,

@@ -1,8 +1,9 @@
+import { procedureEvidence } from "./procedure-evidence.js"
 import { evidenceTasks } from "./evidence-tasks.js"
 import { activeProcedure } from "./change-evidence.js"
 
 export const SAFETY_REPORTING = {
-  checkSafetyReporting: { title: "Internes Sicherheitsmeldesystem", version: 2, mode: "local" },
+  checkSafetyReporting: { title: "Internes Sicherheitsmeldesystem", version: 3, mode: "local" },
 }
 const specs = {
   mandatoryCollection: /Erfassung aller nach CAMO\.A\.160/,
@@ -89,20 +90,113 @@ function explicit(text, add) {
     return
   add(term, prefix || suffix ? "finding" : "clear")
 }
-function objectives(line, add) {
-  if (!/^The main purpose of this reporting is to:/i.test(line.context)) return
-  if (
-    /^identify the causes of and contributing factors to any errors, near misses, and hazards reported and address them as part of safety risk management$/i.test(
-      line.text,
-    )
+const reporting =
+  /safety report|reporting system|internal report|reported (?:events|hazards)|occurrence report|Meldesystem|purpose of .*reporting/i
+const cause = /\b(?:causes?|causal|causation|root reasons?|why .*occurred)\b/i
+const factor = /\b(?:contribut\w* factors?|factors? contributing|contributing circumstances)\b/i
+const riskProcess =
+  /\b(?:safety )?risk (?:management|assessment|register|control)|assess\w* (?:or control\w* )?risk/i
+const information = /\b(?:information|data|evidence|accounts?|material|details|documents?|findings?)\b/i
+const circulation =
+  /\b(?:circulat\w*|distribut\w*|disseminat\w*|shar(?:e|ing)\w*|pass\w* on|forward\w*|relay\w*|communicat\w*|issu\w* safety|notif\w*|withhold\w*)\b/i
+const limitation =
+  /\b(?:not|never|no(?![. ]+\d)|without|omit\w*|except|unless|exclud\w*|disregard\w*|outside (?:the )?(?:scope|risk|safety)|exempt\w*|ignor\w*|unexamined|optional|alone|only|limit\w* .*?to|confine\w*|restrict\w*|set\w* aside|out of|other than|prohibit\w*|withhold\w*|rule\w* out|drop\w*)\b/i
+const events =
+  /\berrors?\b.+near miss(?:es)?.*hazards?|\b(?:all|every|each|any) (?:reports?|events?|occurrences?)\b/i
+const investigate = /\b(?:identif\w*|analys\w*|analyz\w*|investigat\w*|examin\w*|determin\w*|establish\w*)\b/i
+
+function objectiveStatus(clause, complete) {
+  const scope = clause.replace(
+    /\b(?:not only|without exception|without delay|no later than|not limited to|whether or not|inside and outside|no further action)\b/gi,
+    "",
   )
-    for (const term of ["causes", "factors", "riskTreatment"]) add(term)
-  if (
-    /^ensure evaluation of all known, relevant information relating to errors, the inability to follow procedures, near misses, and hazards, and a method to circulate the information as necessary\.$/i.test(
-      line.text,
+  if (limitation.test(scope)) {
+    if (
+      /\b(?:irrelevant|not relevant|no bearing|confidential|personal (?:data|details)|anonymi[sz]ed)\b/i.test(
+        scope,
+      )
     )
+      return "open"
+    return "finding"
+  }
+  if (complete) return "clear"
+}
+
+// Separate investigation from the subsequent use of its results. A limit
+// on one objective need not apply to the others in the same list item.
+function investigationGoals(text, add) {
+  const actions = text.split(
+    /\b(?:and|but|then|while) (?=(?:address|treat|incorporate|manage|consider|enter|keep|pass|exclude|retain|feed|include|apply|record|use|refer|submit|take|transfer|send|forward|handle|assess|do not address)\b)/i,
   )
-    for (const term of ["otherEvaluation", "safetyInformation", "safetyDistribution"]) add(term)
+  const use = actions.findIndex((s) => riskProcess.test(s))
+  const analysis = use > 0 ? actions.slice(0, use).join(" and ") : text
+  if (investigate.test(analysis)) {
+    const parts = analysis.split(
+      /(?:\b(?:but|while|and)|,)\s+(?=(?:omit|exclu|disregard|ignore|restrict|limit|confine|leave|skip|do not|never|not (?:the )?(?:causes|contribut)|dropp|rule out))/i,
+    )
+    for (const [term, subject] of [
+      ["causes", cause],
+      ["factors", factor],
+    ]) {
+      const clause = parts.findLast((s) => subject.test(s))
+      if (clause) add(term, objectiveStatus(clause, events.test(clause)))
+    }
+  }
+  if (use >= 0) {
+    const treatment = actions.slice(use).join(" and ")
+    add(
+      "riskTreatment",
+      objectiveStatus(
+        treatment,
+        /\b(?:address|treat|include|incorporate|manage|consider|enter)\w*\b/i.test(treatment) &&
+          cause.test(text) &&
+          factor.test(text) &&
+          (use === 0 || !limitation.test(analysis)),
+      ),
+    )
+  }
+}
+
+function informationGoals(text, add) {
+  const split = text.search(
+    /(?:,?\s+(?:and|but)\s+|;\s*|\.\s+)(?=(?:a method to |a procedure to |shall |will |never |do not )?(?:circulat|distribut|disseminat|shar|pass|forward|relay|communicat|issu|notif|withhold|keep|retain|send|restrict|prohibit|no (?:method|procedure)))/i,
+  )
+  const assessment = split < 0 ? text : text.slice(0, split)
+  if (
+    /\b(?:evaluat|assess|examin|review|analys|analyz)\w*\b/i.test(assessment) &&
+    information.test(assessment)
+  ) {
+    const status = objectiveStatus(
+      assessment,
+      /all (?:known[ ,]+)?(?:relevant |available )?information/i.test(assessment) &&
+        events.test(assessment) &&
+        /procedur/i.test(assessment),
+    )
+    add("safetyInformation", status)
+    if (status === "clear") add("otherEvaluation", status)
+  }
+  const distribution = split < 0 ? text : text.slice(split)
+  if (circulation.test(distribution))
+    add(
+      "safetyDistribution",
+      objectiveStatus(
+        distribution,
+        /\b(?:necessary|needed|required|as appropriate|need arises|where appropriate)\b/i.test(distribution),
+      ),
+    )
+}
+
+function objectives({ line, via }, add) {
+  const { text, context, title } = line
+  const local = reporting.test([context, title].join(" "))
+  if (!local && !reporting.test([via?.title, via?.text].join(" "))) return
+  const record = (term, status) => {
+    if (status) add(term, status, local ? [line] : [line, via])
+  }
+  for (const sentence of text.split(/(?<=[.!?])(?<!No\.)\s+(?=[A-Z])/u)) {
+    if (cause.test(sentence) || factor.test(sentence)) investigationGoals(sentence, record)
+    if (information.test(sentence)) informationGoals(sentence, record)
+  }
 }
 function process(lines, view, facts) {
   const intake = lines.find((l) =>
@@ -178,12 +272,10 @@ export function safetyReporting(input, regulations) {
   const military = regulations.regime === "DEMAR"
   const facts = []
   const active = activeProcedure(input)
-  const sections = new Set(active.map((l) => l.section))
-  for (const line of input.lines) {
-    if (!sections.has(line.section)) continue
-    const add = (term, status = "clear") => facts.push({ term, status, sources: [line] })
-    objectives(line, add)
-  }
+  for (const item of procedureEvidence(input, regulations, advisory, reporting))
+    objectives(item, (term, status, sources) =>
+      facts.push({ term, status: reportingStatus(military, term, status), sources }),
+    )
   linkedReports(input, active, facts)
   for (const line of active)
     explicit(line.text, (term, status) =>
@@ -201,7 +293,7 @@ export function safetyReporting(input, regulations) {
         finding: "Das Verfahren schließt diese Tätigkeit ausdrücklich aus.",
         open: military
           ? "Widersprüchliche Verfahrensangaben oder Abweichung von einer Sollvorgabe."
-          : "Die Verfahrensangaben widersprechen sich.",
+          : "Die Angaben sind mehrdeutig oder widersprechen sich.",
       },
     },
   ])
