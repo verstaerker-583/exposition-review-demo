@@ -215,7 +215,7 @@ function delivery(text, basis, sources, ambiguous, rejection) {
   )
 }
 
-function reliability(paragraph) {
+function reliability({ text: paragraph }) {
   if (!program.test(paragraph)) return
   const text = sentences(paragraph).find((s) => /Zuverlässigkeitsprogramm|reliability program/i.test(s))
   if (!text) return
@@ -252,8 +252,7 @@ const partM = /\b(?:(?:Teil|Part)[ -]M\b|M\.A\.302\b)/i
 const partML = /\b(?:(?:Teil|Part)[ -]ML\b|ML\.A\.302\b)/i
 const exception = /ML\.A\.302\s*\([ef]\)|LuftGerPV/i
 
-function development({ text }, basis) {
-  if (basis.regime === "DEMAR") return reliability(text)
+function development({ text }) {
   const results = sentences(text).map((sentence) => developmentClause(sentence, text))
   return results.find((r) => r?.status === "finding") ?? results.find(Boolean)
 }
@@ -825,12 +824,14 @@ function supported(basis, term) {
       )
     }
     case "ampDevelopment":
-      return military
-        ? requirement.includes("Zuverlässigkeitsprogramm") &&
-            law.includes(
-              "muss ein Zuverlässigkeitsprogramm beinhalten, sofern nicht anderweitig durch das LufABw festgelegt",
-            )
-        : law.includes("Instandhaltungsprogramm für das Luftfahrzeug entwickeln")
+      return law.includes("Instandhaltungsprogramm für das Luftfahrzeug entwickeln")
+    case "ampReliabilityM":
+      return (
+        requirement.includes("Zuverlässigkeitsprogramm") &&
+        law.includes(
+          "muss ein Zuverlässigkeitsprogramm beinhalten, sofern nicht anderweitig durch das LufABw festgelegt",
+        )
+      )
     case "ampApprovalM":
       return (
         law.includes("bedürfen der Genehmigung durch die zuständige Behörde") &&
@@ -912,6 +913,7 @@ export function programDuties(input, basis) {
   const checks = {
     ampCopy: ["K88", copy],
     ampDevelopment: ["K88", development],
+    ampReliabilityM: ["K88", reliability],
     ampApprovalM: ["K88", approvalM],
     ampApprovalML: ["K88", approvalRoute],
     ampSignatureML: ["K88", signatureML],

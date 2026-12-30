@@ -35,7 +35,7 @@ export const dutyScope = {
     K92: ["alternativeSubmission", "changeImplementation", "occurrenceFollowUp"],
   },
   "CAME-DEMAR": {
-    K88: ["ampCopy", "ampDevelopment"],
+    K88: ["ampCopy", "ampReliabilityM"],
     K89: ["modificationRepairData"],
     K91: ["staffQualification"],
     K92: ["alternativeSubmission", "changeImplementation"],
