@@ -78,8 +78,30 @@ export function expandDocument(document) {
       return { ...b, entries: b.entries.map(([reference, pages]) => ({ reference, pages })) }
     return b
   }
+  // Keep independent source blocks addressable even when the printed list continues after them.
+  function listBlocks(b) {
+    const blocks = []
+    let items
+    for (const [i, item] of b.items.entries()) {
+      if (!items) {
+        items = []
+        const part = { ...b, items }
+        if (i && b.style === "ordered") part.start = (b.start ?? 1) + i
+        blocks.push(part)
+      }
+      if (!item.separateBlocks) items.push(item)
+      else {
+        const { text, footnoteRefs } = item
+        items.push(footnoteRefs ? { text, footnoteRefs } : text)
+        blocks.push(...item.children.filter((child) => child.type !== "image"))
+        items = undefined
+      }
+    }
+    return blocks.map(block)
+  }
   function expandBlocks(blocks) {
     return blocks.flatMap((b, index) => {
+      if (b.type === "list" && b.items.some((item) => item.separateBlocks)) return listBlocks(b)
       if (b.type === "definition") {
         const lines = [...b.definition]
         const term = b.term + (b.suffix ?? "")

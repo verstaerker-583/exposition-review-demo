@@ -142,11 +142,12 @@ function htmlList(b, linked, block) {
   const list = node(b.style === "ordered" ? "ol" : "ul")
   if (b.start) list.start = b.start
   for (const [i, item] of b.items.entries()) {
-    const li = node(
-      "li",
-      ...linked(item.text ?? item, item.footnoteRefs ? item : undefined),
-      ...(item.children ?? []).map(block),
-    )
+    const text = linked(item.text ?? item, item.footnoteRefs ? item : undefined)
+    const li = node("li", ...(b.items[i - 1]?.separateBlocks ? [div("sourceBlock", ...text)] : text))
+    for (const child of item.children ?? []) {
+      const content = block(child)
+      li.append(item.separateBlocks && child.type !== "image" ? div("sourceBlock", content) : content)
+    }
     const marker = item.marker ?? b.marker?.replace(/^1/, String((b.start ?? 1) + i))
     if (marker) li.dataset.marker = marker === "o" ? "○" : marker === "·" ? "•" : marker
     if (item.marker && /^\d/.test(item.marker)) li.value = parseInt(item.marker, 10)
@@ -425,6 +426,7 @@ async function manual(requested) {
         const part = node("div")
         part.prepend(block(b, part, noteId, address(s.id, number + 1), b === heading ? title : null))
         let targets = b.type === "image" ? [] : [part]
+        if (b.type === "list") targets.push(...part.firstChild.querySelectorAll(":scope > li > .sourceBlock"))
         if (["address", "signature", "assignment"].includes(b.type) && !b.singleParagraph)
           targets = part.firstChild.children
         if (b.type === "definition") {
