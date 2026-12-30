@@ -823,12 +823,13 @@ function modelRecord(row, checks) {
   }
 }
 
+const EDITION_ORDER = new Intl.Collator("en", { numeric: true })
 export function exportResults({ documents }, { protocol = false, disabled } = {}) {
   const rules = {}
   return {
     ...(protocol && { exportedAt: new Date().toISOString(), basis: protocolBasis(documents), rules }),
     documents: documents
-      .toSorted((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }))
+      .toSorted((a, b) => EDITION_ORDER.compare(a.id, b.id))
       .map((doc) => {
         const { id, basis, local, records } = doc
         const assessments = currentAssessments(doc, doc.assessments ?? []).map(assessment)
@@ -1092,7 +1093,11 @@ export function matchesResult(row, status = "all") {
 }
 
 export const locationParts = (text) => text?.split(" · ") ?? []
-export const sectionId = (text) => locationParts(text)[0]
+export function sectionId(text) {
+  if (text == null) return
+  const end = text.indexOf(" · ")
+  return end < 0 ? text : text.slice(0, end)
+}
 
 export function filterChecks(doc, rows, { chapter = "", status = "all", rule = "" } = {}) {
   const branch = chapter && flatten(doc.outline).find(([id]) => id === chapter)
@@ -1205,6 +1210,7 @@ function evidenceKey({ id, edition, date, rule, term, location, target, resultCl
   ])
 }
 
+const LOCATION_ORDER = new Intl.Collator("de", { numeric: true })
 export function reviewEntries(doc, rows, records = []) {
   const edition = doc.id
   const tasks = taskIndex(doc.checks)
@@ -1212,7 +1218,7 @@ export function reviewEntries(doc, rows, records = []) {
   const index = new Map(flatten(doc.outline).map(([id], i) => [id, i]))
   const order = (a, b) =>
     index.get(sectionId(a.location)) - index.get(sectionId(b.location)) ||
-    a.location.localeCompare(b.location, "de", { numeric: true })
+    LOCATION_ORDER.compare(a.location, b.location)
   const findings = rows.filter((r) => r.resultClass === "finding").sort(order)
   const stored = new Map()
   for (const entry of records) stored.getOrInsert(evidenceKey(entry.finding), entry)
@@ -1231,7 +1237,7 @@ export function reviewEntries(doc, rows, records = []) {
       model: r.direct ? "local" : r.model,
       sources: sources(r).map((s) => ({ location: s.location ?? s.section, text: s.quote || s.text })),
     }
-    const entry = stored.get(evidenceKey(finding))
+    const entry = stored.size && stored.get(evidenceKey(finding))
     if (!entry) return { finding, rating: "open", comment: "", updatedAt: null }
     entry.finding = finding
     return entry

@@ -28,7 +28,7 @@ function tags(text, patterns) {
   return patterns.reduce((mask, pattern, i) => (pattern.test(text) ? mask | (1 << i) : mask), 0)
 }
 
-function features(source) {
+function features(source, normalized) {
   const text = source.text.toLowerCase()
   const words = new Set(
     (
@@ -57,6 +57,8 @@ function features(source) {
     )
   return {
     source,
+    measure: measure(source),
+    limit: scopeLimit(source, normalized),
     words,
     values: values?.join("|") ?? "",
     assignment,
@@ -417,11 +419,12 @@ function shouldCompare(a, b) {
   return sameAssignment() || matchesTopic(a, b, size, shared, { numeric, scaled })
 }
 function comparisons({ document, lines, normalized }, quantities) {
-  const entries = lines.map(features)
-  for (const entry of entries) {
-    entry.measure = measure(entry.source)
-    entry.limit = scopeLimit(entry.source, normalized)
-  }
+  // Both sides of every scope or topic comparison need at least one of these features.
+  const entries = lines
+    .map((line) => features(line, normalized))
+    .filter(
+      (e) => e.limit || e.values || e.measure || e.copy || e.assignment || e.responsibility || e.exclusive,
+    )
   const tasks = []
   for (const [i, a] of entries.entries()) {
     for (let j = i + 1; j < entries.length; j++) {

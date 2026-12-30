@@ -601,26 +601,33 @@ function rankedEvidence(entries, chapters, related, requirement, { view, section
   }
   chapters = chapters.map(mapped)
   related = related.map(mapped)
+  const query = [requirement.text, requirement.when, ...requirement.anchors].join(" ").toLowerCase()
+  const words = query.match(/\b[a-z]+\.a\.\d+\b|\b\d+[a-z]\b|\p{L}{7,}/gu) ?? []
+  const terms = new Set(words.map((word) => word.replace(/(?<=\p{L}{7})e[nrs]?$/u, "")))
+  const norms = query.match(/\b[a-z]+\.a\.\d+\([a-z]\)/g) ?? []
+  const identifiers = requirement.text.toLowerCase().match(/\b\d+[a-z]\b/g) ?? []
   const links = new Set()
-  for (const { line, links: targets } of entries) {
+  const cited = new Set()
+  const specific = new Set()
+  for (const { line, text, norm, links: targets } of entries) {
+    if (norm && norms.includes(norm)) cited.add(line.section)
+    if (identifiers.length && identifiers.some((id) => text.includes(id))) specific.add(line.section)
     if (!inChapter(chapters, line.section)) continue
     for (const target of targets)
       if (!view?.get(line.id)?.references.get(target)?.book) links.add(mapped(target))
     for (const [title] of line.text.matchAll(/\bappendix \d+\b/gi)) links.add(title.toUpperCase())
   }
-  const query = [requirement.text, requirement.when, ...requirement.anchors].join(" ").toLowerCase()
-  const words = query.match(/\b[a-z]+\.a\.\d+\b|\b\d+[a-z]\b|\p{L}{7,}/gu) ?? []
-  const terms = new Set(words.map((word) => word.replace(/(?<=\p{L}{7})e[nrs]?$/u, "")))
-  const cited = new Set()
-  const norms = query.match(/\b[a-z]+\.a\.\d+\([a-z]\)/g) ?? []
-  for (const { line, norm } of entries) if (norm && norms.includes(norm)) cited.add(line.section)
   const referenced = [...links]
-  const identifiers = requirement.text.toLowerCase().match(/\b\d+[a-z]\b/g) ?? []
-  const specific = new Set(
-    entries.filter(({ text }) => identifiers.some((id) => text.includes(id))).map(({ line }) => line.section),
-  )
   const parents = new Set([...specific].map((s) => s.split(".").slice(0, -1).join(".")))
   const fallback = (requirement.fallback ?? []).map(mapped)
+  const sectionScores = new Map()
+  function sectionScore(section) {
+    let score = inChapter(chapters, section) ? 5 : inChapter(related, section) ? 3 : 0
+    if (!score && inChapter(fallback, section)) score = 1
+    if (inChapter(referenced, section)) score += 2
+    if (requirement.domestic?.has(section)) score += 4
+    return score
+  }
   const weights = entries.map((entry) => {
     const { line, text } = entry
     const bonus = requirement.search?.(entry)
@@ -628,18 +635,17 @@ function rankedEvidence(entries, chapters, related, requirement, { view, section
     if (specific.has(line.section)) return identifiers.some((id) => text.includes(id)) ? 16 : 9
     if (parents.has(line.section)) return 12
     if (cited.has(line.section)) return 11
-    let score = inChapter(chapters, line.section) ? 5 : inChapter(related, line.section) ? 3 : 0
-    if (!score && inChapter(fallback, line.section)) score = 1
-    if (inChapter(referenced, line.section)) score += 2
-    if (requirement.domestic?.has(line.section)) score += 4
+    let score = sectionScores.getOrInsertComputed(line.section, sectionScore)
     if (specific.size && !score) return 0
     for (const term of terms) if (text.includes(term)) score += /\d/.test(term) ? 9 : 2
     // Length alone gives long paragraphs more opportunities for incidental matches.
     return score * Math.sqrt(1000 / (500 + text.length))
   })
   function priority({ line }, i) {
-    const nearby = [i - 1, i + 1].filter((j) => entries[j]?.line.section === line.section)
-    return Math.max(weights[i], ...nearby.map((j) => weights[j] * 0.6))
+    let score = weights[i]
+    if (entries[i - 1]?.line.section === line.section) score = Math.max(score, weights[i - 1] * 0.6)
+    if (entries[i + 1]?.line.section === line.section) score = Math.max(score, weights[i + 1] * 0.6)
+    return score
   }
   return entries
     .map((entry, i) => ({ entry, score: priority(entry, i) }))
@@ -687,9 +693,9 @@ export function selectEvidence(input, chapters, related, requirement, limit = 11
   const selected = new Set()
   let room = limit
   // Local rules can also supply chart nodes and procedural lists outside the text index.
-  const preferred = requirement.preferred ?? new Map()
+  const preferred = requirement.preferred
   const extra = new Map(preferred)
-  for (const { line } of entries) extra.delete(line.id)
+  if (extra.size) for (const { line } of entries) extra.delete(line.id)
   const candidates = extra.size ? [...entries, ...index.evidence([...extra.values()])] : entries
   function include({ line, size }) {
     if (size > room || selected.has(line)) return
@@ -704,7 +710,7 @@ export function selectEvidence(input, chapters, related, requirement, limit = 11
       if (linked) index.evidence(linked).forEach(include)
     }
   }
-  for (const entry of candidates) if (preferred.has(entry.line.id)) include(entry)
+  if (preferred?.size) for (const entry of candidates) if (preferred.has(entry.line.id)) include(entry)
   const ranked = candidates.reduce((sum, e) => sum + e.size, 0) > limit
   for (const entry of ranked ? rankedEvidence(entries, chapters, related, requirement, input) : entries) {
     include(entry)
