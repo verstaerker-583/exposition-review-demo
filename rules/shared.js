@@ -582,9 +582,17 @@ function evidenceRecord(line) {
 // One index per run. Rules and the read-only view share the original passage objects.
 export function passageIndex(lines) {
   let byId, bySection
+  const chapters = new Map()
   const selections = new WeakMap()
   const records = new WeakMap()
   return {
+    chapter(id) {
+      return chapters.getOrInsertComputed(id, (root) => {
+        const scope = [root]
+        const parts = lines.filter((line) => inChapter(scope, line.section))
+        return { parts, text: parts.map((line) => line.text).join("\n") }
+      })
+    },
     // A rule may prepend chart evidence. Reuse text analysis while keeping each ordering intact.
     evidence(selection = lines) {
       return selections.getOrInsertComputed(selection, (rows) =>

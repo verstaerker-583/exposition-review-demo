@@ -500,7 +500,10 @@ export function referencesIn(text, numericOutline) {
   return refs
 }
 
-export function linkTasks({ document, lines, normalized, view, charts, connections }, { rules }) {
+export function linkTasks(
+  { document, lines, index: passageIndex, normalized, view, charts, connections },
+  { rules },
+) {
   const resolve = rules.includes("resolveLinks")
   const checkContent = rules.includes("checkLinkContent")
   function flatten(sections) {
@@ -519,8 +522,7 @@ export function linkTasks({ document, lines, normalized, view, charts, connectio
   function target(id) {
     if (targets.has(id)) return targets.get(id)
     const section = index.get(id)
-    const parts = lines.filter((p) => p.section === id || p.section.startsWith(id + "."))
-    const text = parts.map((p) => p.text).join("\n")
+    const { text } = passageIndex.chapter(id)
     const result = {
       section: id,
       title: section.title,

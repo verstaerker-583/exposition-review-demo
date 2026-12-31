@@ -239,15 +239,12 @@ export function browserPlans(document) {
     .map((scope) => planFor(input, scope, {}))
     .filter((p) => p.tasks.length)
   const layout = {}
-  const { lines } = input
   for (const plan of plans)
     for (const task of plan.tasks)
       for (const value of task.sources ?? (task.source ? [task.source] : [])) {
         if (value.incomplete !== false || layout[value.section]) continue
-        const parts = lines.filter(
-          (p) => p.section === value.section || p.section.startsWith(value.section + "."),
-        )
-        if (parts.map((p) => p.text).join("\n") !== value.text) continue
+        const { parts, text } = input.index.chapter(value.section)
+        if (text !== value.text) continue
         layout[value.section] = parts.map((p) => [
           p.section,
           p.text.length,
