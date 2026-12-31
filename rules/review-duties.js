@@ -740,7 +740,7 @@ function competence(line, basis, input) {
   // Only a marked knowledge requirement linked to the assessment counts.
   // Attendance at a training course alone does not establish a competence check.
   if (/^(?:Experience\/Knowledge|Kenntnisse) \|/i.test(context)) {
-    if (!both || !/\|\s*X\b/.test(text) || /\b(?:not|no|optional|nicht)\b/i.test(text)) return
+    if (!both || !/\|\s*x\b/i.test(text) || /\b(?:not|no|optional|nicht)\b/i.test(text)) return
     const sources = input.view?.facts?.("safetyManagement").find((r) => r.sources.includes(line))?.sources
     if (
       sources?.every((s) => input.lines.includes(s)) &&
