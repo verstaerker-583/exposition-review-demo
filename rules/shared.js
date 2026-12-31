@@ -708,7 +708,7 @@ function fullyRepresented(source, sources, view) {
         view
           ?.get(id)
           ?.references.values()
-          .some((ref) => ref.book && !ref.target) ||
+          .some((ref) => !ref.target) ||
         /\b(?:siehe|vgl\.|see(?=\s+(?:section|chapter|part|table|[A-Z]?\.?\d))|refer to|anhang|anlage|appendix|auszug|excerpt)\s/i.test(
           text,
         ),

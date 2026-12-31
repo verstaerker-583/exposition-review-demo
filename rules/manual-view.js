@@ -1,5 +1,6 @@
 import { evidenceSearch } from "./evidence-search.js"
 import { evaluationEvidence } from "./evaluation.js"
+import { referencesIn } from "./missing-links.js"
 import { permitEvidence } from "./permits.js"
 import { diagramEvidence, expandDocument, inventory, passages, passageIndex } from "./shared.js"
 import { normalizationProtocol } from "./normalize.js"
@@ -34,9 +35,18 @@ export const cues = {
 
 export function passageView(
   { document, lines, sections, normalized, index },
-  { cues: patterns, references, changeNotice, arcDispatch, linkedRow },
+  { cues: patterns, changeNotice, arcDispatch, linkedRow },
 ) {
   const numeric = sections.some((id) => /^\d+\.\d+/.test(id))
+  const targets = new Set(sections)
+  function references(text) {
+    const refs = referencesIn(text, numeric)
+    for (const [id, ref] of refs) {
+      const target = ref.book ? ref.book + " " + id : id
+      ref.target = targets.has(target) ? target : null
+    }
+    return refs
+  }
   let evaluation, permits
   const entries = new WeakMap()
   class Passage {
@@ -48,7 +58,7 @@ export function passageView(
       this.source = source
     }
     get references() {
-      return (this.#links ??= references(this.source.text, numeric))
+      return (this.#links ??= references(this.source.text))
     }
     get arcRow() {
       return (this.#row ??= linkedRow?.(this.source, lines) ?? null)

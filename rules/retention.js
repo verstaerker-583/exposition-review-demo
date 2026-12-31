@@ -106,11 +106,6 @@ export function compileRetention(regulations) {
   return result
 }
 
-let civil
-export function loadRetention(basis) {
-  civil = basis
-}
-
 function retentionDuration(amount, spec) {
   const difference = compareMonths(amount, spec.months)
   if (difference === undefined) return "open"
@@ -157,7 +152,7 @@ export function compareRetention(
     return "open"
   return retentionDuration(amount, spec)
 }
-export function retentionTasks({ document, lines, normalized = normalizationProtocol() }, basis = civil) {
+export function retentionTasks({ document, lines, normalized = normalizationProtocol() }, basis) {
   if (!basis) throw new Error("Prüfgrundlage für Aufbewahrungsfristen fehlt")
   const tasks = []
   for (const line of lines) {

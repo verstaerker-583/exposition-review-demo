@@ -9,7 +9,7 @@ export const CIVIL_SEARCH = {
   },
   checkBilingualProcedures: {
     title: "Verfahren und Verzeichnisse auf Deutsch und Englisch",
-    version: 6,
+    version: 7,
     mode: "model",
     base: "findRequiredContent",
     bilingual: true,
@@ -28,7 +28,7 @@ export const CIVIL_SEARCH = {
   },
   findCivilContent: {
     title: "Pflichtinhalte im englischen Handbuch",
-    version: 7,
+    version: 8,
     mode: "model",
     base: "findRequiredContent",
   },

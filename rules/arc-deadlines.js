@@ -11,10 +11,6 @@ export const RULES = {
       "Für Teil-ML im deutschsprachigen CAE bleiben unklare Bezugsdaten und mehrere mögliche Versandfristen offen.",
   },
 }
-let civil
-export function loadDeadlines(values) {
-  civil = values
-}
 
 function descriptions({ advance: early, copy: dispatch, repetitions: maximum, years, days }) {
   return {
@@ -151,9 +147,9 @@ export function arcDispatch(line, row) {
   )
 }
 
-export function deadlineTasks({ document, lines, view }, regulations) {
-  if (regulations && (regulations.subject !== "CAE" || regulations.regime !== "EASA")) return []
-  const values = regulations ? arcValues(regulations) : civil
+export function deadlineTasks({ document, lines, view }, regulations, values) {
+  if (regulations.subject !== "CAE" || regulations.regime !== "EASA") return []
+  values ??= arcValues(regulations)
   const limits = descriptions(values)
   const applies = regime(lines, true),
     tasks = []

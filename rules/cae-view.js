@@ -3,7 +3,6 @@ import { passages } from "./shared.js"
 import { caeScopeTasks } from "./cae-scope.js"
 import { passageView, cues } from "./manual-view.js"
 import { appointments, dutyEvidence, organization } from "./management.js"
-import { referencesIn } from "./missing-links.js"
 import { changeNotice } from "./operating-limits.js"
 import { arcDispatch, linkedRow } from "./arc-deadlines.js"
 
@@ -26,7 +25,6 @@ export function createCaeView(input, regulations) {
   return {
     ...passageView(input, {
       cues: Object.entries(cues),
-      references: referencesIn,
       changeNotice,
       arcDispatch,
       linkedRow,

@@ -3,7 +3,6 @@ import { extensionNominee } from "./extension-roles.js"
 import { extensionEvidence } from "./extension-scope.js"
 import { passages, diagramGraph, diagramCitations } from "./shared.js"
 import { prepareManual, passageView, cues } from "./manual-view.js"
-import { referencesIn } from "./missing-links.js"
 import { chartComponents, chartRole, namedFunctions, validName, obsoleteChart } from "./management.js"
 
 const hints = [
@@ -55,14 +54,6 @@ export function prepareCame(source, regulations) {
     text: labels[key],
     title: "Organigramm",
   }))
-  function references(text, numeric) {
-    const refs = referencesIn(text, numeric)
-    for (const [id, ref] of refs) {
-      const target = ref.book ? ref.book + " " + id : id
-      ref.target = sections.includes(target) ? target : null
-    }
-    return refs
-  }
   const roles = organizations.map((line, i) => ({
     line,
     ...chartRole(nodes[i].text),
@@ -73,7 +64,7 @@ export function prepareCame(source, regulations) {
   const appointments = namedFunctions(current)
   const profileRegisters = []
   const view = {
-    ...passageView(input, { cues: hints, references, changeNotice, arcDispatch }),
+    ...passageView(input, { cues: hints, changeNotice, arcDispatch }),
     facts: manualFacts(input, regulations, superseded),
     chart: graph,
     superseded,

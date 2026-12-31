@@ -1,685 +1,43 @@
-export { resolveMapping }
-import { createCaeView } from "./rules/cae-view.js"
-import { prepareManual } from "./rules/manual-view.js"
+import { classify } from "./rules/shared.js"
+import { linkCitation } from "./rules/missing-links.js"
 import {
-  resolveMapping,
-  expandDocument,
-  hasInaccessibleContent,
-  normalizeResponse,
-  decodeReply,
-  classify,
-  emptyResults,
-  summarizeResults,
-  coverage,
-} from "./rules/shared.js"
-import {
-  RULES as CONTRADICTIONS,
-  CONCLUSIONS,
-  comparisons,
-  structuredFields,
-  decision,
-} from "./rules/contradictions.js"
-import {
-  RULES as LINKS,
-  linkTasks,
-  linkEvidence,
-  linkJob,
-  claimJob,
-  claimFields,
-  evaluateClaim,
-  linkCitation,
-  missingTarget,
-  LINK_REASON,
-  unavailableTarget,
-} from "./rules/missing-links.js"
-import { RULES as GAPS, GAP_CONCLUSIONS, gapTasks, quantitativeResult } from "./rules/gaps.js"
-import { RULES as DISCONTINUITIES, transitionTasks, transitionResult } from "./rules/discontinuities.js"
+  catalogRule,
+  catalogRules,
+  dimensions,
+  isAssigned,
+  reviewProfile,
+  ruleAspect,
+  ruleDefinitions,
+  rulesFor,
+  ruleVersion,
+  topicFor,
+} from "./rules/review-plan.js"
+import { automaticResults, indexById, jobResult, modelJob } from "./rules/review-results.js"
 
-import {
-  RULES as LANGUAGE,
-  languageTasks,
-  termFields,
-  termTasks,
-  termResult,
-  abbreviationResult,
-} from "./rules/language.js"
-import { RULES as FORMAT, formatTasks } from "./rules/format.js"
-import { RULES as CAE_SCOPE, NOTE_RULES, caeScopeTasks, noteResult } from "./rules/cae-scope.js"
-import { RULES as PERSONNEL, personnelTasks } from "./rules/personnel.js"
-import { RULES as MANAGEMENT, managementTasks } from "./rules/management.js"
-import { CAME_CHART, organizationTasks } from "./rules/came-chart.js"
-import { RULES as SEMANTIC, semanticTasks, evidenceResult } from "./rules/semantic.js"
-import { RULES as FACILITIES, facilityTasks, facilityResult } from "./rules/facilities.js"
-
-export { expandDocument, normalizeResponse }
+export { diagramEvidence, expandDocument, normalizeResponse, resolveMapping } from "./rules/shared.js"
 export { loadLanguageLists, compileTerminology } from "./rules/language.js"
-export { diagramEvidence } from "./rules/shared.js"
-
-const DIMENSIONS = [
-  ["consistency", "Konsistenz", "contradictions", "Widersprüche"],
-  ["consistency", "Konsistenz", "missingLinks", "Fehlende Verknüpfungen"],
-  ["coherence", "Kohärenz", "gaps", "Lücken"],
-  ["coherence", "Kohärenz", "discontinuities", "Sprünge"],
-  ["standardization", "Standardisierung", "language", "Sprache"],
-  ["standardization", "Standardisierung", "format", "Format"],
-  ["compliance", "Compliance"],
-].map(([dimension, group, id = dimension, label]) => ({ dimension, group, id, label }))
-
-import { caeBasis } from "./rules/review-inputs.js"
-import { RULES as RETENTION, compileRetention, retentionTasks } from "./rules/retention.js"
-import { REVIEW_SUPERVISOR, reviewSupervisor } from "./rules/review-supervisor.js"
-import { SIGNATURES, statements } from "./rules/signatures.js"
-import { COMMITMENT } from "./rules/commitment.js"
-import { PERMIT_REGISTER, permitRegister } from "./rules/permit-register.js"
-import { REVIEW_SUBCONTRACT, reviewSubcontract } from "./rules/review-subcontract.js"
-import { MAINTENANCE_EXCEPTIONS, maintenanceExceptions } from "./rules/maintenance-exceptions.js"
-import { FIRST_REVIEW, firstReview } from "./rules/first-review.js"
-import { CAE_PROGRAM, caeProgram } from "./rules/cae-program.js"
-import { SCOPE_RIGHTS, scopeRights } from "./rules/scope-rights.js"
-import { PLANNING, maintenancePlanning } from "./rules/maintenance-planning.js"
-import { CAE_COVERAGE, caeCoverage } from "./rules/cae-procedural-coverage.js"
-import { ACCESS_CONTROL, aircraftAccess } from "./rules/aircraft-access.js"
-import { OUTCOME, reviewOutcome } from "./rules/review-outcome.js"
-import { AUTHORIZATION, caeAuthorization } from "./rules/cae-authorization.js"
-import { OBLIGATIONS, caeObligations } from "./rules/cae-obligations.js"
-import { EVALUATION_RIGHTS, evaluationRights } from "./rules/evaluation-rights.js"
-import { CAE_CHANGES, caeChanges } from "./rules/cae-changes.js"
-import { ARC_ISSUER, arcIssuer } from "./rules/arc-issuer.js"
-import { EVALUATION, evaluation } from "./rules/evaluation.js"
-import { PERMIT_EXCEPTION, permitException } from "./rules/permit-exception.js"
-import { PERMITS, permits } from "./rules/permits.js"
-import { FINDING_LEVEL, findingLevel } from "./rules/finding-level.js"
-import { CAE_CONDITIONS, caeConditions } from "./rules/cae-conditions.js"
-import { CAE_PROCEDURES, caeProcedures } from "./rules/cae-procedures.js"
-import { RULES as REPORTING, reportingTasks, reportingResult } from "./rules/reporting.js"
-import { RULES as ARC, arcTasks, arcResult } from "./rules/arc-extension.js"
-import { CAE_RETENTION, caeRetention } from "./rules/cae-retention.js"
-import { PROGRAM_DUTIES, programDuties } from "./rules/program-duties.js"
-import { REVIEW_DUTIES, reviewDuties } from "./rules/review-duties.js"
-import { NATIONAL_DUTIES, nationalDuties } from "./rules/national-duties.js"
-import { ARC_VALIDITY, arcValidity } from "./rules/arc-validity.js"
-import { RULES as DEADLINES, deadlineTasks } from "./rules/arc-deadlines.js"
-import {
-  RULES as REQUIRED,
-  STATEMENTS,
-  localProofs,
-  statementQuestions,
-  requirementTasks,
-  requirementResult,
-} from "./rules/required-content.js"
-import { RULES as OBJECTS, assignmentTasks } from "./rules/object-assignment.js"
-import { RULES as OPERATING, operatingChecks, compileOperatingLimits } from "./rules/operating-limits.js"
-export const reviewProfile = { basis: "CAE", documentType: "Combined Airworthiness Exposition" }
-
-function complianceTasks(input, plan, terminology, regulations) {
-  const basis = regulations ?? caeBasis
-  const { ask, resolve } = statementQuestions(input, basis)
-  const assigned = assignmentTasks(input)
-  const { notices, plannerFacts } = operatingChecks(
-    input,
-    regulations ? compileOperatingLimits(regulations) : undefined,
-  )
-  const tasks = [
-    ...(input.view?.scopeTasks ?? caeScopeTasks(input)),
-    ...caeChanges(input, basis, "verifyChangeControl"),
-    ...maintenanceExceptions(input, basis),
-    ...caeProgram(input, basis, true),
-    ...evaluation(input, basis),
-    ...statements(input, basis),
-    ...permitRegister(input, basis, "listPermitIssuers"),
-    ...permits(input, basis, "issuePermits"),
-    ...caeProcedures(input, basis),
-    ...personnelTasks(input),
-    ...managementTasks(input),
-    ...organizationTasks(input, basis),
-    ...facilityTasks(input),
-    ...semanticTasks(input, "assessDeclaration"),
-    ...semanticTasks(input, "assessAmendments", basis),
-    ...Object.keys(AUTHORIZATION).flatMap((rule) => caeAuthorization(input, basis, rule)),
-    ...Object.keys(OBLIGATIONS).flatMap((rule) => caeObligations(input, basis, rule, ask)),
-    ...assigned,
-    ...aircraftAccess(input, basis),
-    ...caeCoverage(input, basis),
-    ...maintenancePlanning(input, basis, "extendWorkScope"),
-    ...scopeRights(input, basis, { assigned }),
-    ...arcTasks(input, basis),
-    ...arcIssuer(input, basis),
-    ...caeChanges(input, basis, "notifyBeforeChange"),
-    ...firstReview(input, basis),
-    ...caeProgram(input, basis, false),
-    ...maintenancePlanning(input, basis, "checkSinglePlannerAircraft"),
-    ...reviewOutcome(input, basis, "requireCorrectiveAction"),
-    ...reviewOutcome(input, basis, "verifyReviewReport"),
-    ...evaluationRights(input, basis),
-    ...reviewSubcontract(input, basis),
-    ...permitException(input, basis),
-    ...findingLevel(input, basis),
-    ...permits(input, basis, "checkPermitRights"),
-    ...caeConditions(input, basis),
-    ...scopeRights(input, basis, { plannerFacts }),
-    ...retentionTasks(input, regulations ? compileRetention(regulations) : undefined),
-    ...caeRetention(input, basis),
-    ...programDuties(input, basis),
-    ...reviewDuties(input, basis),
-    ...nationalDuties(input, basis),
-    ...arcValidity(input, basis),
-    ...deadlineTasks(input, regulations),
-    ...notices,
-    ...reportingTasks(input, basis),
-    ...reviewSupervisor(input, basis),
-  ]
-  const search = { ...input, proofs: localProofs(tasks) }
-  for (const code of plan.rules)
-    if (REQUIRED[code] || STATEMENTS[code]) tasks.push(...requirementTasks(search, code))
-  return resolve(tasks)
-}
-
-const modules = {
-  compliance: {
-    rules: {
-      ...CAE_SCOPE,
-      ...PERSONNEL,
-      ...MANAGEMENT,
-      ...CAME_CHART,
-      ...FACILITIES,
-      ...SEMANTIC,
-      ...REQUIRED,
-      ...OBJECTS,
-      ...NOTE_RULES,
-      ...CAE_PROCEDURES,
-      ...PERMITS,
-      listPermitIssuers: PERMIT_REGISTER.listPermitIssuers,
-      ...COMMITMENT,
-      verifySignature: SIGNATURES.verifySignature,
-      ...EVALUATION,
-      ...CAE_CHANGES,
-      ...MAINTENANCE_EXCEPTIONS,
-      ...SCOPE_RIGHTS,
-      ...PLANNING,
-      ...CAE_COVERAGE,
-      ...ACCESS_CONTROL,
-      ...OBLIGATIONS,
-      ...AUTHORIZATION,
-      ...CAE_PROGRAM,
-      ...ARC,
-      ...STATEMENTS,
-      ...CAE_CONDITIONS,
-      ...FINDING_LEVEL,
-      ...PERMIT_EXCEPTION,
-      ...ARC_ISSUER,
-      ...REVIEW_SUBCONTRACT,
-      ...FIRST_REVIEW,
-      ...OUTCOME,
-      ...EVALUATION_RIGHTS,
-      ...RETENTION,
-      ...CAE_RETENTION,
-      ...PROGRAM_DUTIES,
-      ...REVIEW_DUTIES,
-      ...NATIONAL_DUTIES,
-      ...ARC_VALIDITY,
-      ...DEADLINES,
-      ...OPERATING,
-      ...REPORTING,
-      ...REVIEW_SUPERVISOR,
-    },
-    tasks: complianceTasks,
-  },
-  format: { rules: FORMAT, tasks: formatTasks },
-  contradictions: {
-    rules: CONTRADICTIONS,
-    tasks(input, plan) {
-      plan.quantities = {}
-      return comparisons(input, plan.quantities)
-    },
-  },
-  missingLinks: { rules: LINKS, tasks: linkTasks },
-  gaps: { rules: GAPS, tasks: gapTasks },
-  discontinuities: { rules: DISCONTINUITIES, tasks: transitionTasks },
-  language: {
-    rules: LANGUAGE,
-    tasks(input, plan, terminology) {
-      plan.exclusions = []
-      const tasks = languageTasks(input, plan.exclusions, terminology)
-      if (terminology?.discovery)
-        tasks.push(...termTasks(input, { ...terminology, basis: mappedTerminology(terminology.basis) }))
-      return tasks
-    },
-  },
-}
-const caeDefinitions = Object.fromEntries(
-  DIMENSIONS.flatMap(({ dimension, id }) =>
-    Object.entries(modules[id]?.rules ?? {}).map(([code, rule]) => [
-      code,
-      { ...rule, dimension, aspect: id },
-    ]),
-  ),
-)
-export let ruleDefinitions = caeDefinitions
-export const ruleVersion = (code) => ruleDefinitions[code].version
-export const ruleAspect = (code) => ruleDefinitions[code]?.aspect
-export function rulesFor(id) {
-  const codes = Object.keys(ruleDefinitions).filter((code) => ruleAspect(code) === id)
-  return id === "compliance" ? codes.sort() : codes
-}
-
-// A question has one public identity across bases. Only its assigned method supplies cases.
-export const catalogRules = Object.create(null)
-const uniqueQuestions = new Map()
-let subjects, assignments
-function isAssigned(rule, term) {
-  const link = assignments?.[term]
-  return link && (link.primary === rule || link.rule === rule || link.extra?.includes(rule))
-}
-export function loadCatalog(requirements, { links = requirements, mapping } = {}) {
-  subjects = requirements
-  assignments = links
-  for (const code of Object.keys(catalogRules)) delete catalogRules[code]
-  uniqueQuestions.clear()
-  for (const [rule, definition] of Object.entries(ruleDefinitions)) {
-    if (definition.dimension !== "compliance") catalogRules[definition.code] = { ...definition, rule }
-  }
-  const terms = Object.keys(links).sort((a, b) => requirements[a].order - requirements[b].order)
-  for (const term of terms) {
-    const { code, question, topic, order } = requirements[term]
-    const rule = mapping?.[term]?.releasedRule ?? links[term].primary
-    const { mode, version, explanation } = ruleDefinitions[rule] ?? {}
-    const entry = {
-      code,
-      rule,
-      term,
-      question,
-      topic,
-      order,
-      dimension: "compliance",
-      aspect: "compliance",
-      mode,
-      version,
-      explanation,
-    }
-    catalogRules[code] = entry
-    if (rule) uniqueQuestions.set(rule, uniqueQuestions.has(rule) ? null : entry)
-  }
-}
-
-export function unreleasedQuestions(released, mapping) {
-  const disabled = new Set()
-  for (const { code, rule, version, term } of Object.values(catalogRules)) {
-    if (
-      rule &&
-      ((released[rule] ?? released[code]) !== version || (term && mapping[term]?.status !== "Abgenommen"))
-    )
-      disabled.add(code)
-  }
-  return disabled
-}
-
-export function catalogRule({ rule, term }) {
-  const definition = ruleDefinitions[rule]
-  if (!definition) return
-  if (definition.dimension !== "compliance") return catalogRules[definition.code]
-  if (!term) return uniqueQuestions.get(rule) ?? undefined
-  const entry = catalogRules[subjects[term]?.code]
-  if (entry?.rule === rule) return entry
-}
-
-let cameChecks
-// One active basis per page. Switching basis reloads the document and its module state.
-export async function activateCame({ regulations, items }) {
-  const { cameDefinitions, camePlan, prepareCameBasis } = await import("./rules/came.js")
-  const basis = prepareCameBasis(regulations, items)
-  const definitions = cameDefinitions(basis, caeDefinitions)
-  const key = "CAME-" + regulations.regime
-  cameChecks = (manual) => {
-    const { tasks, sections } = camePlan(manual, basis)
-    for (const task of tasks)
-      if (!Object.hasOwn(definitions, task.rule)) throw Error("Fehlende Regel: " + task.rule)
-    const plan = {
-      documentId: manual.id,
-      dimension: "compliance",
-      aspect: "compliance",
-      sections,
-      rules: rulesFor("compliance"),
-      tasks,
-    }
-    return { basis: key, plans: [plan], layout: {} }
-  }
-  ruleDefinitions = definitions
-}
-
-export function expandCivil(data) {
-  if (data.documentType) return { ...data, documents: data.documents.map(expandDocument) }
-  if (data.regime !== "EASA" || !data.referenceIndex?.documents) return data
-  function index(entry) {
-    const numbers = entry.numbers.flatMap((n) => {
-      if (typeof n === "string") return [n]
-      const [base, ...tails] = n
-      if (!base || !tails.length || tails.some((t) => !/^\(.+\)$/.test(t)))
-        throw Error("Ungültige Normgruppe")
-      return [base, ...tails.map((t) => base + t)]
-    })
-    if (new Set(numbers).size !== numbers.length) throw Error("Doppelte Normstelle")
-    return { ...entry, numbers }
-  }
-  const ref = data.referenceIndex
-  const documents = Object.fromEntries(Object.entries(ref.documents).map(([k, v]) => [k, index(v)]))
-  return { ...data, referenceIndex: { ...ref, documents } }
-}
-
-// Limit terminology discovery to the same provisions as the manual review.
-function mappedTerminology(basis) {
-  if (!basis?.mappings) return basis
-  const documents = basis.documents.map(({ id, language }) => {
-    const sections = []
-    for (const mapping of basis.mappings) {
-      if (mapping.document !== id) continue
-      const { section, target } = resolveMapping(basis, mapping)
-      if (target === section) sections.push(section)
-      else {
-        const path = mapping.path.reduceRight((node, marker) => ({ content: [[marker, node]] }), target)
-        sections.push({ id: section.id, ...path })
-      }
-    }
-    return { id, language, sections }
-  })
-  return { ...basis, documents }
-}
-
-const outcomes = (task) =>
-  ["checkAnnouncements", "checkThresholds"].includes(task.rule) ? GAP_CONCLUSIONS : CONCLUSIONS
-
-export function responseFormat(task) {
-  const verdict = { type: "string", enum: ["clear", "open", "finding"] }
-  const evidence = {
-    type: "object",
-    additionalProperties: false,
-    required: ["reason", "conclusion", "quotes"],
-    properties: {
-      reason: { type: "string" },
-      conclusion: { type: "string", enum: Object.keys(outcomes(task)) },
-      quotes: { type: "array", items: { type: task.rule === "checkLinkContent" ? "integer" : "string" } },
-    },
-  }
-  const fields = task.graph
-    ? claimFields(task)
-    : task.rule === "checkPrerequisites"
-      ? {
-          requirement: { type: "integer", enum: [0, ...task.parts.map((p) => p.number)] },
-          proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] },
-          implicit: { type: "boolean" },
-        }
-      : task.rule === "checkTerminology"
-        ? termFields(task)
-        : ["checkThresholds", "explainAbbreviations"].includes(task.rule) && task.parts
-          ? {
-              proof: { type: "integer", enum: [-1, 0, ...task.parts.map((p) => p.number)] },
-            }
-          : task.mode
-            ? structuredFields(task)
-            : { evidence, verdict }
-  const reason = fields.reason ?? fields.evidence?.properties.reason
-  if (reason)
-    reason.description =
-      "Begründe das Ergebnis auf Deutsch in ein bis zwei vollständigen Sätzen mit insgesamt höchstens 300 Zeichen. Nur Klartext mit Satzschluss, ohne interne Kennungen, Wiederholungen oder Empfehlungen. " +
-      (task.rule === "checkLinkContent"
-        ? LINK_REASON
-        : "Nenne Sachverhalt, entscheidende Belege und relevante Einschränkungen.")
-  return {
-    type: "json_schema",
-    json_schema: {
-      name: "review",
-      strict: true,
-      schema: {
-        type: "object",
-        additionalProperties: false,
-        required: ["taskId", ...Object.keys(fields)],
-        properties: { taskId: { type: "string", enum: [task.id] }, ...fields },
-      },
-    },
-  }
-}
-
-// Share the expanded source only within one review. Each plan owns its tasks.
-export function prepareDocument(source, regulations = caeBasis) {
-  if (!source?.id || !source.sections?.length)
-    throw new TypeError("Ungültige Prüfgrundlage oder ungültiger Prüfaspekt")
-  const input = prepareManual(source)
-  const { sections, document } = input
-  if (new Set(sections).size !== sections.length || sections.some((id) => !id))
-    throw new Error("Abschnittskennungen fehlen oder sind mehrdeutig")
-  input.inaccessible = hasInaccessibleContent(document)
-  input.view = createCaeView(input, regulations)
-  return input
-}
-
-export function caeView(source, regulations) {
-  return prepareDocument(source, regulations).view
-}
-
-export function prepareReview(document) {
-  const input = prepareDocument(document)
-  return {
-    view: input.view,
-    plan: ({ aspect, ...options }) =>
-      planFor(
-        input,
-        DIMENSIONS.find((d) => d.id === aspect),
-        options,
-      ),
-  }
-}
-
-export function generateTasks({ document, ...options }) {
-  return prepareReview(document).plan(options)
-}
-
-function planFor(input, scope, { regulations, terminology, rules }) {
-  if (
-    !scope ||
-    (regulations !== undefined &&
-      (regulations?.subject !== "CAE" ||
-        regulations.regime !== "EASA" ||
-        !regulations.referenceIndex?.documents))
-  )
-    throw new TypeError("Ungültige Prüfgrundlage oder ungültiger Prüfaspekt")
-
-  const { dimension, id: aspect } = scope
-  const plan = {
-    documentId: input.document.id,
-    dimension,
-    aspect,
-    sections: input.sections.slice(),
-    rules: rulesFor(aspect).filter((code) => !rules || rules.has(code)),
-    tasks: [],
-  }
-  const tasks = modules[aspect].tasks(input, plan, terminology, regulations)
-  plan.tasks = rules ? tasks.filter((task) => rules.has(task.rule)) : tasks
-  return plan
-}
-
-export function evaluateResponses({ plan, responses }) {
-  if (!Array.isArray(responses)) throw new TypeError("Antwortliste erwartet")
-  const { tasks, dimension, aspect } = plan
-  const gapDetails = []
-  const pending = indexById(tasks)
-  const checked = new Set()
-  const findings = []
-  function localResult(task) {
-    pending.delete(task.id)
-    if (task.verdict !== "open") checked.add(task.id)
-    if (task.assessment) {
-      gapDetails.push({ ...task.assessment, resultClass: classify(task.assessment.status, task) })
-      if (task.verdict === "finding") findings.push(task.assessment)
-      return
-    }
-    if (task.verdict === "finding")
-      findings.push({
-        rule: task.rule,
-        section: task.section,
-        location: task.source.location,
-        quote: task.source.text,
-        reason: missingTarget(task.target),
-      })
-  }
-  function comparisonResult(task, response) {
-    const { taskId } = response
-    const quantity = plan.quantities?.[taskId]
-    const outcome = decision(task, response, quantity)
-    if (outcome !== "open") checked.add(taskId)
-    if (outcome === "finding")
-      findings.push({
-        rule: task.rule,
-        reason:
-          response.reason +
-          (quantity ? " Unvereinbare Werte: " + quantity.measures.map((m) => m.term).join(" / ") + "." : ""),
-        sources: (quantity?.sources ?? task.sources).map(({ section, location, text }) => ({
-          section,
-          location,
-          quote: text,
-        })),
-      })
-  }
-  function recordResponse(response) {
-    const { taskId, verdict } = response
-    const task = pending.get(taskId)
-    if (!pending.delete(taskId)) throw new Error("Unbekannte, doppelte oder ungültige Antwort")
-    if (
-      task.graph ||
-      task.rule === "checkPrerequisites" ||
-      (["checkThresholds", "checkTerminology", "explainAbbreviations"].includes(task.rule) && task.parts)
-    ) {
-      const evaluate = {
-        checkLinkContent: evaluateClaim,
-        checkPrerequisites: transitionResult,
-        checkThresholds: quantitativeResult,
-        checkTerminology: termResult,
-        explainAbbreviations: abbreviationResult,
-      }[task.rule]
-      const row = evaluate(task, response)
-      gapDetails.push({ ...row, resultClass: classify(row.status, task) })
-      if (
-        row.status === "clear" ||
-        row.status === "finding" ||
-        (task.rule === "checkPrerequisites" && row.status !== "technical")
-      )
-        checked.add(taskId)
-      if (row.status === "finding") findings.push(row)
-      return
-    }
-    if (task.mode) return comparisonResult(task, response)
-    if (!["clear", "finding", "open"].includes(verdict))
-      throw new Error("Unbekannte, doppelte oder ungültige Antwort")
-    const evidence = validatedEvidence(task, response, aspect)
-    if (verdict === "open") return
-    if (verdict === "finding") findings.push(responseFinding(task, evidence, dimension))
-    checked.add(taskId)
-  }
-  for (const task of tasks) if (task.verdict) localResult(task)
-  for (const value of responses) recordResponse(normalizeResponse(value))
-  return responseReport(plan, checked, findings, gapDetails)
-}
-function validatedEvidence(task, response, aspect) {
-  const { verdict } = response
-  const evidence = task.rule === "checkLinkContent" ? linkEvidence(task, response) : response.evidence
-  if (task.sources && (aspect === "gaps" || verdict === "finding" || evidence !== undefined)) {
-    if (
-      typeof evidence?.conclusion !== "string" ||
-      outcomes(task)[evidence.conclusion] !== verdict ||
-      typeof evidence.reason !== "string" ||
-      !evidence.reason.trim() ||
-      !Array.isArray(evidence.quotes) ||
-      (verdict !== "finding" && evidence.quotes.length)
-    )
-      throw new Error("Schlussfolgerung, Belege und Urteil sind unvollständig oder widersprüchlich")
-  }
-  return evidence
-}
-function responseFinding(task, evidence, dimension) {
-  if (task.sources) {
-    const { quotes, reason } = evidence ?? {}
-
-    if (
-      quotes.length !== 2 ||
-      quotes.some((q, i) => typeof q !== "string" || !q.trim() || !task.sources[i].text.includes(q)) ||
-      quotes[0].trim() === quotes[1].trim()
-    )
-      throw new Error("Zwei unterschiedliche Originalzitate und Begründung erforderlich")
-    return {
-      rule: task.rule,
-      reason,
-      sources: task.sources.map(({ section, location }, i) => ({
-        section,
-        location,
-        quote: quotes[i],
-      })),
-    }
-  }
-  const fields = ["location", "quote", "reason"]
-  if (dimension === "compliance") fields.push("provision")
-  if (!fields.every((key) => typeof evidence?.[key] === "string" && evidence[key].trim()))
-    throw new Error("Unvollständiger Beleg")
-  return {
-    rule: task.rule,
-    section: task.section,
-    ...Object.fromEntries(fields.map((key) => [key, evidence[key]])),
-  }
-}
-function responseReport(plan, checked, findings, gapDetails) {
-  const { documentId, dimension, aspect, sections, rules: planRules, tasks } = plan
-  const summarize = (selected) => coverage(sections, selected, (id) => !checked.has(id))
-  const byRule = Object.fromEntries(
-    planRules.map((rule) => [
-      rule,
-      {
-        coverage: summarize(tasks.filter((task) => task.rule === rule)),
-        findings: findings.filter((finding) => finding.rule === rule),
-      },
-    ]),
-  )
-  const report = {
-    documentId,
-    dimension,
-    aspect,
-    rules: planRules,
-    coverage: summarize(tasks),
-    findings,
-    byRule,
-  }
-  if (["gaps", "discontinuities", "language", "format"].includes(aspect)) {
-    const rows = gapDetails
-    const counts = (list) =>
-      Object.fromEntries(
-        ["finding", "notice", "clear", "technical"].map((k) => [
-          k,
-          list.filter((r) => r.status === k).length,
-        ]),
-      )
-    report.counts = counts(rows)
-    report.details = rows
-    for (const rule of planRules) {
-      byRule[rule].counts = counts(rows.filter((r) => r.rule === rule))
-      byRule[rule].resultCounts = emptyResults()
-    }
-    for (const row of rows) byRule[row.rule].resultCounts[row.resultClass]++
-    return summarizeResults(report)
-  }
-  if (aspect === "missingLinks" && gapDetails.length) report.details = gapDetails
-  return report
-}
-
-function completed(row, task, failure) {
-  const resultClass = classify(row.status, task, { failure })
-  let reason = row.reason
-  if (failure === "request") reason = "Die Modellanfrage ist fehlgeschlagen."
-  else if (failure === "invalid") reason = "Die Modellantwort war ungültig oder unvollständig."
-  else if (resultClass === "failed") reason ??= "Kein eindeutiges Prüfergebnis."
-  else if (row.status === "open" && task.rule === "resolveLinks") reason = missingTarget(task.target)
-  else if (resultClass === "technical")
-    reason ??=
-      task.rule === "checkLinkContent"
-        ? unavailableTarget(task.sources[1])
-        : "Prüfgrundlage unvollständig oder nicht lesbar."
-  return { ...row, resultClass, ...(reason && { reason }) }
-}
+export {
+  activateCame,
+  browserPlans,
+  caeView,
+  catalogRule,
+  catalogRules,
+  dimensions,
+  expandCivil,
+  generateTasks,
+  loadCatalog,
+  outline,
+  planDocument,
+  prepareDocument,
+  prepareReview,
+  reviewProfile,
+  ruleAspect,
+  ruleDefinitions,
+  rulesFor,
+  ruleVersion,
+  unreleasedQuestions,
+} from "./rules/review-plan.js"
+export * from "./rules/review-results.js"
 
 // A location can itself contain the separator. Consume the longest unused match first.
 function matchesTargets(locations, rest, allowTrailingSeparator) {
@@ -750,8 +108,20 @@ function validResult(row, task) {
   )
 }
 
-function validateRecords(checks, records, keyFor) {
+// A rerun may replace a decision. A second copy of the same attempt must agree.
+function conflictingResult(prior, row) {
+  return (
+    prior?.resultKey === row.resultKey &&
+    prior.model === row.model &&
+    prior.version === row.version &&
+    prior.requestedAt === row.requestedAt &&
+    ["valid", "verdict", "term", "location", "target", "reason"].some((key) => prior[key] !== row[key])
+  )
+}
+
+function validateRecords({ checks, records: previous = [] }, records, keyFor) {
   const tasks = taskIndex(checks)
+  const known = indexById(previous)
   if (indexById(records).size !== records.length) throw Error("Duplicate model result")
   return records.filter((row) => {
     const { id, rule, model, resultKey, requestedAt, version } = row
@@ -764,38 +134,17 @@ function validateRecords(checks, records, keyFor) {
       !/^[a-f0-9]{64}$/.test(resultKey) ||
       task.rule !== rule ||
       !Number.isSafeInteger(version) ||
-      version < 1 ||
-      (requestedAt !== undefined && !utc(requestedAt))
+      version < 1
     )
       throw Error("Invalid model result: " + id)
     if (resultKey !== keyFor(task, model, plan.quantities?.[id]) || version !== ruleVersion(rule))
       return false
     const [base] = automaticResults({ ...plan, tasks: [task] })
-    if (!validResult(row, task) || !matchesEvidence(task, base, row))
+    if (!utc(requestedAt) || !validResult(row, task) || !matchesEvidence(task, base, row))
       throw Error("Invalid model result: " + id)
+    if (conflictingResult(known.get(id), row)) throw Error("Conflicting model result: " + id)
     return true
   })
-}
-
-// Only job and format go to the provider. Graphs and quantities remain local.
-export function modelJob(job, quantity) {
-  if (job.semantic) return { ...job.semantic, localTask: job }
-  if (job.graph) return { job: claimJob(job), format: responseFormat(job), localTask: job }
-  if (job.rule === "checkLinkContent")
-    return { job: linkJob(job), format: responseFormat(job), localTask: job }
-  return { job, format: responseFormat(job), ...(quantity && { quantity }) }
-}
-
-export function jobResult({ job, quantity, localTask }, reply) {
-  return modelResult(
-    {
-      aspect: ruleAspect(job.rule),
-      rules: [job.rule],
-      ...(quantity && { quantities: { [job.id]: quantity } }),
-    },
-    localTask ?? job,
-    reply,
-  )
 }
 
 export function acceptAnswer(item, reply, resultKey) {
@@ -845,137 +194,6 @@ export function exportResults({ documents }, { protocol = false, disabled } = {}
   }
 }
 
-function readAnswer(task, reply) {
-  const { value: answer } = decodeReply(reply)
-  if (!answer || answer.taskId !== task.id) throw Error()
-  const reason = answer.evidence?.reason ?? answer.reason
-  if (reason !== undefined && typeof reason !== "string") throw Error()
-  return answer
-}
-
-export function modelResult(plan, task, reply) {
-  if (task.semantic && !reply.error) {
-    const detail =
-      task.rule === "checkScopeNotes"
-        ? noteResult(task, reply)
-        : task.rule === "describeFacilities"
-          ? facilityResult(task, reply)
-          : task.rule === "checkReportingLines"
-            ? reportingResult(task, reply)
-            : task.rule === "verifyArcEligibility"
-              ? arcResult(task, reply)
-              : task.semantic.job.requirement && task.semantic.job.basis
-                ? requirementResult(task, reply)
-                : evidenceResult(task, reply)
-    if (detail) {
-      const [first, ...rest] = detail.sources
-      return {
-        ...completed(
-          {
-            ...detail,
-            id: task.id,
-            rule: task.rule,
-            location: first.location,
-            target: rest.map((p) => p.location).join(" · "),
-            direct: false,
-          },
-          task,
-        ),
-        valid: true,
-      }
-    }
-    return { ...automaticResults({ ...plan, tasks: [task] }, [], "invalid")[0], valid: false }
-  }
-  let failure = reply.error ? "request" : null
-  const one = { ...plan, tasks: [task] }
-  if (!failure) {
-    try {
-      const answer = readAnswer(task, reply)
-      return { ...automaticResults(one, [answer])[0], valid: true }
-    } catch {
-      failure = "invalid"
-    }
-  }
-  return { ...automaticResults(one, [], failure)[0], valid: false }
-}
-
-function taskSources(plan, task) {
-  return task.assessment?.sources ?? plan.quantities?.[task.id]?.sources ?? task.sources ?? [task.source]
-}
-
-export function automaticResults(plan, responses = [], failure = null) {
-  const answers = new Map(responses.map((r) => [r.taskId, r]))
-  return plan.tasks.map((task) => {
-    const { id, rule } = task,
-      answer = answers.get(id)
-    let proof = task.assessment
-    let status = task.assessment?.status ?? task.verdict
-    let sources = taskSources(plan, task)
-    if (!status && answer) {
-      const one = evaluateResponses({
-        plan: { ...plan, tasks: [task], sections: [...new Set(sources.map((s) => s.section))] },
-        responses: [answer],
-      })
-      const detail = one.details?.[0]
-      status =
-        detail?.status ?? (one.findings.length ? "finding" : one.coverage.open.length ? "open" : "clear")
-      proof = detail ?? one.findings[0]
-      if (detail) sources = detail.sources
-    }
-    const location = sources[0].location
-    const target =
-      task.target ??
-      sources
-        .slice(1)
-        .map((s) => s.location)
-        .join(" · ")
-    return completed(
-      {
-        id,
-        rule,
-        location,
-        target: rule === "checkLinkContent" ? sources[1]?.section : target,
-        status: status ?? null,
-        direct: !!task.verdict,
-        ...(proof?.reason && { reason: proof.reason }),
-        sources: proof?.sources ?? sources,
-      },
-      task,
-      failure,
-    )
-  })
-}
-
-export function browserPlans(document) {
-  const input = prepareDocument(document)
-  const plans = DIMENSIONS.filter(
-    ({ id }) =>
-      modules[id] &&
-      (id !== "compliance" || (document.authority ?? "EASA") === "EASA") &&
-      (id !== "language" || (document.language ?? "de") === "de"),
-  )
-    .map((scope) => planFor(input, scope, {}))
-    .filter((p) => p.tasks.length)
-  const layout = {}
-  const { lines } = input
-  for (const plan of plans)
-    for (const task of plan.tasks)
-      for (const value of task.sources ?? (task.source ? [task.source] : [])) {
-        if (value.incomplete !== false || layout[value.section]) continue
-        const parts = lines.filter(
-          (p) => p.section === value.section || p.section.startsWith(value.section + "."),
-        )
-        if (parts.map((p) => p.text).join("\n") !== value.text) continue
-        layout[value.section] = parts.map((p) => [
-          p.section,
-          p.text.length,
-          p.location.includes(" · Punkt ") ? "li" : p.location.includes(" · Zeile ") ? "tr" : "p",
-          p.id.split(":").slice(1, -1).join(":"),
-        ])
-      }
-  return { plans, layout }
-}
-
 // Keep protocol identity stable across editorial changes and display label corrections.
 export function reviewBasis(checks) {
   return JSON.stringify(checks, (key, value) => {
@@ -986,15 +204,6 @@ export function reviewBasis(checks) {
       return { ...value, term: "Arbeitsumfang" }
     return value
   })
-}
-
-export function planDocument(manual) {
-  return {
-    id: manual.id,
-    date: manual.versionDate,
-    outline: outline(manual.sections),
-    checks: cameChecks ? cameChecks(manual) : browserPlans(manual),
-  }
 }
 
 // Plans are immutable. Reuse the same task index for imports, protocols and excerpts.
@@ -1043,8 +252,6 @@ function excerpts(tasks, r) {
   }
   return list
 }
-
-export const indexById = (items) => new Map(items.map((item) => [item.id, item]))
 
 function classified(row, task) {
   return { ...row, resultClass: row.valid ? classify(row.verdict, task) : "failed" }
@@ -1113,10 +320,6 @@ export function filterChecks(doc, rows, { chapter = "", status = "all", rule = "
   )
 }
 
-export function outline(sections) {
-  return sections.map((s) => [s.id, s.title, outline(s.children ?? [])])
-}
-
 const rowCode = (row) => row.code ?? row.rule
 export const rowsByRule = (rows) => Map.groupBy(rows, rowCode)
 export const rowsBySection = (rows) => Map.groupBy(rows, (r) => sectionId(r.location))
@@ -1134,12 +337,12 @@ export function checkTree(doc, visible) {
     return { code, count: matches.length, chapters: chapters(doc.outline, rowsBySection(matches)) }
   }
   const groups = []
-  for (const [name, dimensions] of Map.groupBy(DIMENSIONS, (area) => area.group)) {
+  for (const [name, group] of Map.groupBy(dimensions, (area) => area.group)) {
     const areas = []
-    for (const d of dimensions) {
+    for (const d of group) {
       if (d.id === "compliance") {
         const rows = visible.filter((r) => ruleAspect(r.rule) === d.id)
-        const byTopic = Map.groupBy(rows, (r) => subjects[r.term]?.topic ?? catalogRule(r)?.topic)
+        const byTopic = Map.groupBy(rows, topicFor)
         for (const [topic, entries] of byTopic)
           areas.push({
             name: topic,
@@ -1390,7 +593,7 @@ export function importResults(doc, source, keyFor, { refresh = false } = {}) {
   const { basis, local = [], assessments = [] } = source
   if (!Array.isArray(local) || !Array.isArray(assessments) || indexById(local).size !== local.length)
     throw Error("Invalid protocol")
-  const records = validateRecords(doc.checks, source.records, keyFor)
+  const records = validateRecords(doc, source.records, keyFor)
   if (!refresh && records.length !== source.records.length) throw Error("Outdated model results")
   const hasProtocol = local.length || assessments.length
   if ((basis !== undefined || hasProtocol) && basis !== doc.basis) {
@@ -1568,4 +771,4 @@ export function selectChecks(
 }
 
 // Keep the public module interface stable.
-export { DIMENSIONS as dimensions, RATINGS as ratings }
+export { RATINGS as ratings }

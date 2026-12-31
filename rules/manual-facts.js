@@ -17,13 +17,7 @@ function extract({ document, lines: all }, regulations, superseded, reviewed) {
   const lines = superseded?.procedures.size ? all.filter((l) => !superseded.procedures.has(l.section)) : all
   const { requirements, subject, regime } = regulations ?? {}
   const basis = subject === "CAME" ? subject + "-" + regime : subject
-  const domestic =
-    regime !== "DEMAR" &&
-    lines.some(
-      (line) =>
-        germanScope(line) &&
-        !/LuftGerPV [^.!?]{0,80}(?:\bnicht\b|does not apply|is not applicable)/i.test(line.text),
-    )
+  const domestic = regime !== "DEMAR" && lines.some(germanScope)
 
   const fields =
     requirements &&

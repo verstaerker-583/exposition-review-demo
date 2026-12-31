@@ -1,11 +1,8 @@
-import { loadDeadlines } from "./arc-deadlines.js"
 import { arcValues, mappedValue } from "./norm-values.js"
 import { inChapter, mappingClause, mappedTarget, neededFacts, reviewIds, resolveMapping } from "./shared.js"
-import { compileRetention, loadRetention } from "./retention.js"
-import { loadRequirements } from "./required-content.js"
-import { loadAssignmentLimits } from "./object-assignment.js"
+import { compileRetention } from "./retention.js"
 import { quantity, count } from "./normalize.js"
-import { compileOperatingLimits, loadOperatingLimits } from "./operating-limits.js"
+import { compileOperatingLimits } from "./operating-limits.js"
 import { bindValues } from "./bind-values.js"
 
 // Guidance provides search hints only. Follow explicit references once, within this basis.
@@ -130,12 +127,7 @@ export function prepareRequirements(catalog) {
     })
 }
 
-export let caeBasis
-export function initializeEngine(cae, rows) {
-  const operatingLimits = compileOperatingLimits(cae)
-
-  const deadlines = arcValues(cae)
-
+function assignmentLimits(cae) {
   const mass = (key) => quantity(mappedValue(cae, "aircraftType", key), "kg").value
   const occupants = count(mappedValue(cae, "aircraftType", "occupants"))
   if (!Number.isInteger(occupants)) throw Error("Insassenzahl fehlt")
@@ -143,22 +135,37 @@ export function initializeEngine(cae, rows) {
     .content.filter(Array.isArray)
     .map(([, s]) => s.match(/^C\d+(?=:)/)[0])
   if (!ratings.length) throw Error("Berechtigungen fehlen")
-  const assignmentLimits = {
+  return {
     airplane: mass("airplane"),
     helicopter: mass("helicopter"),
     occupants,
     ratings,
   }
+}
 
-  const requirements = prepareRequirements(rows)
-  const retention = compileRetention(cae)
-  loadOperatingLimits(operatingLimits)
-  loadDeadlines(deadlines)
-  loadAssignmentLimits(assignmentLimits)
-  caeBasis = cae
-  loadRequirements(requirements)
-  loadRetention(retention)
-  return { operatingLimits, deadlines, assignmentLimits, requirements, retention }
+// Bind values and search criteria to the same legal basis for the entire plan.
+export function compileCae(regulations, links) {
+  const rows = Array.from(requirementCatalog(regulations), ([id, item]) => ({
+    key: "CAE",
+    id,
+    ...item,
+    rule: links[id]?.rule,
+  }))
+  return {
+    links,
+    regulations,
+    operatingLimits: compileOperatingLimits(regulations),
+    deadlines: arcValues(regulations),
+    assignmentLimits: assignmentLimits(regulations),
+    requirements: prepareRequirements(rows),
+    retention: compileRetention(regulations),
+  }
+}
+
+export let caeInputs
+export function initializeEngine(cae, links) {
+  caeInputs = compileCae(cae, links)
+  return caeInputs
 }
 
 export function initializeInputs(basis, key) {
@@ -169,8 +176,7 @@ export function initializeInputs(basis, key) {
   )
     throw Error("Prüfgrundlage stimmt nicht überein")
   bindValues(basis)
+  if (subject === "CAE") return initializeEngine(basis, basis.requirements)
   const rows = Array.from(requirementCatalog(basis), ([id, item]) => ({ key, id, ...item }))
-  return subject === "CAE"
-    ? initializeEngine(basis, rows)
-    : { regulations: basis, items: prepareRequirements(rows) }
+  return { regulations: basis, items: prepareRequirements(rows) }
 }

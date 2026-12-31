@@ -4,7 +4,7 @@ import { compareMonths, durations, timePeriods } from "./normalize.js"
 import { dutyScope, procedureTasks } from "./procedure-tasks.js"
 
 export const NATIONAL_DUTIES = {
-  checkNationalProcedures: { title: "Nationale Verfahren nach LuftGerPV", version: 9, mode: "local" },
+  checkNationalProcedures: { title: "Nationale Verfahren nach LuftGerPV", version: 10, mode: "local" },
 }
 
 const unclear = { status: "open", reason: "Geltungsbereich oder Festlegung nach LuftGerPV bleibt offen." }
@@ -14,12 +14,7 @@ function result(match, reason) {
 
 // Do not infer the aircraft's national status from its registration or location.
 function domestic(line) {
-  return (
-    germanScope(line) &&
-    !/LuftGerPV (?:gilt nicht|ist nicht (?:anwendbar|anzuwenden))|ausgenommen|[?]|nicht nach (?:der )?LuftGerPV/i.test(
-      line.text,
-    )
-  )
+  return germanScope(line) && !/ausgenommen|[?]|nicht nach (?:der )?LuftGerPV/i.test(line.text)
 }
 
 export function approvalLimitStatement(text) {

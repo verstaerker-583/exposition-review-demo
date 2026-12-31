@@ -16,10 +16,7 @@ export const RULES = {
     },
   },
 }
-let limits
-export function loadAssignmentLimits(values) {
-  limits = values
-}
+
 const layouts = [
   [
     "aircraftType",
@@ -35,7 +32,7 @@ const layouts = [
 ]
 const uncertain =
   /beispiel|entwurf|fremd|extern|nicht |kein|beantragt|geplant|früher|auftragnehmer|siehe|vgl\.|anhang|\banlage\b|auszug|vorläufig|\*|[¹²³?]|\b(?:draft|example|see|not|former|proposed)\b/i
-function obligation(term, object, get) {
+function obligation(term, object, get, limits) {
   if (term === "componentRating") return /motor|triebwerk|engine/i.test(object) ? undefined : true
   if (term === "engineScope") {
     if (/^(?:kolbentriebwerk|kolbenmotor|elektromotor|piston engine|electric motor)$/i.test(object))
@@ -46,9 +43,9 @@ function obligation(term, object, get) {
       return true
     return
   }
-  return aircraftCondition(object, get)
+  return aircraftCondition(object, get, limits)
 }
-function aircraftCondition(object, get) {
+function aircraftCondition(object, get, limits) {
   if (/^(?:nein|no)$/i.test(get(/^ELA2$/i))) return true
   const heli = /^(?:hubschrauber|helicopter)$/i.test(object)
   if (!heli && !/^(?:flugzeug|aeroplane)$/i.test(object)) return
@@ -62,13 +59,13 @@ function aircraftCondition(object, get) {
   if (!heli || /^[1-9]\d*$/.test(seats)) return false
 }
 
-function assess(term, columns, targets, row) {
+function assess(term, columns, targets, row, limits) {
   const cells = row.text.split(" | ").map((x) => x.trim())
   if (cells.length !== columns.length || uncertain.test(row.text)) return
   const get = (pattern) => cells[columns.findIndex((c) => pattern.test(c))] ?? ""
   const object = get(layouts.find(([id]) => id === term)[1])
   if (!/\p{L}/u.test(object)) return
-  const applies = obligation(term, object, get)
+  const applies = obligation(term, object, get, limits)
   if (applies === false) return "excluded"
   if (!applies) return
   const values = targets.map((i) => cells[i]).filter(Boolean)
@@ -127,8 +124,7 @@ function decision(result, targets, columns) {
   return { status, reason }
 }
 
-export function assignmentTasks({ document, lines }) {
-  if (!limits) return []
+export function assignmentTasks({ document, lines }, limits) {
   const tasks = []
   function visit(sections) {
     for (const section of sections) {
@@ -151,7 +147,7 @@ export function assignmentTasks({ document, lines }) {
           if (!targets.length || columns.filter((c) => axis.test(c)).length !== 1) continue
           const closed = isClosed(document, section, lead, table, columns)
           for (const row of rows) {
-            const result = closed ? assess(term, columns, targets, row) : undefined
+            const result = closed ? assess(term, columns, targets, row, limits) : undefined
             const detail = decision(result, targets, columns)
             tasks.push({
               id: [document.id, "readScopeTables", term, row.id].join("/"),

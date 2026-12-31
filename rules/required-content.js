@@ -16,7 +16,7 @@ import {
 export const RULES = {
   findRequiredContent: {
     title: "Nachweis von Pflichtinhalten",
-    version: 12,
+    version: 13,
     mode: "model",
     prompt: "Ist der geforderte Inhalt unter den genannten Voraussetzungen belegt?",
   },
@@ -25,7 +25,7 @@ export const RULES = {
 export const STATEMENTS = {
   assessConditions: {
     title: "Voraussetzungen und Rechtsfolgen",
-    version: 17,
+    version: 18,
     mode: "model",
     prompt:
       "Ist die ausdrücklich festgelegte Rechtsfolge unter denselben Voraussetzungen wie in der Vorschrift zulässig?",
@@ -39,10 +39,6 @@ export const STATEMENTS = {
     prompt:
       "Stimmen die ausdrücklich zugeordnete Aufgabe, Zuständigkeit und Berechtigung für dasselbe Objekt mit der Vorschrift überein?",
   },
-}
-let catalog = []
-export function loadRequirements(items) {
-  catalog = items
 }
 
 const fields = {
@@ -438,8 +434,11 @@ function germanStatement(sentence) {
   )
 }
 
+// A disclaimer excludes this passage, not the rest of the manual. A negated duty still counts.
+const excludedScope =
+  /\b(?:LuftGerPV|Verordnung zur Prüfung von Luftfahrtgerät) (?:(?:gilt|greift) (?:für [^,.!?;]{1,80} )?nicht|ist (?:für [^,.!?;]{1,80} )?nicht (?:anwendbar|anzuwenden)|does not apply|is not applicable)(?= (?:für|to|for)\b|[.!;]|$)/iu
 export function germanScope({ title, text, context }) {
-  if (REFERENCE_LIST.test(title) || REFERENCE_LIST.test(context)) return false
+  if (REFERENCE_LIST.test(title) || REFERENCE_LIST.test(context) || excludedScope.test(text)) return false
   return text.split(/(?<!\bAbs|\bNr|\bArt|\bgem|\bpara)[.!?;]\s+/iu).some(germanStatement)
 }
 
@@ -454,7 +453,7 @@ export function localProofs(tasks) {
   return proofs
 }
 
-export function requirementTasks(input, code = "findRequiredContent", items = catalog, pilot) {
+export function requirementTasks(input, code = "findRequiredContent", items, pilot) {
   items = items.filter((item) => item.rule === code)
   const domestic = items.some((item) => item.supplement === "DE") ? input.lines.filter(germanScope) : []
   const national = domestic[0]

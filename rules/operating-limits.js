@@ -5,10 +5,6 @@ import { count, quantity } from "./normalize.js"
 export const RULES = {
   checkNoticePeriod: { title: "Meldefrist für sonstige Änderungen", version: 3, mode: "local" },
 }
-let bounds
-export function loadOperatingLimits(values) {
-  bounds = values
-}
 
 export function compileOperatingLimits(basis) {
   function limit(id, fact, key, facts) {
@@ -102,7 +98,7 @@ function verdict(comparison, sources) {
   return uncertain || comparison === undefined ? "open" : comparison ? "clear" : "finding"
 }
 
-export function operatingChecks({ document, lines, view }, basis = bounds) {
+export function operatingChecks({ document, lines, view }, basis) {
   const notices = [],
     plannerFacts = []
   if (!basis) return { notices, plannerFacts }
