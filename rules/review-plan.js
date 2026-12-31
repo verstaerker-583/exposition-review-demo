@@ -1,11 +1,11 @@
 import { prepareManual } from "./manual-view.js"
 import { createCaeView } from "./cae-view.js"
-import { expandDocument, resolveMapping, hasInaccessibleContent } from "./shared.js"
+import { expandDocument, hasInaccessibleContent } from "./shared.js"
 import { RULES as CONTRADICTIONS, comparisons } from "./contradictions.js"
 import { RULES as LINKS, linkTasks } from "./missing-links.js"
 import { RULES as GAPS, gapTasks } from "./gaps.js"
 import { RULES as DISCONTINUITIES, transitionTasks } from "./discontinuities.js"
-import { RULES as LANGUAGE, languageTasks, termTasks } from "./language.js"
+import { RULES as LANGUAGE, languageTasks } from "./language.js"
 import { RULES as FORMAT, formatTasks } from "./format.js"
 import { CAE_RULES, caeTasks } from "./cae.js"
 import { caeInputs, compileCae } from "./review-inputs.js"
@@ -42,16 +42,7 @@ const modules = {
   missingLinks: { rules: LINKS, tasks: linkTasks },
   gaps: { rules: GAPS, tasks: gapTasks },
   discontinuities: { rules: DISCONTINUITIES, tasks: transitionTasks },
-  language: {
-    rules: LANGUAGE,
-    tasks(input, plan, { terminology }) {
-      plan.exclusions = []
-      const tasks = languageTasks(input, plan.exclusions, terminology)
-      if (terminology?.discovery)
-        tasks.push(...termTasks(input, { ...terminology, basis: mappedTerminology(terminology.basis) }))
-      return tasks
-    },
-  },
+  language: { rules: LANGUAGE, tasks: languageTasks },
 }
 const caeDefinitions = Object.fromEntries(
   dimensions.flatMap(({ dimension, id }) =>
@@ -176,25 +167,6 @@ export function expandCivil(data) {
   return { ...data, referenceIndex: { ...ref, documents } }
 }
 
-// Limit terminology discovery to the same provisions as the manual review.
-function mappedTerminology(basis) {
-  if (!basis?.mappings) return basis
-  const documents = basis.documents.map(({ id, language }) => {
-    const sections = []
-    for (const mapping of basis.mappings) {
-      if (mapping.document !== id) continue
-      const { section, target } = resolveMapping(basis, mapping)
-      if (target === section) sections.push(section)
-      else {
-        const path = mapping.path.reduceRight((node, marker) => ({ content: [[marker, node]] }), target)
-        sections.push({ id: section.id, ...path })
-      }
-    }
-    return { id, language, sections }
-  })
-  return { ...basis, documents }
-}
-
 // Share the expanded source only within one review. Each plan owns its tasks.
 export function prepareDocument(source, regulations = caeInputs?.regulations) {
   if (!source?.id || !source.sections?.length)
@@ -251,8 +223,7 @@ function planFor(input, scope, { regulations, terminology, rules }, defaults = c
     tasks: [],
   }
   if (!plan.rules.length) return plan
-  const tasks = modules[aspect].tasks(input, plan, { terminology, regulations, defaults })
-  plan.tasks = rules ? tasks.filter((task) => rules.has(task.rule)) : tasks
+  plan.tasks = modules[aspect].tasks(input, plan, { terminology, regulations, defaults })
   return plan
 }
 

@@ -1,11 +1,4 @@
-import {
-  normalizeResponse,
-  decodeReply,
-  classify,
-  emptyResults,
-  summarizeResults,
-  coverage,
-} from "./shared.js"
+import { normalizeResponse, decodeReply, classify, coverage } from "./shared.js"
 import { structuredFields, decision } from "./contradictions.js"
 import {
   linkEvidence,
@@ -63,15 +56,15 @@ function proofFields(task) {
 const methods = {
   compareClaims: { fields: structuredFields, evaluate: comparisonResult },
   checkLinkContent: { fields: linkFields, evaluate: linkResult },
-  checkPrerequisites: { fields: proofFields, detail: transitionResult },
-  checkThresholds: { fields: proofFields, detail: quantitativeResult },
-  checkTerminology: { fields: termFields, detail: termResult },
-  explainAbbreviations: { fields: proofFields, detail: abbreviationResult },
+  checkPrerequisites: { fields: proofFields, evaluate: transitionResult },
+  checkThresholds: { fields: proofFields, evaluate: quantitativeResult },
+  checkTerminology: { fields: termFields, evaluate: termResult },
+  explainAbbreviations: { fields: proofFields, evaluate: abbreviationResult },
 }
-const diagram = { fields: claimFields, detail: evaluateClaim }
+const diagram = { fields: claimFields, evaluate: evaluateClaim }
 const methodFor = (task) => (task.graph ? diagram : methods[task.rule])
 
-export function responseFormat(task) {
+function responseFormat(task) {
   const fields = methodFor(task).fields(task)
   const reason = fields.reason ?? fields.evidence?.properties.reason
   if (reason)
@@ -106,7 +99,7 @@ function comparisonResult(task, response, quantity) {
     location,
     quote: text,
   }))
-  return { status, finding: { rule: task.rule, reason, sources } }
+  return { status, reason, sources }
 }
 
 function linkResult(task, response) {
@@ -127,97 +120,56 @@ function linkResult(task, response) {
   )
     throw new Error("Zwei unterschiedliche Originalzitate und Begründung erforderlich")
   const sources = task.sources.map(({ section, location }, i) => ({ section, location, quote: quotes[i] }))
-  return { status, finding: { rule: task.rule, reason, sources } }
+  return { status, reason, sources }
 }
 
-function evaluate(task, response, quantity) {
-  const method = methodFor(task)
-  if (method.evaluate) return method.evaluate(task, response, quantity)
-  const detail = method.detail(task, response)
-  return { status: detail.status, detail }
+export function resultMetrics(rows) {
+  const counts = { all: rows.length, finding: 0, failed: 0, technical: 0, pending: 0, clear: 0 }
+  for (const row of rows) counts[row.pending || row.resultClass == null ? "pending" : row.resultClass]++
+  return counts
 }
 
+// Findings use the same classification as the review queue. Coverage tracks unresolved sections separately.
 export function evaluateResponses({ plan, responses }) {
   if (!Array.isArray(responses)) throw new TypeError("Antwortliste erwartet")
-  const pending = new Map()
-  const checked = new Set()
-  const findings = []
-  const rows = []
-  function record(task, { status, finding, detail }) {
-    if (task.verdict) {
-      if (status !== "open") checked.add(task.id)
-    } else if (
-      status === "clear" ||
-      status === "finding" ||
-      (task.rule === "checkPrerequisites" && status !== "technical")
-    )
-      checked.add(task.id)
-    if (detail) rows.push({ ...detail, resultClass: classify(detail.status, task) })
-    if (status === "finding")
-      findings.push(
-        finding ??
-          detail ?? {
-            rule: task.rule,
-            section: task.section,
-            location: task.source.location,
-            quote: task.source.text,
-            reason: missingTarget(task.target),
-          },
-      )
-  }
-  for (const task of plan.tasks) {
-    if (task.verdict) record(task, { status: task.verdict, detail: task.assessment })
-    else pending.set(task.id, task)
-  }
+  const { documentId, dimension, aspect, sections, rules, tasks, quantities } = plan
+  const answers = new Map()
   for (const value of responses) {
     const response = normalizeResponse(value)
-    const task = pending.get(response.taskId)
-    if (!pending.delete(response.taskId)) throw new Error("Unbekannte, doppelte oder ungültige Antwort")
-    record(task, evaluate(task, response, plan.quantities?.[task.id]))
+    if (answers.has(response.taskId)) throw new Error("Doppelte Antwort")
+    answers.set(response.taskId, response)
   }
-  return responseReport(plan, checked, findings, rows)
-}
-
-function responseReport(plan, checked, findings, rows) {
-  const { documentId, dimension, aspect, sections, rules: planRules, tasks } = plan
-  const summarize = (selected) => coverage(sections, selected, (id) => !checked.has(id))
+  const checked = new Set()
+  const details = tasks.map((task) => {
+    const quantity = quantities?.[task.id]
+    const answer = answers.get(task.id)
+    let row
+    if (answer && !task.verdict) {
+      answers.delete(task.id)
+      const detail = evaluateTask(task, answer, quantity)
+      if (!detail) throw new Error("Ungültige Antwort")
+      row = resultRow(task, quantity, detail)
+    } else row = taskResult(task, quantity)
+    if (row.status && row.status !== "open" && (row.direct || row.status !== "technical"))
+      checked.add(task.id)
+    return row
+  })
+  if (answers.size) throw new Error("Antwort ohne passenden Auftrag")
+  const summary = (selected, rows) => ({
+    coverage: coverage(sections, selected, (id) => !checked.has(id)),
+    findings: rows.filter((row) => row.resultClass === "finding"),
+    resultCounts: resultMetrics(rows),
+  })
   const byRule = Object.fromEntries(
-    planRules.map((rule) => [
+    rules.map((rule) => [
       rule,
-      {
-        coverage: summarize(tasks.filter((task) => task.rule === rule)),
-        findings: findings.filter((finding) => finding.rule === rule),
-      },
+      summary(
+        tasks.filter((t) => t.rule === rule),
+        details.filter((row) => row.rule === rule),
+      ),
     ]),
   )
-  const report = {
-    documentId,
-    dimension,
-    aspect,
-    rules: planRules,
-    coverage: summarize(tasks),
-    findings,
-    byRule,
-  }
-  if (["gaps", "discontinuities", "language", "format"].includes(aspect)) {
-    const counts = (list) =>
-      Object.fromEntries(
-        ["finding", "notice", "clear", "technical"].map((k) => [
-          k,
-          list.filter((r) => r.status === k).length,
-        ]),
-      )
-    report.counts = counts(rows)
-    report.details = rows
-    for (const rule of planRules) {
-      byRule[rule].counts = counts(rows.filter((r) => r.rule === rule))
-      byRule[rule].resultCounts = emptyResults()
-    }
-    for (const row of rows) byRule[row.rule].resultCounts[row.resultClass]++
-    return summarizeResults(report)
-  }
-  if (aspect === "missingLinks" && rows.length) report.details = rows
-  return report
+  return { documentId, dimension, aspect, rules, ...summary(tasks, details), details, byRule }
 }
 
 function completed(row, task, failure) {
@@ -250,17 +202,20 @@ const semanticResults = {
   verifyArcEligibility: arcResult,
 }
 
-function evaluateReply(task, reply, quantity) {
+function evaluateTask(task, response, quantity) {
   if (task.semantic) {
     const { requirement, basis } = task.semantic.job
     const assess = semanticResults[task.rule] ?? (requirement && basis ? requirementResult : evidenceResult)
-    const detail = assess(task, reply)
-    return detail && { detail }
+    return assess(task, response)
   }
-  const { value: response } = decodeReply(reply)
+  return methodFor(task).evaluate(task, response, quantity)
+}
+
+function evaluateReply(task, reply, quantity) {
+  const response = task.semantic ? reply : decodeReply(reply).value
   if (response?.taskId !== task.id) return
   try {
-    return evaluate(task, response, quantity)
+    return evaluateTask(task, response, quantity)
   } catch {
     return
   }
@@ -277,22 +232,19 @@ function targetFor(task, sources) {
   )
 }
 
-function resultRow(task, quantity, result = {}, failure) {
+function resultRow(task, quantity, detail, failure) {
   const { id, rule } = task
-  const { detail = task.assessment, finding, status = task.verdict } = result
-  const proof = detail ?? finding
   const sources = detail?.sources ?? quantity?.sources ?? task.sources ?? [task.source]
   return completed(
     {
-      ...(task.semantic && detail),
+      ...detail,
       id,
       rule,
       location: sources[0].location,
       target: targetFor(task, sources),
-      status: detail?.status ?? status ?? null,
+      status: detail?.status ?? task.verdict ?? null,
       direct: !!task.verdict,
-      ...(proof?.reason && { reason: proof.reason }),
-      sources: proof?.sources ?? sources,
+      sources,
     },
     task,
     failure,
@@ -306,10 +258,10 @@ export function jobResult({ job, quantity, localTask }, reply) {
   return { ...resultRow(task, quantity, result, failure), valid: !!result }
 }
 
-export function modelResult(plan, task, reply) {
-  return jobResult({ job: task, quantity: plan.quantities?.[task.id] }, reply)
+export function taskResult(task, quantity) {
+  return resultRow(task, quantity, task.assessment)
 }
 
 export function automaticResults(plan) {
-  return plan.tasks.map((task) => resultRow(task, plan.quantities?.[task.id]))
+  return plan.tasks.map((task) => taskResult(task, plan.quantities?.[task.id]))
 }

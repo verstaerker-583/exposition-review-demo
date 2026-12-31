@@ -500,7 +500,9 @@ export function referencesIn(text, numericOutline) {
   return refs
 }
 
-export function linkTasks({ document, lines, normalized, view, charts, connections }) {
+export function linkTasks({ document, lines, normalized, view, charts, connections }, { rules }) {
+  const resolve = rules.includes("resolveLinks")
+  const checkContent = rules.includes("checkLinkContent")
   function flatten(sections) {
     return sections.flatMap((s) => [s, ...flatten(s.children ?? [])])
   }
@@ -508,11 +510,12 @@ export function linkTasks({ document, lines, normalized, view, charts, connectio
   const targets = new Map(),
     graphs = new Map()
   const forms = new Map()
-  for (const p of lines) {
-    if (!/\b(?:Form Description|Formularbezeichnung)\b/iu.test(p.context ?? "")) continue
-    const code = p.text.split(" | ")[0]
-    if (/^\d+(?:\.\d+)+$/u.test(code) && code.startsWith(p.section + ".")) forms.set(code, p)
-  }
+  if (resolve)
+    for (const p of lines) {
+      if (!/\b(?:Form Description|Formularbezeichnung)\b/iu.test(p.context ?? "")) continue
+      const code = p.text.split(" | ")[0]
+      if (/^\d+(?:\.\d+)+$/u.test(code) && code.startsWith(p.section + ".")) forms.set(code, p)
+    }
   function target(id) {
     if (targets.has(id)) return targets.get(id)
     const section = index.get(id)
@@ -656,8 +659,9 @@ export function linkTasks({ document, lines, normalized, view, charts, connectio
     for (const [id, reference] of view.get(source.id).references) {
       const suffix = "/" + source.id + "/" + id
       const section = index.get(id)
-      existence(source, id, section, suffix, reference)
-      if (!reference.book && reference.contentCheck && section) content(source, id, section, suffix)
+      if (resolve) existence(source, id, section, suffix, reference)
+      if (checkContent && !reference.book && reference.contentCheck && section)
+        content(source, id, section, suffix)
     }
   }
   return tasks

@@ -22,8 +22,10 @@ export const RULES = {
   },
 }
 
-// traceTransitions: retain chart-local identities, including both ends of a repeated step.
-function processPaths({ document, lines: context, charts, connections }, tasks) {
+// Both checks need reachability. Only traceTransitions diagnoses broken paths.
+function processPaths({ document, lines: context, charts, connections }, tasks, rules) {
+  const trace = rules.includes("traceTransitions")
+  const prerequisites = rules.includes("checkPrerequisites")
   const shortcuts = []
   const processes = charts.filter((c) => c.kind === "process")
   const unavailable = new Set()
@@ -56,6 +58,8 @@ function processPaths({ document, lines: context, charts, connections }, tasks) 
     const starts = roots.filter((n) => ["start", "terminal"].includes(n.type) && n.next.length)
     const entry = starts.length ? starts : roots
     const seen = reach(entry, steps)
+    if (prerequisites) findShortcuts(seen)
+    if (!trace) return
     const ends = all.filter((n) => !steps(n).length && !auxiliary(n))
     const escaping = reach(ends, (n) => n.prev)
     const trapped = all.filter((n) => seen.has(n) && !escaping.has(n) && reach(steps(n), steps).has(n))
@@ -202,15 +206,17 @@ function processPaths({ document, lines: context, charts, connections }, tasks) 
       })
     }
     if (unavailable.has(sectionId) || broken || !all.length) {
-      record(
-        "technical",
-        "Diagrammfreigabe, Knoten oder Seitenanschluss nicht eindeutig auswertbar.",
-        all.slice(0, 1),
-      )
+      if (trace)
+        record(
+          "technical",
+          "Diagrammfreigabe, Knoten oder Seitenanschluss nicht eindeutig auswertbar.",
+          all.slice(0, 1),
+        )
       continue
     }
     const graph = paths(all)
-    const { starts, entry, seen, trapped, orphan, open, single, requiredEnd } = graph
+    if (!graph) continue
+    const { starts, entry, trapped, orphan, open, single, requiredEnd } = graph
     const breach = starts.length === 1 && requiredEnd && requiredStep(all, sectionId, graph)
     if (breach) record("finding", breach.reason, [...breach.refs, breach.line])
     else if (trapped.length && requiredEnd && starts.length && !trapped.some((n) => n.type === "connector"))
@@ -233,7 +239,6 @@ function processPaths({ document, lines: context, charts, connections }, tasks) 
       add(single, (step) => "Bei " + step + " ist nur ein Entscheidungsweg dargestellt.")
       record("notice", issues.join(" "), [...refs])
     } else record("clear", "Im geprüften Diagramm ist keine Unterbrechung erkennbar.", entry)
-    findShortcuts(seen)
   }
   return shortcuts
 }
@@ -258,10 +263,11 @@ function splitExecution(text) {
 const APPROVAL_REQUEST =
   /\bford(?:ert|ern) (?:die )?(?:freigabe|zustimmung|genehmigung)(?: bei(?:m| der) [\p{L}-]+)? an\.?$/iu
 
-function transitionTasks(input) {
+function transitionTasks(input, { rules }) {
   const { document } = input
   const tasks = [],
-    shortcuts = processPaths(input, tasks)
+    shortcuts = processPaths(input, tasks, rules)
+  if (!rules.includes("checkPrerequisites")) return tasks
   const { lines, inaccessible } = input
   function select({ id, source, via = [], fork }, focus) {
     const section = source.section

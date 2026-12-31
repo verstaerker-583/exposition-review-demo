@@ -115,9 +115,12 @@ export const CAE_RULES = Object.assign({}, ...methods.map(([rules]) => rules), R
 export function caeTasks(input, rules, settings) {
   const { regulations, requirements, assignmentLimits, operatingLimits, retention, deadlines } = settings
   const { ask, resolve } = statementQuestions(input, regulations)
+  const requested = new Set(rules)
   let assigned, operating
   const shared = {
-    ask,
+    ask(rule, ...args) {
+      if (requested.has(rule)) ask(rule, ...args)
+    },
     retention,
     deadlines,
     get assigned() {
@@ -128,7 +131,7 @@ export function caeTasks(input, rules, settings) {
     },
   }
   const comparisons = rules.filter((code) => REQUIRED[code] || STATEMENTS[code])
-  const selected = new Set(rules)
+  const selected = new Set(requested)
   const tasks = []
   // Only procedures mapped to the same question can contribute local evidence.
   if (comparisons.length)
@@ -144,5 +147,6 @@ export function caeTasks(input, rules, settings) {
     const search = { ...input, proofs: localProofs(tasks) }
     for (const code of comparisons) tasks.push(...requirementTasks(search, code, requirements))
   }
-  return resolve(tasks)
+  // Evidence from related procedures stays local to the comparison.
+  return resolve(tasks.filter((task) => requested.has(task.rule)))
 }

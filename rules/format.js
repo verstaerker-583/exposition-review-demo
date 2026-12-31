@@ -107,7 +107,7 @@ function contents(document, sections) {
   return tasks
 }
 
-export function formatTasks({ document }) {
+export function formatTasks({ document }, { rules }) {
   const sections = []
   function visit(s) {
     if (s.reviewStatus) return
@@ -115,7 +115,10 @@ export function formatTasks({ document }) {
     s.children?.forEach(visit)
   }
   document.sections.forEach(visit)
-  return [...contents(document, sections), ...lists(document, sections)]
+  const tasks = []
+  if (rules.includes("compareOutline")) tasks.push(...contents(document, sections))
+  if (rules.includes("checkNumbering")) tasks.push(...lists(document, sections))
+  return tasks
 }
 
 // Some bullet lists carry a second, numbered sequence in the printed text.

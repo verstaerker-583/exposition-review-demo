@@ -431,8 +431,11 @@ function quantitativeTasks({ document, lines, inaccessible, normalized }) {
   return tasks
 }
 
-export function gapTasks(input) {
-  return [...announcedUnits(input), ...quantitativeTasks(input)]
+export function gapTasks(input, { rules }) {
+  const tasks = []
+  if (rules.includes("checkAnnouncements")) tasks.push(...announcedUnits(input))
+  if (rules.includes("checkThresholds")) tasks.push(...quantitativeTasks(input))
+  return tasks
 }
 
 export function quantitativeResult(task, response) {

@@ -1,5 +1,5 @@
 import { notApplicable } from "./evidence-tasks.js"
-import { blockLocation, cellParts, cellText, passageId, passages } from "./shared.js"
+import { blockLocation, cellParts, cellText, passageId, passages, resolveMapping } from "./shared.js"
 
 export const RULES = {
   checkSpelling: {
@@ -432,17 +432,37 @@ function preferredTerms(document, lines, options) {
   return [...tasks.values()]
 }
 
-export function languageTasks({ source, document, lines }, exclusions, options) {
+export function languageTasks({ source, document, lines }, plan, { terminology: options }) {
+  const spelling = plan.rules.includes("checkSpelling")
+  const terms = plan.rules.includes("checkTerminology")
+  const abbreviations = plan.rules.includes("explainAbbreviations")
+  const discover = terms && options?.discovery
   const { sources, forms, titles } = collect(document, lines)
-  const notes = numberedDefinitions(sources)
+  const notes = (spelling || abbreviations) && numberedDefinitions(sources)
+  const tasks = []
+  plan.exclusions = []
+  if (spelling || (terms && !discover)) {
+    const masked = sources.map((line) => ({
+      line,
+      clean: line.text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"|«[^»]*»/gu, (m) =>
+        "#".repeat(m.length),
+      ),
+    }))
+    if (spelling) tasks.push(...spellingTasks(document, masked, { forms, titles, notes }, options))
+    if (terms && !discover) tasks.push(...preferredTerms(document.id, masked, options))
+  }
+  if (abbreviations || discover) {
+    const glossary = terminology(source, sources)
+    if (abbreviations)
+      tasks.push(...abbreviationTasks(source, sources, plan.exclusions, { titles, notes }, glossary))
+    if (discover) tasks.push(...termTasks(source, sources, glossary.definitions, options))
+  }
+  return tasks
+}
+
+function spellingTasks(document, passagesToCheck, { forms, titles, notes }, options) {
   const tasks = [],
     sections = new Map()
-  const passagesToCheck = sources.map((line) => ({
-    line,
-    clean: line.text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"|«[^»]*»/gu, (m) =>
-      "#".repeat(m.length),
-    ),
-  }))
   const vocabulary = editionVocabulary(passagesToCheck)
   const learned = editionVariants(vocabulary, options?.civilEnglish)
   for (const { line, clean } of passagesToCheck) {
@@ -541,8 +561,6 @@ export function languageTasks({ source, document, lines }, exclusions, options) 
       assessment: { rule, status, reason, sources: citations },
     })
   }
-  if (!options?.discovery) tasks.push(...preferredTerms(document.id, passagesToCheck, options))
-  tasks.push(...abbreviationTasks(source, sources, exclusions, titles, notes))
   return tasks
 }
 
@@ -890,8 +908,13 @@ function abbreviationUses(organization, sources, references, exclusions) {
   return { uses, mixed }
 }
 
-function abbreviationTasks(document, sources, exclusions, titles, notes) {
-  const { definitions, ambiguous, references } = terminology(document, sources)
+function abbreviationTasks(
+  document,
+  sources,
+  exclusions,
+  { titles, notes },
+  { definitions, ambiguous, references },
+) {
   const { uses, mixed } = abbreviationUses(
     document.organization?.code?.toUpperCase(),
     sources,
@@ -1118,7 +1141,28 @@ function contextTerms(language) {
   return { reference, passage, hits }
 }
 
-export function termTasks({ source, document, lines }, { basis, language }) {
+// Limit terminology discovery to the same provisions as the manual review.
+function mappedTerminology(basis) {
+  if (!basis?.mappings) return basis
+  const documents = basis.documents.map(({ id, language }) => {
+    const sections = []
+    for (const mapping of basis.mappings) {
+      if (mapping.document !== id) continue
+      const { section, target } = resolveMapping(basis, mapping)
+      if (target === section) sections.push(section)
+      else {
+        const path = mapping.path.reduceRight((node, marker) => ({ content: [[marker, node]] }), target)
+        sections.push({ id: section.id, ...path })
+      }
+    }
+    return { id, language, sections }
+  })
+  return { ...basis, documents }
+}
+
+function termTasks(source, sources, definitions, options) {
+  const { language } = options
+  const basis = mappedTerminology(options.basis)
   if (!["de", "en"].includes(language) || !Array.isArray(basis?.documents))
     throw TypeError("STS-9S benötigt eine Sprache und Prüfgrundlage.")
   const context = contextTerms(language)
@@ -1185,8 +1229,6 @@ export function termTasks({ source, document, lines }, { basis, language }) {
   }
   if (!basis.documents.some((d) => (d.language ?? basis.language) === language))
     throw TypeError("Keine sprachlich passende Prüfgrundlage für STS-9S.")
-  const { sources } = collect(document, lines)
-  const { definitions } = terminology(source, sources)
   const stems = (text) =>
     new Set(
       (text.toLowerCase().match(/\p{L}{8,}/gu) ?? []).map((word) =>

@@ -500,18 +500,6 @@ function classify(status, task, { failure } = {}) {
   throw Error("Unbekannter Prüfstatus")
 }
 
-const emptyResults = () => ({ finding: 0, clear: 0, technical: 0, failed: 0 })
-function summarizeResults(report) {
-  for (const part of [report, ...Object.values(report.byRule)])
-    part.findings = part.findings.map((f) => ({ ...f, resultClass: "finding" }))
-  report.resultCounts = emptyResults()
-  for (const rule of report.rules) {
-    const counts = report.byRule[rule].resultCounts
-    for (const key of Object.keys(counts)) report.resultCounts[key] += counts[key]
-  }
-  return report
-}
-
 // A link covers its source section. A comparison covers both source sections.
 // One unresolved task keeps the section open, regardless of task order.
 function coverage(sections, tasks, isOpen) {
@@ -526,17 +514,7 @@ function coverage(sections, tasks, isOpen) {
   return result
 }
 
-export {
-  inventory,
-  blockLocation,
-  passageId,
-  cellText,
-  passages,
-  classify,
-  emptyResults,
-  summarizeResults,
-  coverage,
-}
+export { inventory, blockLocation, passageId, cellText, passages, classify, coverage }
 
 export function quotedFormat(name) {
   return {

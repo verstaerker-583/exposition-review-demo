@@ -12,7 +12,7 @@ import {
   ruleVersion,
   topicFor,
 } from "./rules/review-plan.js"
-import { automaticResults, indexById, jobResult, modelJob } from "./rules/review-results.js"
+import { indexById, jobResult, modelJob, resultMetrics, taskResult } from "./rules/review-results.js"
 
 export { diagramEvidence, expandDocument, normalizeResponse, resolveMapping } from "./rules/shared.js"
 export { loadLanguageLists, compileTerminology } from "./rules/language.js"
@@ -78,7 +78,7 @@ function matchesEvidence(task, base, row) {
 
 const isModel = (model) =>
   typeof model === "string" && !["local", "JavaScript"].includes(model) && /^\S+$/.test(model)
-export const usableModelResult = (result) => result.resultClass !== "failed"
+export const usableModelResult = (result) => result.resultClass != null && result.resultClass !== "failed"
 
 const utc = (value) =>
   typeof value === "string" && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value
@@ -141,7 +141,7 @@ function validateRecords({ checks, records: previous = [] }, records, keyFor) {
       throw Error("Invalid model result: " + id)
     if (resultKey !== keyFor(task, model, plan.quantities?.[id]) || version !== ruleVersion(rule))
       return false
-    const [base] = automaticResults({ ...plan, tasks: [task] })
+    const base = taskResult(task, plan.quantities?.[id])
     if (!utc(requestedAt) || !validResult(row, task) || !matchesEvidence(task, base, row))
       throw Error("Invalid model result: " + id)
     if (conflictingResult(known.get(id), row)) throw Error("Conflicting model result: " + id)
@@ -248,41 +248,38 @@ function excerpts(tasks, r) {
   return list
 }
 
-function classified(row, task) {
+export function recordResult(row, task) {
   return { ...row, resultClass: row.valid ? classify(row.verdict, task) : "failed" }
 }
 export function prepareChecks(doc, includeModel = false, { disabled, catalog = false, rule } = {}) {
   const lookup = typeof catalog === "function" ? catalog : catalogRule
   const saved = indexById(doc.records)
   const local = indexById(doc.local ?? [])
-  const rows = [],
-    plans = doc.checks.plans
+  const { plans } = doc.checks
+  const rows = []
+  function reviewRow(plan, task, code) {
+    const direct = !!task.verdict
+    const result = (direct ? local : saved).get(task.id)
+    const checkedAt = direct ? result?.checkedAt : result?.requestedAt
+    return {
+      ...(!direct && result ? recordResult(result, task) : taskResult(task, plan.quantities?.[task.id])),
+      direct,
+      ...(direct && { model: "JavaScript" }),
+      ...(checkedAt && { checkedAt }),
+      ...(task.term && { term: task.term }),
+      ...(catalog && { code }),
+      doc: doc.id,
+      scope: plan.aspect,
+      pending: !direct && !result,
+    }
+  }
   for (const plan of plans) {
-    const tasks = plan.tasks.filter((task) => {
+    for (const task of plan.tasks) {
       const entry = catalog ? lookup(task) : ruleDefinitions[task.rule]
-      if (!entry || (!includeModel && entry.mode !== "local")) return false
+      if (!entry || (!includeModel && entry.mode !== "local")) continue
       const code = catalog ? entry.code : task.rule
-      return (!rule || code === rule) && !disabled?.has(code)
-    })
-    if (!tasks.length) continue
-    const unresolved = tasks.filter((t) => t.verdict || !saved.has(t.id))
-    const defaults = indexById(automaticResults({ ...plan, tasks: unresolved }))
-    for (const task of tasks) {
-      const direct = !!task.verdict
-      const result = direct ? local.get(task.id) : saved.get(task.id)
-      const pending = !direct && !result
-      rows.push({
-        ...(defaults.get(task.id) ?? classified(result, task)),
-        direct,
-        ...(direct && { model: "JavaScript" }),
-        ...(result?.requestedAt && { checkedAt: result.requestedAt }),
-        ...(direct && result && { checkedAt: result.checkedAt }),
-        ...(task.term && { term: task.term }),
-        ...(catalog && { code: lookup(task).code }),
-        doc: doc.id,
-        scope: plan.aspect,
-        pending,
-      })
+      if ((rule && code !== rule) || disabled?.has(code)) continue
+      rows.push(reviewRow(plan, task, code))
     }
   }
   return { plans, rows }
@@ -365,12 +362,6 @@ const RATINGS = {
 }
 export const flatten = (items) => items.flatMap((item) => [item, ...flatten(item[2])])
 
-export function resultMetrics(rows) {
-  const counts = { all: rows.length, finding: 0, failed: 0, technical: 0, pending: 0, clear: 0 }
-  for (const row of rows) counts[row.pending ? "pending" : row.resultClass]++
-  return counts
-}
-
 // Mapping points to a specific case. The catalog opens a result group.
 export function priorityResult(rows) {
   for (const status of ["finding", "failed", "technical", "pending", "clear"]) {
@@ -392,14 +383,17 @@ export function comparisonCount(rows, metric) {
   return counts[metric]
 }
 
+const questionTerm = ({ rule, term }) => (ruleAspect(rule) === "compliance" ? term : undefined)
+
 // A technical revision or wording change leaves the evidence unchanged.
-function evidenceKey({ id, edition, date, rule, term, location, target, resultClass, model, sources }) {
+function evidenceKey(finding) {
+  const { id, edition, date, rule, location, target, resultClass, model, sources } = finding
   return JSON.stringify([
     id,
     edition,
     date,
     rule,
-    ruleAspect(rule) === "compliance" ? term : null,
+    questionTerm(finding),
     location,
     target,
     resultClass,
@@ -459,9 +453,11 @@ function findingIndex(doc) {
 }
 
 export function assessment({ finding, rating, comment, updatedAt, clientId }) {
+  const term = questionTerm(finding)
   return {
     id: finding.id,
     model: finding.model,
+    ...(term && { term }),
     location: finding.location,
     target: finding.target,
     version: ruleVersion(finding.rule),
@@ -613,6 +609,16 @@ export function importResults(doc, source, keyFor, { refresh = false, rules } = 
   }
   return next
 }
+
+function matchesAssessment(a, finding) {
+  return (
+    a.term === questionTerm(finding) &&
+    a.version === finding.version &&
+    a.location === finding.location &&
+    a.target === finding.target
+  )
+}
+
 export function restoreAssessments(doc, assessments, refresh = true) {
   if (!assessments.length) return []
   const available = findingIndex(doc)
@@ -620,17 +626,14 @@ export function restoreAssessments(doc, assessments, refresh = true) {
     const key = resultId(a),
       entry = available.get(key)
     const { rating = "open", comment = "", updatedAt = null, clientId } = a
-    const matches =
-      entry &&
-      a.version === entry.finding.version &&
-      a.location === entry.finding.location &&
-      a.target === entry.finding.target
+    const matches = entry && matchesAssessment(a, entry.finding)
     if (refresh && !matches) return null
     if (
       !matches ||
       !only(a, [
         "id",
         "model",
+        "term",
         "version",
         "location",
         "target",
@@ -759,7 +762,7 @@ export function selectChecks(
     runLocal() {
       const checkedAt = new Date().toISOString()
       return local.map(({ task, plan }) => ({
-        ...automaticResults({ ...plan, tasks: [task] })[0],
+        ...taskResult(task, plan.quantities?.[task.id]),
         checkedAt,
       }))
     },
