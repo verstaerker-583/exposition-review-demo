@@ -20,8 +20,6 @@ export const RULES = {
   },
 }
 
-export const GAP_CONCLUSIONS = { compatible: "clear", uncertain: "open", missing: "finding" }
-
 const continuation = (block) => /\bFortsetzung\b/i.test(block.title)
 
 function ambiguousDiagrams(connections, units) {

@@ -7,23 +7,18 @@ export const providerTag = providerName.toLowerCase()
 const endpoint = "https://openrouter.ai/api/v1/"
 const options = { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" }
 
-export function fetchEndpoints(signal) {
-  return fetch(endpoint + "models/" + defaultModel + "/endpoints", {
-    ...options,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-  })
-}
-
 export const credentialLabel = "API-Schlüssel für OpenRouter"
 export const credentialSecret = "OPENROUTER_API_KEY"
 
 export async function estimate(jobs, signal) {
-  const response = await fetchEndpoints(signal)
+  const required = new Set(jobs.flatMap(({ sampling }) => Object.keys(profile(sampling))))
+  const response = await fetch(endpoint + "models/" + defaultModel + "/endpoints", {
+    ...options,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+  })
   if (!response.ok) throw Error()
-  const required = new Set(jobs.flatMap(({ sampling = "precise" }) => Object.keys(profiles[sampling])))
-  const p = (await response.json()).data.endpoints.find(
-    (candidate) =>
-      supportsReview(candidate) && [...required].every((key) => candidate.supported_parameters.includes(key)),
+  const p = (await response.json()).data.endpoints.find((candidate) =>
+    supportsReview(candidate, required),
   )?.pricing
   if (!p) throw Error()
   const size = jobs.reduce((n, j) => n + requestBody(defaultModel, j.job, j.format, j).length, 0)
@@ -40,15 +35,19 @@ const profiles = {
   extraction: { temperature: 0.7, top_p: 0.8, top_k: 20, presence_penalty: 0 },
 }
 
-export function requestBody(model, job, format, { system, sampling = "precise" } = {}) {
+function profile(sampling = "precise") {
   if (!Object.hasOwn(profiles, sampling)) throw Error("Unbekanntes Samplingprofil")
+  return profiles[sampling]
+}
+
+export function requestBody(model, job, format, { system, sampling } = {}) {
+  if (model !== defaultModel) throw Error("Unerwartetes Modell")
   const messages = []
   if (system) messages.push({ role: "system", content: system })
   messages.push({ role: "user", content: JSON.stringify(job) })
-  if (model !== defaultModel) throw Error("Unerwartetes Modell")
   return JSON.stringify({
     model,
-    ...profiles[sampling],
+    ...profile(sampling),
     max_completion_tokens: MAX_TOKENS,
     reasoning: { enabled: false },
     response_format: format,
@@ -62,24 +61,34 @@ export function requestBody(model, job, format, { system, sampling = "precise" }
   })
 }
 
-export function supportsReview({ model_id, tag, supported_parameters: parameters = [], reasoning, pricing }) {
+function validPrice(value) {
+  if (typeof value === "string" && value.trim()) value = Number(value)
+  return Number.isFinite(value) && value >= 0
+}
+
+export function supportsReview(
+  { model_id, tag, supported_parameters: parameters, reasoning, pricing },
+  required = ["temperature"],
+) {
   return (
     model_id === defaultModel &&
     tag === providerTag &&
     !reasoning?.mandatory &&
-    ["structured_outputs", "response_format", "temperature", "reasoning"].every((p) =>
+    Array.isArray(parameters) &&
+    ["structured_outputs", "response_format", "reasoning", ...required].every((p) =>
       parameters.includes(p),
     ) &&
     (parameters.includes("max_tokens") || parameters.includes("max_completion_tokens")) &&
-    [pricing?.prompt, pricing?.completion, pricing?.request ?? 0].every(
-      (p) => p != null && Number.isFinite(Number(p)) && Number(p) >= 0,
-    )
+    [pricing?.prompt, pricing?.completion, pricing?.request ?? 0].every(validPrice)
   )
 }
 
 // Routing and transport options do not define the model task.
 export function requestBasis(body, quantity, localTask) {
-  const request = JSON.parse(body)
+  return taskBasis(JSON.parse(body), quantity, localTask)
+}
+
+function taskBasis(request, quantity, localTask) {
   const { model, messages, response_format, reasoning, max_completion_tokens } = request
   return JSON.stringify({
     model,
@@ -139,51 +148,42 @@ function limits({ headers, status }, error) {
 function responseError(data) {
   return data?.error ?? data?.choices?.[0]?.error
 }
+
+function requestIdentity({ request, taskId, requestKey, requestedAt, version }) {
+  return { model: request.model, taskId, requestKey, requestedAt, version }
+}
+
 function completionResult(response, entry) {
-  const { requestKey, request, requestedAt, version } = entry
   const error = responseError(entry.response)
   const type = error?.metadata?.error_type
   const errorType = typeof type === "string" && /^[a-z0-9_]{1,80}$/.test(type) ? type : undefined
   if (errorType) entry.errorType = errorType
-  const control = limits(response, error)
-  if (!response.ok)
-    return {
-      requestKey,
-      taskId: entry.taskId,
-      model: request.model,
-      error: response.status,
-      errorMessage: ["HTTP", response.status, errorType].filter(Boolean).join(" "),
-      errorType,
-      requestedAt,
-      version,
-      ...control,
-    }
-  const { model } = entry.response
-  if (!model && entry.response.error) {
-    const code = entry.response.error.code
+  if (entry.status === 200 && !entry.response?.model && entry.response?.error) {
+    const { code } = entry.response.error
     throw Error(["OpenRouter-Fehler", Number.isInteger(code) && code, errorType].filter(Boolean).join(" "))
   }
-  return { ...control, ...decodeResponse(entry), errorType }
+  const control = limits(response, error)
+  const reply = decodeLog(entry)
+  if (reply) return { ...control, ...reply, errorType }
+  return {
+    ...requestIdentity(entry),
+    error: response.status,
+    errorMessage: ["HTTP", response.status, errorType].filter(Boolean).join(" "),
+    errorType,
+    ...control,
+  }
 }
 
 // Live calls and archived logs must interpret the same wire response identically.
-export function decodeLog(entry, policy) {
+export function decodeLog(entry, { strict = false } = {}) {
   if (entry.error || entry.status !== 200) return null
-  return decodeResponse(entry, policy)
-}
-
-function decodeResponse(entry, { strict = false } = {}) {
-  const { request, response, taskId, requestKey, requestedAt, version } = entry
+  const { request, response } = entry
   if (request?.model !== defaultModel || response?.model !== request.model)
     throw Error("Unerwartetes Antwortmodell")
   if (strict && response.provider !== providerName) throw Error("Unerwarteter Anbieter")
   const choice = response.choices?.[0]
   return {
-    taskId,
-    requestKey,
-    requestedAt,
-    version,
-    model: response.model,
+    ...requestIdentity(entry),
     cost: response.usage?.cost,
     promptTokens: response.usage?.prompt_tokens,
     finish: responseError(response) ? "error" : choice?.finish_reason,
@@ -195,7 +195,7 @@ export async function complete(body, key, signal, log, version) {
   if (!Number.isSafeInteger(version) || version < 1) throw Error("Ungültige Regelversion")
   if (!requestFits(body)) throw RangeError("Auftrag zu groß")
   const request = JSON.parse(body)
-  const requestKey = await digest(requestBasis(body))
+  const requestKey = await digest(taskBasis(request))
   const requestedAt = new Date().toISOString()
   const entry = {
     requestedAt,
@@ -220,7 +220,7 @@ export async function complete(body, key, signal, log, version) {
     try {
       entry.response = JSON.parse(entry.response)
     } catch (e) {
-      if (response.ok) throw e
+      if (entry.status === 200) throw e
     }
     return completionResult(response, entry)
   } catch (error) {

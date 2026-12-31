@@ -60,9 +60,8 @@ async function keysFor(documents, sources) {
   return (task, model) => keys.get(resultId({ id: task.id, model }))
 }
 
-export async function loadReview(doc, source, bases) {
-  const actual = await digest(reviewBasis(doc.checks))
-  const basis = bases[actual] ?? actual
+export async function loadReview(doc, source) {
+  const basis = await digest(reviewBasis(doc.checks))
   return importResults({ ...doc, basis }, source, await keysFor([doc], [source]), {
     refresh: true,
   })

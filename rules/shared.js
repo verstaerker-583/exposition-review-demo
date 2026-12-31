@@ -295,6 +295,7 @@ export function diagramCitations(graph) {
   )
 }
 
+// The active provider sometimes wraps a single object in an array.
 export function normalizeResponse(value) {
   const item = Array.isArray(value) && value.length === 1 ? value[0] : value
   if (!item || typeof item !== "object" || Array.isArray(item))
@@ -561,6 +562,7 @@ export function decodeReply(reply) {
   if (reply.error) return { issue: "Anfragefehler" }
   if (reply.finish !== "stop")
     return { issue: reply.finish === "length" ? "Ausgabelimit" : "Abgebrochene Antwort" }
+  if (typeof reply.content !== "string") return { issue: "Antwortformat" }
   try {
     return { value: normalizeResponse(JSON.parse(reply.content)) }
   } catch (error) {

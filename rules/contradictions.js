@@ -11,13 +11,6 @@ export const RULES = {
   },
 }
 
-export const CONCLUSIONS = {
-  differentConditions: "clear",
-  compatible: "clear",
-  uncertain: "open",
-  incompatible: "finding",
-}
-
 // Domain terms identify subjects for comparison.
 const DOCUMENT_TYPES = [
   /\barc\b|lufttüchtigkeitszeugnis|bescheinigung über die prüfung der lufttüchtigkeit/,

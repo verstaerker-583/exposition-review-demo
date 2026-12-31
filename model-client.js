@@ -2,6 +2,15 @@ import * as adapter from "./model-adapter.js"
 import { digest, fileStamp } from "./model-utils.js"
 export { digest, fileStamp }
 
+export function matchesReply(engine, { job }, reply, model, requestKey) {
+  return (
+    reply.taskId === job.id &&
+    reply.model === model &&
+    reply.version === engine.ruleVersion(job.rule) &&
+    reply.requestKey === requestKey
+  )
+}
+
 export function createModelClient(service) {
   const { defaultModel, requestBasis, requestFits, credentialLabel, decodeLog } = service
   // Missing billing information is an error unless the adapter explicitly opts out.
@@ -14,8 +23,8 @@ export function createModelClient(service) {
     if (model !== defaultModel) throw Error("Unerwartetes Modell")
     return service.requestBody(model, job, format, { system, sampling })
   }
-  function resultKey(item, model = defaultModel, hash = digest) {
-    return hash(requestBasis(bodyFor(item, model), item.quantity, item.localTask))
+  function evaluationKey(body, { quantity, localTask }, hash = digest) {
+    return hash(requestBasis(body, quantity, localTask))
   }
   function prepareModel(jobs, model = defaultModel) {
     const items = jobs.map((item) => ({ ...item, body: bodyFor(item, model) }))
@@ -31,16 +40,13 @@ export function createModelClient(service) {
       capacity,
       send: ({ body, job }) => service.complete(body, key, signal, log, engine.ruleVersion(job.rule)),
       async save(item, reply, stop) {
-        if (
-          reply.model !== model ||
-          reply.taskId !== item.job.id ||
-          reply.requestKey !== (await digest(requestBasis(item.body)))
-        )
+        if (!matchesReply(engine, item, reply, model, await digest(requestBasis(item.body))))
           throw Error("Antwort passt nicht zum Prüfauftrag")
         const cost = costFor(reply)
         if (free && cost === null) throw Error("Unerwartete Kostenangabe")
         if (cost === null) stop(Error("Kostenangabe fehlt"))
-        const evaluatedKey = item.quantity || item.localTask ? await resultKey(item, model) : reply.requestKey
+        const evaluatedKey =
+          item.quantity || item.localTask ? await evaluationKey(item.body, item) : reply.requestKey
         const result = engine.acceptAnswer(item, reply, evaluatedKey)
         save(result, reply, cost)
         return engine.usableModelResult(result)
@@ -51,7 +57,7 @@ export function createModelClient(service) {
     defaultModel,
     unmetered: free,
     bodyFor,
-    resultKey,
+    resultKey: (item, model, hash) => evaluationKey(bodyFor(item, model), item, hash),
     requestBasis,
     requestFits,
     prepareModel,

@@ -39,35 +39,35 @@ export {
 } from "./rules/review-plan.js"
 export * from "./rules/review-results.js"
 
-// A location can itself contain the separator. Consume the longest unused match first.
-function matchesTargets(locations, rest, allowTrailingSeparator) {
+// A location can itself contain the separator. Resolve complete, distinct locations.
+function evidenceLocations(sources, { location, target }) {
   const separator = " · "
+  const remaining = new Set(sources.map((p) => p.location))
+  if (!remaining.delete(location) || target.endsWith(separator)) return
+  const selected = new Set([location])
+  let rest = target
   while (rest) {
-    if (locations.has(rest)) return true
+    if (remaining.has(rest)) return selected.add(rest)
     let match = ""
-    for (const location of locations)
-      if (location?.length > match.length && rest.startsWith(location + separator)) match = location
-    if (!match) return false
-    locations.delete(match)
+    for (const part of remaining)
+      if (part.length > match.length && rest.startsWith(part + separator)) match = part
+    if (!match) return
+    selected.add(match)
+    remaining.delete(match)
     rest = rest.slice(match.length + separator.length)
-    if (!rest && !allowTrailingSeparator) return false
   }
-  return true
+  return selected
 }
 
 function matchesEvidence(task, base, row) {
   if (row.location === base.location && row.target === base.target) return true
-  if (task.semantic && typeof row.target === "string") {
-    const locations = new Set(task.sources.map((p) => p.location))
-    if (!locations.delete(row.location)) return false
-    return matchesTargets(locations, row.target, true)
-  }
-  if (row.pending || task.verdict || !task.parts || typeof row.target !== "string") return false
+  if (!row.valid) return false
+  if (task.semantic) return !!evidenceLocations(task.sources, row)
+  if (!task.parts) return false
   if (task.rule === "checkPrerequisites") {
-    const locations = new Set([task.source, ...task.parts, ...(task.via ?? [])].map((p) => p.location))
-    if (row.location !== (task.fork && task.via.length ? task.via[0] : task.source).location) return false
-    locations.delete(row.location)
-    return matchesTargets(locations, row.target, false)
+    const via = task.via ?? []
+    const first = task.fork && via.length ? via[0] : task.source
+    return row.location === first.location && !!evidenceLocations([task.source, ...task.parts, ...via], row)
   }
   return (
     ["checkThresholds", "explainAbbreviations"].includes(task.rule) &&
@@ -84,7 +84,8 @@ const utc = (value) =>
   typeof value === "string" && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value
 export const resultId = ({ id, model }) => JSON.stringify([id, model])
 function validResult(row, task) {
-  const { valid, verdict, reason } = row
+  const { valid, verdict, reason, term } = row
+  const answerTerm = valid && !task.term && ruleAspect(task.rule) === "compliance"
   return (
     only(row, [
       "id",
@@ -100,10 +101,11 @@ function validResult(row, task) {
       "requestedAt",
       "version",
     ]) &&
+    typeof row.location === "string" &&
+    typeof row.target === "string" &&
     typeof valid === "boolean" &&
-    (!("term" in row) || (valid && !task.term && isAssigned(row.rule, row.term))) &&
-    (["clear", "finding", "notice", "technical", "open"].includes(verdict) ||
-      (!valid && (verdict === null || verdict === "unknown"))) &&
+    (answerTerm ? typeof term === "string" && isAssigned(row.rule, term) : !("term" in row)) &&
+    (valid ? ["clear", "finding", "notice", "technical", "open"].includes(verdict) : verdict === null) &&
     (reason === undefined || typeof reason === "string")
   )
 }
@@ -194,16 +196,11 @@ export function exportResults({ documents }, { protocol = false, disabled } = {}
   }
 }
 
-// Keep protocol identity stable across editorial changes and display label corrections.
+// The verdict, current question and evidence identify a case, independently of explanatory wording.
 export function reviewBasis(checks) {
-  return JSON.stringify(checks, (key, value) => {
-    // The local verdict and its evidence identify the case. Its explanation can be reworded.
-    if (key === "assessment") return { ...value, reason: undefined, applicable: undefined }
-    if (value?.rule === "checkSpelling" && value.term) return { ...value, term: undefined }
-    if (value?.rule === "checkAircraftRights" && value.term === "workScope")
-      return { ...value, term: "Arbeitsumfang" }
-    return value
-  })
+  return JSON.stringify(checks, (key, value) =>
+    key === "assessment" ? { ...value, reason: undefined, applicable: undefined } : value,
+  )
 }
 
 // Plans are immutable. Reuse the same task index for imports, protocols and excerpts.
@@ -218,10 +215,8 @@ export function taskIndex(checks) {
 function excerpts(tasks, r) {
   const { task, plan } = tasks.get(r.id)
   if (task.semantic && r.location) {
-    const selected = task.sources.filter(
-      (p) => p.location === r.location || (" · " + r.target + " · ").includes(" · " + p.location + " · "),
-    )
-    return selected
+    const selected = evidenceLocations(task.sources, r)
+    return task.sources.filter((p) => selected.has(p.location))
   }
   const related =
     task.rule === "resolveLinks" ? tasks.get(r.id.replace("/resolveLinks/", "/checkLinkContent/")) : null
@@ -450,16 +445,16 @@ export function reviewEntries(doc, rows, records = []) {
 }
 
 const identifier = (x) => typeof x === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x)
-const only = (value, keys) => Object.keys(value).every((key) => keys.includes(key))
+const only = (value, keys) =>
+  value !== null &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  Object.keys(value).every((key) => keys.includes(key))
 
 // Reconstruct evidence from the current plan; the exchange file carries no copies of excerpts.
-function findingIndex(doc, records) {
-  const { rows } = prepareChecks({ ...doc, records: [] }, true)
-  const tasks = taskIndex(doc.checks)
-  const entries = reviewEntries(doc, [
-    ...rows.filter((r) => r.direct),
-    ...records.map((r) => classified(r, tasks.get(r.id).task)),
-  ])
+function findingIndex(doc) {
+  const { rows } = prepareChecks(doc, true)
+  const entries = reviewEntries(doc, rows)
   return new Map(entries.current.map((e) => [resultId(e.finding), e]))
 }
 
@@ -478,7 +473,7 @@ export function assessment({ finding, rating, comment, updatedAt, clientId }) {
 }
 function currentAssessments(doc, entries) {
   if (!entries.length) return []
-  const available = findingIndex(doc, doc.records)
+  const available = findingIndex(doc)
   return entries.filter(({ finding, rating, comment }) => {
     const current = available.get(resultId(finding))
     return (comment || rating !== "open") && current && evidenceKey(current.finding) === evidenceKey(finding)
@@ -542,9 +537,6 @@ function protocolSource(doc, source, rules) {
     cases.add(id)
     return task
   }
-  if (!source || !Array.isArray(source.records) || ("local" in source && !Array.isArray(source.local)))
-    throw Error("Invalid protocol")
-  if (source.basis !== doc.basis) throw Error("Invalid basis")
   const records = source.records.map((row) => {
     if ("term" in row || "version" in row) throw Error("Invalid model result")
     const task = resolve(row, false)
@@ -568,7 +560,7 @@ function protocolSource(doc, source, rules) {
       local.push({ id: row.id, version: ruleVersion(task.rule), checkedAt: row.checkedAt })
   }
   if (source.assessments?.some((a) => !cases.has(a.id))) throw Error("Invalid assessment")
-  return { selected: { ...source, records, local }, cases }
+  return { records, local, cases }
 }
 
 function restoreLocal(checks, local, refresh) {
@@ -583,34 +575,47 @@ function restoreLocal(checks, local, refresh) {
   })
 }
 
-export function importResults(doc, source, keyFor, { refresh = false } = {}) {
+function readEdition(doc, source, rules) {
   if (
     source?.id !== doc.id ||
     !only(source, ["id", "basis", "records", "local", "assessments"]) ||
-    !Array.isArray(source.records)
+    !Array.isArray(source.records) ||
+    ("local" in source && !Array.isArray(source.local)) ||
+    ("assessments" in source && !Array.isArray(source.assessments))
   )
     throw Error("Invalid edition")
-  const { basis, local = [], assessments = [] } = source
-  if (!Array.isArray(local) || !Array.isArray(assessments) || indexById(local).size !== local.length)
-    throw Error("Invalid protocol")
-  const records = validateRecords(doc, source.records, keyFor)
-  if (!refresh && records.length !== source.records.length) throw Error("Outdated model results")
-  const hasProtocol = local.length || assessments.length
-  if ((basis !== undefined || hasProtocol) && basis !== doc.basis) {
-    if (refresh) return { ...doc, records }
+  if (!rules) return source
+  if (source.basis !== doc.basis) throw Error("Invalid basis")
+  return protocolSource(doc, source, rules)
+}
+
+export function importResults(doc, source, keyFor, { refresh = false, rules } = {}) {
+  const { records: imported, local = [], cases } = readEdition(doc, source, rules)
+  const { basis, assessments = [] } = source
+  if (indexById(local).size !== local.length) throw Error("Invalid protocol")
+  const records = validateRecords(doc, imported, keyFor)
+  if (!refresh && records.length !== imported.length) throw Error("Outdated model results")
+  if ((basis !== undefined || local.length || assessments.length) && basis !== doc.basis) {
+    if (refresh) return { ...doc, records, local: [], assessments: [] }
     throw Error("Invalid basis")
   }
-  if (!hasProtocol) return { ...doc, records, local, assessments: [] }
-  return {
+  const next = {
     ...doc,
     records,
     local: restoreLocal(doc.checks, local, refresh),
     assessments: restoreAssessments({ ...doc, records }, assessments, refresh),
   }
+  // A web protocol replaces only its selected cases. A technical snapshot replaces everything.
+  if (cases) {
+    next.records = [...indexById([...doc.records, ...records]).values()]
+    next.local.push(...(doc.local ?? []).filter((row) => !cases.has(row.id)))
+    next.assessments.push(...(doc.assessments ?? []).filter((entry) => !cases.has(entry.finding.id)))
+  }
+  return next
 }
 export function restoreAssessments(doc, assessments, refresh = true) {
   if (!assessments.length) return []
-  const available = findingIndex(doc, doc.records)
+  const available = findingIndex(doc)
   const entries = assessments.map((a) => {
     const key = resultId(a),
       entry = available.get(key)
@@ -649,7 +654,7 @@ export function restoreAssessments(doc, assessments, refresh = true) {
 }
 
 export function loadResults({ documents }, input, keyFor) {
-  const protocol = "exportedAt" in input
+  const protocol = input?.exportedAt !== undefined
   if (
     !only(input, protocol ? ["documents", "exportedAt", "basis", "rules"] : ["documents"]) ||
     !Array.isArray(input.documents) ||
@@ -673,17 +678,9 @@ export function loadResults({ documents }, input, keyFor) {
   }
   const sources = indexById(input.documents)
   return {
-    documents: documents.map((doc) => {
-      const source = sources.get(doc.id)
-      if (!protocol) return importResults(doc, source, keyFor)
-      const { selected, cases } = protocolSource(doc, source, input.rules)
-      const next = importResults(doc, selected, keyFor)
-      // Only cases included in the protocol replace existing evidence and decisions.
-      next.records = [...indexById([...doc.records, ...next.records]).values()]
-      next.local.push(...(doc.local ?? []).filter((row) => !cases.has(row.id)))
-      next.assessments.push(...(doc.assessments ?? []).filter((entry) => !cases.has(entry.finding.id)))
-      return next
-    }),
+    documents: documents.map((doc) =>
+      importResults(doc, sources.get(doc.id), keyFor, { rules: input.rules }),
+    ),
   }
 }
 
