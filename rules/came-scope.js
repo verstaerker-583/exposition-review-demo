@@ -10,7 +10,7 @@ export const CAME_SCOPE = {
   },
   verifyBusinessLocation: { title: "Hauptgeschäftssitz bei eigenen Prüfrechten", version: 2, mode: "local" },
 }
-export const scopeTerms = ["workScope", "partTProcedures"]
+const scopeTerms = ["workScope", "partTProcedures"]
 function activity(text) {
   if (
     /Vollständiger Arbeitsumfang unserer CAMO .*Führung der Lufttüchtigkeit|Entire scope of our CAMO .*continuing airworthiness management/i.test(

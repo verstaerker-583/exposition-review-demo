@@ -203,7 +203,7 @@ function registerReference(group, lines, prose, tables) {
         /genehmigt|freigegeben/i.test(s) &&
         /Ausgabenummer|Revisionsnummer|gültigen Ausgabe/i.test(s),
     )
-    const name = text.match(/Liste (?:der|des) [^.,“]+|\w+-Liste\b/i)
+    const name = text.match(/Liste (?:der|des) [^.,“]+|\b\w+-Liste\b/i)
     if (
       (!tables.length || /beispielhaft|musterliste/i.test(text)) &&
       (controlled ||
@@ -249,7 +249,7 @@ function indirect(group, lines, local) {
     if (
       assigned.length &&
       assigned.every(
-        (n) => !pending.test(n) && !/liste|personal|gruppe/i.test(n) && /\p{L}+\s+\p{L}+/u.test(n),
+        (n) => !pending.test(n) && !/liste|personal|gruppe/i.test(n) && /\p{L}\s+\p{L}/u.test(n),
       ) &&
       cells.slice(1).every((c) => blank.test(c) || mark.test(c))
     )

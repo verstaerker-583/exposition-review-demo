@@ -70,7 +70,7 @@ function bundled(line, ref, military, add, { lines, view }) {
     return
   }
   const match =
-    /^Vorherige Genehmigung ist stets nötig für (.+?), benanntes Personal nach (.+?), dessen Meldewege zu (\p{Lu}\p{Ll}+) sowie das Verfahren ([\w.]+?) selbst\./u.exec(
+    /^Vorherige Genehmigung ist stets nötig für (.+?), benanntes Personal nach (.+?), dessen Meldewege zu (\p{Lu}\p{Ll}+) sowie das Verfahren ([\w.]+) selbst\./u.exec(
       text,
     )
   if (!match) return

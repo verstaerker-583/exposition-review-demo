@@ -34,7 +34,7 @@ function register(line) {
   if (row && validName(row[1]))
     return { line, name: row[1], year: row[2], type: row[3], allowed: !/^(nicht|not) /i.test(row[4]) }
 }
-export function matchingAuthorizations(rows, person) {
+function matchingAuthorizations(rows, person) {
   return rows.filter((r) => r.name === person.name && r.year === person.year && r.type === person.type)
 }
 function omission(lines, { name, year }) {

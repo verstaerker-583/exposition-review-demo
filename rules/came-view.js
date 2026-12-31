@@ -96,20 +96,22 @@ function registerRole(value) {
   if (/^Head of Safety$/i.test(value)) return "safety"
   return chartRole(value).role
 }
-function registerRow(line) {
-  const cells = line.text.replace(/\.$/, "").split(/:\s+|\s+[|/—–]\s+/)
-  if (cells.length !== 2) return
+function registerFields(line) {
+  const cells = line.text.replace(/\.$/, "").split(/:\s+|\s+[|/—–]\s+/, 3)
   const [subject, value] = cells
-  const role = registerRole(subject)
-  const vacant = missingField.test(value)
-  if (role && (vacant || validName(value))) return { line, role, vacant, term: "roleName", subject }
-  if (validName(subject) && (vacant || registerRole(value)))
-    return { line, role: registerRole(value), vacant, term: "roleTitle", subject }
+  return { line, subject, value, role: registerRole(subject), pair: cells.length === 2 }
 }
 
-function profileRow(line) {
-  const [subject, value] = line.text.replace(/\.$/, "").split(/:\s+|\s+[|/—–]\s+/)
-  const role = registerRole(subject)
+function registerRow({ line, subject, value, role, pair }) {
+  if (!pair) return
+  const vacant = missingField.test(value)
+  if (role && (vacant || validName(value))) return { line, role, vacant, term: "roleName", subject }
+  if (!validName(subject)) return
+  const title = registerRole(value)
+  if (vacant || title) return { line, role: title, vacant, term: "roleTitle", subject }
+}
+
+function profileRow({ line, value, role }) {
   if (role && value)
     return {
       line,
@@ -137,15 +139,17 @@ function nominationRegisters(lines, profileRegisters) {
     const names = rest[0]?.text
       .match(/^(?:the personnel in scope are|erfasste personen:) (.+?)\.?$/i)?.[1]
       .split(/,\s*/)
-    if (!names && rest.length === numbers.length) {
-      const rows = rest.map(profileRow)
-      if (rows.every(Boolean)) profileRegisters.push({ header, numbers, rows })
+    const entries = names ? rest.slice(1) : rest
+    if (entries.length !== numbers.length || (names && names.length !== numbers.length)) continue
+    const fields = entries.map(registerFields)
+    if (!names) {
+      const profiles = fields.map(profileRow)
+      if (profiles.every(Boolean)) profileRegisters.push({ header, numbers, rows: profiles })
     }
-    const rows = rest.slice(names ? 1 : 0).map(registerRow)
-    if (rows.length !== numbers.length || !rows.every((r) => r?.term === (names ? "roleTitle" : "roleName")))
-      continue
+    const rows = fields.map(registerRow)
+    if (!rows.every((r) => r?.term === (names ? "roleTitle" : "roleName"))) continue
     if (new Set(rows.map((r) => r.subject)).size !== rows.length) continue
-    if (names && (names.length !== rows.length || rows.some((r) => !names.includes(r.subject)))) continue
+    if (names && rows.some((r) => !names.includes(r.subject))) continue
     registers.push({ header, numbers, rows })
   }
   return registers

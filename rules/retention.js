@@ -129,7 +129,7 @@ export function compareRetention(
   const { text } = line
   const topic = topics[spec.id]
   if (
-    /(?:\d+\s*(?:to|bis)\s*\d+|valid for|gültig für|validity|erfahrung|experience|training recordings|\bformerly\b|\bprevious\b(?! (?:CAMO|CAO|organi[sz]ation)\b)|\bprior to\b|\bvor dem\b|\bvor der\b|\bunless\b|\bfrühestens\b|\bfrom receipt\b)/i.test(
+    /(?:\d\s*(?:to|bis)\s*\d|valid for|gültig für|validity|erfahrung|experience|training recordings|\bformerly\b|\bprevious\b(?! (?:CAMO|CAO|organi[sz]ation)\b)|\bprior to\b|\bvor dem\b|\bvor der\b|\bunless\b|\bfrühestens\b|\bfrom receipt\b)/i.test(
       text,
     ) ||
     (spec.id === "permitRetention" && transferDate.test(text)) ||

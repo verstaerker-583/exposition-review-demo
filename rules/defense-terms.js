@@ -29,7 +29,9 @@ function membership(text, norm, term) {
   if (!list) return
   const members = parts(list)
   if (products && /Produkte können keine eigene Musterzulassung besitzen/i.test(text)) return "finding"
-  const denied = products ? /(\p{L}+) sind keine Produkte/iu : /(\p{L}+) sind keine Komponenten/iu
+  const denied = products
+    ? /(?<!\p{L})(\p{L}+) sind keine Produkte/iu
+    : /(?<!\p{L})(\p{L}+) sind keine Komponenten/iu
   const exclusion = text.match(denied)
   if (exclusion && members.some((m) => m.includes(exclusion[1]))) return "finding"
   const declaration = products

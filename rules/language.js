@@ -329,9 +329,20 @@ export function compileTerminology(groups, basis, language) {
   })
 }
 
-function maskQuotes(text) {
-  return text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"|«[^»]*»/gu, (m) => " ".repeat(m.length))
+const spaces = (match) => " ".repeat(match.length)
+const hashes = (match) => "#".repeat(match.length)
+
+// Keep offsets in UTF-16 for evidence. Only inspect address boundaries on lines containing @.
+function textMask(extra) {
+  const common = /https?:\/\/\S+|„[^“]*“|“[^”]*”|"[^"]*"/u
+  const plain = new RegExp(extra ? common.source + "|" + extra.source : common.source, "gu")
+  const mail = new RegExp(/\S+@\S+/u.source + "|" + plain.source, "gu")
+  return (text, replacement = spaces) => text.replace(text.includes("@") ? mail : plain, replacement)
 }
+
+const maskQuotes = textMask(/«[^»]*»/u)
+const maskDiscovery = textMask()
+const maskAbbreviations = textMask(/\b[A-Z]{1,2}-[A-Z]{3,5}\b|\b[A-ZÄÖÜ]{2,}(?:\s+[A-ZÄÖÜ]{2,}){2,}\b/u)
 
 // For English CAME, use a unique listed preference attested in this edition.
 function preferredIndex(options, demar, terms, variants, hits) {
@@ -351,13 +362,17 @@ function preferredTerms(document, lines, options) {
   const tasks = new Map(),
     sections = new Map(lines.map(({ line }) => [line.section, line]))
   for (const { terms, variants, scope, genitiveS, demar } of groups) {
+    const patterns = scope?.map((code) => termPattern(code))
     const hits = terms.map((term) => {
       const pattern = termPattern(term, genitiveS)
       const occurrences = new Map()
       for (const { line, clean } of lines) {
-        const match = pattern.exec(clean.replace(/«[^»]*»/gu, (m) => "#".repeat(m.length)))
-        if (!match || (scope && !scope.some((code) => termPattern(code).test(maskQuotes(line.text)))))
-          continue
+        const match = pattern.exec(clean)
+        if (!match) continue
+        if (patterns) {
+          const text = clean === line.text ? clean : maskQuotes(line.text)
+          if (!patterns.some((p) => p.test(text))) continue
+        }
         occurrences.set(line.location, { line, word: match[0], ending: match[1] ?? "" })
       }
       return occurrences
@@ -442,12 +457,7 @@ export function languageTasks({ source, document, lines }, plan, { terminology: 
   const tasks = []
   plan.exclusions = []
   if (spelling || (terms && !discover)) {
-    const masked = sources.map((line) => ({
-      line,
-      clean: line.text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"|«[^»]*»/gu, (m) =>
-        "#".repeat(m.length),
-      ),
-    }))
+    const masked = sources.map((line) => ({ line, clean: maskQuotes(line.text, hashes) }))
     if (spelling) tasks.push(...spellingTasks(document, masked, { forms, titles, notes }, options))
     if (terms && !discover) tasks.push(...preferredTerms(document.id, masked, options))
   }
@@ -861,10 +871,7 @@ function abbreviationUses(organization, sources, references, exclusions) {
     for (const [word] of text.matchAll(/(?<![\p{L}\p{N}])[A-Za-zÄÖÜäöü][a-zäöü]{2,5}(?![\p{L}\p{N}])/gu))
       mixed.add(word.toUpperCase())
   for (const { section, location, text, context } of sources) {
-    const clean = text.replace(
-      /https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"|\b[A-Z]{1,2}-[A-Z]{3,5}\b|\b[A-ZÄÖÜ]{2,}(?:\s+[A-ZÄÖÜ]{2,}){2,}\b/gu,
-      " ",
-    )
+    const clean = maskAbbreviations(text, " ")
     const columns = context?.split("|") ?? []
     const parts = clean.split("|")
     const company =
@@ -1240,9 +1247,7 @@ function termTasks(source, sources, definitions, options) {
     return shared.length >= 2 || shared.some((w) => w.length >= 12)
   }
   for (const line of sources) {
-    const text = line.text.replace(/https?:\/\/\S+|\S+@\S+|„[^“]*“|“[^”]*”|"[^"]*"/gu, (m) =>
-      " ".repeat(m.length),
-    )
+    const text = maskDiscovery(line.text)
     context.passage(line, text)
     terms(text, (m, key, family) => {
       if (spellings.has(m[0].toLowerCase())) return

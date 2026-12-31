@@ -14,7 +14,7 @@ import {
 } from "./rules/review-plan.js"
 import { indexById, jobResult, modelJob, resultMetrics, taskResult } from "./rules/review-results.js"
 
-export { diagramEvidence, expandDocument, normalizeResponse, resolveMapping } from "./rules/shared.js"
+export { diagramEvidence, expandDocument, resolveMapping } from "./rules/shared.js"
 export { loadLanguageLists, compileTerminology } from "./rules/language.js"
 export {
   activateCame,
@@ -370,9 +370,6 @@ export function priorityResult(rows) {
   }
 }
 
-export function defaultResult(rows) {
-  return defaultStatus(resultMetrics(rows))
-}
 function defaultStatus(counts) {
   return counts.finding ? "finding" : counts.pending ? "pending" : "all"
 }

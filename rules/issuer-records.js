@@ -4,7 +4,7 @@ export const ISSUER_RECORDS = {
   retainIssuerFiles: { title: "Aufbewahrungsfristen für Aussteller", version: 1, mode: "local" },
   distributeMilitaryPermits: { title: "Kopien militärischer Fluggenehmigungen", version: 1, mode: "local" },
 }
-export const issuerRecordTerms = ["permitRetention", "issuerRetention"]
+const issuerRecordTerms = ["permitRetention", "issuerRetention"]
 const [permit, issuer] = issuerRecordTerms
 function militaryCopies(active, claims, req) {
   const reference = req?.text.match(/DEMAR 21\.A\.\d+/)?.[0]

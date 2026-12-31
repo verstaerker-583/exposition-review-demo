@@ -217,7 +217,7 @@ function evaluateReply(task, reply, quantity) {
   try {
     return evaluateTask(task, response, quantity)
   } catch {
-    return
+    // Invalid evidence follows the same path as an undecodable answer.
   }
 }
 

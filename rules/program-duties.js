@@ -414,7 +414,7 @@ const notify =
 const registerAuthority =
   /Behörde des Eintragungs(?:mitglied)?staat|Behörde im Eintragungs(?:mitglied)?staat|authority (?:of|in) (?:the )?(?:member )?state of registr|registry authority/i
 const reviewer =
-  /prüfende (?:Person|Prüfer)|Person, die die (?:Über)?[Pp]rüfung durchführt|Prüfer(?:in)?\b|\bARS\b|reviewer|person (?:performing|conducting|carrying out) the review/i
+  /prüfende (?:Person|Prüfer)|Person, die die (?:Über)?Prüfung durchführt|Prüfer(?:in)?\b|\bARS\b|reviewer|person (?:performing|conducting|carrying out) the review/i
 const excludedNotice =
   /(?:ausschließlich|nur) (?:intern|(?:den |die )?(?:Halter|Eigentümer|Betriebsleiter))|keine Meldung an die Behörde|(?:nicht|nie) (?:unterrichtet|informiert|benachrichtigt)|(?:not |never |need not )(?:be )?(?:notify|informed|inform|report|notified)|only (?:the )?(?:owner|operator)|(?:Behörde|authority).{0,35}(?:entfällt|erfolgt nicht)/i
 
